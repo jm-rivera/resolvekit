@@ -67,6 +67,12 @@ The recorded code is the shared matching code and the packs for the domains in t
 
 A fingerprint covers the same runtime and code, so it equals the exported ID only on a matching runtime. Use `strict=True` when you compare fingerprints, and export and open the bundle in the same container image.
 
+## Know what a resolver reads and writes
+
+`Resolver.from_bundle()` reads the bundle where it is and writes nothing. It checks every file, then copies the databases and the spelling dictionaries to memory, which takes about as much memory as the bundle has on disk. A later change to the bundle, or its removal, does not reach the answers. `fingerprint()`, `snapshot()`, `augment()` and `variant()` read its files again and raise an error if they changed, so keep the bundle in place if you call these.
+
+A bundle larger than 64 MB, such as one with `geo.cities`, is copied to the temporary directory instead, and needs about three times its size there. A resolver removes its copy when it closes. A worker that is terminated leaves it, and `multiprocessing.Pool` terminates its workers at the end of a `with` block. Call `close()` and `join()` on the pool instead.
+
 ## Fork after opening
 
 Servers that preload the application can open one resolver before they fork. Each worker queries the inherited resolver through its own database connections. Closing it in a worker leaves the parent's resolver and files in place.
@@ -87,6 +93,12 @@ pool = multiprocessing.get_context("spawn").Pool(4, start_worker, (bundle_path,)
 ```
 
 The functions of the package, such as `rk.resolve()`, open their own resolver in each worker.
+
+## Run in a read-only container
+
+The bundled data and bundles up to 64 MB open without a writable directory. The default resolver combines its modules into one database, keeps it in the cache directory if it can, and otherwise builds it in memory at each start, which takes about 0.2 seconds longer. To avoid that, open the resolver once when you build the image, with `RESOLVEKIT_CACHE_DIR` set to a directory of the image, and set the same variable in the container.
+
+A combination of modules larger than 64 MB needs the cache directory or the temporary directory. If neither has room, the error says how much is needed. Databases in memory need SQLite 3.36 or later, which `sqlite3.sqlite_version` shows. With an older version, the temporary directory is used.
 
 ## Keep the compiled cache in a container
 

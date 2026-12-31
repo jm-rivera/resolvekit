@@ -1,9 +1,10 @@
 """What ``parse()`` reads in a text besides its characters.
 
-A name can hold characters that are not seen, letters of full width, or hyphens for its
-spaces. ``SourceText`` has the readings of the text without them, which keep the offsets
-of the original. It also has the places of abbreviations such as "N." and "Rep.", which
-can belong to the name beside them. One text serves all packs.
+A name can hold characters that are not seen, letters of full width, hyphens for its
+spaces, or a word that a hyphen breaks at the end of a line. ``SourceText`` has the
+readings of the text without them, which keep the offsets of the original. It also has
+the places of abbreviations such as "N." and "Rep.", which can belong to the name beside
+them. One text serves all packs.
 """
 
 from __future__ import annotations
@@ -18,7 +19,7 @@ from resolvekit._core.util.name_words import ABBREVIATIONS
 from resolvekit._core.util.normalization import straighten_punctuation
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable, Sequence
+    from collections.abc import Iterable, Iterator, Sequence
 
     from resolvekit._core.parse.automaton import _RawHit
 
@@ -49,6 +50,12 @@ _LINE_OR_CELL_END = re.compile(r"[^\S \xa0]")
 
 # A proper name with hyphens. "long-term" cannot be one.
 _HYPHENATED = re.compile(r"(?<![\w-])[^\W\d_a-z]\w*(?:-\w+)+")
+# A hyphen in a word at the end of a line. Layout may have added it, and then leaves at
+# least two letters on each side.
+_LINE_BREAK = re.compile(
+    r"(?<=[^\W\d_]{2})[-\u2010\u00ad][^\S\r\n]*(?:\r\n|\n|\r)[^\S\r\n]*"
+    r"(?=[^\W\d_]{2})"
+)
 # How much text on each side of a hyphen can belong to the same name.
 _REACH = 50
 _AMPERSAND = re.compile(r"\s*&(?:amp;)?\s*")
@@ -96,6 +103,17 @@ class Reading(NamedTuple):
             [*ends, *self.ends[at:]],
         )
 
+    def without_unseen(self) -> Reading:
+        """Return the reading without unseen characters and full-width letters."""
+        if not _SHAPED.search(self.text):
+            return self
+        kept = [i for i, char in enumerate(self.text) if ord(char) not in UNSEEN]
+        return Reading(
+            "".join(self.text[i] for i in kept).translate(NARROW),
+            [self.starts[i] for i in kept],
+            [self.ends[i] for i in kept],
+        )
+
     def span(self, start: int, end: int) -> tuple[int, int] | None:
         """Return the original offsets of ``[start, end)``, if it has them."""
         first, last = self.starts[start], self.ends[end - 1]
@@ -114,6 +132,15 @@ class SourceText:
         self.raw = raw
         self.straight = straighten_punctuation(raw)
 
+    def others(self) -> Iterator[Reading]:
+        """Yield the other readings of the text, each made when it is asked for."""
+        if self.with_and is not None:
+            yield self.with_and
+        if self.seen is not None:
+            yield self.seen
+        yield from self.without_line_breaks
+        yield from self.without_hyphens
+
     @cached_property
     def with_and(self) -> Reading | None:
         """The text with "and" for each "&", or None if it has none."""
@@ -130,12 +157,25 @@ class SourceText:
             return None
         if not _SHAPED.search(text):
             return None
-        kept = [index for index, char in enumerate(text) if ord(char) not in UNSEEN]
-        return Reading(
-            "".join(text[index] for index in kept).translate(NARROW),
-            kept,
-            [index + 1 for index in kept],
-        )
+        return Reading.of(text).without_unseen()
+
+    @cached_property
+    def _line_breaks(self) -> list[re.Match[str]]:
+        return [*_LINE_BREAK.finditer(self.raw)]
+
+    @cached_property
+    def without_line_breaks(self) -> list[Reading]:
+        """The text with its broken words put together, without and with the hyphen.
+
+        "Niger-\\nia" is Nigeria, and "Guinea-\\nBissau" is Guinea-Bissau.
+        """
+        if not self._line_breaks:
+            return []
+        whole = Reading.of(self.straight)
+        return [
+            whole.replaced(self._line_breaks, hyphen).without_unseen()
+            for hyphen in ("", "-")
+        ]
 
     @cached_property
     def plain(self) -> Reading:
@@ -168,6 +208,8 @@ class SourceText:
     def without_hyphens(self) -> list[Reading]:
         """The text around proper names with hyphens, with spaces for these."""
         whole = self.seen or Reading.of(self.straight)
+        if self._line_breaks:
+            whole = self.without_line_breaks[-1]
         text = whole.text
         chars: list[str] | None = None
         groups: list[tuple[int, int]] = []

@@ -18,7 +18,7 @@ The column holds an exact name (`France`), a name shared by two countries (`Cong
 | 1 | Congo    | COG  |
 | 2 | Congo    | COG  |
 | 3 | Frnace   | FRA  |
-| 4 | Atlantis | None |
+| 4 | Atlantis | NaN  |
 | 5 | France   | FRA  |
 
 A reviewer chose the Republic of the Congo for `Congo`, accepted France for `Frnace`, and marked `Atlantis` as no entity.
@@ -203,9 +203,9 @@ resolver.bulk(country).summary().ambiguous   # 0
 
 **`CorrectionsError` when the resolver opens** means that the loaded data does not have an ID in `chosen`. The error names the file and the first ten rows. If the text is a code or the exact name of one entity, it also gives the ID, for example `country/COG` for the code `CG`. If the resolver loads only part of the data on purpose, use `Corrections.from_csv(path, strict=False)`. A text with an unknown ID then has no match, and `to_review` gives it the `match_reason` `capability_unknown_entity`.
 
-**`ValueError` from `from_csv`** names the row. Two rows may give the same value and context different answers, a country may not be an ISO code, or a date may not be written as `2024-12-31`. Excel can change how dates are written when it saves a CSV. It also drops the zeros at the start of a code, so `004` becomes `4`. Import such a column as text.
+**`ValueError` from `from_csv`** names the row or the line. A quotation mark may never be closed, or stand inside a value without being written twice. Two rows may give the same value and context different answers, a country may not be an ISO code, or a date may not be written as `2024-12-31`. Excel can change how dates are written when it saves a CSV. It also drops the zeros at the start of a code, so `004` becomes `4`. Import such a column as text.
 
-**An answer is not used.** Case, extra spaces, a leading "the", quotation marks around the text and a full stop at its end do not count, unless the file also has a row with the exact text. Other differences do. If the file has different answers for "Congo" and "congo", neither applies to "CONGO", and `explain()` names the two rows. An answer for "Georgia" does not apply to "Georgia (1)", so give that text a row of its own. Check that the call has every part of the context that the row has.
+**An answer is not used.** Spaces around the text do not count. Case, extra spaces inside it, a leading "the", quotation marks around it and a full stop at its end do not count either, unless the file also has a row with the exact text. Other differences do. If the file has different answers for "Congo" and "congo", neither applies to "CONGO", and `explain()` names the two rows. An answer for "Georgia" does not apply to "Georgia (1)", so give that text a row of its own. Check that the call has every part of the context that the row has.
 
 ## See also
 

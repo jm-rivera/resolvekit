@@ -416,6 +416,9 @@ def test_lists_of_a_publisher_can_share_a_name_that_is_shared_in_both():
     one, other = ({"name": n, "shared_names": ["Asia"]} for n in ("One", "Other"))
     names = {"groups/A.0": ("ASIA",)}
     _compile(_list("A", one), _list("B", other), matchable_names=names)
+    # So is the name of the group itself.
+    asia = {"name": "Asia", "shared_names": ["Asia"]}
+    _compile(_list("A", asia), _list("B", asia), matchable_names=names)
 
 
 def test_a_refresh_keeps_shared_names(tmp_path):

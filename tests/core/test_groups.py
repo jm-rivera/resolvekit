@@ -86,6 +86,13 @@ def _keys(group, as_of=None):
         ("SSA", "World Bank", "groups/WB.Region.SSF"),
         ("LMIC", "World Bank income groups", "groups/WB.IncomeGroup.LowerMiddle"),
         ("LMICs", "WB aggregates", "groups/WB.Aggregate.LMY"),
+        ("OECD members", None, "groups/OECD"),
+        ("WHO African Region", None, "groups/WHO.Region.AFR"),
+        ("AFRO", None, "groups/WHO.Region.AFR"),
+        ("EA19", None, "groups/EU.EuroArea.EA19"),
+        ("Euro area (19)", None, "groups/EU.EuroArea.EA19"),
+        # A super-region that no region divides is also a region.
+        ("South Asia", "IHME GBD regions", "groups/IHME.Region.SAS"),
     ],
 )
 def test_group_by_name_and_source(name, source, group_id):
@@ -143,6 +150,8 @@ def test_several_groups_without_a_default_are_ambiguous():
     ("name", "publishers"),
     [
         ("South Asia", {"UN", "World Bank", "UNICEF", "UNDP", "IHME"}),
+        # A region and a super-region, in two lists of one publisher.
+        ("North Africa and Middle East", {"IHME"}),
         (
             "Latin America",
             {"UN", "World Bank", "World Inequality Database", "Maddison Project"},
@@ -281,8 +290,13 @@ def test_groups_of_a_publishers_own_line(geo, member, group_id):
 
 
 def test_a_line_code_that_is_also_a_country_code_is_ambiguous(geo):
-    with pytest.raises(AmbiguousResolutionError) as caught:
-        geo.groups(member="CHI")
+    assert any(group.publisher == "World Bank" for group in geo.groups(member="CHI"))
+    rows = [{"iso3": "CHL", "alias": "CHI"}]
+    with (
+        geo.augment(rows, link_on=["iso3"], add_aliases="alias") as own,
+        pytest.raises(AmbiguousResolutionError) as caught,
+    ):
+        own.groups(member="CHI")
     assert [one.entity_id for one in caught.value.candidates] == ["country/CHL", "CHI"]
     assert "'Channel Islands'" in (caught.value.hint or "")
 

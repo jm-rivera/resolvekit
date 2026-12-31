@@ -3,6 +3,7 @@
 import errno
 import hashlib
 import importlib.metadata
+import io
 import json
 import os
 import stat
@@ -457,6 +458,7 @@ class ArtifactFile:
 
     path: Path
     generation: FileGeneration
+    _content: bytes | None = field(init=False, default=None, repr=False, compare=False)
     _unverifiable: bool = field(init=False, default=False, repr=False, compare=False)
     # The ctime and digest of the last read.
     _hashed: tuple[int, str] | None = field(
@@ -471,6 +473,27 @@ class ArtifactFile:
     def observe(cls, path: Path) -> "ArtifactFile":
         path = path.absolute()
         return cls(path, _artifact_generation(path))
+
+    def hold(self) -> None:
+        """Keep the bytes, so that a later change to the file does not reach a reader.
+
+        Raises:
+            ValueError: The file changed since it was observed.
+        """
+        content = self.path.read_bytes()
+        self.record_digest(hashlib.sha256(content).hexdigest())
+        self._content = content
+
+    def open_text(self) -> io.TextIOBase:
+        """Open the held bytes, or the file, as UTF-8 text."""
+        if self._content is not None:
+            return io.TextIOWrapper(io.BytesIO(self._content), encoding="utf-8")
+        return self.path.open(encoding="utf-8")
+
+    def assert_readable_unchanged(self) -> None:
+        """Check what ``open_text`` reads. Held bytes cannot change."""
+        if self._content is None:
+            self.assert_unchanged()
 
     def assert_attested(self) -> None:
         """Verify the generation and any earlier attempts to consume it."""
@@ -806,6 +829,12 @@ class DataPackLoader:
             metadata_generation=metadata_generation,
             artifact_generations=tuple(artifact_generations),
         )
+        if (
+            retained_composition_cache() == "memory"
+            and loaded.artifact_path("symspell") is not None
+        ):
+            # Read again when the first spelling correction builds its index.
+            loaded.verified_artifact("symspell").hold()
         if self._validate_checksums and (
             metadata.checksums or metadata.remote_artifacts
         ):
@@ -879,18 +908,24 @@ _retained_inputs_only: ContextVar[bool] = ContextVar(
 )
 
 
-_composition_cache: ContextVar[Path | None] = ContextVar(
+# Where a retained open keeps the SQLite files that it derives. "memory" means that
+# it writes none, and reads its databases from memory where they fit.
+type CompositionCache = Path | Literal["memory"]
+
+_composition_cache: ContextVar[CompositionCache | None] = ContextVar(
     "resolvekit_retained_composition_cache", default=None
 )
 
 
-def retained_composition_cache() -> Path | None:
+def retained_composition_cache() -> CompositionCache | None:
     """Return the composed SQLite cache leased by a retained open, if any."""
     return _composition_cache.get()
 
 
 @contextmanager
-def retained_inputs_only(composition_cache: Path | None = None) -> Iterator[None]:
+def retained_inputs_only(
+    composition_cache: CompositionCache | None = None,
+) -> Iterator[None]:
     """Keep verified local metadata and derived SQLite within the retained open."""
     token = _retained_inputs_only.set(True)
     cache = _composition_cache.set(composition_cache)

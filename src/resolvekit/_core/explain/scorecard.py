@@ -10,7 +10,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from resolvekit._core.explain.events import EventType
 from resolvekit._core.explain.feature_text import describe_features
-from resolvekit._core.explain.helpers import filter_rules
+from resolvekit._core.explain.helpers import filter_rules, source_notes
 from resolvekit._core.model import (
     Candidate,
     CandidateEvidence,
@@ -169,7 +169,8 @@ class Scorecard(BaseModel):
         applied_rules: How ``min_tier``, a type preference or the first date of a
             group changed the outcome. For a result with the reason
             ``filtered_by_constraint``, also the filters that removed candidates
-            or the answer of a capability
+            or the answer of a capability. For a text without a match that is a
+            code, but is not read as one, the reason
     """
 
     model_config = ConfigDict(frozen=True)
@@ -338,6 +339,8 @@ class ScorecardBuilder:
         applied_rules = [*result._applied_rules, *result._out_of_date]
         if ReasonCode.FILTERED_BY_CONSTRAINT in result.reasons:
             applied_rules += filter_rules(trace_events or (), removed="candidates")
+        if result.status is ResolutionStatus.NO_MATCH:
+            applied_rules += source_notes(trace_events or ())
 
         answers = result._capability_answers
         normalized_text = query.normalized.normalized if query else ""

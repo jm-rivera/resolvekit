@@ -151,6 +151,8 @@ def test_the_match_can_be_added_beside_the_outputs() -> None:
             result = frame.resolvekit.add_columns("country", outputs, **options)
         assert len(caught) == 1
         assert "to='iso3' of column 'country' gives" in str(caught[0].message)
+        assert '"status"' in str(caught[0].message)
+        assert "bulk()" not in str(caught[0].message)
         for name, values in expected.items():
             column = result[name]
             if library is pd:

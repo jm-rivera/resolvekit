@@ -13,11 +13,13 @@ from contextlib import closing
 
 import pytest
 
+from resolvekit._core.sqlite_snapshot import SQLiteSnapshot
 from resolvekit._core.store._sqlite_pool import SQLitePool
 from resolvekit._core.store.composed_sqlite import (
     TemporarySQLiteEntityStore,
     _StageLock,
 )
+from resolvekit._core.store.memory_database import MemoryDatabase
 from resolvekit._core.store.sqlite import SQLiteEntityStore
 
 # Registers the shared ``test_db`` fixture in this module.
@@ -109,6 +111,18 @@ def _run_in_child(lookup, close=lambda: None) -> tuple[int | None, object]:
         if (hung := stacks.read()) or process.exitcode < 0:
             pytest.fail(f"child exited with code {process.exitcode}\n{hung}")
     return process.exitcode, results.get() if not results.empty() else None
+
+
+def test_store_in_memory_works_in_child_and_parent(
+    test_db,  # noqa: F811 (the fixture imported above)
+):
+    snapshot = MemoryDatabase.copy_of(SQLiteSnapshot.capture(test_db))
+    test_db.unlink()
+    with closing(SQLiteEntityStore(test_db, snapshot=snapshot)) as store:
+        expected = _lookups(store)
+        assert expected[1]
+        assert _run_in_child(lambda: _lookups(store), store.close) == (0, expected)
+        assert _lookups(store) == expected
 
 
 @pytest.fixture

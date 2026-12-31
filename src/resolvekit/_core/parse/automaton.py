@@ -34,7 +34,7 @@ from resolvekit._core.parse.offsets import PUNCTUATION, normalize_aligned
 from resolvekit._core.parse.readings import Reading, SourceText, without_unseen
 from resolvekit._core.parse.spelling import load_word_lists
 from resolvekit._core.store.interface import EntityStore
-from resolvekit._core.util.name_words import ABBREVIATIONS
+from resolvekit._core.util.name_words import ABBREVIATIONS, are_initials
 from resolvekit._core.util.normalization import (
     NormalizationProfile,
     fold_to_ascii,
@@ -95,6 +95,8 @@ _LANGUAGE = re.compile(
     r"|塞|重心|焉不|无伦|無倫|不惊人|不驚人|惊四|驚四"
     r"|(?<=[国國]语)文(?![学法字献]))"
 )
+# "League of Arab States (LAS)".
+_END_ACRONYM = re.compile(r"(.*\S)\s*\(([^\W\d_]{2,})\)")
 # An invisible hyphen inside a word.
 _SOFT_HYPHEN = "\u00ad"
 
@@ -429,6 +431,9 @@ class PackAutomaton:
         # The abbreviated ones among them, with their full stops, and how many
         # abbreviations each has.
         self._shortened: dict[str, tuple[str, int]] = {}
+        # Names that end in a bracket with an acronym: the name before it, the acronym,
+        # and the row.
+        before_acronym: list[tuple[str, str, int]] = []
 
         def read_names() -> Iterator[str]:
             owner_ids, row_owners = self._owner_ids, self._row_owners
@@ -463,6 +468,8 @@ class PackAutomaton:
                     self._joined.setdefault(written, []).append(
                         (value, len(row_owners))
                     )
+                if (parts := _END_ACRONYM.fullmatch(value)) and parts[2].isupper():
+                    before_acronym.append((parts[1], parts[2], len(row_owners)))
                 if not value_norm.isascii():
                     accented_rows.append(len(row_owners))
                 # Stores list the names of an entity together, so this drops most
@@ -522,6 +529,7 @@ class PackAutomaton:
         written_out = [
             (name, row) for name, stored in self._joined.items() for _, row in stored
         ]
+        written_out += self._without_acronyms(before_acronym)
         for name, row in written_out:
             if not name.isascii():
                 accented_rows.append(len(self._row_owners))
@@ -631,6 +639,24 @@ class PackAutomaton:
                 keys.add(spelled)
         return keys
 
+    def _without_acronyms(
+        self, names: list[tuple[str, str, int]]
+    ) -> Iterator[tuple[str, int]]:
+        """Yield the key and the row of each name without the acronym in its bracket.
+
+        The bracket has the initials of the name, or another name of its entity. In
+        "Caribbean & Central America (DAC)" it tells who defines the region. The text
+        without it is looked up as typed, so resolve() gives the same answer.
+        """
+        for name, acronym, row in names:
+            key = self._key(name)
+            if key in self._names or key in self._joined:
+                continue
+            owner = self._entity_ids([row])
+            owners = self._entity_ids(self._names.find(self._key(acronym)))
+            if are_initials(acronym, name) or owner[0] in owners:
+                yield key, row
+
     def _cased(self, text: str) -> str:
         return normalize_aligned(text, self._cased_profile)[0]
 
@@ -700,9 +726,9 @@ class PackAutomaton:
         # The names that another reading of the text has, as they are in it.
         written_out: dict[tuple[int, int], str] = {}
         found = {match[:2] for match in matches}
-        for reading in (source.with_and, source.seen, *source.without_hyphens):
-            if reading is None:
-                continue
+        for reading in source.others():
+            if expired():
+                break
             for match, text in self._matches_in(reading, straight, expired):
                 if match[:2] not in found:
                     found.add(match[:2])

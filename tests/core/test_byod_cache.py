@@ -544,7 +544,7 @@ class TestAtomicWrite:
         monkeypatch.setattr(build, "commit_build", publish)
 
         def build_pack():
-            rows = [{"label": "Widget"}]
+            rows = [{"id": "w1", "label": "Widget"}]
             return build.build_byod_pack(
                 records=rows,
                 schema=_simple_schema(rows),
@@ -574,7 +574,7 @@ class TestAtomicWrite:
             raise KeyboardInterrupt
 
         monkeypatch.setattr(build, "commit_build", interrupt)
-        rows = [{"label": "Widget"}]
+        rows = [{"id": "w1", "label": "Widget"}]
         with pytest.raises(KeyboardInterrupt):
             build.build_byod_pack(
                 records=rows,

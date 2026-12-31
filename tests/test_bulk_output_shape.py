@@ -11,6 +11,7 @@ from typing import Any
 import numpy as np
 import pandas as pd
 import polars as pl
+import pyarrow as pa
 import pytest
 
 import resolvekit as rk
@@ -70,6 +71,8 @@ def _message(caught: Any) -> str:
 def _cells(column: Any) -> list[Any]:
     if isinstance(column, dict):
         return list(column.values())
+    if isinstance(column, pd.Series):
+        return column.astype(object).where(column.notna(), None).tolist()
     return column.tolist() if isinstance(column, np.ndarray) else list(column)
 
 
@@ -262,6 +265,10 @@ def test_a_summary_counts_the_rows_that_nobody_asked_about_apart(
     }
     assert [row.query_text for row in result.failures] == ["Twin", "zzqq", "zzqq", None]
     assert pickle.loads(pickle.dumps(result)).summary() == result.summary()
+    # In the flat columns, a blank row is one that has no match and no text.
+    rows = result.unnest()
+    blank = [r["status"] == "no_match" and r["query_text"] is None for r in rows]
+    assert sum(blank) == 3
     shown = repr(result)
     assert "blank=3 ignored=1 corrected=1" in shown
     assert "blank: 3 | ignored: 1 | corrected: 1" in result._repr_html_()
@@ -396,6 +403,45 @@ def test_removed_arguments_name_their_replacement(birds: Resolver, name: str) ->
                 call(**{name: "null"})
 
 
+@pytest.mark.parametrize("dtype", [object, "str", "string", "category"])
+def test_the_type_of_a_pandas_column_does_not_depend_on_its_values(
+    birds: Resolver, dtype: Any
+) -> None:
+    outputs = {
+        "code": "code",
+        "chain": ["code", "size"],
+        "name": "name",
+        "id": "entity_id",
+        "tier": "match_tier",
+        "score": "score",
+    }
+
+    def schemas(rows: list[str | None]) -> tuple[pa.Schema, pa.Schema]:
+        column = pd.Series(rows, dtype=dtype)
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            added = pd.DataFrame({"q": column}).resolvekit.add_columns("q", outputs)
+        assert birds.bulk(column).to("code").dtype == added["code"].dtype
+        frames = added.drop(columns="q"), birds.bulk(column).unnest()
+        return tuple(
+            pa.Schema.from_pandas(frame, preserve_index=False).remove_metadata()
+            for frame in frames
+        )
+
+    with rk.override(birds):
+        expected = schemas(["Copper Finch", "zzqq"])
+        assert "null" not in {str(kind) for schema in expected for kind in schema.types}
+        for rows in (["zzqq"], [None, ""], []):
+            assert schemas(rows) == expected
+
+    # An attribute and a kept input can be anything.
+    assert birds.bulk(pd.Series(["zzqq"]), to="size", on_no_match="null").dtype == "O"
+    kept = birds.bulk(
+        pd.Series(["Copper Finch", True], dtype=object), to="code", on_error="keep"
+    )
+    assert kept.tolist() == ["CF", True]
+
+
 def test_a_polars_column_has_the_type_of_its_values(birds: Resolver, tmp_path) -> None:
     known, lacking, unknown = "Copper Finch", "Indigo Wren", "zzqq"
     quiet = {"on_no_match": "null", "on_no_value": "null", "on_error": "keep"}
@@ -469,8 +515,8 @@ def test_unnest_has_its_columns_for_an_empty_column(birds: Resolver) -> None:
             birds.bulk(values=something).unnest().columns
         )
         assert len(frame) == 0
-        name = "is_spelling_correction"
-        assert frame[name].dtype == birds.bulk(something).unnest()[name].dtype
+        dtypes = birds.bulk(something).unnest().dtypes
+        assert list(frame.dtypes) == list(dtypes)
 
 
 def test_a_character_that_cannot_be_encoded_affects_only_its_row(

@@ -810,9 +810,9 @@ class UnknownContextKeyError(ValueError, ResolverError):
             ResolverError.__init__(
                 self,
                 f"no data in {', '.join(map(repr, domains))} can apply context "
-                f"key(s): {unknown_str}",
-                hint=f"valid keys: {valid}. To filter on a stored attribute, use "
-                "attributes={name: value}",
+                f"key(s): {unknown_str}. To filter your own records by a column in "
+                "attrs=, use context={'attributes': {column: value}}",
+                hint=f"valid keys: {valid}",
             )
             return
         close_matches = []
@@ -832,16 +832,20 @@ class UnknownContextKeyError(ValueError, ResolverError):
         )
 
 
-def _available_hint(name: str, available: Sequence[str]) -> str:
-    """Give the names closest to *name* in any letter case, or all without one."""
+def _close_names(name: str, available: Sequence[str]) -> list[str]:
+    """Return the names closest to *name*, in any letter case."""
     by_folded: dict[str, list[str]] = {}
     for candidate in available:
         by_folded.setdefault(candidate.casefold(), []).append(candidate)
     close = difflib.get_close_matches(name.casefold(), by_folded, n=3, cutoff=0.6)
-    suggestions = [candidate for folded in close for candidate in by_folded[folded]]
-    if not suggestions:
-        return f"available: {available}"
-    return f"did you mean: {suggestions}? All names are in .available"
+    return [candidate for folded in close for candidate in by_folded[folded]]
+
+
+def _available_hint(name: str, available: Sequence[str]) -> str:
+    """Give the names closest to *name* in any letter case, or all without one."""
+    if names := _close_names(name, available):
+        return f"did you mean: {names}? All names are in .available"
+    return f"available: {available}"
 
 
 class UnknownCodeSystemError(ValueError, ResolverError):
@@ -894,13 +898,13 @@ class UnknownOutputError(ValueError, ResolverError):
     ) -> None:
         self.token = token
         self.available = available
-        if hint is None:
-            hint = _available_hint(token, available)
-        ResolverError.__init__(
-            self,
-            f"unknown output token {token!r}",
-            hint=hint,
-        )
+        message = f"unknown output token {token!r}"
+        if hint is None and (names := _close_names(token, available)):
+            hint = f"did you mean: {names}? All names are in .available"
+        elif hint is None:
+            message += f"; the outputs are {', '.join(available) or 'none'}"
+            hint = "these names are in .available. name:<language> gives a name"
+        ResolverError.__init__(self, message, hint=hint)
 
 
 @dataclass(frozen=True, slots=True)
