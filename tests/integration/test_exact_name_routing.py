@@ -1183,7 +1183,7 @@ def test_error_result_does_not_keep_the_resolver_alive(monkeypatch):
 
 @pytest.mark.parametrize("domain", ["org", "custom"])
 def test_own_codes_with_punctuation_match_as_written(domain):
-    codes = ["KE/NGO/10007", "SP.POP.TOTL", "AB C-9"]
+    codes = ["KE/NGO/10007", "SP.POP.TOTL", "AB C-9", "1.1", "11"]
     rows = [{"name": f"Record {n}", "code": code} for n, code in enumerate(codes)]
     with Resolver.from_records(
         rows, name="name", codes=["code"], domain=domain, cache=False, warm=False
@@ -1211,3 +1211,14 @@ def test_own_records_are_found_by_a_blocked_name(domain):
         missing = ["n/a", "misc", None, float("nan")]
         found = resolver.bulk(missing, to="name", on_no_match="null")
         assert list(found) == [None] * 4
+        assert resolver.snap(query="others", candidates=["Other", "None"]) is None
+
+        # In running text these are ordinary words, whoever else is asked.
+        prose = "None of the funds went to Kisumu Clinic. Other donors were late."
+        corrections = Corrections({"Zork": Reject("no place")})
+        both = resolver.variant(capabilities=[*resolver.capabilities, corrections])
+        with both:
+            assert both.resolve("Other").name == "Other"
+            for one in (resolver, both):
+                linked = [entity.surface for entity in one.parse(prose).entities]
+                assert linked == ["Kisumu Clinic"]

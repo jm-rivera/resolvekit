@@ -148,15 +148,11 @@ def is_code_of_another_place(text_norm: str, store: EntityStore) -> bool:
     """Whether an Olympic code is also a code that others use for another place.
 
     "BUR" is Burkina Faso's Olympic code and was Burma's ISO code. "CHI" is Chile's,
-    and the World Bank's code for the Channel Islands. The stored names of some
-    countries repeat the Olympic code, so every source has to leave the text alone.
-    ISO codes in force, and codes and names of the caller, keep their meaning.
+    and the World Bank's code for the Channel Islands. ISO codes in force keep their
+    meaning.
     """
-    if (
-        not store.lookup_code(OLYMPIC_SYSTEM, text_norm)
-        or store.lookup_code("iso3", text_norm)
-        or store.lookup_user_code(OLYMPIC_SYSTEM, text_norm)
-        or store.lookup_user_name_exact(text_norm)
+    if not store.lookup_code(OLYMPIC_SYSTEM, text_norm) or store.lookup_code(
+        "iso3", text_norm
     ):
         return False
     code = text_norm.upper()
@@ -168,11 +164,41 @@ def is_code_of_another_place(text_norm: str, store: EntityStore) -> bool:
     return shipped_groups().own_line(code) is not None
 
 
-def stops_source(ctx: GenerationContext, source_name: str) -> bool:
-    """Whether the gate stops a source, which the trace then says.
+def names_owner_by_olympic_code(
+    entity_id: str, text_norm: str, store: EntityStore
+) -> bool:
+    """Whether a bundled name of an entity only repeats such an Olympic code of it.
 
-    A blocklisted text such as "None" gets here if the caller has a record with that
-    name.
+    A name that the caller gave to the entity keeps its meaning.
+    """
+    return (
+        is_code_of_another_place(text_norm, store)
+        and entity_id in store.lookup_code(OLYMPIC_SYSTEM, text_norm)
+        and entity_id not in store.lookup_user_name_exact(text_norm)
+    )
+
+
+def stops_exact_source(ctx: GenerationContext, source_name: str) -> bool:
+    """Whether the gate stops a source of stored codes or names.
+
+    The trace then says so. A blocklisted text such as "None" gets here if the caller
+    has a record with that name.
+    """
+    if not short_input_blocked(ctx.query.raw_text, ctx.text_norm, ctx.context):
+        return False
+    if DEFAULT_BLOCKLIST.is_blocked(
+        ctx.query.raw_text
+    ) and ctx.store.lookup_user_name_exact(ctx.text_norm):
+        return False
+    short_input.emit_short_input(ctx, source_name)
+    return True
+
+
+def stops_source(ctx: GenerationContext, source_name: str) -> bool:
+    """Whether the gate stops a source of similar names, which the trace then says.
+
+    Exact matches leave out what the bundled data says about an Olympic code that
+    others use. A similar name is no better evidence, so these sources stop.
     """
     if is_code_of_another_place(ctx.text_norm, ctx.store):
         emit_candidate_evidence(
@@ -185,11 +211,4 @@ def stops_source(ctx: GenerationContext, source_name: str) -> bool:
             f"another place, so it needs from_system={OLYMPIC_SYSTEM!r}.",
         )
         return True
-    if not short_input_blocked(ctx.query.raw_text, ctx.text_norm, ctx.context):
-        return False
-    if DEFAULT_BLOCKLIST.is_blocked(
-        ctx.query.raw_text
-    ) and ctx.store.lookup_user_name_exact(ctx.text_norm):
-        return False
-    short_input.emit_short_input(ctx, source_name)
-    return True
+    return stops_exact_source(ctx, source_name)

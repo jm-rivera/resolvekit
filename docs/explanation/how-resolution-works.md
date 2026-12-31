@@ -32,7 +32,7 @@ rk.resolve("unknown").status  # no_match
 
 The blocklist tests the whole text, without quotation marks around it or a full stop, comma, colon or semicolon at the end, so a longer text that contains a blocked form still reaches the pipeline. `"NA"` is not on this list, because it is also the ISO code of Namibia. The geography data reads it as a missing value, so `rk.resolve("NA")` gives no match. For Namibia, pass `from_system="iso2"`. In the candidates of `snap()`, `"NA"` is Namibia.
 
-A record of your own with such a name is found by it. If your list of answers has a record "Other" or "None", `resolve()` and `bulk()` give that record for this text, with any capitals. Only your own records count then: the agencies of the bundled data that are called "Other" are left out. An alias such as "n/a" stays blocked, because a column of aliases can hold it for a missing value. `None` and NaN are missing values in any case, and a text that you add to the blocklist stays blocked.
+A record of your own with such a name is found by it. If your list of answers has a record "Other" or "None", `resolve()` and `bulk()` give that record for this text, with any capitals. Only your own records count then: the agencies of the bundled data that are called "Other" are left out. An alias such as "n/a" stays blocked, because a column of aliases can hold it for a missing value. `None` and NaN are missing values in any case, and a text that you add to the blocklist stays blocked, unless it is one of the default texts, such as "Other", which your record always answers.
 
 You can extend or replace the blocklist:
 

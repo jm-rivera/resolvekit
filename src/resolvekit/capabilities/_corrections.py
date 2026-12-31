@@ -344,7 +344,11 @@ def _read(rows: Sequence[dict[str, str]], numbers: Sequence[int]) -> list[_Row]:
     read = []
     for index, row in enumerate(rows):
         text, chosen = row.get("value", "").strip(), row.get("chosen", "")
-        place = f"row {numbers[index]}" if numbers else f"the answer for {text!r}"
+        place = (
+            f"row {numbers[index]}"
+            if numbers
+            else f"the answer for {row.get('value', '')!r}"
+        )
         if not text:
             raise ValueError(f"corrections: {place} has no text")
         if not chosen:

@@ -1559,7 +1559,7 @@ The options a resolver was opened with that apply to all its domains. `resolver.
 from resolvekit import SentinelBlocklist
 ```
 
-Immutable set of normalized forms that the resolver rejects before running the pipeline. Blocked inputs return `NO_MATCH` with reason `"sentinel_blocked"`, unless a [`Capability`](#capability) with `overrides_stored` answers for them, or a record of your own has the text as its name. `parse()` lists a blocked mention without such an answer in `dropped_spans` with the reason `sentinel`.
+Immutable set of normalized forms that the resolver rejects before running the pipeline. Blocked inputs return `NO_MATCH` with reason `"sentinel_blocked"`, unless a [`Capability`](#capability) with `overrides_stored` answers for them, or the text is one of the default ones and a record of your own has it as its name. `parse()` lists a blocked mention without such an answer in `dropped_spans` with the reason `sentinel`.
 
 The default set covers common placeholders (`"unknown"`, `"n/a"`, `"null"`, `"tbd"`, …), junk strings (`"qwerty"`, `"lorem"`, …), pure-punctuation sequences (`"---"`, `"..."`, …), and specific pure-digit strings (`"000"`, `"999"`).
 

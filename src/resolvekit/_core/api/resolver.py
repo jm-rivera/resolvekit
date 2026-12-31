@@ -494,7 +494,7 @@ class Resolver:
             query_preparer=self._query_preparer,
             prefer_group=apply_group_preference_tiebreak,
             is_blocked=self._resolve_flow.names_nothing,
-            own_names=self._resolve_flow.own_names,
+            matching_options=self._resolve_flow.matching_options,
             overrides=any(bound.capability.overrides_stored for bound in declared),
         )
         self._suggest_flow.capabilities = self._resolve_flow.capabilities
@@ -1068,7 +1068,8 @@ class Resolver:
 
         Values are read as in ``Group.contains``, and a warning names those read by
         correcting their spelling. It also names a publisher's code that another
-        member of the list has too in your own data. In the World Bank's lists, "YUG" and "SUN" mean the country that the list had on the date.
+        member of the list has too in your own data. In the World Bank's lists, "YUG"
+        and "SUN" mean the country that the list had on the date.
 
         One ``ResolvekitWarning`` counts the rows that have no group because the value was
         not recognized, could mean several places or is a line for no single country,

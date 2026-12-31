@@ -16,8 +16,10 @@ from resolvekit._core.model import (
 from resolvekit._core.store import EntityStore
 from resolvekit._packs.geo.sources._short_input import (
     OLYMPIC_SYSTEM,
+    is_code_of_another_place,
+    names_owner_by_olympic_code,
     short_input_blocked,
-    stops_source,
+    stops_exact_source,
 )
 from resolvekit._packs.geo.sources.query_shapes import wikidata_lookup_values
 from resolvekit._shared.sources import (
@@ -131,7 +133,7 @@ def find_code_owners(
     A scope that rejects its owners must not let another system reassign the code.
     When no such system owns it, the other structured code systems are searched.
     Catalogue identifiers are left out, because their word-like values can shadow
-    a real name match.
+    a real name match. So is a bundled Olympic code that others use for another place.
     """
     for spec in CODE_SYSTEMS:
         if not spec.matches(raw, norm):
@@ -139,11 +141,19 @@ def find_code_owners(
         for value in spec.lookup_values(raw, norm):
             if owners := store.lookup_code(spec.name, value):
                 return spec, [(entity_id, spec.name) for entity_id in owners]
-    return None, [
+    owners = [
         (entity_id, system)
         for entity_id, system in store.lookup_code_any(norm)
         if system in _MATCHABLE_CATCHALL_SYSTEMS
-    ] or identifier_hits(raw, store)
+    ]
+    if is_code_of_another_place(norm, store):
+        added = store.lookup_user_code(OLYMPIC_SYSTEM, norm)
+        owners = [
+            (entity_id, system)
+            for entity_id, system in owners
+            if system != OLYMPIC_SYSTEM or entity_id in added
+        ]
+    return None, owners or identifier_hits(raw, store)
 
 
 def _note_on_capitals(ctx: GenerationContext) -> str | None:
@@ -152,7 +162,10 @@ def _note_on_capitals(ctx: GenerationContext) -> str | None:
     if text.isupper() or short_input_blocked(text.upper(), ctx.text_norm, ctx.context):
         return None
     _, owners = find_code_owners(text, ctx.text_norm, ctx.store)
-    if not owners and not ctx.store.lookup_name_exact(ctx.text_norm):
+    if not owners and all(
+        names_owner_by_olympic_code(entity_id, ctx.text_norm, ctx.store)
+        for entity_id in ctx.store.lookup_name_exact(ctx.text_norm)
+    ):
         return None
     return (
         f"{text!r} is read as a code or short name only in capitals, as "
@@ -180,7 +193,7 @@ class GeoExactCodeSource(CandidateSource):
         norm_text = ctx.text_norm
         evidence: list[CandidateEvidence] = []
 
-        if stops_source(ctx, self.name):
+        if stops_exact_source(ctx, self.name):
             if trace_enabled(ctx.trace) and (note := _note_on_capitals(ctx)):
                 emit_candidate_evidence(
                     ctx.trace,

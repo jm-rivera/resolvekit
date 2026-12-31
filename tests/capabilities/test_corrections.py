@@ -342,6 +342,9 @@ def test_an_answer_is_an_id_or_a_reject():
         Corrections({"X": None})  # type: ignore[dict-item]  # invalid
     with pytest.raises(ValueError):
         Corrections({"X": " "})
+    # The two keys differ only in a space, so the error has to show it.
+    with pytest.raises(ValueError, match=r"'X'.*'X '"):
+        Corrections({"X": "a/1", "X ": "a/2"})
 
 
 @pytest.mark.parametrize(

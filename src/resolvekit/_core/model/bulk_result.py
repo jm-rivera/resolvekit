@@ -726,10 +726,11 @@ class BulkResult:
     ) -> None:
         """Write the values that need a decision to a CSV for a person to fill in.
 
-        Each distinct text, without the spaces around it, gets one row when it is ambiguous, has no match, or was
-        resolved by a match weaker than *min_tier*. With a context, each distinct
-        text and context gets one. Rows with an error, without text, or answered by
-        :class:`~resolvekit.capabilities.Corrections` are left out.
+        Each distinct text, without the spaces around it, gets one row when it is
+        ambiguous, has no match, or was resolved by a match weaker than *min_tier*.
+        With a context, each distinct text and context gets one. Rows with an error,
+        without text, or answered by :class:`~resolvekit.capabilities.Corrections` are
+        left out.
 
         The person writes an entity ID in ``chosen``, or ``IGNORE`` for a text that
         names no entity. ``Corrections.from_csv()`` reads the file.

@@ -249,13 +249,31 @@ def test_an_olympic_code_that_others_use_for_another_place_needs_its_system(
         assert geo.resolve_id(code) is None
         assert geo.bulk([code]).source[0].entity_id is None
         assert geo.resolve_id(code, from_system="ioccountrycode") == country
-        assert "ioccountrycode" in str(geo.resolve(code).explain().applied_rules)
+        # Capitals do not help, so nothing says so.
+        for text in (code, code.lower()):
+            [rule] = geo.resolve(text).explain().applied_rules
+            assert "ioccountrycode" in rule
     codes = {"GER": "country/DEU", "SUI": "country/CHE", "NED": "country/NLD"}
     assert {code: geo.resolve_id(code) for code in codes} == codes
-    with geo.augment(
-        [{"iso3": "CHL", "alias": "CHI"}], link_on=["iso3"], add_aliases="alias"
-    ) as own:
-        assert own.resolve_id("CHI") == "country/CHL"
+
+
+@pytest.mark.parametrize("country", ["CHL", "KEN"])
+@pytest.mark.parametrize(
+    ("added", "counts"),
+    [
+        ({"add_aliases": "own"}, True),
+        ({"add_codes": {"ioccountrycode": "own"}}, True),
+        ({"add_codes": {"undata": "own"}}, True),
+        # The domain geo reads no such code without from_system=.
+        ({"add_codes": {"office": "own"}}, False),
+    ],
+)
+def test_the_callers_data_decides_what_such_a_code_means(
+    geo: Resolver, country: str, added: dict[str, Any], counts: bool
+) -> None:
+    rows = [{"iso3": country, "own": "CHI"}]
+    with geo.augment(rows, link_on=["iso3"], cache=False, **added) as own:
+        assert own.resolve_id("CHI") == (f"country/{country}" if counts else None)
 
 
 def test_the_withdrawn_codes_are_those_of_iso_3166_3() -> None:

@@ -220,9 +220,9 @@ class ResolutionContext(BaseModel):
                 wanted, (str, bytes, Mapping)
             ):
                 raise ValueError(
-                    f"attributes[{name!r}] is a {type(given).__name__}, which has one "
-                    "value for each row in the context of bulk(). To accept any of "
-                    "several values, pass a list"
+                    f"attributes[{name!r}] is a {type(given).__name__}. For one value "
+                    "for each row, pass a Series or a NumPy array to bulk(). To accept "
+                    "any of several values, pass a list"
                 )
             checked[name] = _attribute_value(wanted)
         return checked
