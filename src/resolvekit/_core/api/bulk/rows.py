@@ -60,6 +60,7 @@ from resolvekit._core.model import (
 )
 from resolvekit._core.model.bulk_result import BulkResult
 from resolvekit._core.model.min_tier import winning_match
+from resolvekit._core.model.name_grammar import OutputTarget
 from resolvekit._core.model.result import Cause, MatchTier, ReasonCode
 from resolvekit._core.model.row_outcome import (
     MATCH_OUTPUTS,
@@ -146,6 +147,8 @@ def _hint_rows(hints: dict[str, Any], n: int, index: Any) -> list[dict[str, Any]
 def _extract_scalar_list(v: Any, n: int, index: Any, key: str) -> list[Any]:
     """Extract a Python list of length *n* from a per-row context value *v*.
 
+    A blank text becomes None, as a missing value does.
+
     Raises ``ValueError`` when the length differs from *n*, or the pandas index
     differs from *index*.
     """
@@ -153,7 +156,7 @@ def _extract_scalar_list(v: Any, n: int, index: Any, key: str) -> list[Any]:
     if len(values) != n:
         raise ValueError(f"context[{key!r}] length {len(values)} != {n}")
     check_same_index(v, index, f"context[{key!r}]")
-    return values
+    return [None if _is_blank(value) else value for value in values]
 
 
 def _context_columns(
@@ -313,6 +316,8 @@ def _ask_ahead(
             text = coerce_lookup_input(item)
             if text is None:
                 continue
+            if not text.strip():
+                continue
             if row_context is None:
                 rows.setdefault(text, (text, fixed_context, domains))
             else:
@@ -415,9 +420,17 @@ def _resolve_rows(
             raw_context = context | {
                 field: values[row_index] for field, values in columns.items()
             }
-            validated = coerce_context(
-                raw_context, resolver=resolver, domains=domains, deadline=deadline
-            )
+            try:
+                validated = coerce_context(
+                    raw_context, resolver=resolver, domains=domains, deadline=deadline
+                )
+            except ResolverError:
+                raise  # The message names what is wrong.
+            except ValueError as error:
+                raise ValueError(
+                    f"The context of the row at position {row_index} cannot be used: "
+                    f"{error}"
+                ) from error
             check_deadline(deadline)
             validated_key = validated._cache_key() if validated is not None else ()
             uncovered = _coverage_error(validated, resolver)
@@ -469,10 +482,11 @@ def _resolve_rows(
             if text is None:
                 indexer.append(0)
                 continue
+            blank = not text.strip()  # Such a row has no use for its context.
             row_context = fixed_context
             context_key = None
             key = text
-            if columns is not None:
+            if columns is not None and not blank:
                 row_context, context_key, uncovered = typed_context(row_index, deadline)
                 key = (text, context_key)
             prior = seen.get(key) if not fixed or type(original) is not str else None
@@ -496,7 +510,7 @@ def _resolve_rows(
                 result._cause = Cause(uncovered)
                 result._applied_rules = (f"{uncovered}.",)
             else:
-                if country_name is not None:
+                if country_name is not None and not blank:
                     assert fixed_context is not None
                     resolving_fixed_country = True
                     fixed_context = _with_resolved_country(
@@ -505,8 +519,10 @@ def _resolve_rows(
                     resolving_fixed_country = False
                     country_name = None
                     row_context = fixed_context
-                if context_key not in checked_contexts and flow.uses_context(
-                    text, from_system
+                if (
+                    not blank
+                    and context_key not in checked_contexts
+                    and flow.uses_context(text, from_system)
                 ):
                     checking_context = True
                     checked = resolver._context_checks.warn_unmatchable(
@@ -615,6 +631,17 @@ def _match_column(rows: _Rows, batch: _BulkInput, name: str) -> Any:
     return _build_typed([table[i] for i in rows.indexer], batch, MATCH_OUTPUTS[name])
 
 
+def _is_text(target: Any, resolver: Any) -> bool:
+    """Whether an output is text for every entity. An attribute can be anything."""
+    if isinstance(target, OutputSpec):
+        return True  # A chain gives every value as text.
+    if not isinstance(target, OutputTarget):
+        return False
+    if target.kind == "code":
+        return target.raw in resolver.code_systems()
+    return target.raw != "aliases"
+
+
 def _output_column(
     rows: _Rows,
     batch: _BulkInput,
@@ -668,7 +695,12 @@ def _output_column(
         if value is None and fill_value is not None and was_asked(decision):
             value = fill_value
         table.append(value)
-    column = _build_output([table[i] for i in rows.indexer], batch, kept=kept)
+    column = _build_output(
+        [table[i] for i in rows.indexer],
+        batch,
+        text=_is_text(target, resolver),
+        kept=kept,
+    )
     return column, lacking
 
 

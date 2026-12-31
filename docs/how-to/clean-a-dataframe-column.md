@@ -27,7 +27,7 @@ Given this input:
 | 1 | Cote dIvoire   | CIV  |
 | 2 | Brasil         | BRA  |
 | 3 | Germany        | DEU  |
-| 4 | n/a            | None |
+| 4 | n/a            | NaN  |
 
 `n/a` hits the sentinel blocklist and returns `None` without touching the resolution pipeline. `Brasil` is a stored Portuguese name, so it matches exactly. `Cote dIvoire` lacks its accent and apostrophe, and resolves through fuzzy matching.
 
@@ -44,7 +44,7 @@ df = pd.DataFrame({
 df["iso3"] = rk.bulk(df["country"], to="iso3")
 ```
 
-`to="iso3"` returns a `pd.Series` in the same order as the input, with `None` for any row that didn't resolve. Other valid pivots: `"iso2"`, `"name"`, `"flag"`, `"dcid"`, `"aliases"`.
+`to="iso3"` returns a `pd.Series` in the same order as the input, with a missing value for any row that didn't resolve. The column has the text dtype of your pandas version, `str` from pandas 3 and `string` before, also when no row resolved. The missing values are NaN or `pandas.NA`, so test them with `isna()`. For lists and other shapes they are `None`. Other valid pivots: `"iso2"`, `"name"`, `"flag"`, `"dcid"`, `"aliases"`.
 
 ## Call it on the column
 
@@ -99,7 +99,7 @@ to_check = df[df["status"] == "ambiguous"]
 | `"match_tier"` | the kind of match, such as `"exact_name"` or `"fuzzy"` |
 | `"is_spelling_correction"` | whether the spelling was corrected |
 
-All but `"status"` are missing in a row that gives no entity, and `fill_value` does not fill them. A code found with `from_system=` has no `"score"`, unless [`Corrections`](reconcile-a-column-with-review.md) or a capability with `overrides_stored` gave the answer. With `on_ambiguous="best"` they describe the first candidate, and the status stays `"ambiguous"`. If the loaded data has a code or attribute with one of these names, you get that. They cannot be part of a fallback list, and `rk.bulk(to=)` does not take them. For a list of entity IDs, use `[row.entity_id for row in rk.bulk(values)]`.
+All but `"status"` are missing in a row that gives no entity, and `fill_value` does not fill them. A code found with `from_system=` has no `"score"`, unless [`Corrections`](reconcile-a-column-with-review.md) or a capability with `overrides_stored` gave the answer. With `on_ambiguous="best"` they describe the first candidate, and the status stays `"ambiguous"`. A row without text has the status `"no_match"`. To leave such rows out, filter on the column that you resolved. If the loaded data has a code or attribute with one of these names, you get that. They cannot be part of a fallback list, and `rk.bulk(to=)` does not take them. For a list of entity IDs, use `[row.entity_id for row in rk.bulk(values)]`.
 
 It takes the policies, `context=` and `resolver=` too. A `LazyFrame` has no `add_columns()`, so use the expression there.
 
@@ -204,7 +204,14 @@ detail = result.unnest()
 # status, entity_id, score, pack_id, query_text, match_tier, is_spelling_correction
 ```
 
-`blank` counts the rows without text, and `ignored` the texts that [`Corrections`](reconcile-a-column-with-review.md) ignores. They are not part of `no_match`. `corrected` counts the resolved rows whose spelling was corrected, which are part of `resolved`.
+`blank` counts the rows without text, and `ignored` the texts that [`Corrections`](reconcile-a-column-with-review.md) ignores. They are not part of `no_match`. In the frame of `unnest()`, a blank row has the status `no_match` and no `query_text`, so this counts the other rows without a match:
+
+```python
+asked = detail[detail["query_text"].notna()]
+print((asked["status"] == "no_match").sum())  # 1
+```
+
+`corrected` counts the resolved rows whose spelling was corrected, which are part of `resolved`.
 
 `result.failures` gives a sub-result with the rows that were not resolved, so you can inspect or re-attempt just the misses. It leaves out blank rows and ignored texts.
 
@@ -285,6 +292,13 @@ df["city_id"] = (
 ```
 
 A context value can be a pandas `Series`, a polars `Series` or a NumPy array of the same length as the input values. A `list` is one value for every row. Rows are paired by position. If the values and the context are both pandas `Series` and their indexes differ, `bulk()` raises `ValueError`. Take both from the same frame, or pass the context column as `.to_numpy()` if the positions already match.
+
+A blank text or a missing value in the context column gives its row no constraint. A text that names no country, such as "Multilateral", is an error of its row. By default `bulk()` raises `ValueError` with the position of the row. `on_error="null"` keeps the other rows and gives this one no value. To resolve such rows without a constraint, blank the text first:
+
+```python
+donor = df["donor"].mask(df["donor"] == "Multilateral")
+df["agency_id"] = rk.bulk(df["agency"], context={"country": donor}).unnest()["entity_id"]
+```
 
 **Deduplication still applies.** The work is deduplicated on unique `(text, context)` pairs, so a 50k-row frame with 4 distinct country codes and 200 city names costs roughly 200 unique lookups, not 50 000.
 

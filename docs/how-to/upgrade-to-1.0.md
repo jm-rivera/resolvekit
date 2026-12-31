@@ -94,7 +94,9 @@ rk.download("geo.cities")
 resolver = Resolver.from_modules(module_ids=["geo.countries", "geo.cities"])
 ```
 
-`bulk(to=...)` still gives `None` for a row without a value, and now also warns once. The warning counts those rows and lists the spelling corrections and the texts read as codes. To accept a cause without the warning, set its policy to `"null"`, for example `on_no_match="null"`.
+`bulk(to=...)` still gives a missing value for a row without a value, and now also warns once. The warning counts those rows and lists the spelling corrections and the texts read as codes. To accept a cause without the warning, set its policy to `"null"`, for example `on_no_match="null"`.
+
+In pandas, the columns of text from `bulk(to=...)`, `BulkResult.to()`, `add_columns()`, `unnest()` and `group_of()` have the dtype `str`, or `string` before pandas 3. They had the dtype `object`. A missing value is now NaN or `pandas.NA`, where it was `None`. Replace `value is None` with `pd.isna(value)`. Replace `if code:` with `if pd.notna(code):`, because `if code:` is true for NaN and raises `TypeError` for `pandas.NA`. For the old column, use `column.astype(object).where(column.notna(), None)`.
 
 `resolve(to=...)`, `resolve_id()`, `require_id()` and `snap()` still give the same values, and now warn when the text was read by correcting its spelling, such as "Germny" for Germany.
 

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any, Literal, cast
+from typing import TYPE_CHECKING, Any, Literal, cast
 
 from resolvekit._core.api.output_spec import UNSET, OutputSpec
 from resolvekit._core.api.policies import (
@@ -17,6 +17,9 @@ from resolvekit._core.api.query.operation import Operation
 from resolvekit._core.api.resolver import Resolver
 from resolvekit._core.arguments import REMOVED_BULK_ARGUMENTS, refuse_arguments
 from resolvekit._core.model import ResolutionContext
+
+if TYPE_CHECKING:
+    from resolvekit._core.model.bulk_result import BulkColumn
 
 
 @dataclass(frozen=True, slots=True)
@@ -131,7 +134,7 @@ class OutputView:
     @refuse_arguments(**REMOVED_BULK_ARGUMENTS)
     def bulk(
         self,
-        values: Any,
+        values: BulkColumn,
         *,
         domain: str | list[str] | None = None,
         context: ResolutionContext | dict[str, Any] | None = None,
@@ -144,7 +147,7 @@ class OutputView:
         min_tier: MinTier | None = None,
         prefer_types: TypePreference = UNSET,
         timeout: float | None = None,
-    ) -> Any:
+    ) -> BulkColumn:
         """Resolve *values* in bulk and return the bound output of each row.
 
         The arguments are those of :meth:`Resolver.bulk`, without ``to``.

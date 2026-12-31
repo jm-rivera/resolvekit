@@ -2,7 +2,10 @@
 
 from datetime import date
 from fractions import Fraction
-from typing import Literal, assert_type
+from typing import Any, Literal, assert_type
+
+import pandas as pd
+import polars as pl
 
 import resolvekit as rk
 from resolvekit import (
@@ -69,10 +72,28 @@ def check_snap(resolver: Resolver, target: str) -> None:
 
 
 def check_columns(resolver: Resolver) -> None:
-    assert_type(resolver.bulk(["USA"]), BulkResult)
-    assert_type(rk.bulk(["USA"]), BulkResult)
+    result = resolver.bulk(["USA"])
+    assert_type(result, BulkResult[list[Any]])
+    assert_type(result.to("iso3"), list[Any])
+    assert_type(result.unnest(), list[dict[str, Any]])
+    assert_type(rk.bulk(["USA"]), BulkResult[list[Any]])
+    assert_type(rk.bulk(("USA",), to="iso3"), tuple[Any, ...])
+    assert_type(rk.bulk({"a": "USA"}, to=["iso3", "name"]), dict[Any, Any])
+    assert_type(resolver.to("iso3").bulk(["USA"]), list[Any])
     assert_type(resolver.suggest("uni"), list[SuggestionResult])
     assert_type(rk.suggest("uni"), list[SuggestionResult])
+
+
+def check_series(
+    resolver: Resolver, pandas: "pd.Series[str]", polars: pl.Series, plain: BulkResult
+) -> None:
+    assert_type(rk.bulk(pandas, to="iso3"), "pd.Series[Any]")
+    assert_type(resolver.bulk(pandas).to("iso3"), "pd.Series[Any]")
+    assert_type(rk.bulk(pandas).unnest(), pd.DataFrame)
+    assert_type(rk.bulk(polars, to="iso3"), pl.Series)
+    assert_type(rk.bulk(polars).unnest(), pl.DataFrame)
+    assert_type(plain, BulkResult[Any])
+    assert_type(plain.unnest(), Any)
 
 
 def check_facade(target: str) -> None:

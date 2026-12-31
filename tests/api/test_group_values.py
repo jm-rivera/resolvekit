@@ -31,6 +31,7 @@ from resolvekit._core.api import group_columns, group_values, groups
 from resolvekit._core.groups import catalogue, lookup
 from resolvekit._core.module_registry import get_module_path
 from resolvekit._core.store import sqlite as sqlite_store
+from resolvekit._core.util.pandas_text import text_dtype
 from resolvekit.capabilities import (
     DefaultMatching,
     ForDomain,
@@ -294,7 +295,7 @@ def test_columns_keep_their_type_index_and_name(geo):
     )
     pd.testing.assert_series_equal(
         geo.group_of(column, source=INCOME, as_of=as_of),
-        pd.Series(labels, index=column.index, name="place", dtype=object),
+        pd.Series(labels, index=column.index, name="place", dtype=text_dtype()),
     )
     assert column[africa.contains(column)].tolist() == ["Kenya", "Kenya"]
     assert africa.contains(pd.Series(["Kenya"], dtype="category")).dtype == bool
@@ -919,6 +920,8 @@ def test_every_shape_gives_the_same_answers_and_warning(geo, monkeypatch, chunk)
     def ask(call) -> tuple[list[Any], str]:
         with pytest.warns(UserWarning) as caught:
             answers = call()
+        if isinstance(answers, pd.Series):
+            answers = answers.astype(object).where(answers.notna(), None)
         return list(answers), str(caught.pop(UserWarning).message)
 
     for group in map(geo.group, ("EU", "Europe", "Upper middle income")):
@@ -968,7 +971,8 @@ def test_a_number_and_its_text_are_one_country(geo):
         found = geo.group_of(
             column, source=INCOME, as_of=["2024-01-01"] * 3, from_system="iso_numeric"
         )
-    assert found.tolist() == [None, None, LOWER]
+    assert found.isna().tolist() == [True, True, False]
+    assert found.iloc[2] == LOWER
 
 
 def test_a_category_without_rows_is_not_read(geo, matched):
