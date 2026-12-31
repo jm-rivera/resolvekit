@@ -823,6 +823,43 @@ def test_name_written_in_another_form_is_an_exact_match(bundled, text, expected)
     assert not result.is_spelling_correction
 
 
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        # An agency has the name of the country as part of its own.
+        ("Egypt*", "country/EGY"),
+        ("Peru*", "country/PER"),
+        ("South Korea*", "country/KOR"),
+        ("Egypt\u00b9", "country/EGY"),
+        ("Republic of Slovakia.", "country/SVK"),
+        ("Republic of Slovakia (a)", "country/SVK"),
+        ("Republic of Iran.", "country/IRN"),
+        ("\u53f0\u6e7e\u00b9", "country/TWN"),
+        # Without the mark, this is the code of Colombia.
+        ("CO\u00b2", None),
+    ],
+)
+def test_a_name_is_found_behind_a_mark_at_the_end(bundled, text, expected):
+    result = bundled.resolve(text)
+    assert (result.entity_id, result.query_text) == (expected, text)
+    assert bundled.bulk([text])[0].entity_id == expected
+    card = result.explain()
+    assert (card.entity_id, card.query_text) == (expected, text)
+
+
+@pytest.mark.parametrize("text", ["Kenya*", "Republic of Slovakia.", "Middle East*"])
+def test_explain_agrees_on_a_marked_name_with_match_rules(bundled, text):
+    for rules in ({"min_tier": "exact"}, {"prefer_types": "geo.region"}):
+        result = bundled.resolve(text, **rules)
+        assert result.explain().query_text == text
+
+
+def test_snap_reads_a_mark_at_the_end_as_typed(bundled):
+    names = ["Ethiopia", "Netherlands", "Ukraine"]
+    assert bundled.snap(query="Ukr.", candidates=names) == "Ukraine"
+    assert bundled.snap(query="Neth.", candidates=names) is None
+
+
 def test_brackets_that_hold_something_else_stay(bundled):
     texts = ("Kenya (2019)", "Kenya (KE2)", "Hepatitis (B)", "(1)")
     others = ("World Bank (Kenya)", "Commission europ\u00e9enne (FR)", "Kenya - Uganda")
@@ -832,7 +869,7 @@ def test_brackets_that_hold_something_else_stay(bundled):
 
 def test_own_records_keep_a_number_in_brackets() -> None:
     names = [{"name": "Kitale Clinic"}, {"name": "Voi Clinic (2)"}, {"name": "Kenya"}]
-    names.append({"name": "\uff3auri Depot"})
+    names += [{"name": "\uff3auri Depot"}, {"name": "Georgia (1)"}]
     with (
         Resolver.lite() as base,
         base.augment(
@@ -842,6 +879,8 @@ def test_own_records_keep_a_number_in_brackets() -> None:
         for text in ("Kitale Clinic (2)", "Zuri Depot (2)"):
             assert own.resolve(text).status is ResolutionStatus.NO_MATCH
         assert own.resolve("Voi Clinic (2)").match_tier is MatchTier.EXACT_NAME
+        for text in ("Georgia (1)", "Georgia (1)."):
+            assert own.resolve(text, to="name") == "Georgia (1)"
         # A name that the rows add to a bundled record does not make it their own.
         assert own.resolve("Kenya (2)").entity_id == "country/KEN"
 
