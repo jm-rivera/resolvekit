@@ -183,7 +183,7 @@ def test_a_row_without_a_trace_in_the_packs_does_not_stop_the_next_build(
     source_files(
         institutions._RETIRED_IDS_JSON,
         "{\n",
-        '{\n  "groups/EU27_2020": {"replacement": "EuropeanUnion"},\n',
+        '{\n  "groups/EU27_2007": {"replacement": "EuropeanUnion"},\n',
     )
     root = tmp_path / "packs"
     shutil.copytree(DATA_ROOT, root)

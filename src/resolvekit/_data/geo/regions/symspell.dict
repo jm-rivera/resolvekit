@@ -77,7 +77,7 @@ advanced	1
 aelc	1
 aele	1
 afghanistan	1
-africa	59
+africa	60
 africa)	1
 africa,	6
 africa, regional	1
@@ -132,7 +132,7 @@ amérique latine et les caraïbes	1
 amérique,	1
 amérique, régional	1
 ancom	1
-and	274
+and	275
 andean	3
 andean common market (ancom)	1
 andean integration group	1
@@ -278,7 +278,7 @@ caraïbes	3
 caraïbes et amérique centrale, régional	1
 caraïbes,	1
 caraïbes, régional	1
-caribbean	16
+caribbean	17
 caribbean & central america, regional	1
 caribbean community	1
 caribbean community (caricom)	1
@@ -304,7 +304,7 @@ cedeao	2
 cei	2
 celtic-biscay	1
 cemac	1
-central	106
+central	107
 central africa	2
 central africa: high income	1
 central africa: low and middle income	1
@@ -394,7 +394,8 @@ commission	1
 committee	3
 common	4
 common market for eastern and southern africa (comesa)	1
-commonwealth	3
+commonwealth	4
+commonwealth of independent states	1
 commonwealth of independent states (cis)	1
 commonwealth of independent states (cis): asia	1
 commonwealth of independent states (cis): europe	1
@@ -403,7 +404,7 @@ communauté caribéenne	1
 communauté d'afrique de l'est	1
 communauté des états indépendants	1
 communauté économique des états de l'afrique de l'ouest	1
-community	10
+community	11
 complex	1
 comunidad	4
 comunidad africana oriental	1
@@ -420,13 +421,13 @@ convention	1
 cook	1
 cook islands-niue	1
 cooperación	4
-cooperation	6
+cooperation	8
 cooperation council for the arab states of the gulf (gcc)	1
 coopération	4
 coopération économique pour l'asie-pacifique	1
 corporation	1
 corresponding	1
-council	2
+council	3
 council for mutual economic assistance (cmea)	1
 countries	25
 countries unallocated by income	1
@@ -522,7 +523,7 @@ east,	2
 east:	12
 easter	1
 easter island	1
-eastern	91
+eastern	92
 eastern africa	1
 eastern africa, regional	1
 eastern africa: high income	1
@@ -594,7 +595,8 @@ ecglc	1
 econ.	2
 econ. comm. of the great lakes countries	1
 econ. comm. of the great lakes countries (ecglc)	1
-economic	11
+economic	12
+economic and monetary community of central africa	1
 economic and monetary community of central africa (emcca)	1
 economic and monetary community of central africa (emcca), not else specified	1
 economic community of the great lakes countries	1
@@ -737,7 +739,8 @@ greenland,	1
 group	2
 group of 7	1
 guinea	3
-gulf	5
+gulf	6
+gulf cooperation council	1
 gyeongsangbuk-do	1
 gyeongsangnam-do	1
 haryana,	1
@@ -757,7 +760,7 @@ incl.	1
 including	1
 income	384
 income)	1
-independent	3
+independent	4
 independientes	1
 india	3
 india (incl. sikkim)	2
@@ -775,7 +778,7 @@ iraq	2
 iraq (central region)	1
 iraq (kurdistan region)	1
 ireland	1
-islamic	1
+islamic	2
 islamique	1
 island	13
 islands	13
@@ -1041,7 +1044,7 @@ midway	1
 midway islands	1
 miscellaneous	1
 monaco	1
-monetary	2
+monetary	3
 more	1
 more advanced developed countries and territories	1
 morocco	2
@@ -1177,7 +1180,7 @@ oecd: europe	1
 oecd: oceania	1
 oecd: western pacific	1
 oecs	1
-of	52
+of	56
 office	1
 oic	1
 okhotsk	1
@@ -1185,8 +1188,10 @@ okinawa	1
 okinawa)	1
 okinawa,	1
 on	1
-organisation	1
+organisation	3
 organisation de la coopération islamique	1
+organisation of eastern caribbean states	1
+organisation of islamic cooperation	1
 organización	1
 organización para la cooperación islámica	1
 organization	12
@@ -1376,7 +1381,7 @@ specified	2
 spécifié	2
 state	1
 state of palestine (west bank)	1
-states	22
+states	24
 states ex-yugoslavia unspecified	1
 states:	11
 strip	1

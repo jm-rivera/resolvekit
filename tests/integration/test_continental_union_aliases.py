@@ -162,6 +162,8 @@ _ALT_SPELLING_CASES = [
     ("EU27_2020", "groups/EU27_2020"),
     ("EU28", "groups/EU28"),
     ("EU27", "groups/EU27_2020"),
+    ("EU-27", "groups/EU27_2020"),
+    ("EU-28", "groups/EU28"),
     # Dotted abbreviations
     ("N.A.T.O.", "groups/NATO"),
     ("A.S.E.A.N.", "groups/ASEAN"),

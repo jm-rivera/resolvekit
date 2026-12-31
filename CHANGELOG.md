@@ -72,6 +72,8 @@
 
 **Changed behaviour.** The International Organization for Migration (IOM) and the UN Office for Project Services (UNOPS) have the type `org.institution` and are no longer parts of the UN inter-agency pooled funds. A filter on `org.government_organization` does not find them. Their IDs stay the same. Their full names match, those of IOM in English, French and Spanish. A misspelt "UNOPS" no longer matches, because the name is an acronym of a longer one.
 
+**Added.** Names of country groups: "EU-27", "EU-28" and the like, "Commonwealth of Independent States", "Gulf Cooperation Council", "Organisation of Islamic Cooperation", "Organisation of Eastern Caribbean States" and "Economic and Monetary Community of Central Africa". `resolve()` gave no match or an ambiguous result for them. `parse()` read "EU-27" as the European Union, and gives the group of 27 members.
+
 **Added.** Names of donors and agencies, such as "Gavi, the Vaccine Alliance", "African Development Bank Group", "UN Refugee Agency", "OFID", "KfW Development Bank", "Saudi Fund for Development", and "GTZ". "KfW Development Bank" used to give the New Development Bank. "BAD" and "PMA" are left out, because they have other meanings.
 
 **Changed behaviour.** The names of German states and some ordinary words no longer give an agency. "Berlin", "Hamburg" and "Sarre" were short names of the state governments, "found" of a group of German foundations, "local", "LOC", "Reg" and "MIN" of groups of authorities, and "mess", "mare" and "invent" of a Greek, a Portuguese and a British body. They do not match with the country in the context either. "1" is no longer a name of 25 Brazilian ministries. "Land Berlin", "Free and Hanseatic City of Hamburg" and "Land de Sarre" match.
