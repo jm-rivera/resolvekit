@@ -19,6 +19,9 @@ BODIES = {
     "ECOWAS": "undata-geo/G00500250",
     "COMESA": "undata-geo/G00500159",
     "GCC": "undata-geo/G00500180",
+    "Gulf Cooperation Council": "undata-geo/G00500180",
+    "Commonwealth of Independent States": "undata-geo/G00500160",
+    "Organisation of Islamic Cooperation": "undata-geo/G00500460",
     "West African Economic Community": "undata-geo/G00500560",
     "Development Assistance Committee (DAC)": "undata-geo/G00500200",
 }

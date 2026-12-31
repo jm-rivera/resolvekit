@@ -1,6 +1,7 @@
 # Spanish and French names of organizations and groups that data often writes so. The
 # first name in each language is the one that to="name:fr" gives. An English name is here
-# only where the list of the source has just an acronym or adds one to the name.
+# only where the list of the source has just an acronym, adds one to the name, or lacks
+# a form that tables use, such as "EU-27".
 #
 # The names are labels, short names and aliases of the Wikidata item beside each ID
 # (https://www.wikidata.org/, CC0 1.0). A name from elsewhere has its source in a comment.
@@ -67,6 +68,18 @@ names:
   groups/EEA:  # European Economic Area, Q8932
     es: [Espacio Económico Europeo, EEE]
     fr: [Espace économique européen, EEE]
+  # The European Union by its number of members, as in groups/EU.Composition.yaml. Not
+  # "EU 27" with a space, because parse() would link "EU 15" in "gave the EU 15 million".
+  groups/EU27_2020:
+    en: ["European Union (27 members, post-Brexit)", EU-27]
+  groups/EU28:
+    en: ["European Union (28 members, 2013–2020)", EU-28]
+  groups/EU25:
+    en: ["European Union (25 members, 2004–2007)", EU-25]
+  groups/EU15:
+    en: ["European Union (15 members, 1995–2004)", EU-15]
+  groups/EU12:
+    en: ["European Union (12 members, 1986–1995)", EU-12]
   groups/Eurozone:  # eurozone, Q8268
     es: [Eurozona]
     fr: [Zone euro]
@@ -95,18 +108,27 @@ names:
     es: [Comunidad del Caribe]
     fr: [Communauté caribéenne]
   undata-geo/G00500160:  # Commonwealth of Independent States, Q7779
+    en: [Commonwealth of Independent States]
     es: [Comunidad de Estados Independientes, CEI]
     fr: [Communauté des États indépendants, CEI]
   undata-geo/G00500180:  # Cooperation Council for the Arab States of the Persian Gulf, Q217172
+    en: [Gulf Cooperation Council]
     es: [Consejo de Cooperación para los Estados Árabes del Golfo]
     fr: [Conseil de coopération du Golfe, CCG]
+  # Central African Economic and Monetary Community. The name is the one in groups/CEMAC.yaml.
+  undata-geo/G00500220:
+    en: [Economic and Monetary Community of Central Africa]
   undata-geo/G00500250:  # Economic Community of West African States, Q193272
     es: [Comunidad Económica de Estados de África Occidental, CEDEAO]
     fr: ["Communauté économique des États de l'Afrique de l'Ouest", CEDEAO]
   undata-geo/G00500290:  # European Free Trade Association, Q166546
     es: [Asociación Europea de Libre Comercio, AELC]
     fr: [Association européenne de libre-échange, AELE]
+  # Organisation of Eastern Caribbean States. The name is the one in groups/OECS.yaml.
+  undata-geo/G00500450:
+    en: [Organisation of Eastern Caribbean States]
   undata-geo/G00500460:  # Organisation of Islamic Cooperation, Q47543
+    en: [Organisation of Islamic Cooperation]
     es: [Organización para la Cooperación Islámica, OCI]
     fr: [Organisation de la Coopération Islamique, OCI]
   undata-geo/G00500500:  # South Asian Association for Regional Cooperation, Q145700
