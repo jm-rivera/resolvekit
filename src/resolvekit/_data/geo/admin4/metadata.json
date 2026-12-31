@@ -35,14 +35,14 @@
   "remote_artifacts": {
     "sqlite": {
       "url": "https://github.com/jm-rivera/resolvekit/releases/download/data-v2026.12/geo-admin4-entities.sqlite.gz",
-      "sha256": "8f57392a42e3d529325a2fd12cb30ccc49ee6126b83b9be498d9cbd5d7115a7d",
-      "gz_sha256": "7f9235b9ade94e7345ac6dc39595835ac0db966c955763c12f6329ed8f9035f0",
+      "sha256": "cbaef1362712d13eade5cb7e1467d10556c360cd0458b15e161a6f94d433833c",
+      "gz_sha256": "3f9c839ef2e26a36310a876c9bcbb2dcac14736d6428d847e50086192b8343c9",
       "size_mb": 444.31
     },
     "symspell": {
       "url": "https://github.com/jm-rivera/resolvekit/releases/download/data-v2026.12/geo-admin4-symspell.dict.gz",
-      "sha256": "07dab2c3793a07a0be5c6c10ec4774312cc47e2b884060b339dbd56b25868d7e",
-      "gz_sha256": "0d438fd57df1d46f792d56985d5e881ae1dd7ca51fefc9906b4a5944065962cf",
+      "sha256": "9655316427f4e5a053fbcc56019c0f924185f6821f748d38431e6f341e430b80",
+      "gz_sha256": "a464e75997fa274cb619f95570827211ba554d2e536f2cd1bd5a1cd3b202102a",
       "size_mb": 4.74
     }
   },
@@ -56,7 +56,7 @@
   "allow_new_entities": false,
   "quality_metrics": {
     "entity_count": 293306,
-    "names_count": 360142,
+    "names_count": 360150,
     "canonical_placeholder_count": 0,
     "codes_count": 742031,
     "relations_count": 642259,
