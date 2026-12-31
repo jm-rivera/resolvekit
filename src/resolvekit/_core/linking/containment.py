@@ -9,6 +9,10 @@ within Northern America. ``Resolver.within`` walks down from a container and
 from resolvekit._core.store import EntityStore
 
 COUNTRY_TYPE = "geo.country"
+# Links a place to its country in the data packs that must be downloaded. The areas in
+# between are in several packs, and some may not be loaded. A walk without a limit on
+# its depth follows these links besides ``contained_in``.
+COUNTRY_RELATION = "in_country"
 # No record of these types stands for a country group. A group can define such a
 # region, which stays a place.
 PLACE_TYPES = frozenset(

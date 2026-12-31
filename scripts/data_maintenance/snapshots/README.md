@@ -47,6 +47,30 @@ codes stay unchanged. Normalize the full country tier together, then compute
 region scores from distinct reachable countries with the existing builder.
 A region without a country signal receives the builder's zero score.
 
+`place-ranks-2026-12.csv.gz` has the Wikidata sitelink count of each city and
+administrative area of the optional packs, or its population if it has no count. The
+populations are the latest `Count_Person` of public Data Commons. Both were read on
+31 December 2026. `replay_remote` turns them into prominence with
+`compute_place_prominence`. A place with neither gets 0.
+The count belongs to the Wikidata item of the ID or of the Wikidata code, or to the item
+that this one was merged into. 6,049 places have neither ID nor code. Theirs comes from
+the item with the same FIPS code (P774, P882) or NUTS code (P605), and for Prague,
+Innsbruck and Klagenfurt from the item of the city. Two records of
+one item and one name, such as `geoId/0613077` and `wikidataId/Q2050926` for
+Chilcoot-Vinton, are the same place. 3,036 of them have the count 0, so that the record
+with the official code ranks above its double, or for merged items the record of the
+item that remains.
+
+`place-names-2026-12.csv.gz` has 13,583 Wikidata labels, read on 31 December 2026,
+that `replay_remote` adds as aliases to the places of the optional packs. 8,675 are
+the English label of a place that lacked it, such as "Lombardy". The others are the
+label in an official language of the country, where the packs had that name for
+another place only. "القاهرة" was the name of a village in Yemen and not of Cairo.
+Labels with brackets are left out.
+
+`replay_remote` also links each place to its country with `in_country`, as
+`builder/country_links.py` derives it from the `contained_in` links of all packs.
+
 The seven compatibility spellings lost during the preceding refresh are
 nonpreferred aliases. The revised French spelling remains available. US-GU
 is also indexed as an ISO subdivision code.
@@ -84,8 +108,9 @@ issuer and share-class identities.
 
 From this checkout, use the same uv-managed Python 3.12.14 on Linux as CI
 (SQLite 3.53.1). The replay verifies the compressed and unpacked October
-inputs, applies the territory migration, both label passes and the inventory,
-rebuilds the search indexes and compares every output with package metadata.
+inputs, applies the territory migration, both label passes and the inventory, and
+adds the names, country links and prominence of places. It rebuilds the search
+indexes and compares every output with package metadata.
 It creates a **new** cache directory only on success.
 
 The replay needs the IDs of countries and continental unions as owners of

@@ -238,7 +238,7 @@ result.candidates[0].entity_id     # org/oecd:agency:HRV:29
 
 *Added in v0.1.3.*
 
-When two candidates have similar feature scores, a prominence difference in the data can tip the decision toward resolved. "Paris" without context would otherwise tie or produce ambiguity between Paris, France and Paris, Texas; with the remote geo data loaded (admin1 through cities), the city-level prominence score — derived from Data Commons population counts — gives Paris, France a gap wide enough to resolve cleanly.
+When two candidates have similar feature scores, a prominence difference in the data can tip the decision toward resolved. "Paris" without context would otherwise tie or produce ambiguity between Paris, France and Paris, Texas; with the remote geo data loaded (admin1 through cities), the city-level prominence score — the number of Wikipedia and other Wikimedia pages about the city, or an estimate from its population — gives Paris, France a gap wide enough to resolve cleanly.
 
 This only affects cases where one candidate is substantially more prominent than the rest. Names whose candidates still score close together — "Congo" (two countries, at 0.941 and 0.934), "Springfield" (many US cities with no dominant one) — stay `AMBIGUOUS` regardless. The behavior is:
 
@@ -246,7 +246,7 @@ This only affects cases where one candidate is substantially more prominent than
 - **Genuinely ambiguous names stay `AMBIGUOUS`** — prominence doesn't force a wrong answer; it only resolves when the gap is real.
 
 !!! note
-    Prominence-based resolution of city names like "Paris" requires the remote geo data packs. Call `rk.download("geo.cities")` once and use `Resolver.from_modules(module_ids=["geo.countries", "geo.cities"])`. Country-level prominence is part of the bundled data.
+    Prominence-based resolution of city names requires the remote geo data packs. Download each pack once, for example with `rk.download("geo.cities")`, or all of them with `rk.download_all()`. `geo.cities` has most cities, such as London. Some large ones, such as Paris and Munich, are stored as administrative areas, in `geo.admin1` to `geo.admin5`. Country-level prominence is part of the bundled data.
 
 ## The explain() scorecard
 

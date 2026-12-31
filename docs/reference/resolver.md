@@ -762,7 +762,7 @@ except EntityNotFoundError:
 
 ### `within(container, *, entity_type=None, recursive=True, max_depth=None, as_of=None, to=None)`
 
-Walk the containment graph and return entities geographically contained in `container`. A territory is within its sovereign's country, but it does not inherit that country's regions, unions or statistical groups. Guam is within the United States and Micronesia. It is not within Northern America. `within("EU", entity_type="geo.country")` returns the 27 member states. The container itself is not in the result.
+Walk the containment graph and return entities geographically contained in `container`. Without a limit on the depth, the walk follows `in_country` links too, so a country has its cities when the areas in between are not loaded. A territory is within its sovereign's country, but it does not inherit that country's regions, unions or statistical groups. Guam is within the United States and Micronesia. It is not within Northern America. `within("EU", entity_type="geo.country")` returns the 27 member states. The container itself is not in the result.
 
 **Parameters**
 

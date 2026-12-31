@@ -22,14 +22,14 @@ resolvekit ships with two classes of modules:
 | Module | Installed size |
 |---|---|
 | `geo.admin1` | 12 MB |
-| `geo.admin2` | 100 MB |
-| `geo.admin3` | 162 MB |
-| `geo.admin4` | 382 MB |
-| `geo.admin5` | 10 MB |
-| `geo.cities` | 156 MB |
+| `geo.admin2` | 112 MB |
+| `geo.admin3` | 186 MB |
+| `geo.admin4` | 449 MB |
+| `geo.admin5` | 12 MB |
+| `geo.cities` | 177 MB |
 
 !!! warning "Heads up"
-    `geo.admin2` through `geo.admin4` together exceed 600 MB. Download only the levels you actually query. If you only need country-level geo, use [`Resolver.lite()`](#resolverlite-for-small-footprint) and skip all six remote packs entirely.
+    `geo.admin2` through `geo.admin4` together exceed 700 MB. Download only the levels you actually query. If you only need country-level geo, use [`Resolver.lite()`](#resolverlite-for-small-footprint) and skip all six remote packs entirely.
 
 ## Development finance catalogue
 

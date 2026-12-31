@@ -121,7 +121,7 @@ resolvekit ships 16 modules across two domains:
 | `geo.admin3` | `geo.admin3` | Third-level |
 | `geo.admin4` | `geo.admin4` | Fourth-level |
 | `geo.admin5` | `geo.admin5` | Fifth-level |
-| `geo.cities` | `geo.city` | Populated places (156 MB download) |
+| `geo.cities` | `geo.city` | Populated places (177 MB on disk) |
 
 `geo.region` and `geo.subregion` are distinct entity types. A `geo.subregion` is a sub-region of UN M.49. A `geo.region` is another area that the
 UN, the World Bank or the OECD uses in its statistics: an aggregate such as "Africa, regional" or
@@ -266,7 +266,7 @@ one. For recipes, see
 
 The graph drives three features:
 
-- **Containment queries** — `Resolver.within()` walks `contained_in` edges to
+- **Containment queries** — `Resolver.within()` walks `contained_in` and `in_country` edges to
   return every entity inside a region, continent, or UN M.49 sub-region; see
   [List entities in a region](../how-to/list-entities-in-a-region.md).
 - **Free-text extraction** — `rk.parse()` and `rk.parse_bulk()` scan text and

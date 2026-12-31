@@ -14,8 +14,16 @@ from contextlib import closing
 from pathlib import Path
 from urllib.request import urlopen
 
+from resolvekit._core.linking.containment import COUNTRY_RELATION
+from resolvekit._core.util.normalization import TextNormalizer
+from resolvekit._packs.geo.pack import GEO_NORMALIZATION_PROFILE
+from resolvekit.builder.country_links import country_links
+from resolvekit.builder.sources.datacommons.geo.prominence import (
+    compute_place_prominence,
+)
 from resolvekit.builder.sqlite import (
     SCHEMA_SQL,
+    build_symspell_dictionary,
     copy_subset_to_datapack,
     rebuild_fts,
 )
@@ -50,6 +58,92 @@ def verified_hash(database: Path, module: str) -> str:
     if hashlib.sha256("\n".join(ids).encode()).hexdigest() != IDS_SHA256[module]:
         raise ValueError(f"The IDs of {module} differ from the reviewed inventory")
     return sha256_file(database)
+
+
+def place_signals() -> tuple[dict[str, int], dict[str, float]]:
+    """Return the sitelinks and the populations of the rank snapshot."""
+    populations: dict[str, float] = {}
+    sitelinks: dict[str, int] = {}
+    with gzip.open(
+        SNAPSHOTS / "place-ranks-2026-12.csv.gz", "rt", encoding="utf-8"
+    ) as file:
+        for row in csv.DictReader(file):
+            if row["sitelinks"]:
+                sitelinks[row["entity_id"]] = int(row["sitelinks"])
+            else:
+                populations[row["entity_id"]] = float(row["population"])
+    return sitelinks, populations
+
+
+def place_names() -> list[dict[str, str]]:
+    """Return the rows of the name snapshot."""
+    with gzip.open(
+        SNAPSHOTS / "place-names-2026-12.csv.gz", "rt", encoding="utf-8"
+    ) as file:
+        return list(csv.DictReader(file))
+
+
+def add_names(database: Path, rows: list[dict[str, str]]) -> None:
+    """Add as aliases those of *rows* whose place is in *database*."""
+    normalize = TextNormalizer(GEO_NORMALIZATION_PROFILE).normalize
+    with closing(sqlite3.connect(database)) as db, db:
+        ids = {key for (key,) in db.execute("SELECT entity_id FROM entities")}
+        db.executemany(
+            "INSERT INTO names VALUES (?, 'alias', ?, ?, ?, '', 0)",
+            [
+                (row["entity_id"], row["name"], normalize(row["name"]), row["lang"])
+                for row in rows
+                if row["entity_id"] in ids
+            ],
+        )
+
+
+def store_prominence(
+    database: Path, *, sitelinks: dict[str, int], populations: dict[str, float]
+) -> None:
+    """Replace the prominence of every place in *database*."""
+    with closing(sqlite3.connect(database)) as db, db:
+        ids = [key for (key,) in db.execute("SELECT entity_id FROM entities")]
+        prominence = compute_place_prominence(
+            ids, sitelinks=sitelinks, populations=populations
+        )
+        db.executemany(
+            """UPDATE entities
+               SET attrs_json = json_set(coalesce(attrs_json, '{}'), '$.prominence', ?)
+               WHERE entity_id = ?""",
+            [(prominence[key], key) for key in ids],
+        )
+
+
+def link_countries(databases: list[Path], countries: Path) -> None:
+    """Link every place of *databases* to its country."""
+    parents: dict[str, list[str]] = {}
+    for database in databases:
+        with closing(sqlite3.connect(database)) as db:
+            for place, parent in db.execute(
+                "SELECT entity_id, target_id FROM relations"
+                " WHERE relation_type = 'contained_in'"
+            ):
+                parents.setdefault(place, []).append(parent)
+    with closing(sqlite3.connect(countries)) as db:
+        ids = {
+            key
+            for (key,) in db.execute(
+                "SELECT entity_id FROM entities WHERE entity_type = 'geo.country'"
+            )
+        }
+    for database in databases:
+        with closing(sqlite3.connect(database)) as db, db:
+            places = [key for (key,) in db.execute("SELECT entity_id FROM entities")]
+            db.executemany(
+                "INSERT INTO relations VALUES (?, ?, ?, NULL, NULL)",
+                [
+                    (place, COUNTRY_RELATION, country)
+                    for place, country in country_links(
+                        places, parents=parents, countries=ids
+                    )
+                ],
+            )
 
 
 def replay(destination: Path, inputs: Path | None = None) -> None:
@@ -128,8 +222,19 @@ def replay(destination: Path, inputs: Path | None = None) -> None:
         with gzip.open(subset, "wt", encoding="utf-8") as stream:
             json.dump(plan, stream)
         apply(stage, subset)
+        link_countries(
+            [stage.joinpath(*m.split("."), "entities.sqlite") for m in assets],
+            stage / "geo" / "countries" / "entities.sqlite",
+        )
+        sitelinks, populations = place_signals()
+        names = place_names()
         for module in assets:
             folder = stage.joinpath(*module.split("."))
+            database = folder / "entities.sqlite"
+            store_prominence(database, sitelinks=sitelinks, populations=populations)
+            add_names(database, names)
+            rebuild_fts(database)
+            build_symspell_dictionary(database, folder / "symspell.dict")
             meta = DATA.joinpath(*module.split("."), "metadata.json")
             published = json.loads(meta.read_bytes())
             for kind, filename in {
