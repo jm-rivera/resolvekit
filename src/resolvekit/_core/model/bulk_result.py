@@ -688,7 +688,7 @@ class BulkResult(Generic[_Shape]):  # noqa: UP046 - the default needs Python 3.1
         ``query_text``, ``match_tier``, ``is_spelling_correction`` and
         ``match_reason``. The tier is ``None`` for a row that was not resolved.
         ``match_reason`` is the reason code of every row, such as
-        ``capability_match`` for an answer from ``Corrections``. An error can have
+        ``capability_match`` for an answer from ``Corrections``. A row can have
         several, separated by ``"; "``. A row that
         :meth:`summary` counts as ``blank`` has the status ``no_match`` and no
         ``query_text``.

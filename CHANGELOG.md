@@ -30,9 +30,9 @@
 
 **Fixed.** `parse()` links Africa, Asia, Europe and the other continents when `entity_types` in the context names `geo.continent`. It never did. Without that it still leaves them out, and the guide now says so.
 
-**Added.** `BulkResult.unnest()` has the column `match_reason`, with the reason code of each row. An answer from `Corrections` reads `capability_match`. Its `match_tier` is `exact_code`, as for a code in the text.
+**Added.** `BulkResult.unnest()` has the column `match_reason`, with the reason code of each row. An answer from `Corrections` reads `capability_match`, or `capability_rejected` for a text marked `IGNORE`. Its `match_tier` is `exact_code`, as for a code in the text.
 
-**Fixed.** `Corrections.to_csv()` keeps every column of the file that `from_csv()` read, such as the name of the reviewer. It wrote only the columns that `from_csv()` reads, so writing over the review file lost the others.
+**Fixed.** `Corrections.to_csv()` keeps every column of the file that `from_csv()` read, such as the name of the reviewer. It wrote only the columns that `from_csv()` reads, so writing over the review file lost the others. A file of `Crosswalk.to_csv()` keeps its added columns too, with `chosen` in place of `entity_id`, and a note or context column added to it now counts.
 
 **Changed behaviour.** The text of `UnknownCodeSystemError` and `UnknownOutputError` names what was probably meant, so that a log line shows it: "ISO3" and "alpha3" suggest `iso3`, and "country_code" suggests `iso3` and `iso2`. The names were only in `.hint`, or missing.
 
@@ -40,7 +40,7 @@
 
 **Fixed.** A result with the status `error` prints its reason, such as `timeout`, and `Resolver.profile` can be pickled. The warning of `bulk(to=, on_error="warn")` counts the rows that ran out of time apart from other errors. The guide to cleaning a column recommends that setting for `timeout=`. It recommended `"null"`, which gives no warning.
 
-**Removed.** `python -m resolvekit.evals check` has no `--baseline`. It required that every case passes, as `check` does without it, so it failed a report against itself. `compare baseline.json candidate.json` fails only if a case got worse.
+**Removed.** `python -m resolvekit.evals check` has no `--baseline`. It required that every case passes, as `check` does without it, so it failed a report against itself. `compare baseline.json candidate.json` allows cases that failed before.
 
 **Fixed.** `print()` of an evaluation report or comparison lists the expected IDs that the data lacks, for which `assert_passed()` and `assert_no_regressions()` refuse it. The error for reports with different contracts names the arguments and a case, such as `min_tier`, in place of "options".
 
