@@ -36,7 +36,7 @@
     "sqlite": {
       "url": "https://github.com/jm-rivera/resolvekit/releases/download/data-v2026.12/geo-admin1-entities.sqlite.gz",
       "sha256": "b72618fe81c86dfce632b0b759cef0370aac7ba9bb35b2341abd2e7f2a4955f5",
-      "gz_sha256": "41b2a546262876879dfa4898d6f0f70b859720b27632ec605aea649bed45a606",
+      "gz_sha256": "669742f03dbb33b77a3bcd979d30c25dfb6d4c5ea7d732231bf25f19eb764942",
       "size_mb": 11.55
     },
     "symspell": {

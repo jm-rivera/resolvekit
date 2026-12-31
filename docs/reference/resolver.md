@@ -892,7 +892,7 @@ Resolver.lite().domains   # ['geo']
 ```python
 r = Resolver.auto()
 r.info.data_version         # "2026.12"
-r.info.resolvekit_version   # "0.1.14"
+r.info.resolvekit_version   # "1.0.0"
 r.info.data_versions        # {"geo": {"geo.countries": {"data_version": "2026.12", ...}}}
 r.info.domains              # ("geo", "org")
 r.info.closed               # False

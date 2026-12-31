@@ -57,7 +57,7 @@ for name, old in before.items():
 | A FIPS 10-4 code that is no ISO code, such as "SW" or "WA" | The country, here Sweden or Namibia | No match. Pass `from_system="fips104"` |
 | An organization, such as "UNICEF" or "GAVI" | One of several records for it, or an ambiguous result | Its only record, often with another ID |
 | "EU Institutions" or "European Commission" | `DAC/EUInstitutions` or an agency | `EuropeanUnion`, which has the donor code 918 |
-| `domain="org"`, or `entity_type="org"` in `suggest()`, with "NATO", "UN" or another body with member countries | Other organizations, or no match | The body, such as `groups/NATO`. Its ID has not changed. A resolver opened with `domains=["org"]` does not load these bodies: name `geo.continental_unions` and `geo.regions` in `from_modules()` |
+| `domain="org"`, or `entity_type="org"` in `suggest()`, with "NATO", "UN" or another body with member countries | `ValueError` from `resolve()` of the default resolver. With `routing_mode="explicit"` or in `suggest()`, other organizations or no match | The body, such as `groups/NATO`. Its ID has not changed. A resolver opened with `domains=["org"]` does not load these bodies: name `geo.continental_unions` and `geo.regions` in `from_modules()` |
 | `entity_types=["geo.organization"]` in `context=`, with a list of countries such as "Least Developed Countries", "Africa (DAC)" or a World Bank income group | The list, such as `groups/UN.LDC` | No match. Lists have the type `geo.region`, which also accepts bodies such as ECOWAS and the UN |
 | The `entity_type` of ECOWAS, CARICOM and 34 other bodies in published statistics | `geo.region` | `geo.organization`. `suggest()` with `entity_type="geo.region"` leaves them out |
 | "NATO" with `domain="org"`, when you load your own organizations with that domain beside the bundled `geo` data | Your record called NATO, or no match | `groups/NATO`, also if one of your records has the name. To search your records alone, load them with a domain of their own, such as `domain="suppliers"`, and pass that |
@@ -173,6 +173,8 @@ These lists have other members:
 | The modules `org.providers` and `org.lenders` | `org.institutions` |
 | The types `org.development_finance_provider` and `org.lending_entity` in `context=` or `entity_type=` | `org.institution` |
 | `Resolver.from_modules(domains=...)` | `module_ids=` with only the modules that you want |
+| `Resolver.from_datapacks(domains=...)` | Pass only the paths of the packs that you want |
+| `RefinementHint` and `RoutingMode` in `resolvekit.types` | Leave them out. No result or argument uses them |
 | `resolvekit.diagnostics` | `resolver.diagnostics` |
 | `from resolvekit.core.model import SuggestionResult`, or any other import from `resolvekit.core` | `from resolvekit.types import SuggestionResult`. Errors are in `resolvekit.errors` |
 

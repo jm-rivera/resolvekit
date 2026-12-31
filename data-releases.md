@@ -362,9 +362,9 @@ uv run python -m scripts.data_maintenance.check_dfo_geography ../apis
     git checkout main
     git merge --ff-only origin/main
     git merge-base --is-ancestor "$RELEASE_HEAD" HEAD
-    uv run python -c "import pathlib, tomllib; assert tomllib.loads(pathlib.Path('pyproject.toml').read_text())['project']['version'] == '0.1.14'"
-    git tag v0.1.14
-    git push origin v0.1.14
+    uv run python -c "import pathlib, tomllib; assert tomllib.loads(pathlib.Path('pyproject.toml').read_text())['project']['version'] == '1.0.0'"
+    git tag v1.0.0
+    git push origin v1.0.0
     ```
 
 ## Verify it worked

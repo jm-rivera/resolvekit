@@ -50,7 +50,7 @@
     "sqlite": {
       "url": "https://github.com/jm-rivera/resolvekit/releases/download/data-v2026.12/geo-cities-entities.sqlite.gz",
       "sha256": "60c342ce5c7adf991aa541996d577ce3de1cfd60fa005328258c6a031942a123",
-      "gz_sha256": "a599d3431d404c1615f4466164a0c3a61206af838d9681db91cc90ab49430b0d",
+      "gz_sha256": "2b2a0c3c273053090f0320d224174f105edcf0c5c6d6a3096f1e59ad5b707907",
       "size_mb": 153.57
     },
     "symspell": {

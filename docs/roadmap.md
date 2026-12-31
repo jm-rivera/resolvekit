@@ -2,7 +2,7 @@
 
 resolvekit is an offline-first library for resolving messy place and organization strings to canonical entity IDs. It runs with no network call, no API key, and no rate limit: the country tier ships in the wheel, and deeper geographic tiers download on demand from a pinned data release. [Stability](reference/stability.md) lists what can change in a release.
 
-Buckets are versions, not dates. Items move between buckets as beta feedback comes in — [issues](https://github.com/jm-rivera/resolvekit/issues) are the right place to push on priorities.
+Buckets are versions, not dates. Items move between buckets as feedback comes in — [issues](https://github.com/jm-rivera/resolvekit/issues) are the right place to push on priorities.
 
 ## Now (1.0)
 
@@ -84,7 +84,7 @@ Highest-leverage deferred items:
 ## Exploring
 
 - List-to-list `match()` — correspondence between two arbitrary string lists; `snap()` and `resolve()` cover the single-value case, but demand for the list-alignment form is unvalidated.
-- Reverse geocoding — coords-to-entity via a spatial index over stored centroids; fits the offline lane, but unproven that beta users need it over name/code resolution.
+- Reverse geocoding — coords-to-entity via a spatial index over stored centroids; fits the offline lane, but unproven that users need it over name/code resolution.
 - Native polars plugin expression — a Rust extension expression for lazy/streaming plans instead of the current Python-level `bulk()` wrap.
 - Memory-bounded streaming `bulk()` — chunk-aware resolution for dense-cardinality frames in constrained environments.
 - OpenRefine Reconciliation API endpoint — an HTTP wrapper implementing the W3C reconciliation spec; a how-to exists, but shipping a service is a scope question.
