@@ -97,6 +97,7 @@ def test_table_labels_do_not_resolve(resolvers: dict[str, Resolver]) -> None:
         # Two countries, one of which has the words of both.
         ("geo", "Sudan, South Sudan", "country/SSD"),
         ("geo", "Guinea; Equatorial Guinea", "country/GNQ"),
+        ("geo", "DR Congo; Congo", "country/COD"),
         # Without the form, the text is a misspelt name of a group.
         (
             "geo",
@@ -162,8 +163,17 @@ def test_a_partial_name_is_listed_and_does_not_match(
         ),
         # "Asa" is a misspelt "Asia", and no legal form.
         ("geo", "MDG Region: Southern Asa", "undata-geo/G01100250"),
-        # The text is the name twice.
+        # The text gives one owner twice.
         ("geo", "Luxembourg, Luxembourg", "country/LUX"),
+        ("geo", "Gambia, The Gambia", "country/GMB"),
+        ("geo", "Germany, Federal Republic of Germany", "country/DEU"),
+        ("org", "Samsung Electronics (Samsung)", "figi/BBG001S6K037"),
+        # "National" is also in the part of the name that is left out.
+        (
+            "org",
+            "National Library of Medicine",
+            "dc/s/UsNationalInstitutesOfHealthNationalLibraryOfMedicine",
+        ),
         # The last word may be cut short after another one.
         ("geo", "New Zeal", "country/NZL"),
         # Short forms are stored as names.

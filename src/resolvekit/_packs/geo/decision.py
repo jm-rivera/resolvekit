@@ -21,6 +21,7 @@ from resolvekit._core.store import EntityStore
 from resolvekit._core.util.name_words import (
     adds_legal_form,
     ends_in_name,
+    identifies_once_or_twice,
     identifies_owner,
 )
 from resolvekit._packs._places import GROUP_TYPES
@@ -263,9 +264,21 @@ class GeoDecisionPolicy(ThresholdDecisionPolicy):
                 if not adds_legal_form(typed, name) or ends_in_name(text, name)
             ]
         kinds = () if entity_type in _WHOLE_NAME_TYPES else _AREA_KINDS
-        return any(
-            identifies_owner(text, name, kinds=kinds, in_full=not stored[name])
-            for name in names
+
+        def is_shared(name: str) -> bool:
+            owners = store.entity_types_by_id(set(store.lookup_name_exact(name)))
+            return any(
+                owner != entity.entity_id and owner_type == entity_type
+                for owner, owner_type in owners.items()
+            )
+
+        return identifies_once_or_twice(
+            text,
+            lambda part: any(
+                identifies_owner(part, name, kinds=kinds, in_full=not stored[name])
+                for name in names
+            ),
+            is_shared=is_shared,
         )
 
     def _ambiguous(self, ranked: list[Candidate], trace: TraceSink) -> ResolutionResult:

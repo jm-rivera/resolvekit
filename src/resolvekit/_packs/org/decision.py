@@ -25,6 +25,7 @@ from resolvekit._core.model import (
 from resolvekit._core.store import EntityStore
 from resolvekit._core.util.name_forms import name_and_short_name
 from resolvekit._core.util.name_words import (
+    identifies_once_or_twice,
     identifies_owner,
     identifying_words,
     is_whole_name,
@@ -142,16 +143,19 @@ class OrgDecisionPolicy(ThresholdDecisionPolicy):
                 return False
             if context.country or not is_named:
                 forms = [(form, False) for form, _ in forms]
-        if entity.entity_type in COMPANY_TYPES and any(
-            starts_name(text, name) for name in names
-        ):
-            return True
-        return any(
-            identifies_owner(
-                text, form, in_full=not may_be_part, with_gaps=in_own_country
+        is_company = entity.entity_type in COMPANY_TYPES
+
+        def identifies(part: str) -> bool:
+            return (
+                is_company and any(starts_name(part, name) for name in names)
+            ) or any(
+                identifies_owner(
+                    part, form, in_full=not may_be_part, with_gaps=in_own_country
+                )
+                for form, may_be_part in forms
             )
-            for form, may_be_part in forms
-        )
+
+        return identifies_once_or_twice(text, identifies)
 
     @override
     def _is_elsewhere(self, entity_id: str, context: ResolutionContext) -> bool:

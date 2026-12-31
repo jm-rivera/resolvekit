@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 import unicodedata
 from collections import Counter
-from collections.abc import Collection, Iterable, Mapping
+from collections.abc import Callable, Collection, Iterable, Mapping
 from functools import lru_cache, partial
 from itertools import dropwhile, groupby, product
 from typing import Final, Literal
@@ -42,10 +42,11 @@ _LEGAL_SUFFIX: Final = re.compile(
 )
 
 # Words that identify nothing, without accents. "countries" ends the names of groups,
-# as in "High income countries".
+# as in "High income countries". The French "sur" is left out, because it is the Spanish
+# word for south.
 _FUNCTION_WORDS: Final = {
     "en": "a an and at by for from in of on or the to with",
-    "fr": "au aux d de des du en et l la le les ou par pour sur",
+    "fr": "au aux d de des du en et l la le les ou par pour",
     "es, pt": "al da das del do dos e el em las los para por y",
     "de, nl": "das dem den der die fur im und van von voor zu zum zur",
     "sv": "av for och",
@@ -261,14 +262,13 @@ def identifies_owner(
     Identifying words may be missing only at the start or end of the name, unless
     *with_gaps* is true, and none of them may be a direction. "Asian Development Fund"
     is not the South Asian Development Fund. A word may not occur more often than in the
-    name, because "Sudan, South Sudan" names two countries. A text that only repeats
-    itself, as "Luxembourg, Luxembourg" does, counts once.
+    name, because "Sudan, South Sudan" names two countries.
 
     The last word of *text* may be cut short, as in "European Uni". *kinds* are more
     words that identify nothing, in lower case and without accents.
     """
     needed = identifying_words(name, kinds)
-    typed, stored = _without_repetition(_words(text)), _words(name)
+    typed, stored = _words(text), _words(name)
     if any(typed.count(word) > stored.count(word) for word in needed & {*typed}):
         return False
     if in_full:
@@ -284,23 +284,37 @@ def identifies_owner(
     )
 
 
-def _without_repetition(words: list[str]) -> list[str]:
-    """Return the words that *words* repeats, or all of them if they do not repeat."""
-    size = len(words)
-    return next(
-        (
-            words[:part]
-            for part in range(1, size // 2 + 1)
-            if size % part == 0 and words == words[:part] * (size // part)
-        ),
-        words,
+def identifies_once_or_twice(
+    text: str,
+    identifies: Callable[[str], bool],
+    *,
+    is_shared: Callable[[str], bool] = lambda _: False,
+) -> bool:
+    """Tell whether *text* identifies an owner, or is two texts that both do.
+
+    "The Gambia, Gambia" and "Germany, Federal Republic of Germany" give one country
+    twice. "Sudan, South Sudan" gives two, because "Sudan" does not identify South Sudan.
+    So does "Congo, DR Congo", because *is_shared* tells that "Congo" has other owners.
+    """
+    if identifies(text):
+        return True
+    repeats = len({*_words(text)}) < len(_words(text))
+    words = text.split()
+    halves = (
+        (" ".join(words[:place]).rstrip(" ,;-"), " ".join(words[place:]).lstrip(" -"))
+        for place in range(1, len(words))
+    )
+    return repeats and any(
+        all(map(identifies, both)) and not any(map(is_shared, both)) for both in halves
     )
 
 
 def _are_neighbours(held: set[str], stored: list[str]) -> bool:
-    """Tell whether no other word stands between the *held* words of *stored*."""
-    places = [place for place, word in enumerate(stored) if word in held]
-    return held.issuperset(stored[places[0] : places[-1] + 1])
+    """Tell whether *stored* has every *held* word in one unbroken run."""
+    return any(
+        is_held and held.issubset(run)
+        for is_held, run in groupby(stored, held.__contains__)
+    )
 
 
 def _number(text: str) -> float:
