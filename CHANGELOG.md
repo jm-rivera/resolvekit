@@ -36,6 +36,10 @@
 
 **Fixed.** The codes of US parties in the data of the Federal Election Commission are no names. "TEA" gave the Tea Party, and "ACE" and "NON" gave parties too. They still match with `from_system="fec:party"`.
 
+**Fixed.** Countries have 220 more names. They are names that the UN, Unicode CLDR, the World Bank and other publishers use, such as "Lao" and "Cook Is", and names in Russian, Portuguese and Arabic. "Turkiye" is one of them, so it is no longer marked as a spelling correction. A name of up to three letters matches with a capital, as in "Lao", and not in small letters.
+
+**Fixed.** `suggest()` no longer offers Türkiye for "ES" or Bermuda for "at". The stored names "estroict de Sibyle", "Atlantic/Bermuda", "ISO 3166-1:AN" and 12 more like them are gone.
+
 **Changed.** The two records of the G7 are one, `groups/G7`. The ID `GroupOf7` gives it. `suggest("g7")` showed both.
 
 **Fixed.** The context keys `country` and `parent_ids` both apply when a call has both. With `country="KE"` and the parent Western Europe, "France" matched, because one of the two was enough.

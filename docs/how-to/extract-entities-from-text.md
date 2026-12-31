@@ -315,10 +315,10 @@ list(df.columns)
 ```python
 import resolvekit as rk
 
-for e in rk.parse("trade between Türkiye and Turkiye"):
+for e in rk.parse("trade between Perú and Bresil"):
     print(e.surface, e.entity_id, e.is_spelling_correction)
-# Türkiye country/TUR False
-# Turkiye country/TUR True
+# Perú country/PER False
+# Bresil country/BRA True
 ```
 
 This covers names of four or more letters in every loaded pack, including letters such as "ø", "ł" and "đ". Umlauts lose their dots, so "Zurich" is found and "Zuerich" is not. In Arabic, the name of a country, or a name of several words, is found without the hamza of its alefs, with "ه" for "ة" and "ي" for "ى", and with or without vowel marks. The ending "ً" and a final "ّ" stay, because they tell other words from a name: "كوبًا" (a cup) is not Cuba. When the text also equals a stored name, that name wins. A stored name that overlaps the unaccented one wins too, unless the stored name is only a part of it.

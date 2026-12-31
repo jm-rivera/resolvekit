@@ -754,7 +754,7 @@ def test_spelling_correction_flag_survives_copies_and_caches(bundled):
 
 @pytest.mark.parametrize(
     ("text", "expected"),
-    [("Turkiye", "country/TUR"), ("Republik Osterreich", "country/AUT")],
+    [("Bresil", "country/BRA"), ("Republik Osterreich", "country/AUT")],
 )
 def test_country_typed_without_accents_is_a_correction(bundled, text, expected):
     result = bundled.resolve(text)

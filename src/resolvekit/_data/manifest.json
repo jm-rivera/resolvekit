@@ -8,9 +8,9 @@
       "entity_types": [
         "geo.country"
       ],
-      "size_mb": 2.73,
+      "size_mb": 2.77,
       "checksums": {
-        "sqlite": "e2a4471230c398dd3cdabd7b9cf90b4e1da3b49f664f1417cbc292dbcdd102b8"
+        "sqlite": "6b85e5ee3eb338dfee4b169e5f3538b389efa48e2deb9e08cbdbb3e13b5325d6"
       }
     },
     {

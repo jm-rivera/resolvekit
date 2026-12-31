@@ -13,7 +13,7 @@
 {"q":"European Union (25 members, 2004–2007)","cat":"country_alias","candidates":["Federal Ministry for European and International Affairs","United States Geological Service (USGS)","United Party","groups/EU25"],"geo":"groups/EU25","org":null,"both":"groups/EU25"}
 {"q":"the Principality of Andorra","cat":"country_alias","candidates":["Vanuatu","country/AND","TOSSD-only recipients","Jewish Christian National"],"geo":"country/AND","org":null,"both":"country/AND"}
 {"q":"Singapura","cat":"country_alias","candidates":["World Bank MIGA","Singapore","Community Assistance Program","Proparco"],"geo":"country/SGP","org":null,"both":"country/SGP"}
-{"q":"ISO 3166-1:GU","cat":"country_alias","candidates":["country/GUM","SCHNEIDER ELECTRIC SE","Croatian Bank for Reconstruction and Development","Sustainable Colombia Facility"],"geo":"country/GUM","org":null,"both":"country/GUM"}
+{"q":"ISO 3166-1:GU","cat":"country_alias","candidates":["country/GUM","SCHNEIDER ELECTRIC SE","Croatian Bank for Reconstruction and Development","Sustainable Colombia Facility"],"geo":null,"org":null,"both":null}
 {"q":"Birma (Myanmar)","cat":"country_alias","candidates":["Myanmar","Norwegian Agency for Exchange Cooperation","DAIWA HOUSE INDUSTRY CO., LTD.","Global Partnership for Education"],"geo":"country/MMR","org":null,"both":"country/MMR"}
 {"q":"São Tomé e Príncipe","cat":"country_alias","candidates":["ROLLS-ROYCE HOLDINGS PLC","Ministry of Cities","country/STP","Algeria"],"geo":"country/STP","org":null,"both":"country/STP"}
 {"q":"Sint Maarten","cat":"country_alias","candidates":["Ecolab Inc.","Saint Martin","Latin American Agribusiness Dev Corp","AFoCO core resources"],"geo":null,"org":null,"both":null}

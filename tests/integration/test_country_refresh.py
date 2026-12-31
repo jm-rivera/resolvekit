@@ -50,6 +50,20 @@ def test_codes_outside_iso_3166(geo: Resolver) -> None:
     assert geo.resolve("RQ", from_system="fips104", to="iso3") == "PRI"
 
 
+def test_a_short_name_needs_its_capital(geo: Resolver) -> None:
+    """In small letters it can be a word, and with a capital a code typed wrongly."""
+    for text in ("lao", "Per", "Ira"):
+        assert geo.resolve_id(text) is None
+
+
+def test_suggestions_show_no_name_of_a_time_zone_or_code(geo: Resolver) -> None:
+    for text in ("ES", "at", "ISO 3166"):
+        shown = {one.matched_name for one in geo.suggest(text, top_k=20)}
+        assert not [
+            name for name in shown if "/" in name or name.startswith(("estr", "ISO"))
+        ]
+
+
 def test_countries_have_the_names_that_tables_use(geo: Resolver) -> None:
     names = {
         "China, mainland": "CHN",
@@ -59,6 +73,9 @@ def test_countries_have_the_names_that_tables_use(geo: Resolver) -> None:
         "West Bank and Gaza": "PSE",
         "Venezuela (Bol. Rep. of)": "VEN",
         "Bolivia (Plur. State of)": "BOL",
+        "Lao": "LAO",
+        "Cook Is": "COK",
+        "Turkiye": "TUR",
         "TFYR of Macedonia": "MKD",
         "Republik Dominika": "DOM",
         "Republic of Dominica": "DMA",
@@ -74,6 +91,7 @@ def test_countries_have_the_names_that_tables_use(geo: Resolver) -> None:
         "RCA": "CAF",
         "السعودية": "SAU",
         "ЮАР": "ZAF",
+        "Аландские острова": "ALA",
         "刚果(金)": "COD",
         "Irão": "IRN",
         "Afghanistan, I.R. of": "AFG",

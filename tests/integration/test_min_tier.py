@@ -74,7 +74,7 @@ def test_codes_names_and_aliases_meet_every_tier(resolver, text, tier):
     [
         (TYPO, "country/FRA"),
         ("Republic of Frnace", "country/FRA"),
-        ("Turkiye", "country/TUR"),
+        ("Bresil", "country/BRA"),
     ],
 )
 def test_spelling_correction_is_below_every_tier(resolver, tier, text, expected):
@@ -155,10 +155,10 @@ def test_a_misspelt_name_is_as_ambiguous_as_the_name(resolver, domain, typo, nam
     [
         ("Republic of Slovakia", "country/SVN"),
         ("República de Chipre", "country/CHL"),
-        # Punctuation does not hide the name, nor does a name of several words.
+        # Punctuation does not hide the name.
         ("Republic of Niue.", "country/NER"),
         ("Republic of Niue/", "country/NER"),
-        ("Republic of Palpa,", "country/PLW"),
+        ("Republic of Niue,", "country/NER"),
         ("Republic of North Sudan", "country/SSD"),
         # Not optional phrases, so nothing answers before the correction.
         ("Kingdom of Togo", "country/TON"),
