@@ -283,6 +283,7 @@ def test_run_fails_when_a_catalogue_module_is_missing(
             lambda names: names["CZE"].remove("Ministry of Industry and Trade"),
             "neither",
         ),
+        (lambda names: names["USA"].remove("Green Party"), "the party 'Green Party'"),
         (lambda names: names["CZE"].append("Ministry of Magic"), "no name"),
         (lambda names: names["GBR"].append("Department for Work and Pensions"), "both"),
     ],

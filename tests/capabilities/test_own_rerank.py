@@ -129,12 +129,13 @@ def test_scores_order_the_candidates_and_do_not_decide(base):
 
 def test_the_match_stays_first_whatever_its_score(both):
     text = "Conservativ Party"
-    expected = both.resolve(text)
+    context = {"country": "US"}
+    expected = both.resolve(text, context=context)
     assert expected.is_resolved
     with both.variant(
         capabilities=[Rerank(lambda q: range(len(q.candidates)))]
     ) as resolver:
-        result = resolver.resolve(text)
+        result = resolver.resolve(text, context=context)
     assert (result.entity_id, result.score) == (expected.entity_id, expected.score)
     assert ids(result)[0] == expected.entity_id
 

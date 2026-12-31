@@ -37,6 +37,7 @@ from typing import TYPE_CHECKING
 
 from resolvekit._core.errors_base import ResolvekitWarning
 from resolvekit._core.linking.containment import COUNTRY_TYPE
+from resolvekit._core.util.iso_codes import iso2_to_iso3
 
 if TYPE_CHECKING:
     from collections.abc import Collection, Iterable, Iterator
@@ -676,7 +677,12 @@ def _link_beside_country(document: Document, call: ParseCall) -> None:
             continue
         # A body of no country can have the name too, or a longer one.
         entity = call.backend._runner.get_entity(result.entity_id)
-        if entity and beside & {each.target_id for each in entity.relations}:
+        countries_of = (
+            {each.target_id for each in entity.relations} if entity else set()
+        )
+        if entity and entity.country_code:
+            countries_of.add(f"country/{iso2_to_iso3(entity.country_code[:2])}")
+        if beside & countries_of:
             _decide(mention, result, call, built_in=True)
 
 

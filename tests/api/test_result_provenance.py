@@ -188,6 +188,8 @@ def test_exact_name_is_not_explained_as_a_correction(resolver):
         ("Frnace", MatchTier.FUZZY, "geo_symspell_exact_name"),
         ("Bolivia Plurinational", MatchTier.FTS, "geo_fts"),
         ("Volkswagen", MatchTier.FTS, "org_fts"),
+        # The company. Its foundation has the name with one more word.
+        ("MetLife", MatchTier.FTS, "org_fts"),
         ("Untied Kingdm", MatchTier.FUZZY, "geo_symspell"),
         ("Grmany Fedral", MatchTier.FUZZY, "geo_fuzzy_retrieval"),
         ("Norfnd", MatchTier.FUZZY, "org_symspell"),

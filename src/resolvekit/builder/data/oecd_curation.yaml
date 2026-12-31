@@ -100,6 +100,8 @@ agencies:
   "1056:7": {drop_names: [SHA]}
   "1313:3": {drop_names: [TL]}
   "1313:4": {drop_names: [GIS]}
+  # The company that MetLife Foundation belongs to.
+  "1605:1": {drop_names: [MetLife]}
   # Short forms of a group of bodies, which are words or the start of a word.
   "BEL:60": {drop_names: [LOC]}
   "DEU:17": {drop_names: [Found]}
