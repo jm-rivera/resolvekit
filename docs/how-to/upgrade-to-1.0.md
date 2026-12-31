@@ -103,7 +103,7 @@ In pandas, the columns of text from `bulk(to=...)`, `BulkResult.to()`, `add_colu
 
 `resolve(to=...)`, `resolve_id()`, `require_id()` and `snap()` still give the same values, and now warn when the text was read by correcting its spelling, such as "Germny" for Germany.
 
-`BulkResult.unnest()` keeps the index of a pandas Series. It used to number the rows from 0.
+`BulkResult.unnest()` keeps the index of a pandas Series. It used to number the rows from 0. It also has a column `match_reason` at the end.
 
 `BulkResult.summary()` has three more fields at the end: `blank`, `ignored` and `corrected`. Rows without text, and texts that `Corrections` ignores, are no longer in `no_match`, and `failures` leaves them out. Code that unpacks five values, or that reads blank rows from `failures`, needs a change. `ParseResult.summary()` has the same fields.
 

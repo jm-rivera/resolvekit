@@ -101,6 +101,7 @@ _UNNESTED = {
     "query_text": str,
     "match_tier": str,
     "is_spelling_correction": bool,
+    "match_reason": str,
 }
 
 
@@ -684,8 +685,11 @@ class BulkResult(Generic[_Shape]):  # noqa: UP046 - the default needs Python 3.1
         """Flatten ``self.source`` into columns.
 
         The columns are ``status``, ``entity_id``, ``score``, ``pack_id``,
-        ``query_text``, ``match_tier`` and ``is_spelling_correction``. The last two
-        are ``None`` and ``False`` for a row that was not resolved. A row that
+        ``query_text``, ``match_tier``, ``is_spelling_correction`` and
+        ``match_reason``. The tier is ``None`` for a row that was not resolved.
+        ``match_reason`` is the reason code of every row, such as
+        ``capability_match`` for an answer from ``Corrections``. An error can have
+        several, separated by ``"; "``. A row that
         :meth:`summary` counts as ``blank`` has the status ``no_match`` and no
         ``query_text``.
 
@@ -702,6 +706,7 @@ class BulkResult(Generic[_Shape]):  # noqa: UP046 - the default needs Python 3.1
                 "query_text": text if (text := r.query_text) and text.strip() else None,
                 "match_tier": matched_tier(r),
                 "is_spelling_correction": is_corrected(r),
+                "match_reason": "; ".join(r.reasons) or None,
             }
             for key, r in self._distinct().items()
         }

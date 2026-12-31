@@ -30,6 +30,8 @@
 
 **Fixed.** `parse()` links Africa, Asia, Europe and the other continents when `entity_types` in the context names `geo.continent`. It never did. Without that it still leaves them out, and the guide now says so.
 
+**Added.** `BulkResult.unnest()` has the column `match_reason`, with the reason code of each row. An answer from `Corrections` reads `capability_match`. Its `match_tier` is `exact_code`, as for a code in the text.
+
 **Fixed.** `Corrections.to_csv()` keeps every column of the file that `from_csv()` read, such as the name of the reviewer. It wrote only the columns that `from_csv()` reads, so writing over the review file lost the others.
 
 **Changed behaviour.** The text of `UnknownCodeSystemError` and `UnknownOutputError` names what was probably meant, so that a log line shows it: "ISO3" and "alpha3" suggest `iso3`, and "country_code" suggests `iso3` and `iso2`. The names were only in `.hint`, or missing.

@@ -250,7 +250,8 @@ summary = result.summary()
 
 detail = result.unnest()
 # pd.DataFrame with the index of df and the columns:
-# status, entity_id, score, pack_id, query_text, match_tier, is_spelling_correction
+# status, entity_id, score, pack_id, query_text, match_tier, is_spelling_correction,
+# match_reason
 ```
 
 `blank` counts the rows without text, and `ignored` the texts that [`Corrections`](reconcile-a-column-with-review.md) ignores. They are not part of `no_match`. In the frame of `unnest()`, a blank row has the status `no_match` and no `query_text`, so this counts the other rows without a match:
