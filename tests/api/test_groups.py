@@ -67,6 +67,27 @@ def geo() -> Iterator[Resolver]:
         ("Africa", None, "groups/UN.M49.Africa"),
         ("Africa", "OECD", "groups/OECD.DAC.Region.Africa"),
         ("High income", "World Bank income groups", "groups/WB.IncomeGroup.High"),
+        ("the EU", None, "EuropeanUnion"),
+        ("ASEAN members", None, "groups/ASEAN"),
+        ("Member States of the African Union", None, "groups/AU"),
+        ("the OECD countries", None, "groups/OECD"),
+        ("G 7", None, "groups/G7"),
+        # Stored in the packs only.
+        ("the European Union (EU)", None, "EuropeanUnion"),
+        ("the G 20 countries", None, "groups/G20"),
+        # "the" inside a name stays.
+        (
+            "Latin America and the Caribbean countries",
+            "UN",
+            "groups/UN.M49.LatinAmericaAndCaribbean",
+        ),
+        (
+            "Organization of the Petroleum Exporting Countries members",
+            None,
+            "groups/OPEC",
+        ),
+        # Names with these words that are not the name of the group without them.
+        ("Small states", "World Bank", "groups/WB.Aggregate.SST"),
     ],
 )
 def test_a_group_is_found_by_name_id_or_stored_name(geo, name, source, group_id):
@@ -79,6 +100,14 @@ def test_names_are_never_corrected(geo):
     with pytest.raises(GroupNotFoundError) as caught:
         geo.group("Comonwealth of Nations")
     assert "Commonwealth of Nations" in caught.value.suggestions
+    # The words around the name do not count.
+    with pytest.raises(GroupNotFoundError) as caught:
+        geo.group("member states of the ECOWASS")
+    assert caught.value.suggestions[0] == geo.group("ECOWAS").name
+    # They do when they belong to the name.
+    with pytest.raises(GroupNotFoundError) as caught:
+        geo.group("Smal states")
+    assert caught.value.suggestions[0] == "Small states"
 
 
 @pytest.mark.parametrize("name", ["ZZZNOTAGROUP99999", "groups/NoSuchGroup", "Kenya"])
@@ -500,6 +529,8 @@ def _pack(
     records = [
         {"id": "alliance", "name": "Northern Alliance", "alias": "NA-1"},
         {"id": "nato", "name": "NATO", "alias": None},
+        {"id": "asean", "name": "ASEAN", "alias": None},
+        {"id": "commonwealth", "name": "The Commonwealth", "alias": None},
         {"id": "red", "name": "Red Team", "alias": None},
         {"id": "blue", "name": "Blue Team", "alias": None},
     ]
@@ -790,6 +821,30 @@ def test_your_own_group_contains_its_members_on_the_date(tmp_path):
             assert [result.entity_id] == (members or [None])
 
 
+def test_words_around_a_name_of_your_own_change_nothing(tmp_path):
+    """Your record comes before the published group with its name."""
+    path = _pack(tmp_path, [("country/KEN", "teams/asean", None, None)])
+    with _open(path) as resolver:
+        assert resolver.within("ASEAN", to="iso3") == ["KEN"]
+        for text in ("the ASEAN", "ASEAN members", "countries in ASEAN"):
+            assert resolver.within(text, to="iso3") == ["KEN"]
+            scope = {"parent_ids": [text]}
+            assert resolver.resolve_id("Kenya", context=scope) == "country/KEN"
+            assert resolver.resolve_id("France", context=scope) is None
+
+
+def test_your_own_name_can_start_with_the(tmp_path):
+    path = _pack(tmp_path, [("country/KEN", "teams/commonwealth", None, None)])
+    with _open(path) as resolver:
+        for text in ("The Commonwealth", "the Commonwealth members"):
+            assert resolver.within(text, to="iso3") == ["KEN"]
+            assert resolver.group(text, source="teams").id == "teams/commonwealth"
+    with closing(sqlite3.connect(path / "entities.sqlite")) as db, db:
+        db.execute("UPDATE relations SET relation_type = 'contained_in'")
+    with _open(path) as resolver:
+        assert resolver.within("the Commonwealth members", to="iso3") == ["KEN"]
+
+
 def test_an_area_does_not_contain_the_members_of_a_group_in_it(tmp_path):
     path = _pack(tmp_path, [CANADA_IN_ALLIANCE])
     with closing(sqlite3.connect(path / "entities.sqlite")) as db, db:
@@ -814,6 +869,22 @@ def test_the_name_of_a_region_is_its_geography(geo):
     }
     # The packs have two records of the G7.
     assert geo.within("G7") == geo.within("groups/G7")
+    # Words around the name change nothing, for a region or a group.
+    for text, name in [
+        ("the G7 countries", "G7"),
+        ("countries in Europe", "Europe"),
+        ("the South Asia", "South Asia"),
+    ]:
+        assert geo.within(text) == geo.within(name) != []
+        scope = {"parent_ids": [text]}
+        for place in ("Kosovo", "India", "Italy"):
+            assert geo.resolve_id(place, context=scope) == geo.resolve_id(
+                place, context={"parent_ids": [name]}
+            )
+    # They stay around the name of a country, which would contain almost nothing.
+    for text in ("US states", "countries in Kenya", "the America"):
+        with pytest.raises(EntityNotFoundError):
+            geo.within(text)
     # No record has this name, so it is the group that group() opens.
     name = "Latin America & Caribbean"
     assert set(geo.group(name).countries()) <= {

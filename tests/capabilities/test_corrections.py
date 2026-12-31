@@ -106,6 +106,29 @@ def test_a_file_that_is_not_utf_8_is_named(tmp_path):
     assert not isinstance(raised.value, UnicodeError)
 
 
+def test_a_name_behind_a_mark_is_found_unless_the_answers_have_the_text(base):
+    corrections = Corrections(
+        {
+            "France *": KENYA,
+            "Congo *": Reject("which one?"),
+            "Congo (the)": COG,
+            "Niger": Reject("the river"),
+        }
+    )
+    with with_corrections(base, corrections) as resolver:
+        for text, entity_id in (
+            ("Kenya (the) *", KENYA),
+            ("France*", FRANCE),
+            ("France *", KENYA),
+            ("Congo *", None),
+            ("Congo (the) *", COG),
+            ("Niger*", None),
+        ):
+            assert resolver.resolve(text).entity_id == entity_id
+            assert resolver.bulk(values=[text])[0].entity_id == entity_id
+            assert resolver.resolve(text).explain().entity_id == entity_id
+
+
 def test_every_method_follows_the_answers(base):
     corrections = Corrections(
         {"Congo": COG, "France": KENYA, "Kenya": Reject("a river"), "n/a": FRANCE}
@@ -193,6 +216,7 @@ Ministry,,,,country/KEN
 Congo,,,iso3,country/COG
 Twin,FR,,,country/FRA
 Twin,,2020-01-01,,country/DEU
+Union,UK,,,country/GBR
 """
 
 
@@ -202,6 +226,7 @@ Twin,,2020-01-01,,country/DEU
         ("Ministry", {}, KENYA),
         ("Ministry", {"context": {"as_of": "2020-01-01"}}, KENYA),
         ("Ministry", {"context": {"country": "CZ"}}, "country/CZE"),
+        ("Union", {"context": {"country": "UK"}}, "country/GBR"),
         ("Ministry", {"context": {"country": "FR"}}, FRANCE),
         ("Ministry", {"context": {"country": "FR", "as_of": "2021-01-01"}}, FRANCE),
         ("Ministry", {"context": {"country": "FR", "as_of": "2020-01-01"}}, None),
@@ -368,6 +393,27 @@ def test_the_written_file_gives_the_same_answers(tmp_path):
     first = read(tmp_path, CONTEXTS + "Côte,,,,ignore\n")
     first.to_csv(tmp_path / "written.csv")
     assert Corrections.from_csv(tmp_path / "written.csv") == first
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "value,cand_1_id,cand_2_id,chosen,note,reviewed_by,-\n"
+        "Congo,country/COD,country/COG,country/COG,agreed,Ana,-5\n"
+        "Mars,,,ignore,,,\n",
+        "value;chosen;reviewed_by\n",
+        # A crosswalk has the answer in another column.
+        "value,entity_id,reviewed_by\nCongo,country/COG,Ana\n",
+    ],
+)
+def test_writing_a_file_again_keeps_the_columns_of_the_reviewer(tmp_path, text):
+    path = tmp_path / "corrections.csv"
+    answers = read(tmp_path, text)
+    answers.to_csv(path)
+    assert path.read_text("utf-8-sig") == text.replace("entity_id", "chosen")
+    assert answers == Corrections.from_csv(path)
+    # They are no part of the answers, which a recipe holds.
+    assert "Ana" not in str(answers.rows)
 
 
 def test_a_recipe_and_a_bundle_keep_the_answers(tmp_path):

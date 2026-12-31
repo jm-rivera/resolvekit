@@ -114,6 +114,9 @@ class LoadedGroups:
         their members. If no group has it, it stands for the one region that has it, and
         a continent or subregion comes first.
 
+        A name that nothing has stands for what it stands for without "the" and words
+        for members: "the ASEAN countries" is "ASEAN".
+
         A country keeps its name. ``WTO`` is the group, although the packs hold an
         organization with that name.
 
@@ -210,6 +213,15 @@ class LoadedGroups:
         return Container(groups, place=None if groups else record)
 
     def _named_container(self, name: str) -> Container:
+        from resolvekit._core.groups.lookup import with_shorter_names
+
+        for form in with_shorter_names(name):
+            if (found := self._with_name(form)) is not None:
+                return found
+        return Container()
+
+    def _with_name(self, name: str) -> Container | None:
+        """Return what a name stands for. None if no group and no record has it."""
         from resolvekit._core.groups.lookup import name_key
 
         own = self.own_records(name)
@@ -237,7 +249,7 @@ class LoadedGroups:
             if not named or any(
                 COUNTRY_TYPE in types for types in self._types(records).values()
             ):
-                return self._only_region(records)
+                return self._only_region(records) if named or records else None
 
         return self._group_or_region(name, named, records)
 

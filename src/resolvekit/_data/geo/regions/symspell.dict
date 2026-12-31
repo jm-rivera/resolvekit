@@ -107,7 +107,7 @@ ajman	1
 al	2
 alaska	1
 aleutian	1
-america	29
+america	31
 america,	4
 america, regional	1
 america:	42
@@ -132,7 +132,7 @@ amérique latine et les caraïbes	1
 amérique,	1
 amérique, régional	1
 ancom	1
-and	275
+and	276
 andean	3
 andean common market (ancom)	1
 andean integration group	1
@@ -278,7 +278,7 @@ caraïbes	3
 caraïbes et amérique centrale, régional	1
 caraïbes,	1
 caraïbes, régional	1
-caribbean	17
+caribbean	19
 caribbean & central america, regional	1
 caribbean community	1
 caribbean community (caricom)	1
@@ -628,7 +628,7 @@ ethiopia	1
 ethiopia (former)	1
 eurasian	1
 eurasian patent organization (eapo)	1
-europe	45
+europe	44
 europe and central asia excluding high income	1
 europe and northern america	1
 europe and northern america: high income	1
@@ -698,7 +698,6 @@ france and monaco	1
 france and switzerland	1
 free	3
 fujairah	1
-g7	1
 gangwon-do	1
 gaza	1
 gaza strip	1
@@ -736,8 +735,7 @@ golfo	1
 great	3
 greenland	3
 greenland,	1
-group	2
-group of 7	1
+group	1
 guinea	3
 gulf	6
 gulf cooperation council	1
@@ -899,10 +897,12 @@ large marine ecosystem: sulu-celebes sea	1
 large marine ecosystem: west bering sea	1
 large marine ecosystem: west central australian shelf	1
 large marine ecosystem: yellow sea	1
-latin	28
+latin	30
 latin america	2
+latin america & caribbean	1
 latin america & caribbean regional	1
 latin america & the caribbean	1
+latin america and caribbean	1
 latin america and caribbean excluding high income	1
 latin america and the caribbean	2
 latin america and the caribbean: high income	1
@@ -1180,7 +1180,7 @@ oecd: europe	1
 oecd: oceania	1
 oecd: western pacific	1
 oecs	1
-of	56
+of	55
 office	1
 oic	1
 okhotsk	1
@@ -1465,7 +1465,7 @@ west asia	1
 west europe	1
 west indies	1
 west indies associated states	1
-western	67
+western	66
 western africa	1
 western africa, regional	1
 western africa: high income	1
@@ -1483,7 +1483,7 @@ western asia: low income	1
 western asia: lower-middle income	1
 western asia: middle income	1
 western asia: upper-middle income	1
-western europe	2
+western europe	1
 western europe: high income	1
 western europe: low and middle income	1
 western europe: low income	1

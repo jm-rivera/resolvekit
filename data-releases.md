@@ -134,10 +134,9 @@ uv run python -m scripts.data_maintenance.check_dfo_geography ../apis
         Compare what `suggest()` returns for region names before publishing.
 
     **Rebuild the organization records without a fetch** when only the OECD
-    lists, `oecd_curation.yaml`, `institutions.yaml`, `organization_names.yaml` or
-    `retired_ids.json`
-    changed. A full build includes this step. The script writes only the
-    bundled packs whose rows change:
+    lists, `oecd_curation.yaml`, `institutions.yaml`, `organization_names.yaml`,
+    `company_countries.yaml` or `retired_ids.json` changed. A full build includes
+    this step. The script writes only the bundled packs whose rows change:
 
     ```bash
     uv run python -m scripts.build.build_organizations

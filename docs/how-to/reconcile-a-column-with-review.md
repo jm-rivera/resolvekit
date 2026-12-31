@@ -104,6 +104,13 @@ df["iso3"].tolist()
 # ['FRA', 'COG', 'COG', 'FRA', None, 'FRA']
 ```
 
+To mark the answers of a person in a published table, call `bulk()` without `to=`. Their `match_reason` is `capability_match`, and `capability_rejected` for a value marked `IGNORE`. Answers from the `match()` of your own capability have the same reasons:
+
+```python
+detail = resolver.bulk(country).unnest()
+[(row["query_text"], row["match_reason"]) for row in detail]
+```
+
 To use the answers in the module functions too, make the resolver the default one for a block with `rk.override(resolver)`.
 
 ### 5. Keep the file for the next extract

@@ -160,7 +160,7 @@ class CompiledCapabilities:
                 batch_size=bound.capability.batch_size,
                 candidate_limit=bound.capability.candidate_limit,
                 hint_keys=frozenset(bound.capability.hint_keys),
-                settings=MappingProxyType(bound.settings),
+                settings=bound.settings,
                 declaration=bound.path,
             )
             for bound in self.custom

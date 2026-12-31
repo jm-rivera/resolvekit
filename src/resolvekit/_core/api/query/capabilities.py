@@ -134,12 +134,14 @@ class BoundMethod:
         ask: Returns a reply for each question, in order. It raises when the
             author's code failed as a whole.
         is_closed: Tells whether the resolver that asks has been closed.
+        logged: The classes of error whose traceback is in the log already.
     """
 
     declared: BoundCapability
     kind: MethodName
     ask: Callable[[Sequence[Question]], list[Reply]]
     is_closed: Callable[[], bool]
+    logged: set[type[Exception]]
 
     @property
     def name(self) -> str:
@@ -156,6 +158,7 @@ def read_replies(
     kind: MethodName,
     method: Callable[[Sequence[Question]], Mapping[Question, object]],
     is_closed: Callable[[], bool],
+    logged: set[type[Exception]],
     questions: Sequence[Question],
 ) -> list[Reply]:
     """Call the ``_bulk`` form of a method, and check what it returns.
@@ -188,13 +191,8 @@ def read_replies(
         for reply in raised:
             if isinstance(reply.error, ResolverClosedError) and is_closed():
                 raise reply.error
-        logger.warning(
-            "Capability %r failed on %d of %d texts",
-            name,
-            len(raised),
-            len(questions),
-            exc_info=_explained(raised[0].error),
-        )
+        share = f" on {len(raised)} of {len(questions)} texts"
+        _log_failure(name, share, raised[0].error, logged)
     for fault in sorted({r.reason for r in replies if isinstance(r, _Invalid)}):
         logger.warning(_INVALID, name, fault)
     return replies
@@ -294,6 +292,24 @@ def _invalid(kind: MethodName, answer: object, expected: str) -> _Invalid:
     return _Invalid(f"{kind}() returned {given}; return {expected}")
 
 
+def _log_failure(
+    name: str, share: str, error: Exception, logged: set[type[Exception]]
+) -> None:
+    """Log the traceback of a class of error once, and then only its name.
+
+    ``suggest()`` asks a service that is down again at each letter that a user types.
+    """
+    is_new = type(error) not in logged
+    logged.add(type(error))
+    logger.warning(
+        "Capability %r failed%s: %s",
+        name,
+        share,
+        type(error).__name__,
+        exc_info=_explained(error) if is_new else None,
+    )
+
+
 def _explained(error: Exception) -> Exception:
     if isinstance(error, AttributeError) and isinstance(error.obj, Question):
         error.add_note(
@@ -318,7 +334,7 @@ def _call(method: BoundMethod, questions: list[Question]) -> list[Reply]:
     except Exception as error:  # The method is the user's code, so any is possible.
         if isinstance(error, ResolverClosedError) and method.is_closed():
             raise
-        logger.warning("Capability %r failed", method.name, exc_info=_explained(error))
+        _log_failure(method.name, "", error, method.logged)
         batch = "" if len(questions) == 1 else f" in a batch of {len(questions)}"
         return [Raised(f"{type(error).__name__}{batch}", error)] * len(questions)
 
@@ -456,9 +472,7 @@ class CapabilityCall:
             try:
                 self._check_system(system)
             except UnknownCodeSystemError as error:
-                fault = (
-                    f"the answer has the code system {system!r}, which is not loaded"
-                )
+                fault = f"an answer names a code system of no loaded domain: {error}"
                 if error.hint:
                     fault += f"; {error.hint}"
                 logger.warning(_INVALID, method.name, fault)
@@ -748,6 +762,31 @@ class CapabilityStep:
             answers[index] = RowAnswers(unreadable=cause)
         return list(answers.values())
 
+    def overriding_answer(
+        self,
+        text: str,
+        context: ResolutionContext | None,
+        domains: frozenset[str] | None,
+        deadline: float | None = None,
+    ) -> RowAnswers | None:
+        """Return what the capabilities that override stored names decide about *text*.
+
+        No other capability is asked. The result is None if they decide nothing.
+        """
+        if not self.overrides:
+            return None
+        question = Question(
+            text,
+            context or ResolutionContext(),
+            domains or self._runner.available_packs,
+        )
+        # Only the overriding capabilities are asked about a blocked text.
+        asked = self.start().ask(
+            [question], exact=True, deadline=deadline, is_blocked=lambda _: True
+        )
+        (answers,) = asked
+        return None if answers.decide_nothing else answers
+
     def ask_ahead(
         self,
         rows: Sequence[tuple[str, ResolutionContext | None, frozenset[str] | None]],
@@ -1024,8 +1063,10 @@ class CapabilityStep:
     ) -> Ranking:
         """Ask the rerankers about the suggestions for a text that may be half typed.
 
+        A reply that comes after *deadline* counts, because the caller has waited for it.
+
         Raises:
-            TimeoutError: If *deadline* passes.
+            TimeoutError: If a reranker has to start after *deadline*.
         """
         found = tuple(self._readable(candidates))
         ranking = Ranking(
@@ -1033,7 +1074,6 @@ class CapabilityStep:
             levels,
         )
         self.start().rerank([ranking], deadline=deadline)
-        check_deadline(deadline)
         return ranking
 
     def _is_stored(self, row: Row, deadline: float | None) -> bool:

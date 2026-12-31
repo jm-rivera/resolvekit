@@ -78,11 +78,34 @@ def test_table_labels_do_not_resolve(resolvers: dict[str, Resolver]) -> None:
         ("geo", "Untied Arab", "country/ARE"),
         # Part of a name as typed is not a misspelt Cook Islands or Cuba.
         ("geo", "Isole Cocos", "country/CCK"),
+        # The words left out limit the name.
+        (
+            "geo",
+            "Middle East, North Africa, Afghanistan & Pakistan",
+            "MiddleEastNorthAfricaAfghanistanAndPakistanExcludingHighIncome",
+        ),
+        ("geo", "East Asia and Pacific", "EastAsiaAndPacificExcludingHighIncome"),
+        # The owner of the body in the name.
+        (
+            "org",
+            "European Molecular Biology Laboratory",
+            "dc/s/EuropeanMolecularBiologyLaboratory-EuropeanBioinformaticsInstituteEmbl-ebi",
+        ),
+        # Northern Cyprus, in Chinese and Japanese.
+        ("geo", "\u5317\u585e\u6d66\u8def\u65af", "country/CYP"),
+        ("geo", "\u5317\u30ad\u30d7\u30ed\u30b9", "country/CYP"),
         ("geo", "Republic of Cabo", "country/CPV"),
         # A kind of organization does not identify a company.
         ("org", "The Bank", "figi/BBG001S5P6Q6"),
         # A legal form is not a misspelt "IDA", and no part of the name.
         ("org", "World Bank, Inc.", "undata-geo/G00700300"),
+        # The legal form of a company of another country.
+        ("org", "Merck KGaA", "figi/BBG001S5TC52"),
+        ("org", "Siemens Ltd", "figi/BBG001S69GV4"),
+        # The code of the party is no name.
+        ("org", "TEA", "politicalParty/TeaParty"),
+        # The foundation is not the company.
+        ("org", "Robert Bosch", "figi/BBG001S843M4"),
         # The agencies of other donor countries have each of these words.
         ("org", "National Development Bank", "org/oecd:agency:CZE:21"),
         # The Hungarian Export Import Bank PLC comes second, and has another form.
@@ -134,6 +157,14 @@ def test_a_partial_name_is_listed_and_does_not_match(
         # Another legal form, or one that is not stored.
         ("org", "Canon Ltd", "figi/BBG001S5YD27"),
         ("org", "Danone Ltd", "figi/BBG001S67TP5"),
+        ("org", "SAP AG", "figi/BBG001S6RK27"),
+        # A legal form in full, and a class of shares.
+        ("org", "Siemens Aktiengesellschaft", "figi/BBG001S69GV4"),
+        ("org", "SAP Societas Europaea", "figi/BBG001S6RK27"),
+        ("org", "SPIE SOCIETE ANONYME", "figi/BBG006S9TZ98"),
+        # Without the legal form, ONEX CORPORATION is not close.
+        ("org", "KONE Corporation", "figi/BBG001SL8JB8"),
+        ("org", "Alphabet Inc. (Class A)", "figi/BBG009S39JY5"),
         # The full name of GIZ ends in "GmbH".
         ("org", "GIZ GmbH", "org/oecd:agency:DEU:52"),
         # A name with punctuation, and another legal form.
@@ -189,6 +220,8 @@ def test_a_partial_name_is_listed_and_does_not_match(
         ),
         # The last word may be cut short after another one.
         ("geo", "New Zeal", "country/NZL"),
+        # Not a misspelt Poland, in Japanese.
+        ("geo", "\u30aa\u30fc\u30e9\u30f3\u30c9", "country/ALA"),
         # Short forms are stored as names.
         ("geo", "Czech", "country/CZE"),
         ("geo", "Falkland Is.", "country/FLK"),
@@ -201,6 +234,15 @@ def test_text_that_identifies_the_entity_still_matches(
 ) -> None:
     for name in (domains, "both"):
         assert resolvers[name].resolve_id(text) == entity_id
+
+
+def test_a_national_agency_is_found_without_the_description_behind_its_name(
+    resolvers: dict[str, Resolver],
+) -> None:
+    text = "Caixa Geral de Dep\u00f3sitos"  # "- Portuguese Public Bank"
+    for context in (None, {"country": "PT"}):
+        found = resolvers["org"].resolve_id(text, context=context)
+        assert found == "org/oecd:agency:PRT:21"
 
 
 @pytest.fixture(scope="module")
@@ -398,6 +440,7 @@ def test_records_of_your_own_match_on_the_first_words() -> None:
         "The Group",
         "SAS Institute",
         "First Bank of Kisumu",
+        "Kibera Girls Secondary School - Nairobi",
     ]
     data = [{"name": name} for name in names]
     with Resolver.from_records(data, name="name", domain="org") as resolver:
@@ -407,7 +450,9 @@ def test_records_of_your_own_match_on_the_first_words() -> None:
         assert resolver.resolve_id("First") is not None
         assert resolver.resolve_id("Ministry of Health") is not None
         assert resolver.resolve_id("Health") is None
-        assert resolver.resolve_id("Danone Ltd") == resolver.resolve_id("Danone")
+        assert resolver.resolve_id("Danone SA") == resolver.resolve_id("Danone")
+        assert resolver.resolve_id("Danone Ltd") is None
         assert resolver.resolve_id("The Group") is not None
+        assert resolver.resolve_id("Kibera Girls Secondary School") is not None
         assert resolver.resolve_id("The") is None
         assert resolver.resolve_id("Institute") is None

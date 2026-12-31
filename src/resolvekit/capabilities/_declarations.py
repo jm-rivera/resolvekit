@@ -355,7 +355,7 @@ class Question:
 
     @property
     def exact_matches(self) -> tuple[CandidateSummary, ...]:
-        """The candidates that have the text as a full name, best first.
+        """The candidates that have the text as a full name or a code, best first.
 
         Case, accents and punctuation do not count.
         """

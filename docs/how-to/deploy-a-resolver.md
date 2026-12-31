@@ -94,6 +94,12 @@ pool = multiprocessing.get_context("spawn").Pool(4, start_worker, (bundle_path,)
 
 The functions of the package, such as `rk.resolve()`, open their own resolver in each worker.
 
+## Choose between threads and processes
+
+Several threads can share a resolver, but they do not answer more queries a second than one thread does. The work is Python code, and Python runs one thread of it at a time. Use worker processes to answer more: with four processors, four processes give three to four times as many suggestions a second as one.
+
+Threads can make `suggest()` slower, because each search passes control between them. With the bundled data, four threads give about as many suggestions a second as one for a mix of texts, and down to half as many for a text that few names match. With `geo.cities` loaded, they give a little more than half as many for texts of one or two letters, because SQLite makes large searches wait for one another. `SQLiteTuning(pool_size=1)` avoids that second loss. A higher `pool_size` does not help.
+
 ## Run in a read-only container
 
 The bundled data and bundles up to 64 MB open without a writable directory. The default resolver combines its modules into one database, keeps it in the cache directory if it can, and otherwise builds it in memory at each start, which takes about 0.2 seconds longer. To avoid that, open the resolver once when you build the image, with `RESOLVEKIT_CACHE_DIR` set to a directory of the image, and set the same variable in the container.

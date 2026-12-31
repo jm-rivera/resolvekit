@@ -15,6 +15,7 @@ from resolvekit import (
     AmbiguousResolutionError,
     ResolutionError,
     ResolutionStatus,
+    ResolvekitWarning,
     Resolver,
     UnknownCodeSystemError,
 )
@@ -329,6 +330,10 @@ def test_bulk_timeout_follows_on_error() -> None:
         assert result.source[0].reasons == (ReasonCode.TIMEOUT,)
         with pytest.raises(ResolutionError):
             resolver.bulk(values=["FR"], from_system="iso2", on_error="raise")
+        with pytest.warns(ResolvekitWarning, match="2 rows .*time: 'FR'; 'DE'"):
+            assert resolver.bulk(
+                ["FR", "DE"], to="iso3", from_system="iso2", on_error="warn"
+            ) == [None, None]
 
 
 def test_exact_codes_use_each_pack_normalizer_and_keep_origin() -> None:

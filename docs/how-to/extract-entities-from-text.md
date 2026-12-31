@@ -107,7 +107,25 @@ result.dropped_spans
 # [('and', 'code_case_mismatch'), ('in', 'deny_list')]
 ```
 
-The `reason` is one of `short_input`, `sentinel`, `word_boundary`, `below_threshold` (matched, but its score is under the abstain floor), `deny_list` (a common word, a [word in a text in capitals](#text-in-capitals), a [code of two letters](#codes) in a sentence, a [name typed as the ordinary word](#names-that-are-ordinary-words), or a [name that agencies of several countries share](#names-that-national-agencies-share)), `code_case_mismatch` (code-channel candidate rejected for wrong case), `continent_excluded` (a continent or a union such as the European Union), `lookup_failed` (a timeout or store error ended the lookup, or came before it), `capability_failed` (your own capability failed), `capability_rejected` (your own capability rejected the text), or `spelling_unconfirmed` (a correction did not lead to the entity it was found for).
+The `reason` is one of `short_input`, `sentinel`, `word_boundary`, `below_threshold` (matched, but its score is under the abstain floor), `deny_list` (a common word, a [word in a text in capitals](#text-in-capitals), a [code of two letters](#codes) in a sentence, a [name typed as the ordinary word](#names-that-are-ordinary-words), or a [name that agencies of several countries share](#names-that-national-agencies-share)), `code_case_mismatch` (code-channel candidate rejected for wrong case), `continent_excluded` (a [continent](#continents)), `lookup_failed` (a timeout or store error ended the lookup, or came before it), `capability_failed` (your own capability failed), `capability_rejected` (your own capability rejected the text), or `spelling_unconfirmed` (a correction did not lead to the entity it was found for).
+
+## Continents
+
+`parse()` leaves out Africa, Asia, Europe and the other continents, and `dropped_spans` lists them with the reason `continent_excluded`. Name their type to link them:
+
+```python
+import resolvekit as rk
+
+text = "Aid to Africa and Kenya."
+[e.surface for e in rk.parse(text)]
+# ['Kenya']
+
+types = ["geo.continent", "geo.country"]
+[e.surface for e in rk.parse(text, context={"entity_types": types})]
+# ['Africa', 'Kenya']
+```
+
+Regions such as Latin America and unions such as the European Union link without it.
 
 ## Names that are ordinary words
 
@@ -192,6 +210,21 @@ The word goes to `dropped_spans` with the reason `deny_list`. Contractions such 
 
 Separate codes with commas, slashes, tabs or line breaks. In "USA IT" and "USA CAN MEX", `parse()` does not link "IT" and "CAN". A year or another number beside a code changes nothing: "CAN 2020" gives Canada.
 
+## Words that are a name in another language
+
+"Island" is Iceland in German, Danish, Norwegian and Swedish. `parse()` links it where the words around it are of these languages:
+
+```python
+import resolvekit as rk
+
+[e.surface for e in rk.parse("Die Regierung von Island stimmte zu.")]
+# ['Island']
+[e.surface for e in rk.parse("The Island is big.")]
+# []
+```
+
+It needs a capital and, on the same line within 80 characters, a common word of these languages. A common English word such as "the" or "with" within 80 characters, or "an" before it, makes it the ordinary word. The word before or after it cannot be another word with a capital, as in "Prince Edward Island" and "die Insel Island". So "Island" alone in a cell gives nothing, but `resolve("Island")` gives Iceland.
+
 ## Other forms of a name
 
 `parse()` finds a name in these forms too, and `surface` has the text as written:
@@ -201,6 +234,7 @@ Separate codes with commas, slashes, tabs or line breaks. In "USA IT" and "USA C
 - In another order, with brackets or a final "of": "Korea (North)" and "Congo, Democratic Republic of". Without them the form has to fill a line or a cell between tabs, semicolons or quotation marks. So "Sudan, South" on a line of its own is South Sudan, and "In America, Latin music" gives the United States.
 - With the short forms that [`resolve()` reads](../explanation/how-resolution-works.md#candidate-generation), such as "Intl Monetary Fund" and "St Lucia", and without "the" or an apostrophe.
 - With characters that are not seen, such as a soft hyphen, or in full-width letters: "Ｊａｐａｎ".
+- With joined letters, as in text from a PDF, such as "ﬁ" in "ﬁnland" and "ﻻ" in Arabic, and with accents stored as characters of their own.
 - Broken by a hyphen at the end of a line, as in text from a PDF, with at least two letters on each side. "Niger-" before a line with "ia" is Nigeria, and "Guinea-" before "Bissau" is Guinea-Bissau.
 - Without the acronym that the stored name has in brackets: "League of Arab States" for "League of Arab States (LAS)". The bracket has to hold the initials of the name, or another name of the same entity.
 
@@ -281,17 +315,17 @@ list(df.columns)
 ```python
 import resolvekit as rk
 
-for e in rk.parse("trade between Türkiye and Turkiye"):
+for e in rk.parse("trade between Perú and Bresil"):
     print(e.surface, e.entity_id, e.is_spelling_correction)
-# Türkiye country/TUR False
-# Turkiye country/TUR True
+# Perú country/PER False
+# Bresil country/BRA True
 ```
 
-This covers names of four or more letters in every loaded pack, including letters such as "ø", "ł" and "đ". Umlauts lose their dots, so "Zurich" is found and "Zuerich" is not. When the text also equals a stored name, that name wins. A stored name that overlaps the unaccented one wins too, unless the stored name is only a part of it.
+This covers names of four or more letters in every loaded pack, including letters such as "ø", "ł" and "đ". Umlauts lose their dots, so "Zurich" is found and "Zuerich" is not. In Arabic, the name of a country, or a name of several words, is found without the hamza of its alefs, with "ه" for "ة" and "ي" for "ى", and with or without vowel marks. The ending "ً" and a final "ّ" stay, because they tell other words from a name: "كوبًا" (a cup) is not Cuba. When the text also equals a stored name, that name wins. A stored name that overlaps the unaccented one wins too, unless the stored name is only a part of it.
 
 An unaccented name links to the entities that carry the accented one, within your `context`. When several do, the mention is ambiguous. With `entity_types`, an unaccented name of another type hides nothing: if "Viêt Table" is a province, "Viet Table" still gives a country called "Table". Without `FuzzyMatching()`, an unaccented name is found only through full-text search.
 
-Ordinary words that equal an unaccented name are left alone, such as "suede" (Suède, French for Sweden) and, with city packs loaded, "place" (Placé) and "very" (Véry). resolvekit ships a list of these, built from the same sources as the one for [misspelt country names](#find-misspelt-country-names). The list also holds a few spellings of real names: "franca" and "servia" are ordinary words in other languages, so França and Sérvia need their accents. The list covers single words that Tatoeba's sentences use, so a rare word, a surname or two words side by side can still link, above all with city packs loaded. Filter on `is_spelling_correction` to leave these matches out.
+Ordinary words that equal an unaccented name are left alone, such as "suede" (Suède, French for Sweden) and, with city packs loaded, "place" (Placé) and "very" (Véry). resolvekit ships a list of these, built from the same sources as the one for [misspelt country names](#find-misspelt-country-names). The list also holds a few spellings of real names: "franca" and "servia" are ordinary words in other languages, so França and Sérvia need their accents. "اروبا" is mostly Europe, so Aruba needs its hamza. The list covers single words that Tatoeba's sentences use, so a rare word, a surname or two words side by side can still link, above all with city packs loaded. Filter on `is_spelling_correction` to leave these matches out.
 
 ## Names that several domains share
 

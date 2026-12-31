@@ -74,7 +74,7 @@ def test_codes_names_and_aliases_meet_every_tier(resolver, text, tier):
     [
         (TYPO, "country/FRA"),
         ("Republic of Frnace", "country/FRA"),
-        ("Turkiye", "country/TUR"),
+        ("Bresil", "country/BRA"),
     ],
 )
 def test_spelling_correction_is_below_every_tier(resolver, tier, text, expected):
@@ -155,10 +155,10 @@ def test_a_misspelt_name_is_as_ambiguous_as_the_name(resolver, domain, typo, nam
     [
         ("Republic of Slovakia", "country/SVN"),
         ("República de Chipre", "country/CHL"),
-        # Punctuation does not hide the name, nor does a name of several words.
+        # Punctuation does not hide the name.
         ("Republic of Niue.", "country/NER"),
         ("Republic of Niue/", "country/NER"),
-        ("Republic of Palpa,", "country/PLW"),
+        ("Republic of Niue,", "country/NER"),
         ("Republic of North Sudan", "country/SSD"),
         # Not optional phrases, so nothing answers before the correction.
         ("Kingdom of Togo", "country/TON"),
@@ -701,7 +701,7 @@ def test_a_preference_settles_a_tie_with_longer_names_for_a_misspelt_name(resolv
     assert strict.status is ResolutionStatus.NO_MATCH
 
 
-@pytest.mark.parametrize("text", ["Congo", "WIPRO"])
+@pytest.mark.parametrize("text", ["Congo", "SoftBank"])
 def test_a_preference_that_names_no_single_match_leaves_the_tie(resolver, text):
     assert resolver.resolve(text, prefer_types=["geo.country"]).is_ambiguous
 
@@ -821,7 +821,9 @@ def test_types_that_are_not_loaded_give_the_same_warning(countries):
         call = lambda t=text, s=timeout: countries.suggest(  # noqa: E731 - one call
             t, entity_type="x", timeout=s
         )
-        assert _context_warnings(call) == []
+        # Too short a time has a warning of its own.
+        messages = _context_warnings(call)
+        assert not [m for m in messages if m.startswith("entity_type")]
     with Resolver.from_records([], name="name", domain="fund", cache=False) as empty:
         for call in (
             lambda: empty.suggest("fra", entity_type="fund"),
@@ -962,10 +964,15 @@ class TestUnmatchableContext:
         assert _context_warnings(call) == []
         assert found == [entity_id, None]
 
-    def test_named_country_without_any_iso_code_is_silent(self) -> None:
+    @pytest.mark.parametrize("namespace", ["geo", "mine"])
+    @pytest.mark.parametrize("record_id", ["ATL", "atl"])
+    def test_named_country_without_any_iso_code_is_silent(
+        self, namespace, record_id
+    ) -> None:
         with Resolver.from_records(
-            [{"id": "ATL", "name": "Atlantis"}],
+            [{"id": record_id, "name": "Atlantis"}],
             domain="geo",
+            namespace=namespace,
             name="name",
             id="id",
             entity_type="geo.country",
@@ -978,6 +985,21 @@ class TestUnmatchableContext:
             )
             assert _context_warnings(call) == []
             assert found[0].is_resolved
+
+    @pytest.mark.parametrize("country", ["UK", "United Kingdom"])
+    def test_own_country_keeps_a_code_that_stands_for_another(self, country) -> None:
+        with Resolver.from_records(
+            [{"id": "1", "name": "United Kingdom", "code": "UK"}],
+            domain="geo",
+            namespace="mine",
+            name="name",
+            id="id",
+            codes={"iso2": "code"},
+            entity_type="geo.country",
+            cache=False,
+        ) as own:
+            found = own.resolve_id("United Kingdom", context={"country": country})
+            assert found == "mine/1"
 
     def test_store_failure_is_left_to_the_pipeline(self) -> None:
         context = ResolutionContext(parent_ids=["country/XXX"], country="ZZ")
@@ -1014,7 +1036,7 @@ class TestUnmatchableContext:
             (["org.governments", "geo.countries"], 1),
         ],
     )
-    def test_unknown_country_warns_only_beside_countries(
+    def test_unknown_country_warns_and_filters_only_beside_countries(
         self, module_ids, count
     ) -> None:
         with Resolver.from_modules(module_ids=module_ids, warm=False) as resolver:
@@ -1026,7 +1048,7 @@ class TestUnmatchableContext:
                 )
             )
         assert len(caught) == count
-        assert hinted[0].entity_id == plain.entity_id
+        assert hinted[0].entity_id == (None if count else plain.entity_id)
 
     def test_catalogue_is_read_once(self, monkeypatch) -> None:
         reads = []

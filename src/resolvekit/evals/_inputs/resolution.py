@@ -113,6 +113,32 @@ class _Omitted:
 OMITTED = _Omitted()
 
 
+# The parts of a request, in the order in which _CaseInput._init_request() takes them.
+_REQUEST_PARTS = (
+    "operation",
+    "input",
+    "domain",
+    "context",
+    "type of context",
+    "timeout",
+)
+_OPTIONS = {
+    "resolve": ("from_system", "to"),
+    "parse": ("min_score",),
+    "suggest": ("entity_type", "fuzzy", "top_k"),
+}
+
+
+def request_parts(evidence: str) -> dict[str, str]:
+    """Return the captured value of each argument in the request of a case."""
+    request = restore(evidence)
+    names = (*_REQUEST_PARTS, *_OPTIONS[request[0]])
+    rules = request[len(names) :]
+    # Only a case with rules, such as min_tier, has them at the end.
+    parts = dict(zip(names, request, strict=False)) | (rules[0] if rules else {})
+    return {name: capture(value) for name, value in parts.items()}
+
+
 @dataclass(frozen=True, slots=True, init=False, repr=False)
 class _CaseInput:
     id: CaseId

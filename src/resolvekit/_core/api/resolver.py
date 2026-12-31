@@ -934,8 +934,9 @@ class Resolver:
     ) -> "Group":
         """Return one publisher's definition of a group, with its members.
 
-        A name must match exactly, apart from case and spaces. Any name that
-        the loaded packs store for the group works too, and the entity ID of a region
+        A name must match exactly, apart from case, spaces, "the" and words for
+        members, as in "the EU", "members of ASEAN" and "G 7". Any name that the loaded
+        packs store for the group works too, and the entity ID of a region
         opens the group that defines it.
 
         A list whose source does not allow every use gives a ``GroupTermsWarning``
@@ -2445,7 +2446,8 @@ class Resolver:
 
         Unlike :meth:`resolve`, ``suggest()`` always returns a ranked list and
         never raises a thresholded verdict.  Empty or whitespace-only prefixes
-        return ``[]`` without touching the store.
+        return ``[]`` without touching the store. The entity whose code is the
+        text, as ``resolve()`` reads it, comes first: ``"CHE"`` gives Switzerland.
 
         The result type is ``list[SuggestionResult]`` (importable from
         :mod:`resolvekit.types`).  ``SuggestionResult`` is a frozen
@@ -2487,7 +2489,9 @@ class Resolver:
             context: Hints for capabilities of your own, as ``{"hints": {...}}``.
                 It takes no filters.
             timeout: Per-call time budget in seconds.  Exceeding it returns
-                partial results rather than raising, and ``0`` returns ``[]``.
+                partial results with a ``ResolvekitWarning`` rather than raising,
+                and ``0`` returns ``[]``. A reranker that is running is not
+                interrupted, and its answer counts.
                 ``None`` falls back to the resolver's ``default_timeout``.
 
         Returns:
@@ -2505,7 +2509,7 @@ class Resolver:
                 or a collection of strings.
             UnknownContextKeyError: If no capability reads one of the hints.
         """
-        hits, _ = self._suggest_with_evidence(
+        hits, failures = self._suggest_with_evidence(
             prefix,
             top_k=top_k,
             domain=domain,
@@ -2515,6 +2519,12 @@ class Resolver:
             timeout=timeout,
             context=context,
         )
+        # A typeahead passes 0 once its own budget is spent.
+        if ReasonCode.TIMEOUT in failures and timeout != 0:
+            warn_user(
+                "suggest() ran out of time, so suggestions can be missing or out of "
+                "order. Give it a longer timeout."
+            )
         return hits
 
     def _suggest_with_evidence(

@@ -6,7 +6,10 @@ within Northern America. ``Resolver.within`` walks down from a container and
 ``parent_ids`` walks up from a candidate, and both apply this rule to each link.
 """
 
+from weakref import WeakKeyDictionary
+
 from resolvekit._core.store import EntityStore
+from resolvekit._core.util.iso_codes import iso_code_of
 
 COUNTRY_TYPE = "geo.country"
 # No record of these types stands for a country group. A group can define such a
@@ -30,19 +33,45 @@ HIERARCHY_TYPES = frozenset({"geo.continent", "geo.subregion"})
 # ``geo.region`` covers statistical aggregates.
 REGION_TYPES = HIERARCHY_TYPES | {"geo.region"}
 
+_COUNTRIES: WeakKeyDictionary[EntityStore, dict[str, list[str]]] = WeakKeyDictionary()
+
 
 def countries_with_code(code: str, store: EntityStore) -> list[str]:
-    """Return the countries that a context country code stands for.
+    """Return the entities with the country code *code*, usually one or none.
 
     The code is an ISO alpha-2 or alpha-3 code, told apart by its length. A
     country without an ISO code goes by the code in its ID, such as ``"ATB"`` for
-    ``country/ATB``.
+    ``country/ATB``. A code that nothing has is read as :func:`iso_code_of` does, so
+    "UK" is the United Kingdom unless a record of the user has that code.
     """
-    system = "iso3" if len(code) == 3 else "iso2"
-    if owners := store.lookup_code(system, code.lower()):
-        return owners
-    entity_id = f"country/{code.upper()}"
-    return [entity_id] if store.get_entity(entity_id) is not None else []
+    for one in dict.fromkeys((code.upper(), iso_code_of(code))):
+        system = "iso3" if len(one) == 3 else "iso2"
+        if owners := store.lookup_code(system, one.lower()):
+            return owners
+        if owners := _countries_by_id(store).get(one):
+            return owners
+    return []
+
+
+def has_countries(store: EntityStore) -> bool:
+    """Whether *store* holds a country."""
+    return bool(_countries_by_id(store))
+
+
+def _countries_by_id(store: EntityStore) -> dict[str, list[str]]:
+    """Return the countries by the part of their ID after the namespace, in capitals.
+
+    The names are read once for each store, because every record has to be looked at.
+    """
+    found = _COUNTRIES.get(store)
+    if found is None:
+        names = store.iter_names(entity_type_prefixes=frozenset({COUNTRY_TYPE}))
+        found = {}
+        for entity_id in dict.fromkeys(row[1] for row in names):
+            code = entity_id.split("/", 1)[-1].upper()
+            found.setdefault(code, []).append(entity_id)
+        _COUNTRIES[store] = found
+    return found
 
 
 def counts_country_links(container_type: str | None) -> bool:

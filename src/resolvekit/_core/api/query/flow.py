@@ -321,8 +321,8 @@ class ResolveFlow:
     ) -> ResolutionResult:
         """Execute one validated row and bind provenance to the returned decision.
 
-        With *closing_marks*, a row without a match is also read without the marks at
-        its end, as :meth:`_named_without_marks` says.
+        With *closing_marks*, a row without a match by name is also read without the
+        marks at its end, as :meth:`_named_without_marks` says.
         """
         ref = self._resolver_ref
         if not isinstance(text, str):
@@ -382,7 +382,8 @@ class ResolveFlow:
         if (
             closing_marks
             and from_system is None
-            and result.status in {ResolutionStatus.NO_MATCH, ResolutionStatus.AMBIGUOUS}
+            and result.status is not ResolutionStatus.ERROR
+            and not _is_named(result)
         ):
             # This comes before the policy, because explain() repeats the decision
             # without it.
@@ -453,34 +454,59 @@ class ResolveFlow:
         text: str,
         found: ResolutionResult,
         *,
+        normalized_domain: frozenset[str] | None,
+        context: ResolutionContext | None,
+        deadline: float | None,
         on_detailed: Callable[[Query, PipelineResult], None] | None,
         trace_sink: TraceSink | None,
-        **options: Any,
     ) -> ResolutionResult:
         """Return the match by name of *text* without the marks at its end, or *found*.
 
         "Egypt*" is Egypt, and "Republic of Slovakia (a)" is Slovakia. A code does not
         count, because "CO²" is not Colombia. *found* is the result of the whole text.
-        A mark can tell the caller's own records apart, so none of them may be a
-        candidate.
+        A name that several records share counts, so "Congo (the) *" is as ambiguous
+        as "Congo (the)". A mark can tell the caller's own records apart, so none of
+        them may be a candidate. An answer of a custom capability for the text as
+        written stands. Only capabilities that override stored names, as corrections do,
+        are asked about the rest of the text.
         """
         if len(text) > self._max_query_length:
             return found
         plain, runner = without_closing_marks(text), self._runner
+        answers = found._capability_answers
         if (
             plain in {"", unwrapped(text)}
-            or self.capabilities is not None
+            or (answers is not None and not answers.decide_nothing)
             or not isinstance(runner, MultiPackRunner)
             or self.is_blocked(plain)
+            or self._lists_own_record(runner, found)
         ):
             return found
-        decide = partial(self.decide, plain, from_system=None, **options)
+        decide = partial(
+            self.decide,
+            normalized_domain=normalized_domain,
+            context=context,
+            from_system=None,
+            deadline=deadline,
+        )
+        if self.capabilities is not None:
+            try:
+                overriding = self.capabilities.overriding_answer(
+                    plain, context, normalized_domain, deadline
+                )
+            except TimeoutError:
+                return found
+            if overriding is not None:
+                return decide(
+                    text,
+                    capability_answers=overriding,
+                    on_detailed=on_detailed,
+                    trace_sink=trace_sink,
+                )
+        decide = partial(decide, plain, use_capabilities=False)
         result = decide()
-        if not _is_named(result) or any(
-            runner._is_own_record(pack_id, candidate.entity_id)
-            for one in (found, result)
-            for candidate in one.candidates
-            if (pack_id := candidate.pack_id or one.pack_id) is not None
+        if not (_is_named(result) or _is_shared_name(result)) or self._lists_own_record(
+            runner, result
         ):
             return found
         if on_detailed is not None:
@@ -490,7 +516,17 @@ class ResolveFlow:
                 on_detailed(query, details)
 
             decide(on_detailed=collect, trace_sink=trace_sink)
-        return result.model_copy(update={"query_text": text})
+        result = result.model_copy(update={"query_text": text})
+        result._capability_answers = answers
+        return result
+
+    @staticmethod
+    def _lists_own_record(runner: MultiPackRunner, result: ResolutionResult) -> bool:
+        return any(
+            runner._is_own_record(pack_id, candidate.entity_id)
+            for candidate in result.candidates
+            if (pack_id := candidate.pack_id or result.pack_id) is not None
+        )
 
     def hydrate(
         self,
@@ -811,6 +847,11 @@ def _is_named(result: ResolutionResult) -> bool:
         if candidate.entity_id == result.entity_id
         for evidence in candidate.top_evidence
     )
+
+
+def _is_shared_name(result: ResolutionResult) -> bool:
+    """Whether several records have the text as a name."""
+    return result.is_ambiguous and result.match_tier is MatchTier.EXACT_NAME
 
 
 def _undecided(answers: RowAnswers) -> ResolutionResult | None:

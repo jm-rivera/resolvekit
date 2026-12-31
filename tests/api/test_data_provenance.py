@@ -299,3 +299,22 @@ def test_user_rows_composed_with_shipped_rows_keep_their_columns(
         parties = [party for party in records if party != own]
         assert {party.country_code for party in parties} == {"US", "PR"}
         assert not any(party.attributes for party in parties)
+
+
+def test_organizations_of_one_country_have_its_code() -> None:
+    codes = {
+        "Siemens AG": "DE",
+        "Carnival Corporation": "PA",  # Where it is registered.
+        "Japan International Cooperation Agency": "JP",
+        "Libertarian Party": "US",
+        "UNICEF": None,
+    }
+    with Resolver.auto(domains=["org"]) as resolver:
+        for name, code in codes.items():
+            # A country in the context does not leave them out.
+            entity_id = resolver.require_id(name, context={"country": "US"})
+            assert resolver.entity(entity_id).country_code == code, name
+        companies = resolver._runner.store_for_domain("org").list_entities_by_type(
+            "org.company"
+        )
+        assert all(company.country_code for company in companies)

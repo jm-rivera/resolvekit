@@ -30,11 +30,12 @@ from resolvekit._core.util.name_words import (
     identifies_owner,
     identifying_words,
     is_whole_name,
+    names_only_the_owner,
     starts_name,
     without_end_bracket,
 )
 from resolvekit._packs.org._acronym import is_acronym_like
-from resolvekit._packs.org._company import COMPANY_TYPES, names_for
+from resolvekit._packs.org._company import is_known_by_first_words, names_for
 from resolvekit._packs.org._donor import (
     agency_donor,
     context_names_donor,
@@ -105,7 +106,10 @@ class OrgDecisionPolicy(ThresholdDecisionPolicy):
 
         A company is known by the first words of its name. "Canon Ltd" may be Canon,
         but "World Bank Ltd" is not the World Bank. A bracket at the end of a name
-        holds an acronym or a remark, and may be left out.
+        holds an acronym or a remark, and may be left out. The name of a body that
+        follows its owner's may not, except in the caller's own data. The names of
+        national agencies have a description there: "Caixa Geral de Depósitos -
+        Portuguese Public Bank".
 
         A national agency needs a word that no agency of another donor country has, as
         in "Croatian Civil Aviation", or its whole name. "National Development Bank"
@@ -124,13 +128,16 @@ class OrgDecisionPolicy(ThresholdDecisionPolicy):
             for name in names
         ):
             return False
+        donor = agency_donor(entity.entity_id)
+        is_national = donor is not None and donor.isalpha()
         forms = [
             (form, stored[name])
             for name in names
+            if is_national
+            or not names_only_the_owner(text, name)
+            or entity.entity_id in store.lookup_user_name_exact(name)
             for form in (name, without_end_bracket(name))
         ]
-        donor = agency_donor(entity.entity_id)
-        is_national = donor is not None and donor.isalpha()
         in_own_country = is_national and context_names_donor(donor, context)
         if is_national and not in_own_country:
             words = identifying_words(text)
@@ -146,11 +153,11 @@ class OrgDecisionPolicy(ThresholdDecisionPolicy):
                 return False
             if context.country or not is_named:
                 forms = [(form, False) for form, _ in forms]
-        is_company = entity.entity_type in COMPANY_TYPES
+        by_first_words = is_known_by_first_words(entity)
 
         def identifies(part: str) -> bool:
             return (
-                is_company and any(starts_name(part, name) for name in names)
+                by_first_words and any(starts_name(part, name) for name in names)
             ) or any(
                 identifies_owner(
                     part, form, in_full=not may_be_part, with_gaps=in_own_country

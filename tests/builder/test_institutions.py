@@ -10,7 +10,7 @@ from pathlib import Path
 import pytest
 
 from resolvekit._core.linking import retired
-from resolvekit.builder import institutions, oecd_curation
+from resolvekit.builder import institutions, oecd_curation, organization_countries
 from resolvekit.builder.institutions import build_institution_contributions
 from resolvekit.builder.pipeline.enrich import enrich_organizations
 from resolvekit.builder.source_files import SourceFileError
@@ -118,6 +118,7 @@ def source_files(
             (institutions, "_TRANSLATIONS_YAML"),
             (institutions, "_RETIRED_IDS_JSON"),
             (oecd_curation, "_CURATION_YAML"),
+            (organization_countries, "_COMPANY_COUNTRIES_YAML"),
         ):
             if getattr(module, constant) == path:
                 monkeypatch.setattr(module, constant, copy)
@@ -163,6 +164,19 @@ def test_files_with_a_wrong_form_are_refused_together(
         strict=True,
     ):
         assert re.match(expected, problem), problem
+
+
+def test_a_company_needs_one_country(
+    tmp_path: Path, source_files: Callable[[Path, str, str], None]
+) -> None:
+    path = organization_countries._COMPANY_COUNTRIES_YAML
+    siemens = "figi/BBG001S69GV4"
+    source_files(path, f"  - {siemens}  # Siemens AG\n", "")
+    (problem,) = _problems(tmp_path / "out")
+    assert problem.startswith(f"company_countries.yaml: {siemens} is missing")
+    source_files(path, "countries:\n", f"countries:\n  AT:\n  - {siemens}\n")
+    (problem,) = _problems(tmp_path / "out")
+    assert siemens in problem
 
 
 def test_a_comma_too_many_in_the_retired_ids_is_refused(

@@ -76,23 +76,24 @@ class SeriesAccessor:
             With ``to``, a Series of values with the name of the column, and its index
             in pandas. Without it, a :class:`~resolvekit.BulkResult`.
         """
-        from resolvekit._convenience import _get_default
+        from resolvekit._convenience import _ActiveResolver
 
-        return (_get_default() if resolver is None else resolver).bulk(
-            self._column,
-            to=to,
-            domain=domain,
-            context=context,
-            from_system=from_system,
-            on_no_match=on_no_match,
-            on_ambiguous=on_ambiguous,
-            on_no_value=on_no_value,
-            on_error=on_error,
-            fill_value=fill_value,
-            min_tier=min_tier,
-            prefer_types=prefer_types,
-            timeout=timeout,
-        )
+        with _ActiveResolver(resolver) as used:
+            return used.bulk(
+                self._column,
+                to=to,
+                domain=domain,
+                context=context,
+                from_system=from_system,
+                on_no_match=on_no_match,
+                on_ambiguous=on_ambiguous,
+                on_no_value=on_no_value,
+                on_error=on_error,
+                fill_value=fill_value,
+                min_tier=min_tier,
+                prefer_types=prefer_types,
+                timeout=timeout,
+            )
 
     if not TYPE_CHECKING:
         # Hidden from type checkers, which would accept every name because of it.
@@ -186,7 +187,7 @@ class FrameAccessor:
                 columns have the name *column*, or the mapping is empty.
             TypeError: If *column* is not the name of one column, or *to* is a list.
         """
-        from resolvekit._convenience import _get_default
+        from resolvekit._convenience import _ActiveResolver
         from resolvekit._core.api.bulk import SeveralOutputs
 
         source = self._frame[column]
@@ -217,21 +218,22 @@ class FrameAccessor:
         if not to:
             raise ValueError("to= names no column")
         labels = [self._label(name) for name in to]
-        values = (_get_default() if resolver is None else resolver).bulk(
-            source,
-            to=SeveralOutputs(tuple(to.values())),
-            domain=domain,
-            context=context,
-            from_system=from_system,
-            on_no_match=on_no_match,
-            on_ambiguous=on_ambiguous,
-            on_no_value=on_no_value,
-            on_error=on_error,
-            fill_value=fill_value,
-            min_tier=min_tier,
-            prefer_types=prefer_types,
-            timeout=timeout,
-        )
+        with _ActiveResolver(resolver) as used:
+            values = used.bulk(
+                source,
+                to=SeveralOutputs(tuple(to.values())),
+                domain=domain,
+                context=context,
+                from_system=from_system,
+                on_no_match=on_no_match,
+                on_ambiguous=on_ambiguous,
+                on_no_value=on_no_value,
+                on_error=on_error,
+                fill_value=fill_value,
+                min_tier=min_tier,
+                prefer_types=prefer_types,
+                timeout=timeout,
+            )
         return self._with_columns(dict(zip(labels, values, strict=True)))
 
     if not TYPE_CHECKING:

@@ -298,6 +298,30 @@ FORMER_ISO3 = frozenset(
 )
 
 
+# Codes that ISO 3166-1 gives to no country, and the code of the country they stand for.
+_OTHER_CODES = {
+    # Abbreviations in common use. The European Union writes "UK" and "EL".
+    "UK": "GB",
+    "EL": "GR",
+    "UAE": "AE",
+    # Withdrawn alpha-2 codes, from ISO 3166-3. "CS" is left out, because it was the code
+    # of Czechoslovakia and later of Serbia and Montenegro.
+    "BU": "MM",
+    "DD": "DDR",
+    "SU": "SUN",
+    "TP": "TL",
+    "YD": "YMD",
+    "YU": "YUG",
+    "ZR": "CD",
+}
+
+
+def iso_code_of(code: str) -> str:
+    """Return *code* in capitals, with "GB" for "UK" and "YUG" for "YU"."""
+    code = code.upper()
+    return _OTHER_CODES.get(code, code)
+
+
 def iso3_to_iso2(code: str) -> str | None:
     """Return the alpha-2 code for an alpha-3 code, or None if unknown."""
     return ISO3_TO_ISO2.get(code.upper())

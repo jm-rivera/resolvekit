@@ -1,5 +1,6 @@
 """How a resolver opens, shares and closes capabilities of your own."""
 
+import pickle
 import subprocess
 import sys
 import warnings
@@ -87,6 +88,7 @@ def test_open_is_entered_before_use_and_left_in_reverse_order():
         assert resolver.resolve_id("second: Beetle Tools") == "custom/B28"
         [use, _] = resolver.profile.for_domain("custom").custom
         assert (use.name, use.methods) == ("first", ("match",))
+        assert pickle.loads(pickle.dumps(resolver.profile)) == resolver.profile
         assert len(log) == 2
     assert log[2:] == ["close second", "close first"]
     resolver.close()

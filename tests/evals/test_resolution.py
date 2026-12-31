@@ -171,6 +171,14 @@ def test_match_rules_reach_the_call_and_the_contract():
     unruled = Dataset(cases=[Case("x", expected=NoMatch(), id="a")])
     ruled = Dataset(cases=[Case("x", expected=NoMatch(), id="a", min_tier="fts")])
     assert unruled.contract.options != ruled.contract.options
+    off = Dataset(cases=[Case("x", expected=NoMatch(), id="a", prefer_types=None)])
+    with companies() as resolver:
+        for other, name in ((ruled, "min_tier"), (off, "prefer_types")):
+            with pytest.raises(IncompleteEvidenceError, match=rf"\({name} in .*'a'\)"):
+                Comparison.from_reports(
+                    baseline=unruled.evaluate(resolver),
+                    candidate=other.evaluate(resolver),
+                )
     assert Case("x", expected=NoMatch(), prefer_types="fund").id == (
         Case("x", expected=NoMatch(), prefer_types=["fund"]).id
     )
@@ -285,6 +293,8 @@ def test_missing_gold_and_engine_errors_are_independent():
                 cases=[Case("weather balloon", expected=NoMatch(), id="error")]
             ).evaluate(resolver)
     assert missing.rows[0].observed.status is Status.RESOLVED
+    for printed in (missing, Comparison(baseline=missing, candidate=missing)):
+        assert "company/nonexistent" in str(printed)
     with pytest.raises(IncompleteEvidenceError, match=r"absent.*gold entity"):
         missing.assert_passed()
     assert failed.rows[0].observed.status is Status.ERROR

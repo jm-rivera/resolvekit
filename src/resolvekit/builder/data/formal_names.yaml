@@ -548,6 +548,9 @@ overrides:
   - British Virgin Is.
   # Short form of two territories, so it is ambiguous
   - Virgin Islands
+  PCN:
+  # Official name in English
+  - Pitcairn Group of Islands
 
 # Names that match only as a whole: formal names, their abbreviations ("RP Chine"), former
 # names, and the labels of statistical tables. The words of these names are not indexed,
@@ -595,6 +598,10 @@ whole_names:
       - Республика Ангола
     zh:
       - 安哥拉共和国
+  ALA:
+    pt:
+      # In Turkish, "alanda" and "benim" are "in the area" and "my"
+      - Alanda  # CLDR
   ALB:
     ar:
       - جمهورية ألبانيا
@@ -644,6 +651,9 @@ whole_names:
       - Республика Армения
     zh:
       - 亚美尼亚共和国
+  ATF:
+    en:
+      - Territory of the French Southern and Antarctic Lands
   AUT:
     ar:
       - جمهورية النمسا
@@ -694,6 +704,8 @@ whole_names:
       - Республика Бенин
     zh:
       - 贝宁共和国
+    pt:
+      - Benim  # CLDR
   BFA:
     de:
       - Obervolta
@@ -901,6 +913,9 @@ whole_names:
       - Республика Конго
     zh:
       - 刚果共和国
+  COK:
+    ru:
+      - Острова Кука  # M49
   COL:
     ar:
       - جمهورية كولومبيا
@@ -1303,6 +1318,9 @@ whole_names:
       - Республика Гаити
     zh:
       - 海地共和国
+  HUN:
+    ar:
+      - المجر
   IDN:
     en:
       - Netherlands Indies
@@ -1460,6 +1478,8 @@ whole_names:
       - Республика Кирибати
     zh:
       - 基里巴斯共和国
+    en:
+      - Independent and Sovereign Republic of Kiribati
   KOR:
     ar:
       - جمهورية كوريا
@@ -1585,6 +1605,9 @@ whole_names:
       - Латвийская Республика
     zh:
       - 拉脱维亚共和国
+  MAC:
+    ar:
+      - ماكاو
   MAR:
     ar:
       - المملكة المغربية
@@ -1733,6 +1756,8 @@ whole_names:
       - Республика Маврикий
     zh:
       - 毛里求斯共和国
+    pt:
+      - Maurícia  # CLDR
   MWI:
     en:
       - Nyasaland
@@ -1749,6 +1774,8 @@ whole_names:
   MYT:
     pt:
       - Maiote  # CLDR, pt_PT
+    ru:
+      - Остров Майотта  # M49
   NAM:
     en:
       - South West Africa
@@ -2380,6 +2407,8 @@ whole_names:
       - Социалистическая Республика Вьетнам
     zh:
       - 越南社会主义共和国
+    pt:
+      - Vietname  # CLDR
   VUT:
     en:
       - New Hebrides
@@ -2393,6 +2422,9 @@ whole_names:
       - Республика Вануату
     zh:
       - 瓦努阿图共和国
+  WLF:
+    en:
+      - Territory of the Wallis and Futuna Islands
   WSM:
     ar:
       - دولة ساموا المستقلة
@@ -2486,18 +2518,52 @@ whole_names:
 # lists in this file, write the right one there and move the wrong one here. An English
 # name goes with its "the" form. The name shown for a country cannot be removed.
 removed_names:
+  ANT:
+    en:
+      # A label for the code
+      - 'ISO 3166-1:AN'
+  ASM:
+    en:
+      # A label for the code
+      - 'ISO 3166-1:AS'
+  BHR:
+    en:
+      # A label for the code
+      - 'ISO 3166-1:BH'
+  BMU:
+    en:
+      # The name of a time zone
+      - Atlantic/Bermuda
   CAF:
     en:
       # The name of the region M49 017 in UN data
       - Central Africa
+  CUW:
+    en:
+      # A label for the code
+      - 'ISO 3166-1:CW'
   ERI:
     en:
       # The IOC code of Iran
       - IRI
+  FRO:
+    en:
+      # The name of a time zone
+      - Atlantic/Faroe
   GLP:
     en:
       # The number of the French department
       - '971'
+  GUM:
+    en:
+      # A label for the code
+      - 'ISO 3166-1:GU'
+  JOR:
+    en:
+      # A label for the code
+      - 'ISO 3166-1:JO'
+      # The Hebrew name of the river, and a given name
+      - Yarden
   KOR:
     en:
       # A kingdom that ended in 935
@@ -2506,10 +2572,31 @@ removed_names:
     en:
       # The FIPS 10-4 code
       - CE
+  MNP:
+    en:
+      # A label for the code
+      - 'ISO 3166-1:MP'
+  NPL:
+    en:
+      # A town and a district of Nepal, and a city of Peru
+      - Palpa
+      - Palpou
+  REU:
+    en:
+      # A label for the code
+      - 'ISO 3166-1:RE'
   SGP:
     en:
       # A nickname, and the name of many towns
       - Garden City
+  TUR:
+    fr:
+      # An old name of the Bosporus, in part
+      - estroict de Sibyle
+  UGA:
+    en:
+      # The telephone code
+      - '+256'
   USA:
     en:
       # Words of "Member States" and of many texts on federal countries
@@ -2544,6 +2631,8 @@ table_names:
   # UN Comtrade
   - Falkland Isds (Malvinas)
   FSM:
+  # Our World in Data
+  - Micronesia (country)
   # World Integrated Trade Solution (WITS)
   - FS Micronesia
   HKG:
@@ -2555,6 +2644,9 @@ table_names:
   IOT:
   # UN Comtrade
   - Br. Indian Ocean Terr.
+  LAO:
+  # Gapminder, https://github.com/open-numbers/ddf--gapminder--systema_globalis
+  - Lao
   MAC:
   # IMF, Direction of Trade Statistics
   - 'China, P.R.: Macao'
@@ -2590,6 +2682,9 @@ table_names:
   TCA:
   # UN Comtrade
   - Turks and Caicos Isds
+  TUR:
+  # World Bank, World Development Indicators
+  - Turkiye
   VEN:
   # Shortens "Venezuela (Bolivarian Republic of)", the UN name (M49)
   - Venezuela (Bol. Rep. of)
@@ -2608,8 +2703,12 @@ multilingual_overrides:
   # label in Data Commons (nameWithLanguage), and those with [MFA] are in the country
   # list of China's foreign ministry, https://www.mfa.gov.cn/web/gjhdq_676201/. The
   # others are short forms in general use. A language model wrote those of MKD, SCG, TKM, YUG
-  # and CSK, the Japanese name of MMR, and the Arabic names of LKA and STP. Nobody has
+  # and CSK, the Japanese names of ALA, MKD and MMR, and the Arabic names of LKA and STP. Nobody has
   # compared them with a source.
+  #
+  # Names marked "UNTERM" and "M49" are those of the United Nations in its official
+  # languages, from https://github.com/datasets/country-codes (PDDL). Those marked "CLDR"
+  # are in Unicode CLDR, some as variants or for pt_PT.
   SCG:
     ar: [صربيا والجبل الأسود, جمهورية يوغوسلافيا الاتحادية]
     de: [Serbien und Montenegro, Bundesrepublik Jugoslawien]
@@ -2647,6 +2746,8 @@ multilingual_overrides:
       - الإمارات
     zh:
       - 阿联酋  # [MFA]
+    ru:
+      - Объединённые Арабские Эмираты
   CAF:
     fr:
       # https://minusca.unmissions.org writes "République centrafricaine (RCA)"
@@ -2654,12 +2755,32 @@ multilingual_overrides:
   CIV:
     ar:
       - كوت ديفوار
+    sw:
+      - Kodivaa  # CLDR
   COD:
     zh:
       - 刚果(金)  # [MFA]
+    ru:
+      - Конго (ДРК)  # CLDR
+    de:
+      - Kongo (Demokratische Republik)  # CLDR
+    pt:
+      - República Democrática do Congo
+    ja:
+      - コンゴ民主共和国  # CLDR
   COG:
     zh:
       - 刚果(布)  # [MFA]
+    es:
+      - Congo (República)  # CLDR
+    de:
+      - Kongo (Republik)  # CLDR
+    it:
+      - Congo (Repubblica)  # CLDR
+    ja:
+      - コンゴ共和国  # CLDR
+    sw:
+      - Jamhuri ya Kongo  # CLDR
   MMR:
     ar:
       - ميانمار  # [DC]
@@ -2680,6 +2801,9 @@ multilingual_overrides:
       - 南非共和国
     ru:
       - ЮАР  # [DC]
+      - Южная Африка  # UNTERM
+    fr:
+      - "République d'Afrique du Sud"
   # Indonesian. Without it the name is read as a republic called Dominika, which is
   # Dominica.
   DOM:
@@ -2693,15 +2817,24 @@ multilingual_overrides:
       - la République socialiste démocratique de Sri Lanka
       - République socialiste démocratique de Sri Lanka
     ar: [سري لانكا]
+    pt:
+      - Sri Lanca  # CLDR
   STP:
     es:
       - República Democrática de Santo Tomé y Príncipe
     ar: [سان تومي وبرينسيبي]
+    fr:
+      - São Tomé et Príncipe
   MKD:
-    ar: [مقدونيا]
+    ar:
+      - مقدونيا
+      - شمال مقدونيا
+    ja: [マケドニア]
     ru: [Македония]
     sw: [Masedonia]
     zh: [马其顿]
+    pt:
+      - Macedónia do Norte  # CLDR
   TKM:
     ru: [Туркмения]
     pt:
@@ -2736,8 +2869,14 @@ multilingual_overrides:
   ATF:
     es:
       - Territorio de las Tierras Australes Francesas  # UN-OCHA M49 (hdx, MIT) — see NOTICE.md
+      - Tierras Australes y Antárticas Francesas
     pt:
       - Territórios Austrais Franceses  # CLDR, pt_PT
+      - Terras Austrais e Antárticas Francesas
+    ru:
+      - Французские Южные и Антарктические территории
+    zh:
+      - 法属南方领地  # M49
   BEN:
     es:
       - Benin  # UN-OCHA M49 (hdx, MIT) — see NOTICE.md
@@ -2746,6 +2885,10 @@ multilingual_overrides:
       - Bonaire, San Eustaquio y Saba  # UN-OCHA M49 (hdx, MIT) — see NOTICE.md
     fr:
       - Bonaire, Saint-Eustache et Saba
+    zh:
+      - 博纳尔，圣俄斯塔休斯和萨巴  # M49
+    ar:
+      - بونير وسانت يوستاشيوس وسابا  # M49
   BHR:
     es:
       - Bahrein
@@ -2757,17 +2900,32 @@ multilingual_overrides:
       - Belarús
     ru:
       - Белоруссия  # [DC]
+    pt:
+      - Bielorússia
+    ar:
+      - بيلاروسيا
   BMU:
     es:
       - Bermuda
+    ru:
+      - Бермудские острова  # M49
   BOL:
     es:
       - Bolivia (Estado Plurinacional de)  # UN-OCHA M49 (hdx, MIT) — see NOTICE.md
     fr:
       - Bolivie (État plurinational de)  # UN-OCHA M49 (hdx, MIT) — see NOTICE.md
+    ru:
+      - Боливия (Многонациональное Государство)  # M49
   BRN:
     es:
       - Brunei Darussalam
+    ru:
+      - Бруней-Даруссалам  # UNTERM
+    ar:
+      - بروني
+      - بروني دار السلام  # UNTERM
+    zh:
+      - 文莱达鲁萨兰国  # UNTERM
   BTN:
     es:
       - Bhután
@@ -2777,15 +2935,37 @@ multilingual_overrides:
   CCK:
     pt:
       - Ilhas dos Cocos (Keeling)  # CLDR, pt_PT
+    ru:
+      - Кокосовые острова
+      - Кокосовые (Килинг) острова
+    es:
+      - Islas Cocos (Keeling)  # M49
+    fr:
+      - Îles des Cocos (Keeling)  # M49
+    ar:
+      - جزر كوكس (كيلينغ)  # M49
   CUW:
     fr:
       - Curaçao
+    pt:
+      - Curaçau  # CLDR
   CXR:
     pt:
       - Ilha do Natal  # CLDR, pt_PT
+    ru:
+      - Остров Рождества  # M49
+    es:
+      - Isla Christmas  # M49
+    ar:
+      - جزيرة عيد الميلاد  # M49
+    it:
+      - Isola di Natale
   CYM:
     pt:
       - Ilhas Caimão  # CLDR, pt_PT
+    ru:
+      - Каймановы острова
+      - Кайман острова  # M49
   DJI:
     es:
       - Djibouti
@@ -2795,11 +2975,30 @@ multilingual_overrides:
   FLK:
     pt:
       - Ilhas Falkland  # CLDR, pt_PT
+      - Ilhas Malvinas (Ilhas Falkland)  # CLDR
+      - Ilhas Falkland (Malvinas)  # CLDR
+    ru:
+      - Фолклендские (Мальвинские) острова  # M49
+      - Фолклендские острова
+    es:
+      - Islas Malvinas (Islas Falkland)  # CLDR
+    fr:
+      - Îles Falkland (Malvinas)  # M49
+    de:
+      - Falklandinseln (Malwinen)  # CLDR
+    it:
+      - Isole Falkland (Isole Malvine)  # CLDR
+    ar:
+      - جزر فوكلاند (مالفيناس)  # M49
+    zh:
+      - 福克兰群岛（马尔维纳斯）  # M49
   FSM:
     es:
       - Micronesia (Estados Federados de)  # UN-OCHA M49 (hdx, MIT) — see NOTICE.md
     fr:
       - Micronésie (États fédérés de)  # UN-OCHA M49 (hdx, MIT) — see NOTICE.md
+    ru:
+      - Микронезия (Федеративные Штаты)  # M49
   GBR:
     es:
       - Reino Unido de Gran Bretaña e Irlanda del Norte
@@ -2810,12 +3009,17 @@ multilingual_overrides:
     ar:
       - بريطانيا  # Everyday name
       - بريطانيا العظمى  # Everyday name
+      - المملكة المتحدة لبريطانيا العظمى وآيرلندا الشمالية  # M49
     de: [Großbritannien]  # Everyday name
     it: [Gran Bretagna]  # Everyday name
     pt: [Grã-Bretanha]  # Everyday name
   GGY:
     es:
       - Guernsey
+    zh:
+      - 格恩西  # M49
+    ar:
+      - غيرنسي  # M49
   GNB:
     es:
       - Guinea-Bissau
@@ -2824,6 +3028,10 @@ multilingual_overrides:
       - China, región administrativa especial de Hong Kong  # UN-OCHA M49 (hdx, MIT) — see NOTICE.md
     fr:
       - Chine, région administrative spéciale de Hong Kong  # UN-OCHA M49 (hdx, MIT) — see NOTICE.md
+    ru:
+      - Китай, Специальный административный район Гонконг  # M49
+    ar:
+      - الصين، منطقة هونغ كونغ الإدارية الخاصة  # M49
   IRN:
     es:
       - Irán (República Islámica del)  # UN-OCHA M49 (hdx, MIT) — see NOTICE.md
@@ -2831,12 +3039,21 @@ multilingual_overrides:
       - "Iran (République islamique d')"  # UN-OCHA M49 (hdx, MIT) — see NOTICE.md
     pt:
       - Irão  # [DC]
+    ru:
+      - Иран (Исламская Республика)  # M49
   KEN:
     es:
       - Kenya
+    pt:
+      - Quénia  # CLDR
   KNA:
     es:
       - Saint Kitts y Nevis  # UN-OCHA M49 (hdx, MIT) — see NOTICE.md
+    pt:
+      - São Cristóvão e Neves  # CLDR
+      - São Cristóvão e Nevis
+    ar:
+      - سانت كيتس ونيفس  # UNTERM
   KOR:
     fr:
       - République de Corée
@@ -2856,11 +3073,23 @@ multilingual_overrides:
       - China, región administrativa especial de Macao  # UN-OCHA M49 (hdx, MIT) — see NOTICE.md
     fr:
       - Chine, région administrative spéciale de Macao  # UN-OCHA M49 (hdx, MIT) — see NOTICE.md
+    ru:
+      - Китай, Специальный административный район Макао  # M49
+    ar:
+      - الصين، منطقة ماكاو الإدارية الخاصة  # M49
   MAF:
     es:
       - San Martín (parte francesa)  # UN-OCHA M49 (hdx, MIT) — see NOTICE.md
     fr:
       - Saint-Martin (partie française)  # UN-OCHA M49 (hdx, MIT) — see NOTICE.md
+    ru:
+      - Сен-Мартен (французская часть)  # M49
+    pt:
+      - São Martinho (Saint-Martin)  # CLDR
+    ar:
+      - سانت مارتن (الجزء الفرنسي)  # M49
+    zh:
+      - 圣马丁（法属）  # M49
   MDA:
     es:
       - República de Moldova
@@ -2874,17 +3103,29 @@ multilingual_overrides:
   MNP:
     es:
       - Islas Marianas Septentrionales
+    ru:
+      - Северные Марианские острова  # M49
+    pt:
+      - Marianas Setentrionais
   MWI:
     es:
       - Malawi
+    pt:
+      - Maláui  # CLDR
+    ar:
+      - مالاوي
   NCL:
     fr:
       - Nouvelle-Calédonie
+    pt:
+      - Nova Caledónia  # CLDR
   NLD:
     es:
       - Países Bajos (Reino de los)  # UN-OCHA M49 (hdx, MIT) — see NOTICE.md
     fr:
       - Pays-Bas (Royaume des)  # UN-OCHA M49 (hdx, MIT) — see NOTICE.md
+    ru:
+      - Нидерланды (Королевство)  # M49
   NZL:
     es:
       - Nueva Zelandia
@@ -2894,12 +3135,20 @@ multilingual_overrides:
   PNG:
     es:
       - Papua Nueva Guinea
+    pt:
+      - Papua Nova Guiné
+    ru:
+      - Папуа-Новая Гвинея  # M49
   PSE:
     pt:
       - Territórios palestinianos  # CLDR, pt_PT
   PYF:
     fr:
       - Polynésie française
+    ar:
+      - بولينزيا الفرنسية
+    ja:
+      - フランス領ポリネシア
   QAT:
     es:
       - Qatar  # UN-OCHA M49 (hdx, MIT) — see NOTICE.md
@@ -2916,21 +3165,40 @@ multilingual_overrides:
       - Islas Svalbard y Jan Mayen  # UN-OCHA M49 (hdx, MIT) — see NOTICE.md
     fr:
       - Îles Svalbard-et-Jan Mayen  # UN-OCHA M49 (hdx, MIT) — see NOTICE.md
+    ru:
+      - Острова Свальбард и Ян-Майен  # M49
+    zh:
+      - 斯瓦尔巴群岛和扬马延岛  # M49
   SMR:
     pt:
       - São Marinho  # CLDR, pt_PT
   SPM:
     fr:
       - Saint-Pierre-et-Miquelon
+    ar:
+      - سان بيير وميكلون
+    zh:
+      - 圣皮埃尔和密克隆  # M49
   SUR:
     es:
       - Suriname  # UN-OCHA M49 (hdx, MIT) — see NOTICE.md
   SWZ:
     es:
       - Eswatini  # UN-OCHA M49 (hdx, MIT) — see NOTICE.md
+      - Suazilandia  # CLDR
+    pt:
+      - Suazilândia  # CLDR
+    it:
+      - Regno di Eswatini  # CLDR
   SXM:
     es:
       - San Martín (parte Holandesa)  # UN-OCHA M49 (hdx, MIT) — see NOTICE.md
+    ru:
+      - Синт-Мартен (нидерландская часть)  # M49
+    ar:
+      - سانت مارتن (الجزء الهولندي)  # M49
+    zh:
+      - 圣马丁（荷属）  # M49
   SYR:
     es:
       - República Árabe Siria
@@ -2940,9 +3208,13 @@ multilingual_overrides:
   TTO:
     es:
       - Trinidad y Tabago
+    pt:
+      - Trindade e Tobago  # CLDR
   TUR:
     es:
       - Türkiye  # UN-OCHA M49 (hdx, MIT) — see NOTICE.md
+    ja:
+      - テュルキエ  # CLDR
   TZA:
     es:
       - República Unida de Tanzanía
@@ -2951,24 +3223,50 @@ multilingual_overrides:
   UMI:
     pt:
       - Ilhas Menores Afastadas dos EUA  # CLDR, pt_PT
+    ru:
+      - Внешние малые острова Соединенных Штатов  # M49
+    es:
+      - Islas menores alejadas de Estados Unidos  # M49
   USA:
     es:
       - Estados Unidos de América
     fr:
       - "États-Unis d'Amérique"
+    ru:
+      - Соединённые Штаты Америки
+    it:
+      - "Stati Uniti d'America"
   VAT:
     fr:
       - Saint-Siège  # UN-OCHA M49 (hdx, MIT) — see NOTICE.md
+      - Cité du Vatican
+    ru:
+      - Святой Престол  # M49
+    ar:
+      - الكرسي الرسولي  # M49
+      - مدينة الفاتيكان
+    zh:
+      - 教廷  # M49
+      - 罗马教廷  # UNTERM
+    ja:
+      - バチカン
   VEN:
     es:
       - Venezuela (República Bolivariana de)  # UN-OCHA M49 (hdx, MIT) — see NOTICE.md
     fr:
       - Venezuela (République bolivarienne du)  # UN-OCHA M49 (hdx, MIT) — see NOTICE.md
+    ru:
+      - Венесуэла (Боливарианская Республика)  # M49
   VIR:
     fr:
       - Îles Vierges américaines
     pt:
       - Ilhas Virgens dos EUA  # CLDR, pt_PT
+      - Ilhas Virgens dos Estados Unidos
+    ru:
+      - Виргинские острова Соединенных Штатов  # M49
+    ar:
+      - جزر فرجن التابعة للولايات المتحدة  # M49
   VNM:
     es:
       - Viet Nam
@@ -2977,6 +3275,249 @@ multilingual_overrides:
       - Islas Wallis y Futuna
     fr:
       - Îles Wallis-et-Futuna  # UN-OCHA M49 (hdx, MIT) — see NOTICE.md
+    ru:
+      - Острова Уоллис и Футуна  # M49
+    ar:
+      - جزر واليس وفوتونا  # M49
+    zh:
+      - 瓦利斯群岛和富图纳群岛  # M49
   ZWE:
     es:
       - Zimbabwe
+    pt:
+      - Zimbabué  # CLDR
+  ALA:
+    ja: [オーランド]
+    ru:
+      - Аландские острова
+    ar:
+      - جزر ألاند  # M49
+    fr:
+      - Îles d’Åland  # M49
+    it:
+      - Isole Åland
+  ARM:
+    pt:
+      - Arménia  # CLDR
+  ATG:
+    ar:
+      - أنتيغوا وباربودا
+  AZE:
+    pt:
+      - Azerbeijão
+  BGD:
+    pt:
+      - Bangladeche  # CLDR
+  BHS:
+    ru:
+      - Багамские Острова  # UNTERM
+    pt:
+      - Baamas  # CLDR
+    ar:
+      - كمنولث جزر البهاما  # UNTERM
+  BRB:
+    ar:
+      - باربادوس
+  BVT:
+    ru:
+      - Остров Буве  # M49
+    zh:
+      - 布维岛  # M49
+  COM:
+    ru:
+      - Коморские Острова  # UNTERM
+  CZE:
+    # In the table of translations of the Czech foreign ministry, https://mzv.gov.cz/
+    ar: [تشيكيا]
+    pt:
+      - Chéquia  # CLDR
+      - República Tcheca  # CLDR
+  DMA:
+    pt:
+      - Domínica  # CLDR
+    ar:
+      - كمنولث دومينيكا  # UNTERM
+  DNK:
+    ar:
+      - الدنمارك
+  ESH:
+    pt:
+      - Sara Ocidental  # CLDR
+  EST:
+    pt:
+      - Estónia  # CLDR
+  FRO:
+    ru:
+      - Фарерские острова  # M49
+    es:
+      - Islas Faroe
+  GAB:
+    ar:
+      - غابون  # UNTERM
+      - جمهورية الغابون  # UNTERM
+  GRL:
+    pt:
+      - Gronelândia  # CLDR
+    ar:
+      - غرينلند  # M49
+  GUF:
+    ar:
+      - غيانا الفرنسية  # M49
+    ja:
+      - フランス領ギアナ
+  GUM:
+    pt:
+      - Guame  # CLDR
+  HMD:
+    ru:
+      - Остров Херд и острова Макдональд  # M49
+    fr:
+      - Île Heard-et-Îles MacDonald  # M49
+    zh:
+      - 赫德岛和麦克唐纳岛  # M49
+  IMN:
+    ru:
+      - Остров Мэн  # M49
+  IOT:
+    zh:
+      - 英属印度洋领土  # M49
+  IRL:
+    ar:
+      - آيرلندا  # M49
+  ITA:
+    ar:
+      - جمهورية إيطاليا  # UNTERM
+  JEY:
+    zh:
+      - 泽西  # M49
+  JPN:
+    zh:
+      - 日本国  # UNTERM
+  KGZ:
+    ru:
+      - Кыргызстан  # UNTERM
+  KIR:
+    pt:
+      - Quiribáti  # CLDR
+  LCA:
+    it:
+      - Santa Lucia
+  LVA:
+    pt:
+      - Letónia  # CLDR
+  MDG:
+    pt:
+      - Madagáscar  # CLDR
+  MDV:
+    ru:
+      - Мальдивские Острова  # UNTERM
+    ar:
+      - المالديف
+  MHL:
+    ru:
+      - Маршалловы Острова  # UNTERM
+  MNG:
+    zh:
+      - 蒙古国  # UNTERM
+  MSR:
+    ar:
+      - مونتسيرات  # M49
+  MTQ:
+    ar:
+      - مارتينيك
+  NFK:
+    ru:
+      - Остров Норфолк  # M49
+    es:
+      - Isla de Norfolk
+  NIU:
+    pt:
+      - Niuê  # CLDR
+  PCN:
+    ru:
+      - Питкэрн  # M49
+      - Острова Питкэрн
+    ar:
+      - بيتكرن  # M49
+    zh:
+      - 皮特凯恩  # M49
+  POL:
+    pt:
+      - Polónia  # CLDR
+  PRT:
+    ar:
+      - جمهورية البرتغال  # UNTERM
+  REU:
+    ar:
+      - ريونيون  # M49
+    zh:
+      - 留尼旺岛
+  ROU:
+    pt:
+      - Roménia  # CLDR
+  SGS:
+    ru:
+      - Южная Джорджия и Южные Сандвичевы острова  # M49
+      - Южная Георгия и Южные Сандвичевы острова
+    es:
+      - Georgia del Sur y las Islas Sandwich del Sur  # M49
+    zh:
+      - 南乔治亚岛和南桑德韦奇岛  # M49
+  SHN:
+    ru:
+      - Остров Святой Елены  # M49
+    ar:
+      - سانت هيلانة  # M49
+  SLB:
+    ru:
+      - Соломоновы Острова  # UNTERM
+  SSD:
+    it:
+      - Sudan del sud
+  SVN:
+    pt:
+      - Eslovénia  # CLDR
+  SYC:
+    ru:
+      - Сейшельские Острова  # UNTERM
+  TCA:
+    ru:
+      - Острова Теркс и Кайкос  # M49
+    es:
+      - Islas Turks y Caicos
+    pt:
+      - Ilhas Turks e Caicos
+    ar:
+      - جزر تركس وكايكوس  # M49
+  TJK:
+    pt:
+      - Tajiquistão  # CLDR
+  TLS:
+    ru:
+      - Тимор-Лешти  # UNTERM
+      - Тимор-Лесте  # CLDR
+    ar:
+      - تيمور-ليشتي  # M49
+    ja:
+      - 東チモール  # CLDR
+  URY:
+    ar:
+      - الأوروغواي
+  UZB:
+    pt:
+      - Usbequistão  # CLDR
+    ar:
+      - أوزباكستان
+  VCT:
+    es:
+      - San Vicente y Granadinas
+    ar:
+      - سانت فينسنت والغرينادين
+  VGB:
+    ru:
+      - Британские Виргинские острова  # M49
+    ar:
+      - جزر فرجن البريطانية  # M49
+  YEM:
+    pt:
+      - Iémen  # CLDR

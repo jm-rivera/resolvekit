@@ -29,18 +29,19 @@ from typing import NamedTuple, cast
 from resolvekit._core.parse._store_cache import StoreCache, drop_entries, entries_for
 from resolvekit._core.parse.denylist import (
     PHRASES,
+    is_name_in_other_language,
     is_word_in_capitals,
     reads_as_phrase,
 )
 from resolvekit._core.parse.offsets import PUNCTUATION, normalize_aligned
-from resolvekit._core.parse.readings import Reading, SourceText, without_unseen
+from resolvekit._core.parse.readings import ARABIC, Reading, SourceText, without_unseen
 from resolvekit._core.parse.spelling import load_word_lists
 from resolvekit._core.parse.written_forms import WrittenForms
 from resolvekit._core.store.interface import EntityStore
 from resolvekit._core.util.name_words import ABBREVIATIONS, are_initials
 from resolvekit._core.util.normalization import (
     NormalizationProfile,
-    fold_to_ascii,
+    fold_to_keyboard,
     straighten_punctuation,
 )
 from resolvekit._core.util.string_table import PackedStrings, StringTable
@@ -176,7 +177,8 @@ class _RawHit(NamedTuple):
         ordinary_word: True when the pattern is also an ordinary word and the
             surface has other capitals than every stored spelling of the name:
             "found" where "Found" is stored. The name of a place is an ordinary word
-            when its last word has no capital: "La réunion" is a meeting.
+            when its last word has no capital: "La réunion" is a meeting. "3M" is one
+            in any capitals, because most sentences mean three million.
         stored_names: The normalized names that the surface spells without
             their accents, or with other apostrophes and dashes. Empty when the
             surface is a stored name itself.
@@ -185,6 +187,8 @@ class _RawHit(NamedTuple):
             them has "&" and the other "and".
         word_in_capitals: True when the surface is an ordinary word among other
             words in capitals: "AND" in "TURKEY AND GREECE".
+        in_other_language: True when the surface is an ordinary word that is a name in
+            the language of the text: "Island" in "Die Regierung von Island".
         is_word: True when the surface is a code that the text does not show to be
             one: "IT" in "our IT team". Only a custom capability can link it.
         stands_for: The stored names that the surface abbreviates, each with an owner:
@@ -203,6 +207,7 @@ class _RawHit(NamedTuple):
     stored_names: tuple[str, ...] = ()
     lookup_text: str | None = None
     word_in_capitals: bool = False
+    in_other_language: bool = False
     is_word: bool = False
     stands_for: tuple[tuple[str, str], ...] = ()
 
@@ -237,7 +242,7 @@ def build_or_get_automaton(
     small_or_full: str,
     small_prefixes: frozenset[str] | None,
     data_version_summary: str,
-    language_types: frozenset[str] = frozenset(),
+    country_types: frozenset[str] = frozenset(),
 ) -> PackAutomaton:
     """Return a cached ``PackAutomaton`` or build and cache a new one.
 
@@ -258,7 +263,7 @@ def build_or_get_automaton(
             ``None`` for the full build.
         data_version_summary: Opaque version string from the caller (e.g.
             ``Resolver._summary_data_version()``); keyed as-is.
-        language_types: Passed to :class:`PackAutomaton`.
+        country_types: Passed to :class:`PackAutomaton`.
 
     Returns:
         A built (and cached) :class:`PackAutomaton`.
@@ -274,7 +279,7 @@ def build_or_get_automaton(
         small_or_full,
         small_prefixes,
         profile_flags,
-        language_types,
+        country_types,
     )
     cache = entries_for(_AUTOMATON_CACHE, store)
     cached = cache.get(key)
@@ -290,7 +295,7 @@ def build_or_get_automaton(
             profile=profile,
             pack_id=pack_id,
             small_prefixes=small_prefixes,
-            language_types=language_types,
+            country_types=country_types,
         ),
     )
     if small_prefixes is not None:
@@ -363,12 +368,12 @@ def _shortened(name: str) -> Iterator[tuple[str, int]]:
 def unaccented_spelling(name: str) -> str | None:
     """Return the normalized *name* as typed without its accents.
 
-    None when the name has no accents, cannot be written in ASCII, or is so short
-    that its unaccented form would read as a code.
+    None when the name has no accents, is in a script other than Latin and Arabic, or is
+    so short that its unaccented form would read as a code.
     """
     if len(name) <= _SHORT_ALPHA_MAX_LEN or name.isascii():
         return None
-    return fold_to_ascii(name)
+    return fold_to_keyboard(name)
 
 
 class PackAutomaton:
@@ -388,8 +393,7 @@ class PackAutomaton:
         small_prefixes: When provided, only entity types starting with one
             of these prefixes are enumerated (SMALL tier).  ``None``
             enumerates all (full build).
-        language_types: Entity types whose name before the Chinese or Japanese word for
-            language is the name of a language.
+        country_types: Entity types that are countries. See ``ParsePolicy``.
     """
 
     def __init__(
@@ -399,7 +403,7 @@ class PackAutomaton:
         profile: NormalizationProfile,
         pack_id: str,
         small_prefixes: frozenset[str] | None,
-        language_types: frozenset[str] = frozenset(),
+        country_types: frozenset[str] = frozenset(),
     ) -> None:
         self._profile = profile
         self._pack_id = pack_id
@@ -409,13 +413,13 @@ class PackAutomaton:
         self._ampersands: dict[str, int] = {}
         # Same normalization, but capitals still differ.
         self._cased_profile = profile.model_copy(update={"casefold": False})
-        self._build(store, small_prefixes, language_types)
+        self._build(store, small_prefixes, country_types)
 
     def _build(
         self,
         store: EntityStore,
         small_prefixes: frozenset[str] | None,
-        language_types: frozenset[str],
+        country_types: frozenset[str],
     ) -> None:
         """Enumerate names and build the table of names and side-tables.
 
@@ -518,15 +522,14 @@ class PackAutomaton:
 
         hyphenated = array("I")
         self._names = names = StringTable(read_names())
-        # The entities whose name before "语" is the name of a language.
-        self._have_languages = (
+        self._countries = (
             {
                 entity_id
                 for _, entity_id, *_ in store.iter_names(
-                    entity_type_prefixes=language_types, with_name_meta=True
+                    entity_type_prefixes=country_types, with_name_meta=True
                 )
             }
-            if language_types
+            if country_types
             else set()
         )
         # A stored name that is spelled in the same way keeps its own owners.
@@ -564,11 +567,15 @@ class PackAutomaton:
             if words.name_words[name].issuperset(self._entity_ids(names.find(name)))
         }
 
-        self._place_words = {
-            word
-            for word, owners in words.place_words.items()
-            if owners.issuperset(self._entity_ids(names.find(word)))
-        }
+        def held_by(listed: dict[str, frozenset[str]]) -> set[str]:
+            return {
+                word
+                for word, owners in listed.items()
+                if owners.issuperset(self._entity_ids(names.find(word)))
+            }
+
+        self._place_words = held_by(words.place_words)
+        self._other_uses = held_by(words.other_uses)
 
         # Phrases that hold a name without meaning it. One that is a stored name
         # itself keeps its owners.
@@ -600,6 +607,7 @@ class PackAutomaton:
                 for spelling in dict.fromkeys((straight, unaccented_spelling(name))):
                     if (
                         spelling is not None
+                        and self._can_be_folded(spelling, names.find(name))
                         and spelling not in words.unaccented
                         and spelling not in names
                     ):
@@ -694,6 +702,17 @@ class PackAutomaton:
             row for name in self._accented_names(rows) for row in self._names.find(name)
         ]
 
+    def _can_be_folded(self, name: str, rows: list[int]) -> bool:
+        """Whether a text can have *name* in place of the stored name in *rows*.
+
+        One Arabic word can, only if it is the name of a country.
+        """
+        return (
+            " " in name
+            or not ARABIC.search(name)
+            or not self._countries.isdisjoint(self._entity_ids(rows))
+        )
+
     def _entity_ids(self, rows: list[int]) -> list[str]:
         owners = self._row_owners
         return self._owner_ids.at([owners[row] for row in rows])
@@ -751,6 +770,10 @@ class PackAutomaton:
             if expired():
                 break
             for match, text in self._matches_in(reading, straight, expired):
+                if reading is source.folded_arabic and not self._can_be_folded(
+                    match[4], self._owner_rows(match[5])
+                ):
+                    continue
                 if match[:2] not in found:
                     found.add(match[:2])
                     matches.append(match)
@@ -775,7 +798,7 @@ class PackAutomaton:
                 continue
             owner_rows = self._owner_rows(rows)
             if (language := _LANGUAGE.match(raw, end)) and (
-                self._have_languages.intersection(self._entity_ids(owner_rows))
+                self._countries.intersection(self._entity_ids(owner_rows))
             ):
                 end = language.end()
                 hits.append(_RawHit(start, end, raw[start:end], [], self._pack_id))
@@ -840,11 +863,10 @@ class PackAutomaton:
                     surface=surface,
                     entity_ids=self._entity_ids(owner_rows),
                     pack_id=self._pack_id,
-                    code_shaped=name in self._code_shaped,
+                    code_shaped=name in self._code_shaped - self._other_uses,
                     noncode_owners=self._mixed.get(name),
-                    ordinary_word=(
-                        spellings is not None and self._cased(surface) not in spellings
-                    )
+                    ordinary_word=name in self._other_uses
+                    or (spellings is not None and self._cased(surface) not in spellings)
                     or (
                         not self._place_words.isdisjoint(stored_names or (name,))
                         and surface.split()[-1].islower()
@@ -852,6 +874,7 @@ class PackAutomaton:
                     stored_names=stored_names,
                     lookup_text=lookup_text,
                     word_in_capitals=is_word_in_capitals(raw, start, end),
+                    in_other_language=is_name_in_other_language(raw, start, end),
                     stands_for=stands_for,
                 )
             )

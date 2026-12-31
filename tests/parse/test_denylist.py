@@ -9,9 +9,18 @@ from __future__ import annotations
 
 import importlib.resources
 import json
+from collections.abc import Iterator
+
+import pytest
 
 from resolvekit import Resolver
 from resolvekit._core.util.sentinel import DEFAULT_BLOCKLIST
+
+
+@pytest.fixture(scope="module")
+def bundled() -> Iterator[Resolver]:
+    with Resolver.from_modules(module_ids=["geo.countries"]) as resolver:
+        yield resolver
 
 
 def test_common_stopwords_are_denied() -> None:
@@ -61,6 +70,38 @@ def test_common_noun_place_alias_homographs_are_denied() -> None:
     assert not is_denied("Solomon Islands")
     assert not is_denied("Faroe Islands")
     assert not is_denied("Marshall Islands")
+
+
+@pytest.mark.parametrize(
+    ("text", "surfaces"),
+    [
+        ("Die Regierung von Island stimmte zu.", ["Island"]),
+        ("Island und Norwegen", ["Island", "Norwegen"]),
+        ("Von Island", ["Island"]),
+        ("In Island gibt es Vulkane.", ["Island"]),
+        ("Jeg er fra Island.", ["Island"]),
+        ("Island är en ö.", ["Island"]),
+        # In English.
+        ("The Island is big.", []),
+        ("Ursula von der Leyen visited the Island.", []),
+        # With German names in English.
+        ("Ludwig von Mises bought an Island in Maine.", []),
+        ("Island hopping with Ursula von der Leyen.", []),
+        ("We saw Das Boot on an Island.", []),
+        ("We visited the\nIsland near Karl und Hans.", []),
+        # In small letters, on another line, and in a longer name.
+        ("Die island ist klein.", []),
+        ("Das ist alles.\nIsland", []),
+        ("Long Beach Island ist schmal.", []),
+        ("Island Records ist eine Firma.", []),
+        ("Die Coney-Island-Bahn ist alt.", []),
+        ("Die Coney\u2011Island\u2011Bahn ist alt.", []),
+    ],
+)
+def test_island_is_iceland_only_in_a_text_of_its_languages(
+    bundled: Resolver, text: str, surfaces: list[str]
+) -> None:
+    assert [entity.surface for entity in bundled.parse(text)] == surfaces
 
 
 def test_entity_names_are_not_denied() -> None:
@@ -338,3 +379,28 @@ def test_entity_names_pass_deny_gate(parse_geo_resolver) -> None:
         assert not (
             isinstance(outcome, DroppedSpan) and outcome.reason == "deny_list"
         ), f"Entity name {surface!r} was incorrectly denied: {outcome!r}"
+
+
+def test_short_names_of_companies_with_another_use_do_not_link() -> None:
+    """resolve() reads "3M" and "Amazon" as companies, and a sentence can mean more."""
+    others = (
+        "Exports of 3M tonnes cost $3M.",
+        "The Brazilian Amazon.",
+        "01 BP 1234 Ouagadougou",
+        "A 100 HP pump.",
+        "Jag vill att barnen ska gå i skolan.",
+        "An eon ago.",
+    )
+    with Resolver.auto(domains=["org"], warm=False) as resolver:
+        assert resolver.resolve_id("3M") == resolver.resolve_id("3M Company")
+        assert [links for text in others for links in resolver.parse(text)] == []
+        found = resolver.parse("Shares of 3M Company, AT&T, E.ON and BP P.L.C. rose.")
+        assert [resolver.entity(link.entity_id).name for link in found] == [
+            "3M Company",
+            "AT&T Inc.",
+            "E.ON SE",
+            "BP P.L.C.",
+        ]
+    own = [{"id": "five", "name": "5K"}, {"id": "bp", "name": "BP"}]
+    with Resolver.from_records(own, id="id", name="name", domain="org") as resolver:
+        assert [link.surface for link in resolver.parse("5K and BP")] == ["5K", "BP"]

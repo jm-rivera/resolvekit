@@ -42,6 +42,13 @@ def test_no_match_without_candidates_renders_terse_form() -> None:
     )
 
 
+def test_an_error_gives_its_reason() -> None:
+    result = ResolutionResult(
+        status=ResolutionStatus.ERROR, reasons=(ReasonCode.TIMEOUT,)
+    )
+    assert repr(result) == "ResolutionResult(status='error', reasons=['timeout'])"
+
+
 def test_resolved_repr_unchanged() -> None:
     result = ResolutionResult(
         status=ResolutionStatus.RESOLVED,

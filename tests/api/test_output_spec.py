@@ -170,14 +170,12 @@ class TestCompileOutputSpec:
                 "iso33", "auto", known_names=frozenset({"iso3", "iso2"})
             )
 
-    def test_unknown_code_hint_contains_close_match(self) -> None:
+    def test_unknown_code_error_contains_close_match(self) -> None:
         with pytest.raises(UnknownOutputError) as exc_info:
             compile_output_spec(
                 "iso33", "auto", known_names=frozenset({"iso3", "iso2"})
             )
-        err = exc_info.value
-        assert err.hint is not None
-        assert "iso3" in err.hint
+        assert "'iso3'" in str(exc_info.value)
 
     def test_grammar_typo_raises_regardless_of_known_systems(self) -> None:
         with pytest.raises(UnknownOutputError):
