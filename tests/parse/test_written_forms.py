@@ -43,6 +43,13 @@ def test_parse_reads_a_roman_numeral_of_a_stored_name_as_a_number():
     assert entity.surface == "Clinic Ward 4"
 
 
+def test_parse_keeps_the_full_stop_of_a_stored_abbreviation():
+    records = [{"id": "a", "name": "Kenya Dept"}]
+    with Resolver.from_records(records, id="id", name="name") as own:
+        [entity] = own.parse("In Kenya Dept. it").entities
+    assert entity.surface == "Kenya Dept."
+
+
 @pytest.mark.parametrize(
     ("text", "surfaces"),
     [

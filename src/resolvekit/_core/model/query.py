@@ -282,7 +282,7 @@ class ResolutionContext(BaseModel):
         )
 
     def _detached(self) -> "ResolutionContext":
-        """Return a copy that the caller cannot change."""
+        """Return a context that the caller cannot change."""
         return self.model_copy(deep=True)
 
     def _types_in(self, pack_id: str) -> frozenset[str] | None:
