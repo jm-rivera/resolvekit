@@ -126,11 +126,13 @@ def test_a_capital_letter_is_a_label_and_not_a_foreign_and() -> None:
 @pytest.mark.parametrize(
     ("query", "expected"), [("USSA", "country/USA"), ("UAEE", "country/ARE")]
 )
-def test_one_edit_in_four_letters_is_accepted_only_by_snap(
+def test_one_edit_in_four_letters_is_not_accepted(
     resolver: Resolver, query: str, expected: str
 ) -> None:
     candidates = ["country/USA", "country/ARE", "country/FRA"]
-    assert resolver.snap(query=query, candidates=candidates) == expected
+    assert resolver.snap(query=query, candidates=candidates) is None
+    loose = resolver.snap(query=query, candidates=candidates, max_distance=0.6)
+    assert loose == expected
     result = resolver.resolve(query, context={"entity_types": ["geo.country"]})
     assert result.entity_id is None
     assert result.reasons == (ReasonCode.WEAK_SPELLING_CORRECTION,)

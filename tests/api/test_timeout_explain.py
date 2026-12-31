@@ -225,25 +225,25 @@ def test_a_call_budget_replaces_the_default_timeout():
         assert resolver.snap(**snap, timeout=60) == "France"
 
 
-@pytest.mark.parametrize("passes_during", [1, 2])
+@pytest.mark.parametrize("search", ["resolve_detailed", "resolve"])
 def test_snap_raises_when_a_search_passes_the_deadline(
-    resolver, clock, monkeypatch, passes_during
+    resolver, clock, monkeypatch, search
 ):
-    # An inexact match needs a second search, without the candidate limit.
-    detailed = resolver._runner.resolve_detailed
+    # The first search has only the candidates. An inexact match needs a second one, in
+    # all the data.
+    method = getattr(resolver._runner, search)
     searches = []
 
-    def slow_detailed(*args, **kwargs):
-        result = detailed(*args, **kwargs)
+    def slow(*args, **kwargs):
+        result = method(*args, **kwargs)
         searches.append(result)
-        if len(searches) == passes_during:
-            clock[0] = 1_000.0
+        clock[0] = 1_000.0
         return result
 
-    monkeypatch.setattr(resolver._runner, "resolve_detailed", slow_detailed)
+    monkeypatch.setattr(resolver._runner, search, slow)
     with pytest.raises(ResolutionTimeoutError):
         resolver.snap(query="Frnace", candidates=["country/FRA"], timeout=60)
-    assert len(searches) == passes_during
+    assert len(searches) == 1
 
 
 @pytest.mark.parametrize("timeout", [0, -1, float("inf"), True])

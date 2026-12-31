@@ -30,7 +30,7 @@
 {"q":"Zymbia","cat":"typo1_country","candidates":["DC Statehood Green Party","Federal Administration (various departments)","Zambia","Federal Chancellery"],"geo":"country/ZMB","org":null,"both":"country/ZMB"}
 {"q":"Macdeonia [FYROM]","cat":"typo1_country","candidates":["UNTA","Macedonia [FYROM]","Macedonia [FYROM]","EAST JAPAN RAILWAY COMPANY"],"geo":"country/MKD","org":null,"both":"country/MKD"}
 {"q":"Cocos (Keeqling) Islands","cat":"typo1_country","candidates":["Mixes Social Aid Institute","Ministry of Social Security and Labour","Cocos (Keeling) Islands","Guatemala"],"geo":"country/CCK","org":null,"both":"country/CCK"}
-{"q":"Samo","cat":"typo1_country","candidates":["German speaking Official Regional Ministries","Sun Life Financial Inc","Mayotte","Samoa"],"geo":"country/WSM","org":null,"both":"country/WSM"}
+{"q":"Samo","cat":"typo1_country","candidates":["German speaking Official Regional Ministries","Sun Life Financial Inc","Mayotte","Samoa"],"geo":null,"org":null,"both":null}
 {"q":"Romaia","cat":"typo1_country","candidates":["Coface","Romania","Amphenol Corporation","Albania"],"geo":"country/ROU","org":null,"both":"country/ROU"}
 {"q":"Finalnd","cat":"typo1_country","candidates":["Kenya","Finland","Department of Homeland Security","National Aeronautics and Space Administration"],"geo":"country/FIN","org":null,"both":"country/FIN"}
 {"q":"Ybugoslavia","cat":"typo1_country","candidates":["Export Import Bank","Yugoslavia","Foundations/Societies/Misc. (non federal)","Viatris Inc."],"geo":"country/YUG","org":null,"both":"country/YUG"}
@@ -55,11 +55,11 @@
 {"q":"Jerenland","cat":"typo2_country","candidates":["Greenland","Ministry of Industry, Commerce and MSMEs","WTO Global Trust Fund","Czech Republic"],"geo":"country/GRL","org":null,"both":"country/GRL"}
 {"q":"Bukirna Faso","cat":"typo2_country","candidates":["Government of the Republic of Lithuania","Burkina Faso","Edwards Lifesciences Corp","CVS Health Corporation"],"geo":"country/BFA","org":null,"both":"country/BFA"}
 {"q":"Cafaçao","cat":"typo2_country","candidates":["Unaffiliated","country/CUW","AISIN CORPORATION","European Commission Framework Account"],"geo":null,"org":null,"both":null}
-{"q":"Nilnand","cat":"typo2_country","candidates":["Personal Choice Party","The PNC Financial Services Group Inc","Mozambique","Finland"],"geo":"country/FIN","org":null,"both":"country/FIN"}
+{"q":"Nilnand","cat":"typo2_country","candidates":["Personal Choice Party","The PNC Financial Services Group Inc","Mozambique","Finland"],"geo":null,"org":null,"both":null}
 {"q":"Rhutyn","cat":"typo2_country","candidates":["Department for Business, Innovation and Skills","United States Bureau of Transportation Statistics","country/BTN","Ministry of Economy"],"geo":null,"org":null,"both":null}
 {"q":"British Viri nIslands","cat":"typo2_country","candidates":["British Virgin Islands","Independence Party","Armenia","Intel Corporation"],"geo":"country/VGB","org":null,"both":"country/VGB"}
 {"q":"Kosavf","cat":"typo2_country","candidates":["Ministry of the Presidency","country/XKS","Other Support to UNEP POW","Nordea Bank Abp"],"geo":null,"org":null,"both":null}
-{"q":"Moldogv","cat":"typo2_country","candidates":["Equatorial Guinea","Unique Identification Authority of India","Moldova","WHO - regional and global (non-developmental)"],"geo":"country/MDA","org":null,"both":"country/MDA"}
+{"q":"Moldogv","cat":"typo2_country","candidates":["Equatorial Guinea","Unique Identification Authority of India","Moldova","WHO - regional and global (non-developmental)"],"geo":null,"org":null,"both":null}
 {"q":"BIrael","cat":"typo2_country","candidates":["Georgia","Greenland","Ping An Bank Co., Ltd.","Israel"],"geo":null,"org":null,"both":null}
 {"q":"Nboway","cat":"typo2_country","candidates":["Türkiye","Costco Wholesale Corporation","Norway","Border Environment Infrastructure Fund"],"geo":null,"org":null,"both":null}
 {"q":"itzerland","cat":"typo2_country","candidates":["country/CHE","Yankuang Energy Group Company Limited","Instituto de Credito Oficial","Agency for International Development"],"geo":"country/CHE","org":null,"both":"country/CHE"}

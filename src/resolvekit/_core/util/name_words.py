@@ -379,6 +379,11 @@ def _numbers(text: str) -> Counter[float]:
     return Counter(map(_number, _NUMBER.findall(text)))
 
 
+def count_missing_numbers(text: str, name: str) -> int:
+    """Return how many numbers of *text* are not in *name*, such as the 4 of "Ward 4"."""
+    return (_numbers(text) - _numbers(name)).total()
+
+
 def _directions(words: Iterable[str]) -> Counter[str]:
     return Counter(point for word in words for point in _DIRECTIONS.get(word, ()))
 
@@ -679,6 +684,23 @@ def has_every_word(text: str, name: str) -> bool:
     return bool(needed) and _held(_words(text), needed) == needed
 
 
+def is_part_of_name(text: str, name: str) -> bool:
+    """Tell whether *name* has every word of *text*, as often as *text* has it."""
+    return Counter(_words(text)) <= Counter(_words(name))
+
+
+def is_shortened_name(text: str, name: str) -> bool:
+    """Tell whether *text* is *name* but for words of which it has the beginning.
+
+    "Univ of Nairobi" is "University of Nairobi". At least three letters are left.
+    """
+    typed, stored = _words(text), _words(name)
+    return len(typed) == len(stored) and all(
+        word == whole or (len(word) >= _CUT_WORD_LETTERS and whole.startswith(word))
+        for word, whole in zip(typed, stored, strict=True)
+    )
+
+
 def is_whole_name(text: str, name: str) -> bool:
     """Tell whether *text* is *name* but for its "The", legal form and "Group".
 
@@ -752,12 +774,15 @@ __all__ = [
     "adds_legal_form",
     "are_initials",
     "as_written_in",
+    "count_missing_numbers",
     "ends_in_name",
     "has_every_word",
     "has_number_or_direction",
     "identifies_owner",
     "identifying_words",
     "in_other_numerals",
+    "is_part_of_name",
+    "is_shortened_name",
     "is_whole_name",
     "legal_forms",
     "other_word",

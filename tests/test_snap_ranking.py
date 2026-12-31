@@ -114,13 +114,33 @@ def test_snap_reads_a_candidate_na_as_a_code():
             assert resolver.snap(query="Namibia", candidates=candidates) == expected
 
 
-def test_default_snap_keeps_partial_names_that_lead_the_search():
+def test_snap_accepts_a_part_of_a_name_that_no_other_name_holds():
     with Resolver.auto(warm=False) as resolver:
-        for query, candidate in (
-            ("papua", "country/PNG"),
-            ("tobago", "country/TTO"),
+        for query, candidates, expected in (
+            ("papua", ["country/PNG"], "country/PNG"),
+            ("tobago", ["country/TTO"], "country/TTO"),
+            ("institutions", ["EuropeanUnion"], None),
+            ("bolivarian", ["Venezuela", "Bolivarian_Alliance_for_the_Americas"], None),
         ):
-            assert resolver.snap(query=query, candidates=[candidate]) == candidate
+            assert resolver.snap(query=query, candidates=candidates) == expected
+
+
+def test_a_larger_distance_only_adds_answers():
+    with Resolver.auto(warm=False) as resolver:
+        for distance in (0.5, 0.6):
+            found = resolver.snap(
+                query="Wipro",
+                candidates=["Cyprus", "WIPRO LIMITED"],
+                max_distance=distance,
+            )
+            assert found == "WIPRO LIMITED"
+
+
+def test_snap_finds_own_records_that_are_called_none_or_other():
+    records = [{"id": "n", "name": "None"}, {"id": "o", "name": "Other"}]
+    with Resolver.from_records(records, id="id", name="name", cache=False) as own:
+        assert own.snap(query="None", candidates=["custom/n"]) == "custom/n"
+        assert own.snap(query="other", candidates=["custom/o"]) == "custom/o"
 
 
 def test_default_snap_rejects_a_query_that_names_another_entity():
@@ -158,14 +178,21 @@ def test_snap_decides_among_candidates_that_share_a_name_as_resolve_does():
             ("Vrgin Islands", ["country/VGB", "country/VIR"], None),
             ("Vrgin Islands", ["country/VIR", "country/FRA"], "country/VIR"),
             ("Cngo", ["country/COD", "country/COG"], None),
-            ("Mata", ["country/MLT", "org/oecd:agency:MLT:1"], "country/MLT"),
+            ("Mata", ["country/MLT", "org/oecd:agency:MLT:1"], None),
             (
                 "Ezport-Import bank",
                 ["African_Export_Import_Bank", "org/oecd:agency:USA:31"],
                 None,
             ),
+            # The agency is the only one with the name of the label.
+            (
+                "USDA",
+                ["Department of Agriculture", "Department of Energy"],
+                "Department of Agriculture",
+            ),
             ("Cigna", ["Cigna Corporation", "Apple Inc."], "Cigna Corporation"),
-            ("Formasa", ["org/oecd:agency:SWE:81"], "org/oecd:agency:SWE:81"),
+            # "Formas" is an agency, and resolve() reads the text as "Formosa".
+            ("Formasa", ["org/oecd:agency:SWE:81"], None),
         ):
             assert resolver.snap(query=query, candidates=candidates) == expected
 
@@ -186,24 +213,6 @@ def test_snap_applies_the_type_preference_to_candidates_that_share_a_name():
                 query=query, candidates=candidates, max_distance=0.08
             )
             assert strict == (None if expected == "country/PSE" else expected)
-
-
-def test_snap_searches_without_restriction_only_for_inexact_hits(monkeypatch):
-    with Resolver.auto(warm=False) as resolver:
-        search = resolver._search_internal
-        restricted = []
-
-        def recorded(*args, **kwargs):
-            restricted.append(kwargs.get("allowed_identities") is not None)
-            return search(*args, **kwargs)
-
-        monkeypatch.setattr(resolver, "_search_internal", recorded)
-        assert resolver.snap(query="France", candidates=["country/FRA"])
-        assert restricted == [True]
-        restricted.clear()
-        # A spelling correction is not exact.
-        assert resolver.snap(query="Germny", candidates=["country/DEU"])
-        assert restricted == [True, False]
 
 
 def test_default_snap_rejects_text_that_resembles_no_name():
@@ -232,7 +241,8 @@ def test_snap_reads_the_same_forms_of_a_name_as_resolve():
             ("S. Martin", ["country/MAF", "country/SXM"], None),
             # The word rule is for the caller's own records.
             ("Rep of Chile", ["country/CHL"], "country/CHL"),
-            ("t Lucia", ["country/LCA"], "country/LCA"),
+            ("t Lucia", ["country/LCA"], None),
+            ("Sudan, South Sudan", ["Sudan", "South Sudan"], None),
         ):
             assert resolver.snap(query=query, candidates=candidates) == expected, query
 
@@ -259,6 +269,8 @@ def test_snap_gives_no_own_record_for_a_text_with_another_word(domain):
 def test_snap_reads_the_beginning_of_a_word_as_that_word():
     names = ["Nairobi General Hospital", "University of Nairobi", "Kibera Prim. School"]
     names += ["Falkland Islands", "Main Street Clinic", "Ward I Clinic"]
+    names += ["Kisumu Community Health Centre", "Kisumu Health Centre"]
+    names += ["Kisumu Dispensary 3", "Kisumu Dispensary 4"]
     with Resolver.from_records(
         [{"name": name} for name in names], name="name", cache=False
     ) as own:
@@ -272,12 +284,38 @@ def test_snap_reads_the_beginning_of_a_word_as_that_word():
             ("Nairobi Mat Hospital", None),
             ("Main St Clinic", "Main Street Clinic"),
             ("Ward E Clinic", None),
+            ("Kisumu Comm Health Centre", "Kisumu Community Health Centre"),
+            ("Kisumu Disp. 3", "Kisumu Dispensary 3"),
+            ("Kisumu Disp. 5", None),
             # Two letters are too few.
             ("Ki Prim. School", None),
             # "Falklandi" is one word misspelt, and not the beginning of two.
             ("FalklandI slads", "Falkland Islands"),
         ):
             assert own.snap(query=query, candidates=names) == expected, query
+
+
+def test_snap_chooses_the_name_with_the_fewest_wrong_letters():
+    names = ["Garissa Clinic", "Garissa Clinic 4", "Port Clinic", "Portal Clinic"]
+    names += ["Porter Clinic", "Kisumu Clinic", "Kisumu Clinic II", "Nakuru Clinic"]
+    with Resolver.from_records(
+        [{"name": name} for name in names], name="name", cache=False
+    ) as own:
+        # A missing space is no wrong letter.
+        assert own.snap(query="Garissa Clinic4", candidates=names) == names[1]
+        # "Port" begins the word, which does not make it the closest.
+        assert own.snap(query="Portel Clinic", candidates=names) is None
+        assert own.snap(query="Kisumu Cli", candidates=["Kisumu Clinic"]) == names[5]
+        # A mark is no word that could stand for the 4.
+        assert own.snap(query="Garissa Clinic *", candidates=names) == names[0]
+        assert own.snap(query="Garissa Clinic 4B", candidates=names) == names[1]
+        # A number stands for no other word.
+        assert own.snap(query="Garissa Clin 4B", candidates=names) is None
+    with Resolver.from_records(
+        [{"name": name} for name in names], name="name", domain="geo", cache=False
+    ) as places:
+        assert places.snap(query="Garissa 4", candidates=names) == names[1]
+        assert places.snap(query="Garissa 4", candidates=names[:1]) is None
 
 
 def test_snap_does_not_choose_by_the_order_of_the_catalogue():
@@ -301,47 +339,10 @@ def test_default_snap_accepts_similar_names_beyond_the_fts_budget():
         cache=False,
     ) as resolver:
         hit = "custom/a74"
-        assert resolver.snap(query="Amber Trail", candidates=[hit]) == hit
-        for max_distance in (0.3, 0.5):
-            assert (
-                resolver.snap(
-                    query="Amber", candidates=[hit], max_distance=max_distance
-                )
-                is None
-            )
-        assert resolver.snap(query="Amber", candidates=[hit], max_distance=0.6) == hit
-
-
-def test_snap_skips_an_implausible_leader():
-    from unittest.mock import MagicMock
-
-    from resolvekit._core.api.search.snap import _snap_dispatch
-    from resolvekit._core.model import CandidateSummary, MatchTier
-
-    leader = CandidateSummary(entity_id="x/a", score=0.9, match_tier=MatchTier.FTS)
-    second = CandidateSummary(entity_id="x/b", score=0.8, match_tier=MatchTier.FTS)
-    resolver = MagicMock()
-    resolver._query_preparer.effective_context.return_value.as_of = None
-    resolver._search_internal.side_effect = (
-        lambda *_, top_k, allowed_identities=None, **__: (
-            [leader, second] if allowed_identities else [second]
-        )[:top_k]
-    )
-    resolver._normalize.side_effect = lambda text, *_: MagicMock(normalized=text)
-    resolver._runner.get_entity.return_value = MagicMock(
-        canonical_name_norm="czech republic", names=[]
-    )
-    assert (
-        _snap_dispatch(
-            resolver=resolver,
-            query="republic",
-            candidates=["x/a", "x/b"],
-            max_distance=0.5,
-            domain=None,
-            context=None,
-        )
-        == "x/b"
-    )
+        # All 75 have both words, and one of them is a candidate.
+        for query in ("Amber Trail", "Amber"):
+            assert resolver.snap(query=query, candidates=[hit]) == hit
+            assert resolver.snap(query=query, candidates=[hit, "custom/a73"]) is None
 
 
 def _two_pack_runner(geo_store, org_store):
