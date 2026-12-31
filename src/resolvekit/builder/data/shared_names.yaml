@@ -72,12 +72,6 @@ names:
   EU:
   - EuropeanUnion
   - country/USA  # É.-U., in French
-  G7:
-  - GroupOf7  # Group of 7
-  - groups/G7  # Group of Seven
-  Group of 7:
-  - GroupOf7
-  - groups/G7  # Group of Seven
   India (incl. Sikkim):
   - undata-geo/G00001390
   - undata-geo/G00800140
@@ -208,6 +202,10 @@ names:
   BIS:
   - org/oecd:agency:GBR:11  # Department for Business, Innovation and Skills
   - undata-geo/G00700100  # Bank for International Settlements
+  BP:
+  - figi/BBG001S61CN0  # BP P.L.C.
+  - org/oecd:agency:NLD:12  # Building Prospects
+  - org/oecd:agency:PRT:20  # Bank of Portugal
   CEB:
   - org/oecd:agency:CZE:17  # Czech Export Bank
   - org/oecd:provider:1013  # Council of Europe Development Bank

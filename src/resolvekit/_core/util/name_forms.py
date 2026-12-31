@@ -84,6 +84,8 @@ _WRITTEN_SHORT: Final = {
 _SHORT_OR_LONG: Final = re.compile(
     rf"\b((?ai:{'|'.join(_WRITTEN_SHORT)}))\b\.?(?=\s|$)"
 )
+# "Alphabet Inc. (Class A)", in lists of shares.
+_SHARE_CLASS: Final = re.compile(r"(?<=\S)\s*\(class [a-c]\)$", re.IGNORECASE)
 _MOST_ABBREVIATIONS: Final = 3
 # "N Korea" and "N.Korea" for "N. Korea".
 _POINT_BEFORE_NAME: Final = re.compile(
@@ -174,7 +176,13 @@ def other_forms(text: str) -> Iterator[tuple[str, ...]]:
     """
     given = " ".join(text.split())
     seen = {given}
-    texts = dict.fromkeys((given, without_end_stop(given)))
+    closed_text = without_end_stop(given)
+    without_class = _SHARE_CLASS.sub("", closed_text)
+    if without_class not in seen:
+        # The search below starts from this form too, but does not give it by itself.
+        seen.add(without_class)
+        yield (without_class,)
+    texts = dict.fromkeys((given, closed_text, without_class))
     for ordered in chain.from_iterable(map(_orders, texts)):
         closed = _SPACED_INITIALS.sub("", ordered)
         for words in (ordered, closed, _INITIALS.sub(_without_stops, closed)):

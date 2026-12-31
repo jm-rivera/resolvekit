@@ -379,3 +379,28 @@ def test_entity_names_pass_deny_gate(parse_geo_resolver) -> None:
         assert not (
             isinstance(outcome, DroppedSpan) and outcome.reason == "deny_list"
         ), f"Entity name {surface!r} was incorrectly denied: {outcome!r}"
+
+
+def test_short_names_of_companies_with_another_use_do_not_link() -> None:
+    """resolve() reads "3M" and "Amazon" as companies, and a sentence can mean more."""
+    others = (
+        "Exports of 3M tonnes cost $3M.",
+        "The Brazilian Amazon.",
+        "01 BP 1234 Ouagadougou",
+        "A 100 HP pump.",
+        "Jag vill att barnen ska gå i skolan.",
+        "An eon ago.",
+    )
+    with Resolver.auto(domains=["org"], warm=False) as resolver:
+        assert resolver.resolve_id("3M") == resolver.resolve_id("3M Company")
+        assert [links for text in others for links in resolver.parse(text)] == []
+        found = resolver.parse("Shares of 3M Company, AT&T, E.ON and BP P.L.C. rose.")
+        assert [resolver.entity(link.entity_id).name for link in found] == [
+            "3M Company",
+            "AT&T Inc.",
+            "E.ON SE",
+            "BP P.L.C.",
+        ]
+    own = [{"id": "five", "name": "5K"}, {"id": "bp", "name": "BP"}]
+    with Resolver.from_records(own, id="id", name="name", domain="org") as resolver:
+        assert [link.surface for link in resolver.parse("5K and BP")] == ["5K", "BP"]

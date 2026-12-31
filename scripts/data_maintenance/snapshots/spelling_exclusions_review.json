@@ -1,5 +1,5 @@
 {
-  "note": "'other_meanings' are texts within reach of a country name that mean something else: words, adjectives, people and other places. 'unaccented' are words and personal names that equal a stored name without its accents and mean something else. 'name_words' are names of agencies that are also ordinary words or common abbreviations, mostly in other languages than English. 'place_words' are names of places that are ordinary words without a capital, with and without an article. wordfreq 3 has each of them, and a language model chose them. Read by build_spelling_exclusions.py, which found the texts in Tatoeba and Wikidata lexemes. A candidate left out here stays correctable, or stays found without its accents.",
+  "note": "'other_meanings' are texts within reach of a country name that mean something else: words, adjectives, people and other places. 'unaccented' are words and personal names that equal a stored name without its accents and mean something else. 'name_words' are names of agencies that are also ordinary words or common abbreviations, mostly in other languages than English. 'other_uses' are names of companies that a sentence mostly uses for something else: an amount, a river, a post box or a basis point, and horsepower. 'place_words' are names of places that are ordinary words without a capital, with and without an article. A language model chose them, and wordfreq 3 has each but those of 'other_uses'. Read by build_spelling_exclusions.py, which found the texts in Tatoeba and Wikidata lexemes. A candidate left out here stays correctable, or stays found without its accents.",
   "reviewed": "2026-12-23",
   "reviewed_by": "Claude, not yet checked by a person",
   "other_meanings": [
@@ -826,6 +826,7 @@
   ],
   "name_words": [
     "agri",
+    "att",
     "autre",
     "beis",
     "cerf",
@@ -834,6 +835,7 @@
     "defesa",
     "econ",
     "economia",
+    "eon",
     "exportateurs",
     "fida",
     "formas",
@@ -856,6 +858,12 @@
     "unido",
     "univ",
     "waqf"
+  ],
+  "other_uses": [
+    "3m",
+    "amazon",
+    "bp",
+    "hp"
   ],
   "place_words": [
     "la reunion",
