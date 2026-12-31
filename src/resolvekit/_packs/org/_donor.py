@@ -2,7 +2,7 @@
 
 from resolvekit._core.model import EntityRecord, ResolutionContext
 from resolvekit._core.store import EntityStore
-from resolvekit._core.util.iso_codes import iso2_to_iso3, iso3_to_iso2
+from resolvekit._core.util.iso_codes import iso2_to_iso3, iso3_to_iso2, iso_code_of
 from resolvekit._core.util.name_words import identifying_words
 
 AGENCY_PREFIX = "org/oecd:agency:"
@@ -42,7 +42,7 @@ def context_names_donor(donor: str, context: ResolutionContext) -> bool:
 
 def is_country(donor: str, country: str) -> bool:
     """Return whether *country*, an alpha-2 or alpha-3 code, is the donor's."""
-    return country.upper() in {donor, iso3_to_iso2(donor)}
+    return iso_code_of(country) in {donor, iso3_to_iso2(donor)}
 
 
 def donors_by_word(store: EntityStore) -> dict[str, set[str]]:

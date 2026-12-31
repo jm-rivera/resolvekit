@@ -12,7 +12,7 @@ from resolvekit._core.model import (
     Severity,
 )
 from resolvekit._core.store import EntityStore
-from resolvekit._core.util.iso_codes import iso3_to_iso2
+from resolvekit._core.util.iso_codes import iso3_to_iso2, iso_code_of
 
 
 class CountryRelevanceConstraint(Constraint):
@@ -45,7 +45,7 @@ class CountryRelevanceConstraint(Constraint):
         if not context.country:
             return candidates
 
-        hint_code = context.country.upper()
+        hint_code = iso_code_of(context.country)
         if len(hint_code) == 3:
             hint_code = iso3_to_iso2(hint_code) or hint_code
         hint_countries = {hint_code}

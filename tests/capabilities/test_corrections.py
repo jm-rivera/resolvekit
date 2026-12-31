@@ -106,6 +106,29 @@ def test_a_file_that_is_not_utf_8_is_named(tmp_path):
     assert not isinstance(raised.value, UnicodeError)
 
 
+def test_a_name_behind_a_mark_is_found_unless_the_answers_have_the_text(base):
+    corrections = Corrections(
+        {
+            "France *": KENYA,
+            "Congo *": Reject("which one?"),
+            "Congo (the)": COG,
+            "Niger": Reject("the river"),
+        }
+    )
+    with with_corrections(base, corrections) as resolver:
+        for text, entity_id in (
+            ("Kenya (the) *", KENYA),
+            ("France*", FRANCE),
+            ("France *", KENYA),
+            ("Congo *", None),
+            ("Congo (the) *", COG),
+            ("Niger*", None),
+        ):
+            assert resolver.resolve(text).entity_id == entity_id
+            assert resolver.bulk(values=[text])[0].entity_id == entity_id
+            assert resolver.resolve(text).explain().entity_id == entity_id
+
+
 def test_every_method_follows_the_answers(base):
     corrections = Corrections(
         {"Congo": COG, "France": KENYA, "Kenya": Reject("a river"), "n/a": FRANCE}
@@ -193,6 +216,7 @@ Ministry,,,,country/KEN
 Congo,,,iso3,country/COG
 Twin,FR,,,country/FRA
 Twin,,2020-01-01,,country/DEU
+Union,UK,,,country/GBR
 """
 
 
@@ -202,6 +226,7 @@ Twin,,2020-01-01,,country/DEU
         ("Ministry", {}, KENYA),
         ("Ministry", {"context": {"as_of": "2020-01-01"}}, KENYA),
         ("Ministry", {"context": {"country": "CZ"}}, "country/CZE"),
+        ("Union", {"context": {"country": "UK"}}, "country/GBR"),
         ("Ministry", {"context": {"country": "FR"}}, FRANCE),
         ("Ministry", {"context": {"country": "FR", "as_of": "2021-01-01"}}, FRANCE),
         ("Ministry", {"context": {"country": "FR", "as_of": "2020-01-01"}}, None),

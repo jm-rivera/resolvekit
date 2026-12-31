@@ -9,7 +9,7 @@ from datetime import date
 
 from resolvekit._core.model.query import ResolutionContext
 from resolvekit._core.util.decision_csv import CsvTable
-from resolvekit._core.util.iso_codes import ISO3_TO_ISO2
+from resolvekit._core.util.iso_codes import ISO3_TO_ISO2, iso_code_of
 
 IGNORE = "IGNORE"
 FROM_SYSTEM = "from_system"
@@ -181,7 +181,7 @@ def _read_cell(column: str, cell: str) -> object:
                 f"{column!r} holds {cell!r}. Write a date as 2024-12-31"
             ) from None
     if name == "country":
-        code = cell.upper()
+        code = iso_code_of(cell)
         if not (code.isalpha() and len(code) in (2, 3)):
             raise ValueError(
                 f"{column!r} holds {cell!r}. Write an ISO code of two or three letters"
