@@ -14,7 +14,7 @@
 
 **Added.** The euro area of 19 and of 20 countries, as `group("EA19")` and `group("EA20")`. `group()` also finds "OECD members", and the regions of the WHO by names such as "WHO African Region" and "AFRO".
 
-**Changed behaviour.** The IHME GBD regions include "South Asia" and "North Africa and Middle East", which are regions and super-regions. `group_of()` gave no region for 26 countries, such as India and Egypt. `group("South Asia", source="IHME")` now raises `AmbiguousGroupError`, because two lists have the name. Pass `source="IHME GBD regions"` or `source="IHME GBD super-regions"`.
+**Changed behaviour.** The IHME GBD regions include "South Asia" and "North Africa and Middle East", which are regions and super-regions. `group_of()` gave no region for 26 countries, such as India and Egypt. Two lists of the IHME now have these names, so some calls that gave the super-region raise `AmbiguousGroupError`: `group("North Africa and Middle East")`, with and without `source="IHME"`, `group("South Asia", source="IHME")`, `within("North Africa and Middle East")`, and "North Africa and Middle East" in `parent_ids` of `context=`. In `group()`, pass `source="IHME GBD regions"` or `source="IHME GBD super-regions"`, which have the same members. In `within()` and `parent_ids`, pass the ID `groups/IHME.SuperRegion.NAFME`.
 
 **Changed behaviour.** `from_records()` raises `ValueError` when the records lack the column that `id=` or `aliases=` names, as it does for the other columns. It used to warn and leave the column out. A row with a blank ID still gives a warning.
 

@@ -235,7 +235,7 @@ df["iso3"].tolist()
 
 "Kenya / Uganda" has two countries. "Congo / Niger" has an ambiguous name, whose output is `None`, so the row also counts as two. `row_idx` is the position of the row in `rest`, counted from 0. The index of `df` must have no repeated labels.
 
-Check the accepted rows, which are `df.loc[rest.index]`. The recipe also accepts a longer name that holds the name of a country: "Niger Delta" gives Niger, and "Bank of Kenya" gives Kenya. A second country that is misspelt is not found, so "Mali; Nigr" gives Mali.
+Check the accepted rows, which are `df.loc[rest.index].dropna(subset=["iso3"])`. The recipe also accepts a longer name that holds the name of a country: "Niger Delta" gives Niger, and "Bank of Kenya" gives Kenya. A second country that is misspelt is not found, so "Mali; Nigr" gives Mali.
 
 ## Inspect failures
 

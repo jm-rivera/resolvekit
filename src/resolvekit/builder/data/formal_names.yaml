@@ -571,7 +571,8 @@ overrides:
 whole_names:
   AFG:
     en:
-      # IMF, short name in the country list of its data
+      # IMF short name, in a copy of its country list:
+      # https://github.com/jfgomezok/cost-holding-fx-reserves/blob/HEAD/Inputs/imfcountriesmetadata.csv
       - Afghanistan, I.R. of
     ar:
       - جمهورية أفغانستان الإسلامية
@@ -1334,7 +1335,8 @@ whole_names:
       - Eire
   IRN:
     en:
-      # IMF, short name in the country list of its data
+      # IMF short name, in a copy of its country list:
+      # https://github.com/jfgomezok/cost-holding-fx-reserves/blob/HEAD/Inputs/imfcountriesmetadata.csv
       - Iran, I.R. of
     ar:
       - جمهورية إيران الإسلامية
@@ -2345,11 +2347,13 @@ whole_names:
       - 乌兹别克斯坦共和国
   VCT:
     en:
-      # IMF, short name in the country list of its data
+      # IMF short name, in a copy of its country list:
+      # https://github.com/jfgomezok/cost-holding-fx-reserves/blob/HEAD/Inputs/imfcountriesmetadata.csv
       - St. Vincent & Grens.
   VEN:
     en:
-      # IMF, Coordinated Portfolio Investment Survey
+      # IMF, Coordinated Portfolio Investment Survey, as read by this script:
+      # https://github.com/global-capital-allocation-project/redrawing-the-map/blob/HEAD/main_analysis/Merge_TIC_CPIS.do
       - Venezuela, Rep. Bolivariana de
     ar:
       - جمهورية فنزويلا البوليفارية
@@ -2395,7 +2399,8 @@ whole_names:
     en:
       # UNICEF, https://github.com/unicef-drp/unicefData
       - Kosovo (UNSCR 1244)
-      # UN World Population Prospects
+      # UN World Population Prospects 2024
+      # https://population.un.org/wpp/assets/Excel%20Files/4_Metadata/WPP2024_F01_LOCATIONS.xlsx
       - Kosovo (under UNSC res. 1244)
       # WHO, http://smart.who.int/refmart/CodeSystems/REF_COUNTRY
       - Kosovo (in accordance with UN Security Council resolution 1244 (1999))

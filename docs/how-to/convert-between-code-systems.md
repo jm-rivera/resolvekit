@@ -111,8 +111,8 @@ Some publishers have codes that resolvekit does not have. Change them before you
 | Codes | Example | What to do |
 | --- | --- | --- |
 | Place codes of humanitarian data (P-codes) | "SD01", "SY02", "AF0101" | Many countries' codes start with the ISO 3166-1 alpha-2 code. For these, convert the first two letters with `from_system="iso2"`. |
-| Numbers of UN Comtrade that differ from ISO 3166 | "842" for the United States | Replace 251 with 250 (France), 579 with 578 (Norway), 699 with 356 (India), 757 with 756 (Switzerland), and 842 with 840 (United States). |
-| Codes of Eurostat | "EL" for Greece | Replace "EL" with "GR", and "UK" with "GB". |
+| Numbers of UN Comtrade that differ from ISO 3166 | "842" for the United States | Replace 251 with 250 (France), 579 with 578 (Norway), 699 with 356 (India), 757 with 756 (Switzerland), and 842 with 840 (United States). 490 is "Other Asia, nes", which is no country in ISO 3166. |
+| Codes of Eurostat | "EL" for Greece | Replace "EL" with "GR". "UK" is read as the United Kingdom, but not with `from_system="iso2"`. For that, replace it with "GB". |
 
 ```python
 rk.bulk([code[:2] for code in ["SD01", "SY02", "AF0101"]], from_system="iso2", to="iso3")
