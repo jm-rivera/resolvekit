@@ -2,7 +2,7 @@
   "geo": {
     "wrong_missing": 2,
     "wrong_known": 5,
-    "correct_known": 730,
+    "correct_known": 732,
     "correct_typo1": 144,
     "correct_typo2": 80
   },
@@ -16,7 +16,7 @@
   "both": {
     "wrong_missing": 2,
     "wrong_known": 4,
-    "correct_known": 1199,
+    "correct_known": 1201,
     "correct_typo1": 234,
     "correct_typo2": 154
   }

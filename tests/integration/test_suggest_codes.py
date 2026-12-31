@@ -1,4 +1,4 @@
-"""suggest() for codes, and its warning about time, on the countries."""
+"""suggest() for codes and reordered words, and its warning about time, on the countries."""
 
 import time
 import warnings
@@ -34,6 +34,12 @@ def test_suggest_puts_the_owner_of_a_code_first(text, first):
         assert len({s.entity_id for s in found}) == len(found)
         assert len(resolver.suggest(text, top_k=1)) == 1
         assert resolver.suggest(text, entity_type="geo.city") == []
+
+
+def test_suggest_finds_a_name_in_another_order():
+    with countries() as resolver:
+        for text, first in (("States United", "USA"), ("Africa South", "ZAF")):
+            assert resolver.suggest(text)[0].entity_id == f"country/{first}"
 
 
 def test_suggest_warns_when_time_runs_out(monkeypatch):
