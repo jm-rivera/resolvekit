@@ -155,6 +155,17 @@ def test_snap_decides_among_candidates_that_share_a_name_as_resolve_does():
             ),
             ("BMF", ["org/oecd:agency:AUT:1", "org/oecd:agency:DEU:5"], None),
             ("Cyprus", ["org/oecd:agency:CYP:1", "country/CYP"], "country/CYP"),
+            ("Vrgin Islands", ["country/VGB", "country/VIR"], None),
+            ("Vrgin Islands", ["country/VIR", "country/FRA"], "country/VIR"),
+            ("Cngo", ["country/COD", "country/COG"], None),
+            ("Mata", ["country/MLT", "org/oecd:agency:MLT:1"], "country/MLT"),
+            (
+                "Ezport-Import bank",
+                ["African_Export_Import_Bank", "org/oecd:agency:USA:31"],
+                None,
+            ),
+            ("Cigna", ["Cigna Corporation", "Apple Inc."], "Cigna Corporation"),
+            ("Formasa", ["org/oecd:agency:SWE:81"], "org/oecd:agency:SWE:81"),
         ):
             assert resolver.snap(query=query, candidates=candidates) == expected
 

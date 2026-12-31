@@ -170,7 +170,7 @@ Pass `min_tier` to `to_review`:
 
 The names mean the same as in [`resolve`](../reference/api.md#resolve). Values that a person has decided are left out at every setting. Suggestions come from [your own capability](write-your-own-capability.md) and always go to review, with the `match_tier` `suggested`. If such a capability rejected the value, `match_reason` holds `capability_rejected` and the reason that it gave.
 
-Some results settle a tie between two entities. A tie settled by `prefer_types` counts as exact. A tie settled in favour of a group, such as `European Union`, is judged by how the group itself matched.
+Some results settle a tie between two entities. A tie settled by `prefer_types` counts as exact, unless the name was misspelt. A tie settled in favour of a group, such as `European Union`, is judged by how the group itself matched.
 
 ## Skip the file for known corrections
 

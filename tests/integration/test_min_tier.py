@@ -120,6 +120,36 @@ def test_corrected_organization_name_is_marked(resolver):
     assert result.is_spelling_correction
 
 
+@pytest.mark.parametrize("domain", [None, "org"])
+@pytest.mark.parametrize(
+    ("typo", "name"),
+    [
+        (
+            "Ministry of Labuor and Social Affairs",
+            "Ministry of Labour and Social Affairs",
+        ),
+        ("Ministry of Economy and Finanse", "Ministry of Economy and Finance"),
+        ("Ministry of Enviroment and Energy", "Ministry of Environment and Energy"),
+        ("World Helth Organization", "World Health Organization"),
+    ],
+)
+def test_a_misspelt_name_is_as_ambiguous_as_the_name(resolver, domain, typo, name):
+    correct = resolver.resolve(name, domain=domain)
+    result = resolver.resolve(typo, domain=domain)
+    assert (result.status, result.entity_id) == (correct.status, correct.entity_id)
+    assert result.is_spelling_correction
+    assert {c.entity_id for c in result.candidates} == {
+        c.entity_id for c in correct.candidates
+    }
+    for candidate in result.candidates:
+        assert candidate.is_spelling_correction
+        assert candidate.match_tier is MatchTier.FUZZY
+    [row] = resolver.bulk(values=[typo], domain=domain).source
+    assert (row.status, row.entity_id) == (result.status, result.entity_id)
+    strict = resolver.resolve(typo, domain=domain, min_tier="fts")
+    assert strict.status is ResolutionStatus.NO_MATCH
+
+
 @pytest.mark.parametrize(
     ("text", "replaced_by"),
     [
@@ -651,8 +681,25 @@ def test_preferred_type_resolves_provider_and_agency_tie(resolver, name, provide
     ) == [provider.rsplit(":", 1)[1]]
 
 
-def test_two_preferred_matches_stay_ambiguous(resolver):
-    assert resolver.resolve("Congo", prefer_types=["geo.country"]).is_ambiguous
+def test_a_preference_settles_a_tie_with_longer_names_for_a_misspelt_name(resolver):
+    name, typo = (
+        f"Ministry of {word} and Social Affairs" for word in ("Labour", "Labuor")
+    )
+    preferred = "org.government_organization"
+    assert resolver.resolve(typo).is_ambiguous
+    for text in (name, typo):
+        result = resolver.resolve(text, prefer_types=preferred)
+        assert result.entity_id == "org/oecd:agency:CZE:12"
+        assert result.reasons == (ReasonCode.TYPE_PREFERENCE_TIEBREAK,)
+        assert result.is_spelling_correction == (text == typo)
+    assert result.match_tier is MatchTier.FUZZY
+    strict = resolver.resolve(typo, prefer_types=preferred, min_tier="fts")
+    assert strict.status is ResolutionStatus.NO_MATCH
+
+
+@pytest.mark.parametrize("text", ["Congo", "WIPRO"])
+def test_a_preference_that_names_no_single_match_leaves_the_tie(resolver, text):
+    assert resolver.resolve(text, prefer_types=["geo.country"]).is_ambiguous
 
 
 def test_preference_changes_no_resolved_match(resolver):

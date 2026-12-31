@@ -257,6 +257,9 @@ def _reordered(result: ResolutionResult, reranking: Reranking) -> ResolutionResu
         and c.match_tier in EXACT_TIERS
         and not c.is_spelling_correction
     )
+    reordered._corrected_names = tuple(
+        c for c in result._corrected_names if c.entity_id not in reranking.taken_out
+    )
     return reordered
 
 
