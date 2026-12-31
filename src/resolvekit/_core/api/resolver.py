@@ -934,8 +934,9 @@ class Resolver:
     ) -> "Group":
         """Return one publisher's definition of a group, with its members.
 
-        A name must match exactly, apart from case and spaces. Any name that
-        the loaded packs store for the group works too, and the entity ID of a region
+        A name must match exactly, apart from case, spaces, "the" and words for
+        members, as in "the EU", "members of ASEAN" and "G 7". Any name that the loaded
+        packs store for the group works too, and the entity ID of a region
         opens the group that defines it.
 
         A list whose source does not allow every use gives a ``GroupTermsWarning``

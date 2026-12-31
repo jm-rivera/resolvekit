@@ -55,6 +55,7 @@ if TYPE_CHECKING:
     from resolvekit._core.api.group import Group, GroupList, Membership
     from resolvekit._core.api.group_values import TextMatcher
     from resolvekit._core.api.resolver import Resolver
+    from resolvekit._core.engine.loaded_groups import Container
     from resolvekit._core.groups import (
         GroupDefinition,
         GroupIndex,
@@ -166,12 +167,13 @@ class GroupFinder:
     def group(self, name: str, *, source: str | None, as_of: date | None) -> Group:
         """Return one group. See ``Resolver.group``."""
         name = without_lone_surrogates(name)
-        definition = self._index.get(self._known_name(name), source=source)
+        known = self._known_name(name)
+        definition = self._index.get(known, source=source)
         if as_of is not None and definition.list.fixed:
             warn_caller(
                 f"as_of is ignored for {definition.name!r}: its members are frozen"
             )
-        opened = self._open([definition], as_of, asked=name)[0]
+        opened = self._open([definition], as_of, asked=known)[0]
         warn_terms([definition.list])
         return opened
 
@@ -194,7 +196,8 @@ class GroupFinder:
         """Return where ``Resolver.within`` starts: at a place, or at a group's members.
 
         A group is a container by its ID, by its name or by a record that stands for
-        it. ``LoadedGroups.container`` has the rule for names.
+        it. ``LoadedGroups.container`` has the rule for names. If nothing has the name,
+        "the" and words for members are left out around that of a group or a region.
         """
         if not isinstance(container, (str, EntityRecord)):
             from resolvekit._core.api.group import Group
@@ -207,8 +210,11 @@ class GroupFinder:
         try:
             record = self._resolver._resolve_container(container)
         except EntityNotFoundError:
-            # Most groups have no record in the packs.
-            definitions = self._containers(str(container))
+            # Most groups have no record in the packs. A place has another name here.
+            found = self._container(str(container))
+            if found.place is not None and found.place != container:
+                return self.containment_start(found.place, as_of)
+            definitions = found.groups
             if not definitions:
                 raise
         except AmbiguousResolutionError:
@@ -271,8 +277,11 @@ class GroupFinder:
             raise _unread("the groups in your data") from error
 
     def _containers(self, reference: str) -> tuple[GroupDefinition, ...]:
+        return self._container(reference).groups
+
+    def _container(self, reference: str) -> Container:
         try:
-            return self.loaded.container(reference).groups
+            return self.loaded.container(reference)
         except sqlite3.Error as error:
             raise _unread("the groups in your data") from error
 
@@ -468,11 +477,21 @@ class GroupFinder:
     def _known_name(self, name: str) -> str:
         """Return the name, or the ID of the group if only the packs hold the name.
 
-        A retired ID gives the one that replaced it.
+        A retired ID gives the one that replaced it. For a name that neither has,
+        "the" and words for members are left out, as in "members of ASEAN".
         """
-        name = self.loaded.group_id(name)
-        if self._index.named(name):
-            return name
+        from resolvekit._core.groups.lookup import with_shorter_names
+
+        for form in with_shorter_names(name):
+            current = self.loaded.group_id(form)
+            if self._index.named(current):
+                return current
+            if (group_id := self._id_in_packs(current)) is not None:
+                return group_id
+        return self.loaded.group_id(name)
+
+    def _id_in_packs(self, name: str) -> str | None:
+        """Return the ID of the record of a group to which the packs give a name."""
         try:
             owners = name_owners(
                 name, runner=self._runner, normalize=self._resolver._name_key
@@ -484,7 +503,7 @@ class GroupFinder:
         ]
         if len(linked) > 1:
             raise ambiguous_owners_error(linked)
-        return linked[0].record.entity_id if linked else name
+        return linked[0].record.entity_id if linked else None
 
     def _member_id(self, text: str) -> str:
         """Return the key of a member.

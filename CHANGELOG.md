@@ -16,6 +16,8 @@
 
 **Fixed.** The World Bank's "Latin America & Caribbean" is a name of the UN region Latin America and the Caribbean. It gave the OECD's code for regional aid when only places were loaded. "Western Europe" is no longer a name of Northern, Southern and Western Europe, so `parse()` for regions does not link it there. The Japanese names of Åland and North Macedonia and the short Arabic name of Czechia are added. The Japanese one of Åland gave Poland.
 
+**Fixed.** `group()`, `groups()` and `within()` ignore "the", words for members and a space in an abbreviation. "the EU", "ASEAN members", "members of ASEAN", "OECD countries" and "G 7" gave an error, while "NATO members" worked. The names that `GroupNotFoundError` suggests are now found with and without these words.
+
 **Fixed.** The context keys `country` and `parent_ids` both apply when a call has both. With `country="KE"` and the parent Western Europe, "France" matched, because one of the two was enough.
 
 **Fixed.** A `country` code that no loaded country has, such as "ZZ", matches no place. It switched the filter off, so "France" matched. The warning stays. "UK", "EL" and "UAE" now stand for the United Kingdom, Greece and the United Arab Emirates, and withdrawn codes such as "YU" for the country that had them.
