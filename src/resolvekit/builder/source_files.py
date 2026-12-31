@@ -317,14 +317,15 @@ def shared_name_problems(
 ) -> list[str]:
     """Report the listed names that another record also has.
 
-    A query for such a name no longer finds one record. The section ``shared_names``
-    of a file declares the names that several records do have.
+    A query for such a name no longer finds one record. ``shared_names.yaml`` lists the
+    names that several records do have, and ``verify_bundled_data`` checks the finished
+    packs against it.
 
     Args:
         listed: The names that the files add.
         packs: The records and names in the packs.
-        file: The file with the section ``shared_names``.
-        shared: That section: the entity IDs that share a name, by name.
+        file: The name of the file with *shared*.
+        shared: The entity IDs that share a name, by name.
         normalizers: The ways in which the packs can store a name.
         is_rival: Whether a record, the second argument, may not have a name of the
             first.
@@ -344,16 +345,8 @@ def shared_name_problems(
     problems: dict[str, None] = {}
     allowed: defaultdict[str, set[str]] = defaultdict(set)
     for value, sharers in shared.items():
-        holders: set[str] = set()
         for key in _match_keys(value, normalizers):
             allowed[key].update(sharers)
-            holders |= stored(key) | given[key].keys()
-        for one in sharers:
-            if one not in holders:
-                problems[
-                    f"{file}: shared_names: {value}: {one} does not have this name. "
-                    "Correct the ID, or delete it here"
-                ] = None
 
     reported: set[tuple[str, str, str]] = set()
     for name in listed:
@@ -377,7 +370,7 @@ def shared_name_problems(
                 problems[
                     f"{name.place}: {name.value!r} is also a name of "
                     f"{packs.describe(other)}{advice}. If both have this name, add it "
-                    f"to shared_names in {file}"
+                    f"to {file}"
                 ] = None
     return [*problems]
 

@@ -15,6 +15,9 @@ as those ship from the GitHub Release and are fetched on first use.
 Checks that ``national_names.json`` says of each name of a ministry or office if it
 needs its country, and that it has no other names.
 
+Checks that no two records of the bundled modules have one name or code, unless
+``shared_names.yaml`` lists it.
+
 Recompiles the group snapshots and compares the result with
 ``_data/groups/groups.json``.
 
@@ -47,6 +50,7 @@ from pathlib import Path
 import yaml
 from pydantic import ValidationError
 
+from resolvekit._core.api.loading.module_catalog import ON_REQUEST_MODULE_IDS
 from resolvekit._core.module_registry import module_id_to_suffix
 from resolvekit._core.store import SQLiteEntityStore
 from resolvekit._packs.org._donor import agency_donor
@@ -59,6 +63,7 @@ from resolvekit.builder.group_snapshots import (
     overdue_lists,
 )
 from resolvekit.builder.module_catalog import catalog_entries
+from resolvekit.builder.shared_names import shared_in_packs_problems
 from resolvekit.builder.source_files import SourceFileError, validation_problems
 from resolvekit.builder.utils import sha256_file
 from scripts.release._common import PROJECT_ROOT
@@ -269,6 +274,21 @@ def _verify_groups() -> list[str]:
     ]
 
 
+def _verify_shared_names(modules: list[dict]) -> list[str]:
+    """Return an error for each name or code that two records share by mistake."""
+    try:
+        return shared_in_packs_problems(
+            [
+                next(_module_dir(one["module_id"], one["domain"]).glob("*.sqlite"))
+                for one in modules
+                if one["distribution"] == "bundled"
+                and one["module_id"] not in ON_REQUEST_MODULE_IDS
+            ]
+        )
+    except SourceFileError as exc:
+        return [*exc.problems]
+
+
 def _verify_national_names(governments: Path, countries: Path) -> list[str]:
     """Return an error for each name that the list of national names lacks or misplaces.
 
@@ -380,6 +400,8 @@ def run(*, settings: VerifySettings) -> None:
             all_errors.append(f"[{module_id}] unknown distribution '{distribution}'")
 
     all_errors.extend(_verify_groups())
+    if not all_errors:  # Every pack is there and can be read.
+        all_errors.extend(_verify_shared_names(modules))
     if {"org.governments", "geo.countries"} <= {m.get("module_id") for m in modules}:
         all_errors.extend(
             _verify_national_names(

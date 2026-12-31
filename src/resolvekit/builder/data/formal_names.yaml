@@ -2498,12 +2498,6 @@ removed_names:
       # The FIPS 10-4 code
       - CE
 
-# Names that several countries have. Any other name that a list gives to a country and
-# that another country has stops the build.
-shared_names:
-  Congo: [COD, COG]
-  Virgin Islands: [VGB, VIR]
-
 # Labels of statistical tables, stored as they are written, without a "the" form.
 table_names:
   ATF:

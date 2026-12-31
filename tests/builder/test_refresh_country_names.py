@@ -162,13 +162,10 @@ def test_a_name_that_the_file_moves_to_another_country_is_accepted(
                     "GAB": {"fr": ["Guinee"]},
                     "KEN": {"es": ["Kenya"]},
                 },
-                "shared_names": {"Congo": ["COD", "COG"], "Kenya": ["KEN", "TZA"]},
             },
             [
                 "EGY: en: 'Kenya'.*country/KEN",
                 "GAB: fr: 'Guinee'.*country/GIN",
-                "shared_names: Kenya: country/TZA",
-                "VGB: en: 'Virgin Islands'.*country/VIR",
             ],
         ),
         (

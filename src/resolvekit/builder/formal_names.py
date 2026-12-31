@@ -36,13 +36,13 @@ from pydantic import Field
 from resolvekit._core.store.name_index import WHOLE_NAME
 from resolvekit._core.util.normalization import TextNormalizer, fold_for_match
 from resolvekit.builder.pipeline.contribution import GraphContribution, name_row
+from resolvekit.builder.shared_names import SHARED_NAMES_YAML, load_shared_names
 from resolvekit.builder.source_files import (
     ListedName,
     Name,
     Names,
     NamesByLanguage,
     PackNames,
-    Sharers,
     SourceFileError,
     SourceModel,
     read_source,
@@ -77,10 +77,7 @@ class _Listed(NamedTuple):
 
 
 class CountryNames(SourceModel):
-    """The sections of ``formal_names.yaml``, by ISO3 code.
-
-    ``shared_names`` has the ISO3 codes of the countries that share a name, by name.
-    """
+    """The sections of ``formal_names.yaml``, by ISO3 code."""
 
     short_names: dict[_Iso3, Name] = Field(default_factory=dict)
     overrides: dict[_Iso3, Names] = Field(default_factory=dict)
@@ -88,7 +85,6 @@ class CountryNames(SourceModel):
     removed_names: dict[_Iso3, NamesByLanguage] = Field(default_factory=dict)
     table_names: dict[_Iso3, Names] = Field(default_factory=dict)
     multilingual_overrides: dict[_Iso3, NamesByLanguage] = Field(default_factory=dict)
-    shared_names: dict[Name, Sharers] = Field(default_factory=dict)
 
     def added(self) -> Iterator[_Listed]:
         """Yield each name that the file adds."""
@@ -303,11 +299,8 @@ def country_name_problems(
             for one in names.added()
         ],
         packs,
-        file=file,
-        shared={
-            name: [f"country/{iso3}" for iso3 in countries]
-            for name, countries in names.shared_names.items()
-        },
+        file=SHARED_NAMES_YAML.name,
+        shared=load_shared_names().names,
         normalizers=[normalize],
         # The file can list only countries with an ISO3 code, so only they can share.
         is_rival=lambda _, other: _iso3_from_entity_id(other) is not None,

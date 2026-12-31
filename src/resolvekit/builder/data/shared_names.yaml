@@ -1,0 +1,276 @@
+# Names and codes that several records of the default modules have on purpose. A query
+# for one of them finds more than one record, or the one that a rule puts first.
+# verify_bundled_data fails for any other name or code that two records share, so that a
+# name listed under the wrong record is found. It also fails for an entry that the packs
+# no longer need. Two names that differ in capitals or accents are one name.
+#
+# Not listed here:
+# - names of agencies of different donors, such as "Ministry of Finance"
+# - names in org.channels, which repeats other records and loads only when asked for
+names:
+  # Names that several countries have.
+  Congo:
+  - country/COD  # Democratic Republic of the Congo
+  - country/COG  # Republic of the Congo
+  Guiana:
+  - country/GUF  # French Guiana
+  - country/GUY  # Guyana
+  Isla de San Martín:
+  - country/MAF  # Saint Martin
+  - country/SXM  # Sint Maarten
+  Kongo:
+  - country/COD  # Democratic Republic of the Congo
+  - country/COG  # Republic of the Congo
+  RU:
+  - country/GBR  # United Kingdom, in Spanish
+  - country/RUS  # Russia
+  Saint Martin:
+  - country/MAF
+  - country/SXM  # Sint Maarten
+  Saint-Martin:
+  - country/MAF  # Saint Martin
+  - country/SXM  # Sint Maarten
+  San Martín:
+  - country/MAF  # Saint Martin
+  - country/SXM  # Sint Maarten
+  St Martin:
+  - country/MAF  # Saint Martin
+  - country/SXM  # Sint Maarten
+  St. Martin:
+  - country/MAF  # Saint Martin
+  - country/SXM  # Sint Maarten
+  the Congo:
+  - country/COD  # Democratic Republic of the Congo
+  - country/COG  # Republic of the Congo
+  the Virgin Islands:
+  - country/VGB  # British Virgin Islands
+  - country/VIR  # U.S. Virgin Islands
+  Virgin Islands:
+  - country/VGB  # British Virgin Islands
+  - country/VIR  # U.S. Virgin Islands
+  # A country, a continent or a group, and an area or a group of another publisher.
+  America:
+  - country/USA  # United States
+  - wikidataId/Q828  # Americas
+  Americas:
+  - undata-geo/G00134000
+  - wikidataId/Q828
+  Antarctica:
+  - country/ATA
+  - undata-geo/G00000110
+  - wikidataId/Q51
+  Antarctique:
+  - country/ATA  # Antarctica
+  - wikidataId/Q51  # Antarctica
+  Antártida:
+  - country/ATA  # Antarctica
+  - wikidataId/Q51  # Antarctica
+  Antigua:
+  - country/ATG  # Antigua and Barbuda
+  - undata-geo/G00000125
+  Central Africa:
+  - m49/017  # Middle Africa
+  - undata-geo/G00110000
+  Federal Republic of Germany:
+  - country/DEU  # Germany
+  - undata-geo/G00001020
+  G7:
+  - GroupOf7  # Group of 7
+  - groups/G7  # Group of Seven
+  Group of 7:
+  - GroupOf7
+  - groups/G7  # Group of Seven
+  India (incl. Sikkim):
+  - undata-geo/G00001390
+  - undata-geo/G00800140
+  Kingdom of Denmark:
+  - country/DNK  # Denmark
+  - wikidataId/Q756617
+  Kingman Reef:
+  - undata-geo/G00001580
+  - undata-geo/G00003320
+  Kosovo:
+  - country/XKS
+  - undata-geo/G00001610
+  Latin America:
+  - m49/419  # Latin America and the Caribbean
+  - undata-geo/G00138200  # Latin America: Low and middle income
+  Latin America and the Caribbean:
+  - m49/419
+  - undata-geo/G01100290  # MDG Region: Latin America and the Caribbean
+  Micronesia:
+  - country/FSM  # Federated States of Micronesia
+  - m49/057
+  Middle East:
+  - m49/145  # Western Asia
+  - undata-geo/G00151000
+  Northern Africa:
+  - m49/015
+  - undata-geo/G01100210  # MDG Region: Northern Africa
+  Northern America:
+  - undata-geo/G00136000
+  - wikidataId/Q49  # North America
+  Palestinian Authority:
+  - country/PSE  # Palestinian Territories
+  - org/oecd:provider:551
+  South Asia:
+  - m49/034  # Southern Asia
+  - undata-geo/G00158000
+  Sub-Saharan Africa:
+  - m49/202
+  - undata-geo/G01100220  # MDG Region: Sub-Saharan Africa
+  Western Europe:
+  - m49/155
+  - undata-geo/G00130000  # Northern, Southern and Western Europe
+  Антарктида:
+  - country/ATA  # Antarctica
+  - wikidataId/Q51  # Antarctica
+  أنتاركتيكا:
+  - country/ATA  # Antarctica
+  - wikidataId/Q51  # Antarctica
+  南极洲:
+  - country/ATA  # Antarctica
+  - wikidataId/Q51  # Antarctica
+  # A donor of the OECD with the name of its country.
+  Bulgaria:
+  - country/BGR
+  - org/oecd:agency:BGR:1
+  Bulgarie:
+  - country/BGR  # Bulgaria
+  - org/oecd:agency:BGR:1  # Bulgaria
+  Chinese Taipei:
+  - country/TWN  # Taiwan
+  - org/oecd:agency:TWN:1
+  Chypre:
+  - country/CYP  # Cyprus
+  - org/oecd:agency:CYP:1  # Cyprus
+  Cyprus:
+  - country/CYP
+  - org/oecd:agency:CYP:1
+  Malta:
+  - country/MLT
+  - org/oecd:agency:MLT:1
+  Russia:
+  - country/RUS
+  - org/oecd:agency:RUS:1
+  Russie:
+  - country/RUS  # Russia
+  - org/oecd:agency:RUS:1  # Russia
+  Taipei chinois:
+  - country/TWN  # Taiwan
+  - org/oecd:agency:TWN:1  # Chinese Taipei
+  Thailand:
+  - country/THA
+  - org/oecd:agency:THA:1
+  Thailande:
+  - country/THA  # Thailand
+  - org/oecd:agency:THA:1  # Thailand
+  Timor Leste:
+  - country/TLS  # Timor-Leste
+  - org/oecd:agency:TLS:1
+  Türkiye:
+  - country/TUR
+  - org/oecd:agency:TUR:1
+  # Agencies of different donors. A source file adds the name to one of them.
+  Local Authorities:
+  - org/oecd:agency:EST:4
+  - org/oecd:agency:LTU:30
+  # Agencies of one donor to which the OECD gives several codes.
+  Green Growth Planning and Implementation:
+  - org/oecd:agency:1313:1
+  - org/oecd:agency:1313:5
+  Investment and Policy Solutions Division:
+  - org/oecd:agency:1313:2
+  - org/oecd:agency:1313:6
+  Mediterranean Action Plan (MAP) - Voluntary Contributions Non-core - TOSSD only:
+  - org/oecd:agency:807:27
+  - org/oecd:agency:807:29
+  Migrant and Refugee Fund:
+  - org/oecd:agency:1013:2
+  - org/oecd:agency:1013:4
+  Ministère de la Démographie et de l'Immigration:
+  - org/oecd:agency:HRV:28  # Ministry of Demography and Immigration
+  - org/oecd:agency:HRV:6  # Ministry for Demography and Immigration
+  Other Support to UNEP POW:
+  - org/oecd:agency:807:8
+  - org/oecd:agency:807:9
+  SEDATU:
+  - org/oecd:agency:MEX:15  # Ministry of Agrarian, Territorial and Urban Development
+  - org/oecd:agency:MEX:9  # Ministry of Agriculture and Rural Development
+  Specialized Financial Intermediary Development Fund:
+  - org/oecd:agency:909:83
+  - org/oecd:agency:909:84
+  # Acronyms, and codes that a country has as a name.
+  ADF:
+  - org/oecd:agency:USA:13  # African Development Foundation
+  - org/oecd:provider:914  # African Development Fund
+  BF:
+  - country/BFA  # Burkina Faso
+  - org/oecd:agency:PRT:22  # Banco Português de Fomento - Development Bank
+  BIS:
+  - org/oecd:agency:GBR:11  # Department for Business, Innovation and Skills
+  - undata-geo/G00700100  # Bank for International Settlements
+  CEB:
+  - org/oecd:agency:CZE:17  # Czech Export Bank
+  - org/oecd:provider:1013  # Council of Europe Development Bank
+  GRN:
+  - country/GRD  # Grenada
+  - org/oecd:provider:1016  # Green Climate Fund
+  ICO:
+  - International_Coffee_Organization  # International Coffee Organization
+  - org/oecd:agency:ESP:1  # Instituto de Credito Oficial
+  LA:
+  - country/LAO  # Laos
+  - org/oecd:agency:GRC:15  # Municipalities
+  - org/oecd:agency:ITA:8  # Local administration - Unspecified
+  LIC:
+  - groups/WB.IncomeGroup.Low  # World Bank Low-Income Countries
+  - org/oecd:agency:USA:28  # Open World Leadership Center
+  MA:
+  - country/MAR  # Morocco
+  - org/oecd:agency:URY:2  # Ministry of Environment
+  MF:
+  - country/MAF  # Saint Martin
+  - org/oecd:agency:ARE:20  # Al Maktoum Foundation
+  - org/oecd:agency:GRC:2  # Ministry of Finance
+  - org/oecd:agency:HUN:1  # Ministry of Finance
+  - org/oecd:agency:PRT:6  # Ministry of Finance
+  MNE:
+  - country/MNE  # Montenegro
+  - org/oecd:agency:PRT:5  # Ministry of Foreign Affairs
+  MS:
+  - country/MSR  # Montserrat
+  - org/oecd:agency:PRT:15  # Ministry of Health
+  OSCE:
+  - org/oecd:agency:PER:10  # Public Procurement Regulatory Agency
+  - org/oecd:provider:978
+  PF:
+  - country/PYF  # French Polynesia
+  - org/oecd:agency:GBR:13  # Prosperity Fund
+  RCA:
+  - country/CAF  # Central African Republic
+  - org/oecd:agency:ARE:22  # UAE Red Crescent Authority
+  SG:
+  - country/SGP  # Singapore
+  - org/oecd:agency:GBR:21  # Scottish Government
+  - org/oecd:agency:SWE:3
+codes:
+  # One range of barcode numbers for neighbouring countries.
+  gs1countrycode:
+    300-379: [country/FRA, country/MCO]
+    540-549: [country/BEL, country/LUX]
+    570-579: [country/FRO, country/GRL]
+    760-769: [country/CHE, country/LIE]
+    800-839: [country/ITA, country/SMR, country/VAT]
+    840-849: [country/AND, country/ESP]
+  # The continent, and the region of the OECD's list of recipients.
+  oecd:recipient:
+    '298': [geo.region/oecd:298, wikidataId/Q15]
+    '489': [geo.region/oecd:489, wikidataId/Q18]
+    '498': [geo.region/oecd:498, wikidataId/Q828]
+    '798': [geo.region/oecd:798, wikidataId/Q48]
+    '889': [geo.region/oecd:889, wikidataId/Q55643]
+    '89': [geo.region/oecd:89, wikidataId/Q46]
+  # Data Commons gives both countries this railway code.
+  uicnumericalcountrycode:
+    '61': [country/AUS, country/KOR]
