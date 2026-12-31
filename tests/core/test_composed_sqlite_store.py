@@ -688,7 +688,9 @@ def test_a_composition_without_a_cache_is_in_memory_unless_it_is_large(
         ) as refused:
             compose_base_module_store(domain="geo", loaded_packs=packs)
         # A worker process sends the error to its parent.
-        assert str(pickle.loads(pickle.dumps(refused.value))) == str(refused.value)
+        received = pickle.loads(pickle.dumps(refused.value))
+        assert type(received) is type(refused.value)
+        assert "1 MB in a writable temporary directory" in str(received)
         temporary.mkdir()
         with closing(sqlite3.connect(pack_b.db_path)) as database:
             database.execute("ALTER TABLE relations RENAME TO other")
