@@ -90,7 +90,7 @@ Republic. A state comes first when its whole name is typed, as in
 
 ## Tolerate typos
 
-When no name begins with the text or holds it, `suggest()` looks for the text in the other forms in which [`resolve()` reads a name](../explanation/how-resolution-works.md#candidate-generation): "N Kor" gives North Korea, "St Luc" Saint Lucia, and "The Belize" Belize.
+When no name begins with the text or holds it, `suggest()` looks for the text in the other forms in which [`resolve()` reads a name](../explanation/how-resolution-works.md#candidate-generation): "N Kor" gives North Korea, "St Luc" Saint Lucia, and "The Belize" Belize. A label such as "(country)" stays part of the text. The two or three words of a name can also be in another order, as in "States United".
 
 With `fuzzy="auto"` (the default), `suggest()` runs fuzzy matching on the
 bundled tiers — countries, regions, continental unions, and orgs — where the
@@ -111,7 +111,9 @@ need sixteen. Two typos in a whole name, as in "Gemrnay", need six. Two letters 
 changed places are one typo. If no such name is found, the list is empty.
 
 Some formal and former names, such as "Transjordan" for Jordan, match only as a whole,
-also when misspelt. While one of them is typed, the list can be empty until its last letters.
+also when misspelt. A name in a language that the data do not have, such as the Dutch
+"Zwitserland", is found only as a misspelt name of another language. While such a name
+is typed, the list can be empty until its last letters.
 
 `fuzzy_score` is the raw RapidFuzz `partial_ratio` (0–100), set only on fuzzy
 matches. It's a similarity score, not a calibrated score — don't threshold

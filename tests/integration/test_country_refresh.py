@@ -10,7 +10,7 @@ from typing import Any
 import pytest
 
 from resolvekit import Resolver
-from resolvekit._core.model import ResolutionContext
+from resolvekit._core.model import ReasonCode, ResolutionContext
 from resolvekit._core.model.entity import EntityRecord
 from resolvekit._core.store import sqlite
 from resolvekit._core.util.iso_codes import FORMER_ISO3
@@ -258,6 +258,10 @@ def test_yugoslavia_means_its_successor_from_1992(
 ) -> None:
     for text in ("Yugoslavia", "Jugoslawien", "Югославия", "南斯拉夫"):
         assert geo.resolve_id(text, context={"as_of": day}) == entity_id
+    result = geo.resolve("Yugoslavia (country)", context={"as_of": day})
+    assert result.entity_id == entity_id
+    if entity_id is None:
+        assert result.reasons == (ReasonCode.FILTERED_BY_CONSTRAINT,)
     found = geo.parse("Exports of Yugoslavia rose.", context={"as_of": day}).entities
     assert [entity.entity_id for entity in found] == ([entity_id] if entity_id else [])
     # These names are of the state that ended.

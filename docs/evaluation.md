@@ -67,8 +67,8 @@ comparison.assert_no_regressions()
 comparison.candidate.assert_passed()
 ```
 
-The regression gate requires a baseline success and protects every previously
-passing case. A separate assertion requires all candidate cases to pass. If every
+The regression gate requires a baseline success. It fails if a case that passed
+now fails, or if a case without an answer now gets a wrong one. A separate assertion requires all candidate cases to pass. If every
 case of the baseline or of the candidate failed with an error, `print(comparison)`
 gives the first error. The exceptions of both assertions give the error of each
 case that failed.

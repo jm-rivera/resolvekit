@@ -8,6 +8,16 @@
 
 **Geography and groups** now include 86 World Bank high-income economies and 43 least developed countries after Lao PDR's graduation. Czechoslovakia, East Germany and Yugoslavia have dated regional and UN memberships. M49 searches ignore political links between countries to avoid counting overseas territories in two regions. The OECD DAC source lists, government names, geographic regions and data sources have been refreshed.
 
+**Fixed.** Names with a French or Spanish article, such as "la France", "les États-Unis" and "Kenya (le)", with "(country)" behind them, as in "Micronesia (country)", and with an exclamation or question mark, such as "Kenya!", are found. "NO!" is Norway, as "NO" is. `suggest()` finds a name of two or three words in another order, such as "States United".
+
+**Fixed.** A result with the reason `no_candidates` has no candidates. The reason is `weak_spelling_correction` when the text has too many wrong letters for the names listed, as in "Mumbai" with Dubai, and `partial_name` when the names listed only share words with it, as in "United Nations Volunteers" with the United Nations.
+
+**Fixed.** `snap()` reads "3.0" as "3", which is how pandas writes a column of whole numbers with a gap as text. It gave None.
+
+**Fixed.** `assert_no_regressions()` fails when a case that had no answer gets a wrong one, and `regressions` counts it.
+
+**Fixed.** If `rerank()` takes out a candidate with `None`, the candidates after its `candidate_limit` are left out too. `suggest()` showed them. Set a high `candidate_limit` on a class that filters.
+
 **Fixed.** `resolve()` and `bulk()` find a stored name behind an asterisk, a dagger or a raised digit at its end when the text as typed has no exact match. With organizations loaded, "Egypt*", "Peru*", "Mexico*", "South Korea*" and "Indonesia*" were ambiguous between the country and an agency. A code does not count, so "KEN¹" and "CO²" still give no match. `Corrections` for the text as typed come first, and then those for the text without the marks. "Congo (the) *" gave DR Congo and is now ambiguous, as "Congo (the)" is.
 
 **Fixed.** `resolve()` no longer takes part of a longer name for the name of another record. "Middle East, North Africa, Afghanistan & Pakistan" gave the World Bank's group without high-income countries, and "East Asia and Pacific" gave the like. "European Molecular Biology Laboratory" gave its bioinformatics institute.

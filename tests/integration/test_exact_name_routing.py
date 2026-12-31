@@ -827,6 +827,14 @@ def test_country_typed_without_accents_is_a_correction(bundled, text, expected):
         ("Banque mondiale (BM)", "undata-geo/G00700300"),
         # Two countries have the name, and one of them the code.
         ("Congo (COD)", "country/COD"),
+        ("la France", "country/FRA"),
+        ("les \u00c9tats-Unis", "country/USA"),
+        ("el Reino Unido", "country/GBR"),
+        ("Kenya (le)", "country/KEN"),
+        ("Allemagne (l\u2019)", "country/DEU"),
+        # Without the label, the region of Oceania has the name too.
+        ("Micronesia (country)", "country/FSM"),
+        ("Mexico!", "country/MEX"),
     ],
 )
 def test_name_written_in_another_form_is_an_exact_match(bundled, text, expected):
@@ -1041,7 +1049,17 @@ def test_an_acronym_behind_an_article_is_not_only_a_code(bundled):
     assert bundled.resolve_id("the EC") == "EuropeanUnion"
 
 
-@pytest.mark.parametrize("text", ["(the)", ", the", "the who", "the other"])
+@pytest.mark.parametrize(
+    "text",
+    [
+        "(the)",
+        ", the",
+        "the who",
+        "the other",
+        "la mode",
+        "Texas (country)",
+    ],
+)
 def test_an_ordinary_word_behind_an_article_is_no_name(bundled, text):
     assert bundled.resolve(text).status == "no_match"
 

@@ -61,6 +61,7 @@ from resolvekit._core.explain.helpers import (
     trace_enabled,
 )
 from resolvekit._core.linking import BaseNormalizer, Normalizer
+from resolvekit._core.linking.containment import COUNTRY_TYPE
 from resolvekit._core.linking.exact_code import check_deadline, lookup_exact_code
 from resolvekit._core.model import (
     Candidate,
@@ -83,6 +84,7 @@ from resolvekit._core.util.name_forms import (
     name_and_short_name,
     other_forms,
     unwrapped,
+    without_country_label,
     without_end_stop,
     without_note_marks,
 )
@@ -916,6 +918,18 @@ class MultiPackRunner:
                 if ruled_out is not None:
                     merged_result, winning_pack_id = ruled_out, None
 
+            if (
+                ReasonCode.NO_CANDIDATES in merged_result.reasons
+                and merged_result.candidates
+            ):
+                # The candidates have too many other letters, or share only words.
+                reason = (
+                    ReasonCode.WEAK_SPELLING_CORRECTION
+                    if merged_result.is_spelling_correction
+                    else ReasonCode.PARTIAL_NAME
+                )
+                merged_result = merged_result.model_copy(update={"reasons": (reason,)})
+
             if failures:
                 merged_result = merged_result.model_copy()
                 merged_result._pack_failures = tuple(failures)
@@ -1027,7 +1041,7 @@ class MultiPackRunner:
     def _without_end_stop(
         self, query: Query, context: ResolutionContext, *, deadline: float | None
     ) -> Query:
-        """Return *query* without a full stop at its end, if the rest is stored."""
+        """Return *query* without punctuation at its end, if the rest is stored."""
         typed = query.raw_text
         closed = _with_text(query, without_end_stop(typed))
         if (
@@ -1070,7 +1084,7 @@ class MultiPackRunner:
         find = partial(
             self._named_in_form,
             query,
-            context,
+            context=context,
             packs=packs,
             deadline=deadline,
             is_blocked=is_blocked,
@@ -1078,6 +1092,15 @@ class MultiPackRunner:
         for readings, had_marks in forms:
             if found := find(readings, had_marks=had_marks):
                 return found
+        name = without_country_label(typed)
+        types = context.entity_types
+        if name != typed and (not types or has_type(COUNTRY_TYPE, types)):
+            countries = context.model_copy(
+                update={"entity_types": frozenset({COUNTRY_TYPE})}
+            )
+            for readings in chain([(name,)], other_forms(name)):
+                if found := find(readings, context=countries):
+                    return found
         parts = name_and_short_name(typed)
         if parts is None:
             return None
@@ -1092,9 +1115,9 @@ class MultiPackRunner:
     def _named_in_form(
         self,
         query: Query,
-        context: ResolutionContext,
         readings: tuple[str, ...],
         *,
+        context: ResolutionContext,
         packs: frozenset[str],
         deadline: float | None,
         is_blocked: Callable[[str], bool],
@@ -1182,7 +1205,13 @@ class MultiPackRunner:
             return []
 
         owners = named(query.raw_text)
-        if not owners and (parts := name_and_short_name(query.raw_text)):
+        label = without_country_label(query.raw_text)
+        if not owners and label != query.raw_text:
+            undated = undated.model_copy(
+                update={"entity_types": frozenset({COUNTRY_TYPE})}
+            )
+            owners = named(label)
+        elif not owners and (parts := name_and_short_name(query.raw_text)):
             name, short = parts
             owners = named(name)
             short_for = {(owner.pack_id, owner.entity_id) for owner in owners_of(short)}

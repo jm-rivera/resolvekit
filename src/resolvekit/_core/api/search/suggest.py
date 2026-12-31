@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import unicodedata
 from functools import partial
-from itertools import chain
+from itertools import chain, permutations
 from typing import TYPE_CHECKING, Literal
 
 if TYPE_CHECKING:
@@ -45,6 +45,9 @@ _LEVELS: dict[MatchClass, int] = {
 
 # With this, a search reads as many names of a domain as it can.
 _WIDER_TOP_K = 100
+
+# Three words have six orders, and each one is a search.
+_MOST_WORDS_REORDERED = 3
 
 
 class SuggestFlow:
@@ -129,7 +132,7 @@ class SuggestFlow:
         # The other forms are those in which resolve() looks a name up.
         if all(c.match_class is MatchClass.FUZZY for c in candidates):
             plain = plain_text(raw)
-            forms = [(plain,), *other_forms(plain)]
+            forms = [(plain,), *other_forms(plain), _reordered(plain)]
             for form in dict.fromkeys(chain.from_iterable(forms)):
                 text = self._normalized(form)
                 if not text or text == query_norm:
@@ -235,6 +238,14 @@ class SuggestFlow:
             return self._query_preparer.normalize(text).normalized
         except NormalizationError:
             return ""
+
+
+def _reordered(text: str) -> tuple[str, ...]:
+    """Return *text* with its words in each other order: "States United"."""
+    words = text.split()
+    if not 1 < len(words) <= _MOST_WORDS_REORDERED:
+        return ()
+    return tuple(" ".join(order) for order in permutations(words))
 
 
 def _rerank(
