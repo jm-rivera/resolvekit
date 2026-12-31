@@ -21,7 +21,7 @@ from resolvekit._core.store import EntityStore
 from resolvekit._core.util.name_words import (
     adds_legal_form,
     ends_in_name,
-    identifies_once_or_twice,
+    identifies_each_time,
     identifies_owner,
 )
 from resolvekit._packs._places import GROUP_TYPES
@@ -272,7 +272,7 @@ class GeoDecisionPolicy(ThresholdDecisionPolicy):
                 for owner, owner_type in owners.items()
             )
 
-        return identifies_once_or_twice(
+        return identifies_each_time(
             text,
             lambda part: any(
                 identifies_owner(part, name, kinds=kinds, in_full=not stored[name])

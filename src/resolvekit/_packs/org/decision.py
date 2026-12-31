@@ -25,7 +25,7 @@ from resolvekit._core.model import (
 from resolvekit._core.store import EntityStore
 from resolvekit._core.util.name_forms import name_and_short_name
 from resolvekit._core.util.name_words import (
-    identifies_once_or_twice,
+    identifies_each_time,
     identifies_owner,
     identifying_words,
     is_whole_name,
@@ -155,7 +155,7 @@ class OrgDecisionPolicy(ThresholdDecisionPolicy):
                 for form, may_be_part in forms
             )
 
-        return identifies_once_or_twice(text, identifies)
+        return identifies_each_time(text, identifies)
 
     @override
     def _is_elsewhere(self, entity_id: str, context: ResolutionContext) -> bool:

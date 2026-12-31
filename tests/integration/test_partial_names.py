@@ -98,6 +98,11 @@ def test_table_labels_do_not_resolve(resolvers: dict[str, Resolver]) -> None:
         ("geo", "Sudan, South Sudan", "country/SSD"),
         ("geo", "Guinea; Equatorial Guinea", "country/GNQ"),
         ("geo", "DR Congo; Congo", "country/COD"),
+        (
+            "geo",
+            "Republic of the Congo: Democratic Republic of the Congo",
+            "country/COD",
+        ),
         # Without the form, the text is a misspelt name of a group.
         (
             "geo",
@@ -164,10 +169,16 @@ def test_a_partial_name_is_listed_and_does_not_match(
         # "Asa" is a misspelt "Asia", and no legal form.
         ("geo", "MDG Region: Southern Asa", "undata-geo/G01100250"),
         # The text gives one owner twice.
-        ("geo", "Luxembourg, Luxembourg", "country/LUX"),
+        ("geo", "Luxembourg, Luxembourg, Luxembourg", "country/LUX"),
         ("geo", "Gambia, The Gambia", "country/GMB"),
         ("geo", "Germany, Federal Republic of Germany", "country/DEU"),
         ("org", "Samsung Electronics (Samsung)", "figi/BBG001S6K037"),
+        # The missing "sur" is the French "on".
+        (
+            "org",
+            "Conférence Nations Unies commerce développement",
+            "org/oecd:provider:962",
+        ),
         # "National" is also in the part of the name that is left out.
         (
             "org",

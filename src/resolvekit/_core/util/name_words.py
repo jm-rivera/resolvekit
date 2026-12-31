@@ -42,11 +42,10 @@ _LEGAL_SUFFIX: Final = re.compile(
 )
 
 # Words that identify nothing, without accents. "countries" ends the names of groups,
-# as in "High income countries". The French "sur" is left out, because it is the Spanish
-# word for south.
+# as in "High income countries".
 _FUNCTION_WORDS: Final = {
     "en": "a an and at by for from in of on or the to with",
-    "fr": "au aux d de des du en et l la le les ou par pour",
+    "fr": "au aux d de des du en et l la le les ou par pour sur",
     "es, pt": "al da das del do dos e el em las los para por y",
     "de, nl": "das dem den der die fur im und van von voor zu zum zur",
     "sv": "av for och",
@@ -227,11 +226,15 @@ def identifying_words(name: str, kinds: Collection[str] = ()) -> set[str]:
     """Return the words of *name* that identify its owner, without those in *kinds*.
 
     Some names have only common words. All of them count then, as in "E.ON SE", and
-    with a single one the legal form counts too, as in "On AG".
+    with a single one the legal form counts too, as in "On AG". A last "sur" is the
+    Spanish word for south, as in "Sudán del Sur", and no French "on".
     """
     words = _words(_LEGAL_SUFFIX.sub("", name))
     return {
-        word for word in words if word not in _COMMON_WORDS and word not in kinds
+        word
+        for place, word in enumerate(words, start=1)
+        if word not in kinds
+        and (word not in _COMMON_WORDS or (word == "sur" and place == len(words)))
     } or set(words if len(words) > 1 else _words(name))
 
 
@@ -284,13 +287,13 @@ def identifies_owner(
     )
 
 
-def identifies_once_or_twice(
+def identifies_each_time(
     text: str,
     identifies: Callable[[str], bool],
     *,
     is_shared: Callable[[str], bool] = lambda _: False,
 ) -> bool:
-    """Tell whether *text* identifies an owner, or is two texts that both do.
+    """Tell whether *text* identifies an owner, or consists of texts that all do.
 
     "The Gambia, Gambia" and "Germany, Federal Republic of Germany" give one country
     twice. "Sudan, South Sudan" gives two, because "Sudan" does not identify South Sudan.
@@ -298,15 +301,29 @@ def identifies_once_or_twice(
     """
     if identifies(text):
         return True
-    repeats = len({*_words(text)}) < len(_words(text))
-    words = text.split()
-    halves = (
-        (" ".join(words[:place]).rstrip(" ,;-"), " ".join(words[place:]).lstrip(" -"))
-        for place in range(1, len(words))
-    )
-    return repeats and any(
-        all(map(identifies, both)) and not any(map(is_shared, both)) for both in halves
-    )
+    if len({*_words(text)}) == len(_words(text)):
+        return False
+    words = [word for word in map(_without_punctuation, text.split()) if word]
+    ends = {0}  # The places up to which the words are such texts.
+    for end in range(1, len(words) + 1):
+        for start in ends:
+            part = words[start:end]
+            name = " ".join(_without_function_words(part))
+            if name and identifies(" ".join(part)) and not is_shared(name):
+                ends.add(end)
+                break
+    return len(words) in ends
+
+
+def _without_punctuation(word: str) -> str:
+    return word.strip(" ,;:/|()[]-\N{EN DASH}\N{EM DASH}")
+
+
+def _without_function_words(words: list[str]) -> list[str]:
+    """Return *words* without the function words at the start and end."""
+    is_function_word = _ALL_FUNCTION_WORDS.__contains__
+    kept = list(dropwhile(is_function_word, words))
+    return [*dropwhile(is_function_word, reversed(kept))][::-1]
 
 
 def _are_neighbours(held: set[str], stored: list[str]) -> bool:
