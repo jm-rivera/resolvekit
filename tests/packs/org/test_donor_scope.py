@@ -52,6 +52,8 @@ def test_in_scope_ministry_still_matches(auto):
         ("Ministry of Comerce", "org/oecd:agency:THA:5", "THA"),
         ("National Institute of Canc", "org/oecd:agency:BRA:9", "BR"),
         ("SENER", "org/oecd:agency:MEX:7", "MX"),
+        # Agencies of several countries have the acronym.
+        ("Ministry of Industry and Trade (MIT)", CZECH_MINISTRY, "CZ"),
         # The data also has a shorter name of the agency, "JUSTICE".
         ("Department of Justice", "org/oecd:agency:USA:15", "US"),
         ("Federal Ministry of Health", "org/oecd:agency:DEU:66", "DE"),
@@ -101,9 +103,13 @@ def test_a_name_that_one_agency_has_needs_no_country(auto, org, name, agency):
         ("The U.S. Department of Commerce said so.", "org/oecd:agency:USA:16"),
         ("Thailand's Ministry of Commerce said so.", "org/oecd:agency:THA:5"),
         ("The Ministry of Commerce of Thailand said so.", "org/oecd:agency:THA:5"),
-        ("The Ministry of Commerce, Thailand", "org/oecd:agency:THA:5"),
+        ("The Ministry of Commerce (Thailand)", "org/oecd:agency:THA:5"),
         ("The Ministry of Commerce of Kenya said so.", None),
         ("Thailand said that the Ministry of Commerce agrees.", None),
+        ("The Kenyan Ministry of Commerce, Thailand and Norway agreed.", None),
+        ("Members: Kenya, Thailand\nMinistry of Commerce", None),
+        # The bank of that name belongs to no country.
+        ("The Export Import Bank of Kenya said so.", None),
     ],
 )
 def test_parse_reads_the_country_beside_a_name_that_needs_it(auto, text, agency):

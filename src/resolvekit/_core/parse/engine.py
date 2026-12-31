@@ -53,11 +53,12 @@ if TYPE_CHECKING:
 
 _PACKAGE = str(Path(__file__).parents[2])
 
-# The text between a country and the name of its ministry: "Kenya's Ministry".
-_BEFORE_NAME = re.compile(r"(?:['\u2019]s?)?\s+")
+# The text between a country and the name of its ministry: "Kenya's Ministry". A comma
+# or a new line can begin another part of the text, so neither counts.
+_BEFORE_NAME = re.compile(r"(?:['\u2019]s?)?[^\S\r\n]+")
 # The text between a ministry and its country: "Ministry of Health of the Gambia".
 _AFTER_NAME = re.compile(
-    r"\s*[,(]\s*|,?\s+(?:of|in|de|del|du|des)\s+(?:(?:the|la|el|los)\s+)?|\s+d['\u2019]",
+    r"[^\S\r\n]*\(|[^\S\r\n]+(?:(?:of|de|del|du|des)[^\S\r\n]+(?:(?:the|la|el|los)[^\S\r\n]+)?|d['\u2019])",
     re.IGNORECASE,
 )
 
@@ -609,6 +610,17 @@ def _link_found(documents: Sequence[Document], call: ParseCall) -> None:
         _link_beside_country(document, call)
 
 
+def _match(text: str, context: ResolutionContext, call: ParseCall) -> ResolutionResult:
+    """Match one text with the built-in matching.
+
+    Raises:
+        TimeoutError: If time runs out.
+    """
+    if call.capabilities is None:
+        return call.backend._resolve_one(text, context=context, deadline=call.deadline)
+    return call.capabilities.match(text, context=context)
+
+
 def _link_beside_country(document: Document, call: ParseCall) -> None:
     """Link the names that need a country, where the text gives it beside them.
 
@@ -645,13 +657,15 @@ def _link_beside_country(document: Document, call: ParseCall) -> None:
             return
         context = mention.context.model_copy(update={"parent_ids": tuple(beside)})
         try:
-            result = call.backend._resolve_one(
-                hit.lookup_text or hit.surface, context=context, deadline=call.deadline
-            )
+            result = _match(hit.lookup_text or hit.surface, context, call)
         except TimeoutError:
             call.timed_out()
             return
-        if result.is_resolved:
+        if not result.is_resolved or result.entity_id is None:
+            continue
+        # A body of no country can have the name too, or a longer one.
+        entity = call.backend._runner.get_entity(result.entity_id)
+        if entity and beside & {each.target_id for each in entity.relations}:
             _decide(mention, result, call, built_in=True)
 
 
@@ -668,11 +682,7 @@ def _link(mentions: list[_Mention], call: ParseCall) -> None:
                 # Only the punctuation or an "&" for "and" differs.
                 text = mention.hit.lookup_text
                 context = context.model_copy(update={"detected_names": ()})
-            result = (
-                call.backend._resolve_one(text, context=context, deadline=call.deadline)
-                if call.capabilities is None
-                else call.capabilities.match(text, context=context)
-            )
+            result = _match(text, context, call)
             _decide(mention, result, call, built_in=True)
             _combine(mention, answers, call)
     except TimeoutError:
