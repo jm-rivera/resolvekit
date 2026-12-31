@@ -10,6 +10,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from resolvekit._core.explain.helpers import emit_candidate_evidence
+from resolvekit._core.linking.containment import COUNTRY_TYPE
 from resolvekit._core.model.query import _SpanContext
 from resolvekit._core.util.iso_codes import FORMER_ISO3
 from resolvekit._core.util.sentinel import DEFAULT_BLOCKLIST
@@ -178,6 +179,19 @@ def names_owner_by_olympic_code(
     )
 
 
+def _is_country_as_written(ctx: GenerationContext) -> bool:
+    """Whether a country has the text as a name with one capital, such as "Lao"."""
+    text = ctx.query.raw_text.strip()
+    if not text.istitle() or text.isupper():
+        return False
+    owners = ctx.store.lookup_name_exact(ctx.text_norm)
+    return any(
+        entity.entity_type == COUNTRY_TYPE
+        and any(name.value == text for name in entity.names)
+        for entity in ctx.store.bulk_get_entities(owners).values()
+    )
+
+
 def stops_exact_source(ctx: GenerationContext, source_name: str) -> bool:
     """Whether the gate stops a source of stored codes or names.
 
@@ -189,6 +203,8 @@ def stops_exact_source(ctx: GenerationContext, source_name: str) -> bool:
     if DEFAULT_BLOCKLIST.is_blocked(
         ctx.query.raw_text
     ) and ctx.store.lookup_user_name_exact(ctx.text_norm):
+        return False
+    if _is_country_as_written(ctx):
         return False
     short_input.emit_short_input(ctx, source_name)
     return True

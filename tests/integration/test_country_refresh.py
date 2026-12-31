@@ -50,6 +50,36 @@ def test_codes_outside_iso_3166(geo: Resolver) -> None:
     assert geo.resolve("RQ", from_system="fips104", to="iso3") == "PRI"
 
 
+def test_a_short_name_needs_its_capital(geo: Resolver) -> None:
+    """In small letters it can be a word, and with a capital a code typed wrongly."""
+    for text in ("lao", "Per", "Ira"):
+        assert geo.resolve_id(text) is None
+
+
+@pytest.mark.parametrize(
+    ("text", "surfaces"),
+    [
+        # "My house is in Istanbul"
+        ("Benim evim Istanbulda", []),
+        ("Maurícia Silva é médica em Lisboa.", []),
+        ("新泽西州州长今天发表讲话。", []),
+        ("他住在泽西。", ["泽西"]),
+    ],
+)
+def test_parse_leaves_other_uses_of_country_names(
+    geo: Resolver, text: str, surfaces: list[str]
+) -> None:
+    assert [entity.surface for entity in geo.parse(text)] == surfaces
+
+
+def test_suggestions_show_no_name_of_a_time_zone_or_code(geo: Resolver) -> None:
+    for text in ("ES", "at", "ISO 3166"):
+        shown = {one.matched_name for one in geo.suggest(text, top_k=20)}
+        assert not [
+            name for name in shown if "/" in name or name.startswith(("estr", "ISO"))
+        ]
+
+
 def test_countries_have_the_names_that_tables_use(geo: Resolver) -> None:
     names = {
         "China, mainland": "CHN",
@@ -59,6 +89,11 @@ def test_countries_have_the_names_that_tables_use(geo: Resolver) -> None:
         "West Bank and Gaza": "PSE",
         "Venezuela (Bol. Rep. of)": "VEN",
         "Bolivia (Plur. State of)": "BOL",
+        "Lao": "LAO",
+        "Cook Is": "COK",
+        "Falkland Is (Malvinas)": "FLK",
+        "Marshall Is": "MHL",
+        "Turkiye": "TUR",
         "TFYR of Macedonia": "MKD",
         "Republik Dominika": "DOM",
         "Republic of Dominica": "DMA",
@@ -74,6 +109,7 @@ def test_countries_have_the_names_that_tables_use(geo: Resolver) -> None:
         "RCA": "CAF",
         "السعودية": "SAU",
         "ЮАР": "ZAF",
+        "Аландские острова": "ALA",
         "刚果(金)": "COD",
         "Irão": "IRN",
         "Afghanistan, I.R. of": "AFG",
@@ -141,6 +177,7 @@ def test_countries_have_the_names_that_tables_use(geo: Resolver) -> None:
         "Korea, Dem. Rep.": "PRK",
     }
     assert geo.bulk(list(names), to="iso3") == list(names.values())
+    assert not geo.resolve("Turkiye").is_spelling_correction
     for text in list(names)[-8:]:
         (found,) = geo.parse(f"Exports of {text} rose.").entities
         assert (found.surface, found.entity_id) == (text, f"country/{names[text]}")
@@ -169,9 +206,10 @@ def test_formal_and_former_names_match_only_as_a_whole(geo: Resolver) -> None:
         "del Yemen": None,
         "República Democrática": None,
         "جمهورية الصين": None,
-        # Ordinary words close to "Birma", "Barém", "Бирма", "Transjordan" and "سيشيل"
+        # Ordinary words close to "Birma", "Barém", "Бирма", "Transjordan", "سيشيل",
+        # "Vietname" and "المجر"
         **dict.fromkeys(["firma", "birra", "bioma", "harém", "фирма", "биржа"]),
-        **dict.fromkeys(["transforman", "ميشيل", "عمران"]),
+        **dict.fromkeys(["transforman", "ميشيل", "عمران", "Vietnamese", "الفجر"]),
         # Other places today
         **dict.fromkeys(["Gold Coast", "Tanganyika"]),
     }
