@@ -12,6 +12,9 @@ Remote modules are checked for the presence of metadata.json and a populated
 ``remote_artifacts['sqlite']`` spec. No local SQLite or symspell is expected,
 as those ship from the GitHub Release and are fetched on first use.
 
+Checks that ``national_names.json`` says of each name of a ministry or office if it
+needs its country, and that it has no other names.
+
 Recompiles the group snapshots and compares the result with
 ``_data/groups/groups.json``.
 
@@ -32,6 +35,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import sqlite3
 import sys
 from collections.abc import Iterator
@@ -45,6 +49,8 @@ from pydantic import ValidationError
 
 from resolvekit._core.module_registry import module_id_to_suffix
 from resolvekit._core.store import SQLiteEntityStore
+from resolvekit._packs.org._donor import agency_donor
+from resolvekit._shared.sources.other_meanings import text_key
 from resolvekit.builder.group_snapshots import (
     CATALOGUE_PATH,
     PAGE_PATH,
@@ -61,6 +67,20 @@ from scripts.release.sync_manifest import UNBUILT_MODULE_IDS
 MANIFEST_PATH = PROJECT_ROOT / "src" / "resolvekit" / "_data" / "manifest.json"
 DATA_ROOT = PROJECT_ROOT / "src" / "resolvekit" / "_data"
 BUILDER_DATA = PROJECT_ROOT / "src" / "resolvekit" / "builder" / "data"
+NATIONAL_NAMES_PATH = (
+    PROJECT_ROOT / "src/resolvekit/_packs/org/data/national_names.json"
+)
+
+# How the names of ministries and offices begin, as ``text_key`` writes them.
+_NATIONAL_BODY = re.compile(
+    r"(the )?(ministry|ministere|ministerio|department|departamento|office|secretariat"
+    r"|secretaria|government|gouvernement|agency for|national|federal|state"
+    r"|prime minister|central)\b"
+)
+# The first letters of a country's name, which its adjective shares: "Aust", "Austrian".
+_STEM_LETTERS = 4
+# Letters that begin a word in the names of more countries name none of them: "federal".
+_MOST_COUNTRIES = 5
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -249,6 +269,63 @@ def _verify_groups() -> list[str]:
     ]
 
 
+def _verify_national_names(governments: Path, countries: Path) -> list[str]:
+    """Return an error for each name that the list of national names lacks or misplaces.
+
+    A name that begins as those of ministries do, without a word of its country, must
+    be in the list: "Ministry of Commerce" is a name in many countries. Every listed
+    name must be one that an agency of its country still has.
+    """
+    owners: dict[str, set[str]] = {}
+    with closing(sqlite3.connect(countries)) as db:
+        for entity_id, name in db.execute("SELECT entity_id, value FROM names"):
+            for word in text_key(name).split():
+                if len(word) >= _STEM_LETTERS:
+                    country = entity_id.removeprefix("country/")
+                    owners.setdefault(word[:_STEM_LETTERS], set()).add(country)
+    named = {
+        stem: countries_of
+        for stem, countries_of in owners.items()
+        if len(countries_of) <= _MOST_COUNTRIES
+    }
+    stored: dict[tuple[str, str], str] = {}
+    with closing(sqlite3.connect(governments)) as db:
+        for entity_id, name in db.execute("SELECT entity_id, value FROM names"):
+            donor = agency_donor(entity_id)
+            if donor is not None and donor.isalpha():
+                stored[donor, text_key(name)] = name
+    data = json.loads(NATIONAL_NAMES_PATH.read_text(encoding="utf-8"))
+    lists = [
+        {
+            (donor, text_key(name))
+            for donor, names in data[key].items()
+            for name in names
+        }
+        for key in ("needs_country", "identifies")
+    ]
+    listed = lists[0] | lists[1]
+    where = NATIONAL_NAMES_PATH.name
+    return [
+        *(
+            f"{where}: '{name}' ({key[0]}) is in neither list"
+            for key, name in sorted(stored.items())
+            if key not in listed
+            and _NATIONAL_BODY.match(key[1])
+            and not any(
+                key[0] in named.get(word[:_STEM_LETTERS], ()) for word in key[1].split()
+            )
+        ),
+        *(
+            f"{where}: '{key}' ({donor}) is no name of an agency of the country"
+            for donor, key in sorted(listed - stored.keys())
+        ),
+        *(
+            f"{where}: '{key}' ({donor}) is in both lists"
+            for donor, key in sorted(lists[0] & lists[1])
+        ),
+    ]
+
+
 def run(*, settings: VerifySettings) -> None:
     """Verify bundled data integrity; sys.exit(1) on any failure."""
     if not MANIFEST_PATH.exists():
@@ -303,6 +380,13 @@ def run(*, settings: VerifySettings) -> None:
             all_errors.append(f"[{module_id}] unknown distribution '{distribution}'")
 
     all_errors.extend(_verify_groups())
+    if {"org.governments", "geo.countries"} <= {m.get("module_id") for m in modules}:
+        all_errors.extend(
+            _verify_national_names(
+                DATA_ROOT / "org" / "governments" / "entities.sqlite",
+                DATA_ROOT / "geo" / "countries" / "entities.sqlite",
+            )
+        )
 
     if all_errors:
         for err in all_errors:

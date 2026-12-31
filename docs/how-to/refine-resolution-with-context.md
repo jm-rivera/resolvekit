@@ -108,33 +108,38 @@ rk.bulk(
 
 ## Limit aid agencies to one donor
 
-National aid agencies often have generic names. "Ministry of Industry and Trade" is an agency of Czechia in the OECD list, so a Kenyan or Vietnamese ministry matches it too. Put the country's entity ID in `parent_ids` to leave out the national agencies of every other donor:
+National agencies often have names that bodies in other countries have too. "Ministry of Industry and Trade" is the name of one agency in the OECD list, that of Czechia, but Kenya and Vietnam have such a ministry as well. A name like this is ambiguous until the context names the country of the agency:
 
 ```python
 name = "Ministry of Industry and Trade"
 
-rk.resolve_id(name)
+result = rk.resolve(name)
+result.status, result.reasons
+# ('ambiguous', (ReasonCode.AMBIGUOUS_WITHOUT_COUNTRY,))
+
+result.candidates[0].entity_id
 # 'org/oecd:agency:CZE:9'
 
-rk.resolve_id(name, context={"parent_ids": ["country/KEN"]})
-# None
+rk.resolve_id(name, context={"country": "CZ"})
+# 'org/oecd:agency:CZE:9'
+```
+
+With another country, the result stays ambiguous, because the country in a dataset is often the recipient and not the donor. To leave out the national agencies of every other donor, put the country's entity ID in `parent_ids`:
+
+```python
+rk.resolve(name, context={"country": "KE"}).status
+# 'ambiguous'
+
+rk.resolve(name, context={"parent_ids": ["country/KEN"]}).status
+# 'no_match'
 
 rk.resolve_id(name, context={"parent_ids": ["country/CZE"]})
 # 'org/oecd:agency:CZE:9'
 ```
 
-Multilateral agencies and other organizations are still matched. The `country` key does not limit agencies this way, because the country in a dataset is often the recipient and not the donor. It chooses between agencies with the same name. When only one agency has the name, `country` does not leave it out, whatever country it names. Part of a name does not match an agency of another country:
+Multilateral agencies and other organizations are still matched. So is a national agency with a name of its own, such as "Department for International Development" or "USDA", with any `country`. Part of a name does not match an agency of another country. A name that you add to an agency with `augment()` needs no country.
 
-```python
-rk.resolve("Ministry of Finance").status
-# 'ambiguous'
-
-rk.resolve_id("Ministry of Finance", context={"country": "CZ"})
-# 'org/oecd:agency:CZE:3'
-
-rk.resolve_id("Ministry of Industry and Trade", context={"country": "KE"})
-# 'org/oecd:agency:CZE:9' (the Czech agency, so use parent_ids)
-```
+The names that need their country are in [`national_names.json`](https://github.com/jm-rivera/resolvekit/blob/main/src/resolvekit/_packs/org/data/national_names.json). A language model sorted them, and no person has checked them.
 
 ## Use country names in context
 

@@ -4,7 +4,14 @@ from __future__ import annotations
 
 import re
 import time
-from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
+from collections.abc import (
+    Callable,
+    Collection,
+    Iterable,
+    Iterator,
+    Mapping,
+    Sequence,
+)
 from datetime import date
 from functools import cached_property, partial
 from itertools import chain, islice, zip_longest
@@ -209,7 +216,7 @@ def _as_ambiguous_correction(
             update={"pack_id": summary.pack_id or match.pack_id}
         )
         for summary in match.candidates
-        if summary.entity_id == match.entity_id
+        if summary.entity_id == winner.entity_id
     }
     result = match.model_copy(
         update={
@@ -957,11 +964,13 @@ class MultiPackRunner:
         then already searched the longer names for it.
         """
         result = details.result
-        if not result.is_resolved or not result.is_spelling_correction:
+        if not result.is_spelling_correction or not (
+            result.is_resolved or ReasonCode.AMBIGUOUS_WITHOUT_COUNTRY in result.reasons
+        ):
             return details
+        matched = result.entity_id or result.candidates[0].entity_id
         winner = next(
-            (c for c in details.candidates or () if c.entity_id == result.entity_id),
-            None,
+            (c for c in details.candidates or () if c.entity_id == matched), None
         )
         correction = spelling_correction(winner) if winner is not None else None
         if winner is None or correction is None:
@@ -979,10 +988,7 @@ class MultiPackRunner:
             )
             if found.result.status is ResolutionStatus.ERROR:
                 return found
-            if (
-                _names_literally(found.result)
-                and found.result.entity_id != result.entity_id
-            ):
+            if _names_literally(found.result) and found.result.entity_id != matched:
                 if trace_enabled(trace):
                     trace.emit(
                         TraceEvent(
@@ -1218,6 +1224,18 @@ class MultiPackRunner:
             _with_text(query, short), context, deadline=deadline
         ).owners
         both = named.intersection(owner.entity_id for owner in owners)
+        if ReasonCode.AMBIGUOUS_WITHOUT_COUNTRY in result.reasons:
+            # The short name can be the agency's own, as in "Department of Agriculture
+            # (USDA)", although other countries have the long one.
+            own = self._run(
+                _with_text(query, short),
+                context,
+                trace_sink=NullTraceSink(),
+                deadline=deadline,
+                _as_typed=True,
+            )
+            is_own = own.result.is_resolved and own.result.entity_id in named
+            return own if is_own else found
         if result.is_ambiguous and len(both) == 1:
             return self._run(
                 _with_text(query, name),

@@ -56,7 +56,7 @@ Both accept only codes and names, including aliases. They differ when a weaker c
 - `ExactMatching()` looks up codes and names only. No weaker candidate is found, so none can compete with an exact match.
 - `min_tier="exact"` runs all of the built-in matching that the resolver has, decides, and then removes the weaker candidates. If a weaker candidate made the result ambiguous, it stays ambiguous, even when one exact candidate is left.
 
-"Department of Energy" is the name of a United States agency. Full-text search also finds the United Kingdom's "Department of Energy and Climate Change", with a score close enough to compete:
+"Agency for International Development" is the name of a United States agency. Full-text search also finds agencies of Indonesia, Mexico and Spain whose longer names hold these words, with scores close enough to compete:
 
 ```python
 from resolvekit import Resolver
@@ -65,16 +65,16 @@ from resolvekit.capabilities import ExactMatching
 default = Resolver.auto()
 exact = default.variant(capabilities=[ExactMatching()])
 
-result = default.resolve("Department of Energy", min_tier="exact")
+result = default.resolve("Agency for International Development", min_tier="exact")
 print(result.status)  # ambiguous
-print([c.entity_id for c in result.candidates])  # ['org/oecd:agency:USA:20']
+print([c.entity_id for c in result.candidates])  # ['org/oecd:agency:USA:1']
 
-print(exact.resolve_id("Department of Energy"))  # org/oecd:agency:USA:20
+print(exact.resolve_id("Agency for International Development"))  # org/oecd:agency:USA:1
 exact.close()
 default.close()
 ```
 
-Use `min_tier="exact"` when a wrong match costs more than a gap. `ExactMatching()` can resolve a generic name to the only entity that stores it: "Government" gives an agency of France.
+Use `min_tier="exact"` when a wrong match costs more than a gap. `ExactMatching()` gives the only entity that stores a name, also when longer names hold it. A name that [needs its country](refine-resolution-with-context.md#limit-aid-agencies-to-one-donor) stays ambiguous.
 
 ## See the threshold in effect
 

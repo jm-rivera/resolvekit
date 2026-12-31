@@ -687,13 +687,13 @@ def test_preferred_type_resolves_provider_and_agency_tie(resolver, name, provide
 
 def test_a_preference_settles_a_tie_with_longer_names_for_a_misspelt_name(resolver):
     name, typo = (
-        f"Ministry of {word} and Social Affairs" for word in ("Labour", "Labuor")
+        f"Agency for {word} Development" for word in ("International", "Inetrnational")
     )
     preferred = "org.government_organization"
     assert resolver.resolve(typo).is_ambiguous
     for text in (name, typo):
         result = resolver.resolve(text, prefer_types=preferred)
-        assert result.entity_id == "org/oecd:agency:CZE:12"
+        assert result.entity_id == "org/oecd:agency:USA:1"
         assert result.reasons == (ReasonCode.TYPE_PREFERENCE_TIEBREAK,)
         assert result.is_spelling_correction == (text == typo)
     assert result.match_tier is MatchTier.FUZZY

@@ -1,5 +1,6 @@
 """Org decision policy - ambiguity-aware."""
 
+from collections.abc import Sequence
 from typing import override
 from weakref import WeakKeyDictionary
 
@@ -25,6 +26,7 @@ from resolvekit._core.model import (
 from resolvekit._core.store import EntityStore
 from resolvekit._core.util.name_forms import name_and_short_name
 from resolvekit._core.util.name_words import (
+    identifies_each_time,
     identifies_owner,
     identifying_words,
     is_whole_name,
@@ -39,6 +41,7 @@ from resolvekit._packs.org._donor import (
     donors_by_word,
     is_country,
 )
+from resolvekit._packs.org._national_names import needs_country
 from resolvekit._shared.sources.other_meanings import has_other_meaning
 
 DEFAULT_SCORE_THRESHOLD = 0.7
@@ -106,7 +109,9 @@ class OrgDecisionPolicy(ThresholdDecisionPolicy):
         A national agency needs a word that no agency of another donor country has, as
         in "Croatian Civil Aviation", or its whole name. "National Development Bank"
         could be the bank of any country. When the context has another country, it needs
-        both.
+        both. When it has the agency's own country, a word may also be missing inside the
+        name: "Ministry for Development Cooperation" is the Federal Ministry for Economic
+        Cooperation and Development.
         """
         if corrects_chinese(typed, text):
             return False
@@ -124,11 +129,9 @@ class OrgDecisionPolicy(ThresholdDecisionPolicy):
             for form in (name, without_end_bracket(name))
         ]
         donor = agency_donor(entity.entity_id)
-        if (
-            donor is not None
-            and donor.isalpha()
-            and not context_names_donor(donor, context)
-        ):
+        is_national = donor is not None and donor.isalpha()
+        in_own_country = is_national and context_names_donor(donor, context)
+        if is_national and not in_own_country:
             words = identifying_words(text)
             # "KfW Bankengruppe (KfW banking group)" has a whole name in the bracket too.
             forms += [
@@ -142,14 +145,19 @@ class OrgDecisionPolicy(ThresholdDecisionPolicy):
                 return False
             if context.country or not is_named:
                 forms = [(form, False) for form, _ in forms]
-        if entity.entity_type in COMPANY_TYPES and any(
-            starts_name(text, name) for name in names
-        ):
-            return True
-        return any(
-            identifies_owner(text, form, in_full=not may_be_part)
-            for form, may_be_part in forms
-        )
+        is_company = entity.entity_type in COMPANY_TYPES
+
+        def identifies(part: str) -> bool:
+            return (
+                is_company and any(starts_name(part, name) for name in names)
+            ) or any(
+                identifies_owner(
+                    part, form, in_full=not may_be_part, with_gaps=in_own_country
+                )
+                for form, may_be_part in forms
+            )
+
+        return identifies_each_time(text, identifies)
 
     @override
     def _is_elsewhere(self, entity_id: str, context: ResolutionContext) -> bool:
@@ -160,6 +168,39 @@ class OrgDecisionPolicy(ThresholdDecisionPolicy):
             and donor is not None
             and donor.isalpha()
             and not context_names_donor(donor, context)
+        )
+
+    @override
+    def _lacks_country(
+        self,
+        texts: Sequence[str],
+        entity: EntityRecord,
+        *,
+        context: ResolutionContext,
+        store: EntityStore,
+    ) -> bool:
+        """Whether a national agency matches only by a name that needs its country.
+
+        "Ministry of Commerce" is such a name, in full or in part. A name in the
+        caller's own data is not.
+        """
+        donor = agency_donor(entity.entity_id)
+        if donor is None or context_names_donor(donor, context):
+            return False
+        if any(
+            entity.entity_id in store.lookup_user_name_exact(text) for text in texts
+        ):
+            return False
+        if any(needs_country(donor, text) for text in texts):
+            return True
+        names = {entity.canonical_name, *(name.value for name in entity.names)}
+        needing = {name for name in names if needs_country(donor, name)}
+        return any(
+            identifies_owner(text, name) for text in texts for name in needing
+        ) and not any(
+            identifies_owner(text, name, in_full=True)
+            for text in texts
+            for name in names - needing
         )
 
     def _donors_by_word(self, store: EntityStore) -> dict[str, set[str]]:

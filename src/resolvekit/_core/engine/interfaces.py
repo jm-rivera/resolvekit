@@ -734,3 +734,24 @@ class DecisionPolicy(ABC):
             False by default.
         """
         return False
+
+    def _lacks_country(
+        self,
+        texts: Sequence[str],
+        entity: EntityRecord,
+        *,
+        context: ResolutionContext,
+        store: EntityStore,
+    ) -> bool:
+        """Whether *entity* matches only by a name that other countries use too.
+
+        Args:
+            texts: The keys of the query, or of its corrected spelling.
+            entity: The matched entity, with every stored name.
+            context: Resolution context for the call.
+            store: The store of the entity.
+
+        Returns:
+            False by default. If true, the result is ambiguous.
+        """
+        return False

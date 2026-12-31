@@ -1007,6 +1007,22 @@ class PipelineRunner:
             result = self._decide(
                 query, context, candidates, trace, truncated=truncated
             )
+            if self._lacks_country(query, context, result, candidates):
+                emit_decision(
+                    trace,
+                    ResolutionStatus.AMBIGUOUS,
+                    reason=ReasonCode.AMBIGUOUS_WITHOUT_COUNTRY,
+                )
+                rejected = result._rejected_ids
+                result = result.model_copy(
+                    update={
+                        "status": ResolutionStatus.AMBIGUOUS,
+                        "entity_id": None,
+                        "score": None,
+                        "reasons": (ReasonCode.AMBIGUOUS_WITHOUT_COUNTRY,),
+                    }
+                )
+                result._rejected_ids = rejected
             return _make_result(result, candidates)
 
         except ResolverClosedError:
@@ -1114,6 +1130,46 @@ class PipelineRunner:
         result = result.model_copy(update=update)
         result._rejected_ids |= others.keys()
         return result
+
+    def _lacks_country(
+        self,
+        query: Query,
+        context: ResolutionContext,
+        result: ResolutionResult,
+        candidates: list[Candidate],
+    ) -> bool:
+        """Whether the answer matched by a name that bodies in other countries have.
+
+        In an ambiguous result, every candidate that has the name must be such a body.
+        """
+        if ReasonCode.AMBIGUOUS_INCOMPLETE_EVIDENCE in result.reasons:
+            return False
+        listed = {c.entity_id for c in result.candidates}
+        matches = {
+            c.entity_id: spelling_correction(c)
+            for c in candidates
+            if c.entity_id == result.entity_id
+            or (
+                result.is_ambiguous
+                and c.entity_id in listed
+                and (
+                    candidate_reported_tier(c) in EXACT_TIERS or spelling_correction(c)
+                )
+            )
+        }
+        if not matches:
+            return False
+        store = self._require_store()
+        entities = store.bulk_get_entities([*matches])
+        return len(entities) == len(matches) and all(
+            self._decision_policy._lacks_country(
+                correction.texts if correction else name_keys(query),
+                entities[entity_id],
+                context=context,
+                store=store,
+            )
+            for entity_id, correction in matches.items()
+        )
 
     def _with_another_part(
         self, query: Query, candidates: list[Candidate]
