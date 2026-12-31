@@ -22,6 +22,10 @@
 
 **Changed behaviour.** `snap()` gives the candidate that `resolve()` finds. It had rules of its own, and gave a candidate for words such as "united", "city" and "Bangkok". The list still decides between entities that `resolve()` cannot tell apart: "Virgin Islands" with one of the two in the list is that one, and "Embu" is the only record of yours in the list that has the word. A part of a name matches if a search finds it in no other loaded name, such as "Papua". A misspelling that `resolve()` does not correct, such as "Gbon" or "USSA", now gives `None`. Pass a `max_distance` above 0.5 for the closest candidate.
 
+**Changed behaviour.** `parse()` links "réunion", "reunión", "reunião" and "riunione" only when they have a capital. In small letters they are the words for a meeting, and gave Réunion. "Niger Delta" no longer gives Niger.
+
+**Changed behaviour.** "Garden City" no longer gives Singapore, and "Silla" no longer gives South Korea. "French Sudan" gives Mali. `parse()` read Sudan in it. "GRN" gives Grenada, and no longer the Green Climate Fund. "SEDATU" gives the Mexican ministry of urban development, and no longer the ministry of agriculture too.
+
 **Fixed.** `parse()` finds a name that a hyphen breaks at the end of a line, as in text from a PDF. "Niger-" before a line with "ia" gave Niger, and gives Nigeria. "Guinea-" before "Bissau" gave Guinea, and gives Guinea-Bissau. The hyphen can be part of the name or added by the layout, and the longer stored name wins. `surface`, `start` and `end` describe the text as written. At least two letters have to stand on each side of the hyphen.
 
 **Fixed.** `parse()` finds a name whose stored form ends in an acronym in brackets when the text leaves the bracket out. "League of Arab States" and "Cooperation Council for the Arab States of the Gulf" gave the region Arab States, and "Arab Maghreb Union" gave nothing. The answer is the one that `resolve()` gives. The bracket has to hold the initials of the name or another name of the same entity.

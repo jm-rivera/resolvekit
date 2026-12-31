@@ -175,7 +175,8 @@ class _RawHit(NamedTuple):
             case-sensitive code channel.
         ordinary_word: True when the pattern is also an ordinary word and the
             surface has other capitals than every stored spelling of the name:
-            "found" where "Found" is stored.
+            "found" where "Found" is stored. The name of a place is an ordinary word
+            when its last word has no capital: "La réunion" is a meeting.
         stored_names: The normalized names that the surface spells without
             their accents, or with other apostrophes and dashes. Empty when the
             surface is a stored name itself.
@@ -557,6 +558,12 @@ class PackAutomaton:
             if words.name_words[name].issuperset(self._entity_ids(names.find(name)))
         }
 
+        self._place_words = {
+            word
+            for word, owners in words.place_words.items()
+            if owners.issuperset(self._entity_ids(names.find(word)))
+        }
+
         # Phrases that hold a name without meaning it. One that is a stored name
         # itself keeps its owners.
         phrases = dict.fromkeys(
@@ -827,8 +834,13 @@ class PackAutomaton:
                     pack_id=self._pack_id,
                     code_shaped=name in self._code_shaped,
                     noncode_owners=self._mixed.get(name),
-                    ordinary_word=spellings is not None
-                    and self._cased(surface) not in spellings,
+                    ordinary_word=(
+                        spellings is not None and self._cased(surface) not in spellings
+                    )
+                    or (
+                        not self._place_words.isdisjoint(stored_names or (name,))
+                        and surface.split()[-1].islower()
+                    ),
                     stored_names=stored_names,
                     lookup_text=lookup_text,
                     word_in_capitals=is_word_in_capitals(raw, start, end),

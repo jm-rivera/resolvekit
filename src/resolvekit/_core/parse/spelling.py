@@ -93,12 +93,14 @@ class WordLists(NamedTuple):
     ``terms`` are close to a country name. ``unaccented`` equal a stored name
     without its accents. ``name_words`` are names of bundled organizations and
     groups of countries, each with the entities holding it, that link only in
-    their stored capitals.
+    their stored capitals. ``place_words`` are names of bundled places, each with the
+    entities holding it, that are ordinary words unless their last word has a capital.
     """
 
     terms: frozenset[str]
     unaccented: frozenset[str]
     name_words: dict[str, frozenset[str]]
+    place_words: dict[str, frozenset[str]]
     digest: str
 
 
@@ -113,6 +115,10 @@ def load_word_lists() -> WordLists:
         name_words={
             word: frozenset(entity_ids)
             for word, entity_ids in lists["name_words"]["words"].items()
+        },
+        place_words={
+            word: frozenset(entity_ids)
+            for word, entity_ids in lists["place_words"].items()
         },
         digest=hashlib.sha256(payload).hexdigest(),
     )

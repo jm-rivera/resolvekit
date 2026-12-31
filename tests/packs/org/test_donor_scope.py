@@ -138,8 +138,13 @@ def test_a_name_that_the_caller_gave_an_agency_needs_no_country(org):
             "org/oecd:agency:NOR:13",
         ),
         ("Ministry of Finance", {"country": "KE"}, None),
-        # Two agencies of Mexico have the name.
-        ("SEDATU", {"country": "MX"}, None),
+        # Two agencies of Croatia have the name.
+        (
+            "Ministère de la Démographie et de l'Immigration",
+            {"country": "HR"},
+            None,
+        ),
+        ("SEDATU", {"country": "MX"}, "org/oecd:agency:MEX:15"),
         # A misspelt name counts as the name.
         ("ministry of finnance", {"country": "CZ"}, "org/oecd:agency:CZE:3"),
         # So does one typed without its accents, "Ministère des finances".

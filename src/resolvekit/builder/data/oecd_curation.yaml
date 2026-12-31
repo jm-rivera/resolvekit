@@ -54,6 +54,7 @@ agencies:
   "909:82": {drop_names: [STC]}
   "909:83": {drop_names: [TDF]}
   "909:84": {drop_names: [FMM]}
+  "909:85": {drop_names: [GRN]}
   "909:86": {drop_names: [MCB]}
   "909:88": {drop_names: [SCC]}
   "909:89": {drop_names: [AMZ]}
@@ -131,6 +132,8 @@ agencies:
   "BRA:40": {drop_names: ["1"]}
   "BRA:41": {drop_names: ["1"]}
   "BRA:42": {drop_names: ["1"]}
+  # The list gives this ministry the acronym of MEX:15 too.
+  "MEX:9": {drop_names: [SEDATU]}
   # Acronyms that spell an ordinary word.
   "GBR:28": {drop_names: [INVENT]}
   "GRC:9": {drop_names: [MESS]}

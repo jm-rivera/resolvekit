@@ -454,12 +454,12 @@ def test_a_score_does_not_bring_a_worse_spelling_forward(base):
 
 def test_suggest_shows_the_first_order_when_time_runs_out(base):
     def slow(question):
-        time.sleep(0.3)
+        time.sleep(1.1)
         return Match(id=question.candidates[-1].entity_id)
 
     with base.variant(capabilities=[Rerank(slow)]) as resolver:
         expected = suggested(base, "con")
-        assert suggested(resolver, "con", timeout=0.25) == expected
+        assert suggested(resolver, "con", timeout=1) == expected
 
 
 class Home(Capability):

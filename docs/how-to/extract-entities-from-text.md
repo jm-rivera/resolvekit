@@ -107,9 +107,9 @@ result.dropped_spans
 # [('and', 'code_case_mismatch'), ('in', 'deny_list')]
 ```
 
-The `reason` is one of `short_input`, `sentinel`, `word_boundary`, `below_threshold` (matched, but its score is under the abstain floor), `deny_list` (a common word, a [word in a text in capitals](#text-in-capitals), a [code of two letters](#codes) in a sentence, an [organization name typed as the ordinary word](#organization-names-that-are-ordinary-words), or a [name that agencies of several countries share](#names-that-national-agencies-share)), `code_case_mismatch` (code-channel candidate rejected for wrong case), `continent_excluded` (a continent or a union such as the European Union), `lookup_failed` (a timeout or store error ended the lookup, or came before it), `capability_failed` (your own capability failed), `capability_rejected` (your own capability rejected the text), or `spelling_unconfirmed` (a correction did not lead to the entity it was found for).
+The `reason` is one of `short_input`, `sentinel`, `word_boundary`, `below_threshold` (matched, but its score is under the abstain floor), `deny_list` (a common word, a [word in a text in capitals](#text-in-capitals), a [code of two letters](#codes) in a sentence, a [name typed as the ordinary word](#names-that-are-ordinary-words), or a [name that agencies of several countries share](#names-that-national-agencies-share)), `code_case_mismatch` (code-channel candidate rejected for wrong case), `continent_excluded` (a continent or a union such as the European Union), `lookup_failed` (a timeout or store error ended the lookup, or came before it), `capability_failed` (your own capability failed), `capability_rejected` (your own capability rejected the text), or `spelling_unconfirmed` (a correction did not lead to the entity it was found for).
 
-## Organization names that are ordinary words
+## Names that are ordinary words
 
 Some organizations have a stored name that is also an ordinary word. "ECHO" is the short name of the European Commission's humanitarian aid office. `parse()` and `parse_bulk()` link such a name only when the text has the same capitals as one of its stored spellings:
 
@@ -123,7 +123,9 @@ result = rk.parse("The echo of the crisis reached ECHO.")
 
 The first "echo" goes to `dropped_spans` with the reason `deny_list`. "Sida", the Swedish aid agency, links only as "Sida", because "sida" and "SIDA" are AIDS in French and Spanish.
 
-The rule covers one-word names in the bundled organization data. Any capitals still link for other organization names ("usaid"), for places ("germany", "global") and for entities from your own data. An alias that you add to a bundled organization with such a name links only in the capitals you gave. `resolve()` and `bulk()` ignore capitals.
+The rule covers one-word names in the bundled organization data. Any capitals still link for other organization names ("usaid"), for places ("germany", "global"), and for entities from your own data. An alias that you add to a bundled organization with such a name links only in the capitals you gave. `resolve()` and `bulk()` ignore capitals.
+
+One place has the rule too, with any capital at the start of the word. "Réunion", "la Réunion" and "RÉUNION" are the island, and "La réunion", "reunión" and "reunion" are a meeting.
 
 ## Names that national agencies share
 
