@@ -203,7 +203,7 @@ If one of the searches fails, for example on a damaged data file, and nothing ma
 The three outcomes of a complete search map directly to `result.status`:
 
 - `resolved` — one clear winner above threshold with sufficient gap
-- `ambiguous` — multiple candidates above threshold, gap too small
+- `ambiguous` — multiple candidates above threshold, gap too small, or a name that bodies in many countries have, such as "Ministry of Commerce", without the country of the candidate in the context
 - `no_match` — no candidate above threshold, a correction of text that is too short, only part of a name, another word, number or direction than the name has, or sentinel blocked
 
 ```python

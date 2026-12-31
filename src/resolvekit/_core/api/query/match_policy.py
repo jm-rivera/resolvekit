@@ -114,6 +114,8 @@ class MatchPolicy:
             return result  # A second preferred match may not have been found.
         if ReasonCode.CAPABILITY_CONFLICT in result.reasons:
             return result  # An entity type does not show which answer is right.
+        if ReasonCode.AMBIGUOUS_WITHOUT_COUNTRY in result.reasons:
+            return result  # An entity type does not give the country.
         exact = result._explicit_candidates or (
             *filter(is_exact, result.candidates),
             *result._unlisted_exact,

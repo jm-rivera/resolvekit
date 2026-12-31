@@ -127,7 +127,7 @@ The rule covers one-word names in the bundled organization data. Any capitals st
 
 ## Names that national agencies share
 
-The organization data lists agencies of donor countries under names such as "Police", "Central Bank" and "Ministry of Health". `parse()` drops such a name when it leads to no single agency. Pass a `context=` that leads to one of them to link it:
+The organization data lists agencies of donor countries under names such as "Police", "Central Bank" and "Ministry of Health". `parse()` drops such a name when it leads to no single agency, and also when only one agency in the data has it but other countries have such a body, as with "Ministry of Commerce". It links that name where the text gives the country directly before or after it, as in "the Ministry of Commerce of Thailand". Pass a `context=` that leads to one of them to link it:
 
 ```python
 import resolvekit as rk

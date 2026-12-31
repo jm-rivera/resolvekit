@@ -21,6 +21,7 @@ Overlap arbitration is a greedy sweep, ``O(m log m)``.
 
 from __future__ import annotations
 
+import re
 import sqlite3
 import time
 import warnings
@@ -34,6 +35,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from resolvekit._core.errors_base import ResolvekitWarning
+from resolvekit._core.linking.containment import COUNTRY_TYPE
 
 if TYPE_CHECKING:
     from collections.abc import Collection, Iterable, Iterator
@@ -50,6 +52,15 @@ if TYPE_CHECKING:
     from resolvekit._core.store import EntityStore
 
 _PACKAGE = str(Path(__file__).parents[2])
+
+# The text between a country and the name of its ministry: "Kenya's Ministry". A comma
+# or a new line can begin another part of the text, so neither counts.
+_BEFORE_NAME = re.compile(r"(?:['\u2019]s?)?[^\S\r\n]+")
+# The text between a ministry and its country: "Ministry of Health of the Gambia".
+_AFTER_NAME = re.compile(
+    r"[^\S\r\n]*\(|[^\S\r\n]+(?:(?:of|de|del|du|des)[^\S\r\n]+(?:(?:the|la|el|los)[^\S\r\n]+|l['\u2019])?|d['\u2019])",
+    re.IGNORECASE,
+)
 
 
 @dataclass(frozen=True)
@@ -596,6 +607,66 @@ def _link_found(documents: Sequence[Document], call: ParseCall) -> None:
     _link_unaccented(documents, call)
     for document in documents:
         document.unaccented.clear()
+        _link_beside_country(document, call)
+
+
+def _match(text: str, context: ResolutionContext, call: ParseCall) -> ResolutionResult:
+    """Match one text with the built-in matching.
+
+    Raises:
+        TimeoutError: If time runs out.
+    """
+    if call.capabilities is None:
+        return call.backend._resolve_one(text, context=context, deadline=call.deadline)
+    return call.capabilities.match(text, context=context)
+
+
+def _link_beside_country(document: Document, call: ParseCall) -> None:
+    """Link the names that need a country, where the text gives it beside them.
+
+    "Department of Commerce" is such a name, and "the U.S. Department of Commerce" and
+    "the Department of Commerce of the United States" give the country.
+    """
+    from resolvekit._core.model.result import ReasonCode
+
+    waiting = [
+        mention
+        for mention in document.mentions
+        if mention.result is not None
+        and ReasonCode.AMBIGUOUS_WITHOUT_COUNTRY in mention.result.reasons
+        and not mention.context.parent_ids
+    ]
+    if not waiting:
+        return
+    countries = [
+        span
+        for span in document.linked
+        if span.entity_id is not None and span.entity_type == COUNTRY_TYPE
+    ]
+    for mention in waiting:
+        hit = mention.hit
+        beside = {
+            span.entity_id
+            for span in countries
+            if _BEFORE_NAME.fullmatch(document.raw, span.end, hit.start)
+            or _AFTER_NAME.fullmatch(document.raw, hit.end, span.start)
+        }
+        if len(beside) != 1:
+            continue
+        if call.expired(hit.pack_id):
+            return
+        context = mention.context.model_copy(update={"parent_ids": tuple(beside)})
+        try:
+            result = _match(hit.lookup_text or hit.surface, context, call)
+        except TimeoutError:
+            call.timed_out()
+            return
+        if not result.is_resolved or result.entity_id is None:
+            continue
+        # A body of no country can have the name too, or a longer one.
+        entity = call.backend._runner.get_entity(result.entity_id)
+        if entity and beside & {each.target_id for each in entity.relations}:
+            _decide(mention, result, call, built_in=True)
 
 
 def _link(mentions: list[_Mention], call: ParseCall) -> None:
@@ -611,11 +682,7 @@ def _link(mentions: list[_Mention], call: ParseCall) -> None:
                 # Only the punctuation or an "&" for "and" differs.
                 text = mention.hit.lookup_text
                 context = context.model_copy(update={"detected_names": ()})
-            result = (
-                call.backend._resolve_one(text, context=context, deadline=call.deadline)
-                if call.capabilities is None
-                else call.capabilities.match(text, context=context)
-            )
+            result = _match(text, context, call)
             _decide(mention, result, call, built_in=True)
             _combine(mention, answers, call)
     except TimeoutError:

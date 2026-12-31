@@ -175,6 +175,9 @@ class ReasonCode(StrEnum):
     ACRONYM_MATCH_AMBIGUOUS = "acronym_match_ambiguous"
     AMBIGUOUS_DOMAIN_COLLISION = "ambiguous_domain_collision"
     AMBIGUOUS_SIBLING_ENTITIES = "ambiguous_sibling_entities"
+    # Bodies in many countries have the name, and the context does not name the country
+    # of the best candidate.
+    AMBIGUOUS_WITHOUT_COUNTRY = "ambiguous_without_country"
     # A custom capability disagrees with the stored names, the built-in match or
     # another answer. No preference settles it.
     CAPABILITY_CONFLICT = "capability_conflict"
