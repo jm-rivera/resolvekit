@@ -1,10 +1,10 @@
 """What ``parse()`` reads in a text besides its characters.
 
 A name can hold characters that are not seen, letters of full width, joined letters,
-accents that are characters of their own, hyphens for its spaces, or a word that a hyphen breaks at the end of a line. ``SourceText`` has the
-readings of the text without them, which keep the offsets of the original. It also has
-the places of abbreviations such as "N." and "Rep.", which can belong to the name beside
-them. One text serves all packs.
+accents that are characters of their own, hyphens for its spaces, or a word that a hyphen
+breaks at the end of a line. ``SourceText`` has the readings of the text without them,
+which keep the offsets of the original. It also has the places of abbreviations such as
+"N." and "Rep.", which can belong to the name beside them. One text serves all packs.
 """
 
 from __future__ import annotations
@@ -96,6 +96,10 @@ _FOLDED_ARABIC = {
     and (folded := fold_for_match(chr(code))) != chr(code)
 }
 
+# The sign of a doubled letter at the end of a word. It stays too: "insistent"
+# (\u0645\u0635\u0631\u0651) is not Egypt.
+_DOUBLED_END = re.compile("\u0651(?=[\u064b-\u0652]*(?![\u0600-\u06ff]))")
+
 
 class Reading(NamedTuple):
     """A text with the original offsets of its characters.
@@ -168,10 +172,25 @@ class Reading(NamedTuple):
         )
 
     def with_folded_arabic(self) -> Reading:
-        """Return the reading with one letter for those that Arabic writers mix up."""
-        if not ARABIC.search(self.text):
+        """Return the reading with one letter for those that Arabic writers mix up.
+
+        A mark that is left out belongs to the letter before it.
+        """
+        if self.text.translate(_FOLDED_ARABIC) == self.text:
             return self
-        return self._translated(_FOLDED_ARABIC)
+        doubled = {mark.start() for mark in _DOUBLED_END.finditer(self.text)}
+        written: list[str] = []
+        starts: list[int] = []
+        ends: list[int] = []
+        for at, char in enumerate(self.text):
+            folded = char if at in doubled else _FOLDED_ARABIC.get(ord(char), char)
+            if folded:
+                written.append(folded)
+                starts.append(self.starts[at])
+                ends.append(self.ends[at])
+            elif ends:
+                ends[-1] = self.ends[at]
+        return Reading("".join(written), starts, ends)
 
     def span(self, start: int, end: int) -> tuple[int, int] | None:
         """Return the original offsets of ``[start, end)``, if it has them."""
@@ -297,6 +316,8 @@ class SourceText:
         if self.straight.isascii():
             return None
         whole = self.seen or Reading.of(self.straight)
+        if not ARABIC.search(whole.text):
+            return None
         folded = whole.with_folded_arabic()
         return None if folded.text == whole.text else folded
 

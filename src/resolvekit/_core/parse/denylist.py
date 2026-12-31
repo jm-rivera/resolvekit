@@ -7,7 +7,7 @@ The curated ``deny_list.json`` has these lists:
   place alias in another language. "island" matches "Island", the Danish, German
   and Norwegian name of Iceland.
 - ``other_languages``, for such a noun, common words of the languages in which it is a
-  name. It links with a capital when one of these words is beside it.
+  name. It links with a capital when one of them is near and no word of ``english`` is.
 - ``capitals``, English words that are also codes or names in capitals, such as
   "AND" (Andorra). They and the ``terms`` do not link among other words in capitals.
 - ``phrases``, which hold a name without meaning it, such as "New Jersey". A phrase in
@@ -37,9 +37,17 @@ def _read_denylist() -> bytes:
     )
 
 
+class _OtherLanguages(NamedTuple):
+    """Words that show that a term is a name, directly before it or anywhere near."""
+
+    before: frozenset[str]
+    near: frozenset[str]
+
+
 class _DenyList(NamedTuple):
     terms: frozenset[str]
-    other_languages: dict[str, frozenset[str]]
+    other_languages: dict[str, _OtherLanguages]
+    english: frozenset[str]
     capitals: frozenset[str]
     phrases: tuple[str, ...]
     digest: str
@@ -51,8 +59,10 @@ def _load_deny_list() -> _DenyList:
     return _DenyList(
         terms=frozenset(term.casefold() for term in lists["terms"]),
         other_languages={
-            term: frozenset(words) for term, words in lists["other_languages"].items()
+            term: _OtherLanguages(frozenset(words["before"]), frozenset(words["near"]))
+            for term, words in lists["other_languages"].items()
         },
+        english=frozenset(lists["english"]),
         capitals=frozenset(word.upper() for word in lists["terms"] + lists["capitals"]),
         phrases=tuple(lists["phrases"]),
         digest=hashlib.sha256(payload).hexdigest(),
@@ -86,6 +96,7 @@ _WORD_BEFORE_REACH = 40
 _LANGUAGE_REACH = 80
 _LETTERS = re.compile(r"[^\W\d_]+")
 _LINE_END = re.compile(r"[\n\r]")
+_HYPHENS = frozenset("-\u2010\u2011")
 
 
 def denylist_identity() -> str:
@@ -111,33 +122,45 @@ def is_name_in_other_language(raw: str, start: int, end: int) -> bool:
     """Whether ``raw[start:end]`` is a denied word that the text uses as a name.
 
     "Island" is Iceland in "Die Regierung von Island", because "von" is German. It is
-    no name in small letters, after "the" and beside another word with a capital, as in
-    "Prince Edward Island har" and "Island Records".
+    no name in small letters, beside another word with a capital, as in "Prince Edward
+    Island har" and "Island Records", and where the text is English.
     """
     surface = raw[start:end]
     words = _DENY_LIST.other_languages.get(surface.casefold())
-    if (
-        words is None
-        or not surface.istitle()
-        or "-" in raw[max(0, start - 1) : end + 1]
+    if words is None or not surface.istitle():
+        return False
+    if not _HYPHENS.isdisjoint(raw[max(0, start - 1) : start] + raw[end : end + 1]):
+        return False
+    before = raw[max(0, start - _LANGUAGE_REACH) : start]
+    after = raw[end : end + _LANGUAGE_REACH]
+    # A text can break its lines anywhere, so the English words of the next one count.
+    is_english = not _DENY_LIST.english.isdisjoint(_small_words(f"{before} {after}"))
+    before = _LINE_END.split(before)[-1]
+    after = _LINE_END.split(after, maxsplit=1)[0]
+    found = _WORD_BEFORE.search(before), _WORD_AFTER.match(after)
+    previous, following = (word[1] if word else "" for word in found)
+    # German has "an" too, so the English list leaves it out.
+    if is_english or previous == "an":
+        return False
+    if any(
+        word[:1].isupper()
+        and word.casefold() not in words.before | words.near
+        and not is_denied(word)
+        for word in (previous, following)
     ):
         return False
-    before = _LINE_END.split(raw[max(0, start - _LANGUAGE_REACH) : start])[-1]
-    after = _LINE_END.split(raw[end : end + _LANGUAGE_REACH], maxsplit=1)[0]
-    for word in (_WORD_BEFORE.search(before), _WORD_AFTER.match(after)):
-        if (
-            word
-            and word[1][0].isupper()
-            and word[1].casefold() not in words
-            and not is_denied(word[1])
-        ):
-            return False
-    around = {
+    return previous.casefold() in words.before or not words.near.isdisjoint(
+        _small_words(f"{before} {after}")
+    )
+
+
+def _small_words(text: str) -> set[str]:
+    """Return the words of *text* that are not in capitals, in small letters."""
+    return {
         word.casefold()
-        for word in _LETTERS.findall(f"{before} {after}")
+        for word in _LETTERS.findall(text)
         if word.islower() or word.istitle()
     }
-    return "the" not in around and not words.isdisjoint(around)
 
 
 def is_word_in_capitals(raw: str, start: int, end: int) -> bool:

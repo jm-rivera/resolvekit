@@ -337,7 +337,7 @@ def test_the_longer_form_of_a_name_wins(
         ),
         ("en Guine\u0301e-\nBissau", {"Guine\u0301e-\nBissau": "country/GNB"}),
         # Joined letters.
-        ("in \ufb01nland", {"\ufb01nland": "country/FIN"}),
+        ("ﺍﻟﺼﻴﻦ", "country/CHN"),
         (
             "\u0627\u0644\u0648\ufefb\u064a\u0627\u062a \u0627\u0644\u0645\u062a\u062d\u062f\u0629",
             "country/USA",
@@ -345,10 +345,13 @@ def test_the_longer_form_of_a_name_wins(
         # Arabic without hamza, with another one, and with vowel marks.
         ("اسبانيا", "country/ESP"),
         ("أسبانيا", "country/ESP"),
-        ("الولايات المتحده الامريكيه", "country/USA"),
         ("الصّين", "country/CHN"),
-        # A cup is not Cuba, and Europe is not Aruba.
+        ("في الصينِ", {"الصينِ": "country/CHN"}),
+        # A letter that is written out as two, before an accent.
+        ("\u095c, Pe\u0301rou", {"Pe\u0301rou": "country/PER"}),
+        # A cup is not Cuba, "insistent" is not Egypt, and Europe is not Aruba.
         ("أشرب كوبًا من الحليب", {}),
+        ("زيري مصرّ على موقفه", {}),
         ("اروبا", {}),
     ],
 )

@@ -194,7 +194,7 @@ Separate codes with commas, slashes, tabs or line breaks. In "USA IT" and "USA C
 
 ## Words that are a name in another language
 
-"Island" is Iceland in German, Danish, Norwegian and Swedish. `parse()` links it in a text of these languages, and reads it as the English word elsewhere:
+"Island" is Iceland in German, Danish, Norwegian and Swedish. `parse()` links it where the words around it are of these languages:
 
 ```python
 import resolvekit as rk
@@ -205,7 +205,7 @@ import resolvekit as rk
 # []
 ```
 
-It needs a capital, and a common word of these languages on the same line within 80 characters. The word before or after it cannot be another word with a capital, as in "Prince Edward Island". So "Island" alone in a cell gives nothing, but `resolve("Island")` gives Iceland.
+It needs a capital and, on the same line within 80 characters, a common word of these languages. A common English word such as "the" or "with" within 80 characters, or "an" before it, makes it the ordinary word. The word before or after it cannot be another word with a capital, as in "Prince Edward Island" and "die Insel Island". So "Island" alone in a cell gives nothing, but `resolve("Island")` gives Iceland.
 
 ## Other forms of a name
 
@@ -303,7 +303,7 @@ for e in rk.parse("trade between Türkiye and Turkiye"):
 # Turkiye country/TUR True
 ```
 
-This covers names of four or more letters in every loaded pack, including letters such as "ø", "ł" and "đ". Umlauts lose their dots, so "Zurich" is found and "Zuerich" is not. In Arabic, the name of a country, or a name of several words, is found without the hamza of its alefs, with "ه" for "ة" and "ي" for "ى", and with or without vowel marks. When the text also equals a stored name, that name wins. A stored name that overlaps the unaccented one wins too, unless the stored name is only a part of it.
+This covers names of four or more letters in every loaded pack, including letters such as "ø", "ł" and "đ". Umlauts lose their dots, so "Zurich" is found and "Zuerich" is not. In Arabic, the name of a country, or a name of several words, is found without the hamza of its alefs, with "ه" for "ة" and "ي" for "ى", and with or without vowel marks. The ending "ً" and a final "ّ" stay, because they tell other words from a name: "كوبًا" (a cup) is not Cuba. When the text also equals a stored name, that name wins. A stored name that overlaps the unaccented one wins too, unless the stored name is only a part of it.
 
 An unaccented name links to the entities that carry the accented one, within your `context`. When several do, the mention is ambiguous. With `entity_types`, an unaccented name of another type hides nothing: if "Viêt Table" is a province, "Viet Table" still gives a country called "Table". Without `FuzzyMatching()`, an unaccented name is found only through full-text search.
 

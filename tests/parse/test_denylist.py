@@ -77,19 +77,25 @@ def test_common_noun_place_alias_homographs_are_denied() -> None:
     [
         ("Die Regierung von Island stimmte zu.", ["Island"]),
         ("Island und Norwegen", ["Island", "Norwegen"]),
+        ("Von Island", ["Island"]),
         ("In Island gibt es Vulkane.", ["Island"]),
         ("Jeg er fra Island.", ["Island"]),
         ("Island är en ö.", ["Island"]),
         # In English.
         ("The Island is big.", []),
         ("Ursula von der Leyen visited the Island.", []),
-        ("Every Island has a harbour.", []),
+        # With German names in English.
+        ("Ludwig von Mises bought an Island in Maine.", []),
+        ("Island hopping with Ursula von der Leyen.", []),
+        ("We saw Das Boot on an Island.", []),
+        ("We visited the\nIsland near Karl und Hans.", []),
         # In small letters, on another line, and in a longer name.
         ("Die island ist klein.", []),
         ("Das ist alles.\nIsland", []),
         ("Long Beach Island ist schmal.", []),
         ("Island Records ist eine Firma.", []),
         ("Die Coney-Island-Bahn ist alt.", []),
+        ("Die Coney\u2011Island\u2011Bahn ist alt.", []),
     ],
 )
 def test_island_is_iceland_only_in_a_text_of_its_languages(
