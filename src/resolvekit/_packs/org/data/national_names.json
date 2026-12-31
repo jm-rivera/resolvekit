@@ -575,6 +575,10 @@
       "Ministère des affaires étrangères",
       "Ministère des finances"
     ],
+    "PRI": [
+      "New Progressive Party",
+      "Popular Democratic Party"
+    ],
     "PRT": [
       "Ministry of Culture, Youth and Sport",
       "Ministry of Education, Science and Innovation",
@@ -766,15 +770,14 @@
       "Liberal Party",
       "Libertarian Party",
       "Natural Law Party",
-      "New Progressive Party",
       "No Party Affiliation",
+      "No Party Preference",
       "Non Party",
       "Non-Party",
       "Nonpartisan",
       "PEACE",
       "People's Party",
       "Peoples Party",
-      "Popular Democratic Party",
       "PRIVATE",
       "Private flows",
       "Progressive Party",
@@ -788,7 +791,9 @@
       "Taxpayers",
       "Unaffiliated",
       "United Party",
-      "Veterans Party"
+      "Veterans Party",
+      "Write In",
+      "Write-In"
     ]
   },
   "identifies": {
@@ -1006,6 +1011,9 @@
     "POL": [
       "Ministry of Culture, National Heritage and Sport"
     ],
+    "PRI": [
+      "Puerto Rican Independence Party"
+    ],
     "PRT": [
       "Ministry of Agriculture and Sea",
       "Ministry of Deputy and State Reform",
@@ -1075,7 +1083,6 @@
       "Mountain Party",
       "National Aeronautics and Space Administration",
       "New Jersey Conservative Party",
-      "No Party Preference",
       "One Earth Party",
       "Pacific Green",
       "Party for Socialism and Liberation",
@@ -1085,7 +1092,6 @@
       "People Over Politics",
       "Personal Choice Party",
       "Prohibition Party",
-      "Puerto Rican Independence Party",
       "Raza Unida Party",
       "Resource Party",
       "Socialist Party USA",
@@ -1096,9 +1102,7 @@
       "United Citizen",
       "US Labor Party",
       "US Taxpayers Party",
-      "We the People",
-      "Write In",
-      "Write-In"
+      "We the People"
     ]
   }
 }

@@ -1,7 +1,8 @@
 """Names of national agencies and parties that many countries give to one of their own.
 
-The OECD's lists have one "Ministry of Commerce", that of Thailand, and all the parties
-are of the United States. The name alone does not say which country is meant.
+The OECD's lists have one "Ministry of Commerce", that of Thailand, and the parties
+are of the United States and Puerto Rico. The name alone does not say which country is
+meant.
 """
 
 import json

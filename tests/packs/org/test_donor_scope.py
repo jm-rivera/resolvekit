@@ -58,9 +58,10 @@ def test_in_scope_ministry_still_matches(auto):
         # The data also has a shorter name of the agency, "JUSTICE".
         ("Department of Justice", "org/oecd:agency:USA:15", "US"),
         ("Federal Ministry of Health", "org/oecd:agency:DEU:66", "DE"),
-        # All the parties are of the United States.
+        # The parties are of the United States and Puerto Rico.
         ("Green Party", "politicalParty/GreenParty", "US"),
         ("Labour Party", "politicalParty/LaborParty", "US"),
+        ("Popular Democratic Party", "org/fec:party:PPD", "PR"),
     ],
 )
 def test_a_name_that_many_countries_use_needs_the_country(
@@ -94,6 +95,8 @@ def test_another_country_does_not_give_the_agency_of_a_common_name(auto):
         ("Department of Agriculture (USDA)", "org/oecd:agency:USA:2"),
         ("Department of Defense (DOD)", "org/oecd:agency:USA:7"),
         ("Socialist Party USA", "politicalParty/SocialistPartyUSA"),
+        # The ID has the name "Independent", which needs the country.
+        ("politicalParty/Independent", "politicalParty/Independent"),
     ],
 )
 def test_a_name_that_one_agency_has_needs_no_country(auto, org, name, agency):

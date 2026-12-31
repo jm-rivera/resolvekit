@@ -464,23 +464,30 @@ def stage_enrich(context: BuildContext) -> None:
     context.state.set_meta("staging_enrich", report)
 
 
+# Codes of the Federal Election Commission for the parties of Puerto Rico.
+_PUERTO_RICAN = frozenset({"NPP", "PPD", "PRI"})
+
+
 def build_party_contributions(
     databases: Mapping[str, Path],
 ) -> dict[str, GraphContribution]:
     """Give each political party its country (pure read).
 
     All of them are from the list of the Federal Election Commission of the United
-    States, which has the code of each.
+    States, which has the code of each and covers Puerto Rico.
     """
     contributions = {domain: GraphContribution() for domain in databases}
     if "org" in databases:
         with connect_sqlite(databases["org"]) as conn:
             parties = conn.execute(
-                "SELECT DISTINCT entity_id FROM codes WHERE system = 'fec:party'"
+                "SELECT entity_id, value FROM codes WHERE system = 'fec:party'"
             ).fetchall()
         contributions["org"].entity_attrs = [
-            {"entity_id": party, "attrs": {"country_code": "US"}}
-            for (party,) in parties
+            {
+                "entity_id": party,
+                "attrs": {"country_code": "PR" if code in _PUERTO_RICAN else "US"},
+            }
+            for party, code in parties
         ]
     return contributions
 

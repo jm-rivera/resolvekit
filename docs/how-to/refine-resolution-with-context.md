@@ -139,7 +139,7 @@ rk.resolve_id(name, context={"parent_ids": ["country/CZE"]})
 
 Multilateral agencies and other organizations are still matched. So is a national agency with a name of its own, such as "Department for International Development" or "USDA", with any `country`. Part of a name does not match an agency of another country. A name that you add to an agency with `augment()` needs no country.
 
-Political parties follow the same rule. All the parties in the data are of the United States, so "Green Party" and "Conservative Party" are ambiguous until the context has that country. "Socialist Party USA" and other names that only one party has match without it. `parent_ids` does not leave out parties:
+Political parties follow the same rule. The parties in the data are of the United States and Puerto Rico, so "Green Party" and "Conservative Party" are ambiguous until the context has the United States. "Socialist Party USA" and other names that only one party has match without it. `parent_ids` does not leave out parties:
 
 ```python
 rk.resolve("Green Party").reasons

@@ -24,9 +24,9 @@
 
 **Changed behaviour.** `parse()` links "réunion", "reunión", "reunião" and "riunione" only when they have a capital. In small letters they are the words for a meeting, and gave Réunion. "Niger Delta" no longer gives Niger.
 
-**Changed behaviour.** A party name that many countries have, such as "Green Party", "Conservative Party" or "Democratic Party", matches only when the context has the party's country. All the parties in the data are of the United States, so these names gave the American party for every country. They are now ambiguous, with the reason `ambiguous_without_country`, and `parse()` links them only beside their country, as in "the U.S. Green Party". Otherwise pass `context={"country": "US"}`. The parties now have a `country_code`. Labels such as "Independent" and "Nonpartisan" follow the same rule.
+**Changed behaviour.** A party name that many countries have, such as "Green Party", "Conservative Party" or "Democratic Party", matches only when the context has the party's country. All the parties in the data are of the United States or Puerto Rico, so these names gave the American party for every country. They are now ambiguous, with the reason `ambiguous_without_country`, and `parse()` links them only beside their country, as in "the U.S. Green Party". Otherwise pass `context={"country": "US"}`. The parties now have a `country_code`. Labels such as "Independent" and "Nonpartisan" follow the same rule.
 
-**Changed behaviour.** "the States" and "States" no longer give the United States, which `parse()` linked in "the States agreed". "MetLife" gives the company Metlife, Inc., and no longer the MetLife Foundation.
+**Changed behaviour.** "the States" and "States" no longer give the United States, which `parse()` linked in "the States agreed". "MetLife" is no longer a name of the MetLife Foundation. `resolve("MetLife")` gives the company Metlife, Inc., and `parse()` links nothing.
 
 **Fixed.** The Federal Republic of Yugoslavia is found by its name in Arabic, Chinese, French, Italian, Portuguese, Russian and Spanish, and the UN refugee agency as "Alto Comisionado de las Naciones Unidas para los Refugiados". `parse()` linked "Yugoslavia", the older state, and "Naciones Unidas" in them.
 
