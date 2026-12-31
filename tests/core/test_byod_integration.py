@@ -234,7 +234,7 @@ class TestReturnReport:
         assert isinstance(report, AugmentResult)
         assert report.linked == 1
         assert report.skipped == 1
-        assert [error.partition(":")[0] for error in report.errors] == ["record 1"]
+        assert [error.partition(":")[0] for error in report.errors] == ["record 1 ('ZZZ')"]
 
 
 class TestErrorCases:
