@@ -3,6 +3,7 @@
 import time
 import warnings
 from dataclasses import replace
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import pytest
@@ -65,6 +66,19 @@ def suggest(entity_id, score=0.85):
 def base():
     with Resolver.auto(domains=["geo", "org"], warm=False) as resolver:
         yield resolver
+
+
+@pytest.fixture
+def only_delays_take_time(monkeypatch):
+    """Stop the clock that timeouts use, except for the delay of a ``Function``."""
+    now = time.monotonic()
+
+    def sleep(seconds):
+        nonlocal now
+        now += seconds
+
+    monkeypatch.setattr(time, "monotonic", lambda: now)
+    monkeypatch.setattr("tests.capabilities.helpers.time", SimpleNamespace(sleep=sleep))
 
 
 def parse(base, text, *capabilities, **options):
@@ -570,43 +584,33 @@ def test_an_unloaded_code_system_fails_only_its_own_mention(base):
     assert dropped(parsed, "Kenya") == {"capability_failed"}
 
 
-def test_capability_time_counts_towards_the_timeout(base):
+def test_capability_time_counts_towards_the_timeout(base, only_delays_take_time):
+    options = {"domain": "org", "timeout": 1}
     text = "FK and the World Bank"
-
-    def parse_in_time(capability, **options):
-        with base.variant(capabilities=[*base.capabilities, capability]) as resolver:
-            # Each resolver builds its index of names before the clock starts.
-            resolver.parse("World Bank", domain="org")
-            return resolver.parse(text, domain="org", timeout=1, **options)
-
     slow = {"delay": 1.2, "slow_on": "FK"}
     # Without the exact answers, no mention can be trusted.
-    parsed = parse_in_time(exact(**slow))
+    parsed = parse(base, text, exact(**slow), **options)
     assert (links(parsed), parsed.timed_out) == ({}, True)
     assert dropped(parsed, "FK") == dropped(parsed, "World Bank") == {"lookup_failed"}
     # Suggestions only add to the links. "FK" is undecided without its answer.
     known = {"FK": suggest(USAID)}
-    parsed = parse_in_time(inexact(known, **slow), include_nil=True)
+    parsed = parse(base, text, inexact(known, **slow), include_nil=True, **options)
     assert (links(parsed), parsed.timed_out) == ({"World Bank": WORLD_BANK}, True)
     assert dropped(parsed, "FK") == {"lookup_failed"}
     # A corrected spelling is a link already.
     late = inexact({"Bangladseh": suggest(KENYA)}, delay=1.2, slow_on="Bangladseh")
-    with base.variant(capabilities=[*base.capabilities, late]) as resolver:
-        # Load the spelling index before the clock starts.
-        resolver.parse("Trade with Kenyaa today", correct_spelling=True)
-        parsed = resolver.parse(MISSPELT, correct_spelling=True, timeout=1)
+    parsed = parse(base, MISSPELT, late, correct_spelling=True, timeout=1)
     assert (links(parsed), parsed.timed_out) == ({"Bangladseh": BANGLADESH}, True)
     # A late reply without a suggestion is late too.
-    parsed = parse_in_time(inexact(**slow))
+    parsed = parse(base, text, inexact(**slow), **options)
     assert (links(parsed), parsed.timed_out) == ({"World Bank": WORLD_BANK}, True)
     assert dropped(parsed, "FK") == {"lookup_failed"}
-    parsed = parse(base, text, inexact(known, delay=0.1), domain="org")
+    parsed = parse(base, text, inexact(known, delay=0.1), **options)
     assert (links(parsed).get("FK"), parsed.timed_out) == (USAID, False)
 
 
-def test_replies_received_in_time_are_used(base):
+def test_replies_received_in_time_are_used(base, only_delays_take_time):
     values = ["Kenya, France", "Ghana", "Kenya", "Chad"]
-    base.parse_bulk(values=values)
     capability = exact(batch_size=1, delay=1.1, slow_on="Ghana")
     with base.variant(capabilities=[*base.capabilities, capability]) as resolver:
         flow = resolver._resolve_flow
