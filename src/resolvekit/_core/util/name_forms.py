@@ -34,10 +34,12 @@ _QUOTED: Final = re.compile(rf"[{QUOTES}]([^{QUOTES}]+)[{QUOTES}][{_STOPS}]*")
 _SINGLE_QUOTED: Final = re.compile(rf"['\u2018\u201a](.*\S.*)['\u2019][{_STOPS}]*")
 _END_STOP: Final = re.compile(rf"(?<=[^\s{_STOPS}])\s*[{_STOPS}]+$")
 
-# "(1)", "[a]", "(1,2)" and "[1][2]", after a name in a published table.
+# "(1)", "[a]", "(1,2)", "[1][2]", "*" and "\u00b9", after a name in a published table.
 _NOTE: Final = r"(?:\d{1,2}|[a-z])"
+_NOTE_SIGN: Final = "[*\u2020\u2021\u2070\u00b9\u00b2\u00b3\u2074-\u2079]"
 _NOTE_MARKS: Final = re.compile(
-    rf"(?<=\S)(?:\s*[(\[]\s*{_NOTE}(?:\s*,\s*{_NOTE})*\s*[)\]])+[\s{_STOPS}]*$"
+    rf"(?<=\S)(?:\s*(?:{_NOTE_SIGN}|[(\[]\s*{_NOTE}(?:\s*,\s*{_NOTE})*\s*[)\]]))+"
+    rf"[\s{_STOPS}]*$"
 )
 
 _ARTICLE: Final = re.compile(r"the\s+(?=\S)", re.IGNORECASE)
@@ -105,8 +107,12 @@ def without_end_stop(text: str) -> str:
 
 
 def without_note_marks(text: str) -> str:
-    """Return *text* without footnote marks in brackets at its end: "Kenya (1)"."""
-    return _NOTE_MARKS.sub("", text)
+    """Return *text* without footnote marks at its end: "Kenya (1)" and "Kenya*".
+
+    Asterisks around a text, as in "*Kenya*", are emphasis and stay.
+    """
+    name = _NOTE_MARKS.sub("", text)
+    return text if name == text or "*" in name else unwrapped(name)
 
 
 def name_and_short_name(text: str) -> tuple[str, str] | None:

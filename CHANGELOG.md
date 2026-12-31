@@ -8,6 +8,10 @@
 
 **Geography and groups** now include 86 World Bank high-income economies and 43 least developed countries after Lao PDR's graduation. Czechoslovakia, East Germany and Yugoslavia have dated regional and UN memberships. M49 searches ignore political links between countries to avoid counting overseas territories in two regions. The OECD DAC source lists, government names, geographic regions and data sources have been refreshed.
 
+**Fixed.** `resolve()` and `bulk()` read an asterisk, a dagger or a raised number at the end of a name as a footnote mark, as they do "(1)". With organizations loaded, "Egypt*", "Peru*", "Mexico*", "South Korea*" and "Indonesia*" were ambiguous between the country and an agency. "Egypt¹" was a spelling correction, and "KEN¹" gave no match.
+
+**Fixed.** A name that is found without being stored gives the same result with a full stop, comma or footnote mark at its end. "Republic of Slovakia." and "Republic of Slovakia (a)" gave no match, and "Republic of Iran." was ambiguous.
+
 **Changed behaviour.** `resolve(to=)`, `resolve_id()`, `require_id()`, `snap()` and the same calls of `Resolver.to()` issue a `ResolvekitWarning` when the text was read by correcting its spelling: "'Germny' was read as Germany by correcting the spelling." Their output did not show it. `resolve()` without `to=` still says so in `is_spelling_correction`, without a warning, and `bulk(to=)` already warned once for all rows.
 
 **Changed behaviour.** `suggest()` no longer fills the list with names that do not resemble the text. "sao t" gave Angola, Samoa and the United States after São Tomé and Príncipe, and "germny" gave Greece and Guernsey. A fuzzy match is now a misspelt name, or the misspelt start of a name or of a word in it. One typo needs at least four letters or digits, two need eight, or six in a whole name, and three need sixteen. If no such name is found, the list is empty. Misspelt formal and former names that match only as a whole, such as "Trasnjordan" for Jordan, are found too.

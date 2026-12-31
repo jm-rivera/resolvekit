@@ -605,9 +605,9 @@ def test_each_word_has_its_own_limit(bundled):
 
 def test_group_preference_does_not_pick_a_rejected_correction(bundled):
     # A tie of a group with one other candidate goes to the group.
-    result = bundled.resolve("ogp.i.c.")
+    result = bundled.resolve("o.a.e.cf")
     assert result.is_ambiguous
-    assert {"groups/OPEC", "org/oecd:agency:ITA:3"} == {
+    assert {"groups/OPEC", "org/oecd:agency:JPN:5"} == {
         c.entity_id for c in result.candidates
     }
 
@@ -778,6 +778,11 @@ def test_country_typed_without_accents_is_a_correction(bundled, text, expected):
         ("Malta (1, 2)", "country/MLT"),
         ("Cyprus (1)\u00a0\r\n", "country/CYP"),
         ('"Russia" (1).', "country/RUS"),
+        # An agency has the name of the country as part of its own.
+        ("Egypt*", "country/EGY"),
+        ("South Korea *", "country/KOR"),
+        ("Peru\u00b9", "country/PER"),
+        ("Mexico\u2020 (a)", "country/MEX"),
         ("\u202aSweden\u202c", "country/SWE"),
         # The org domain ignores these marks, and has an agency with this name.
         ('"Russia"', "country/RUS"),
@@ -823,6 +828,22 @@ def test_name_written_in_another_form_is_an_exact_match(bundled, text, expected)
     assert not result.is_spelling_correction
 
 
+@pytest.mark.parametrize("end", [".", ",", "*", "\u00b9", " (a)"])
+@pytest.mark.parametrize("name", ["Republic of Slovakia", "Republic of Iran"])
+def test_a_mark_at_the_end_does_not_change_an_inexact_match(bundled, name, end):
+    plain, marked = bundled.resolve(name), bundled.resolve(name + end)
+    assert plain.is_resolved
+    assert (marked.entity_id, marked.match_tier, marked.score) == (
+        plain.entity_id,
+        plain.match_tier,
+        plain.score,
+    )
+
+
+def test_a_full_stop_can_mark_a_word_cut_short(bundled):
+    assert bundled.resolve("Ukr.").entity_id == "country/UKR"
+
+
 def test_brackets_that_hold_something_else_stay(bundled):
     texts = ("Kenya (2019)", "Kenya (KE2)", "Hepatitis (B)", "(1)")
     others = ("World Bank (Kenya)", "Commission europ\u00e9enne (FR)", "Kenya - Uganda")
@@ -839,7 +860,7 @@ def test_own_records_keep_a_number_in_brackets() -> None:
             names, link_on=["name"], on_miss="mint", add_aliases="name", cache=False
         ) as own,
     ):
-        for text in ("Kitale Clinic (2)", "Zuri Depot (2)"):
+        for text in ("Kitale Clinic (2)", "Zuri Depot (2)", "Voi Clinc (1)"):
             assert own.resolve(text).status is ResolutionStatus.NO_MATCH
         assert own.resolve("Voi Clinic (2)").match_tier is MatchTier.EXACT_NAME
         # A name that the rows add to a bundled record does not make it their own.
