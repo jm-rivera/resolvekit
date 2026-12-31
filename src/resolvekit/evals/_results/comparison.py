@@ -185,11 +185,21 @@ class Slices:
         return f"Slices(groups={len(self)})"
 
 
+def _adds_wrong_answer(before: Row, after: Row) -> bool:
+    return (
+        before.observed.status is not Status.RESOLVED
+        and after.observed.status is Status.RESOLVED
+        and after.observed.identity != after.expected
+    )
+
+
 def _classify(before: Row, after: Row) -> ChangeKind:
     if before.passed is None or after.passed is None:
         return "indeterminate"
     if before.passed != after.passed:
         return "regression" if before.passed else "improvement"
+    if not before.passed and _adds_wrong_answer(before, after):
+        return "regression"
     return "unchanged" if _signature(before) == _signature(after) else "changed"
 
 
@@ -306,7 +316,11 @@ class Comparison(_Evidence):
         )
 
     def assert_no_regressions(self) -> None:
-        """Require complete paired evidence and preserve every baseline success."""
+        """Require that no case got worse, with complete evidence for both reports.
+
+        A case gets worse if it passed in the baseline and now fails, or if the
+        baseline had no answer and the candidate gives a wrong one.
+        """
         blockers = [
             f"{arm} {issue}"
             for arm, report in (

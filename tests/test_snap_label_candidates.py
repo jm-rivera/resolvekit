@@ -4,6 +4,9 @@ from __future__ import annotations
 
 from unittest.mock import MagicMock
 
+import pytest
+
+import resolvekit as rk
 from resolvekit._core.api.output_spec import OutputTarget
 from resolvekit._core.api.search.snap import _snap_dispatch
 from resolvekit._core.model.entity import CodeRecord, EntityRecord
@@ -188,3 +191,16 @@ def test_label_candidates_with_to_pivot():
         context=None,
     )
     assert result == "FRA"
+
+
+@pytest.mark.parametrize(
+    ("query", "candidates", "answer"),
+    [
+        ("3.0", ["1", "3"], "3"),
+        ("3", ["1.0", "3.0"], "3.0"),
+        ("3.0 ", ["3", "3.0"], "3.0"),
+        ("3.5", ["3", "5"], None),
+    ],
+)
+def test_a_whole_number_with_a_decimal_part_of_zeros(query, candidates, answer):
+    assert rk.snap(query=query, candidates=candidates) == answer
