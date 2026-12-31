@@ -198,10 +198,13 @@ def other_forms(text: str) -> Iterator[tuple[str, ...]]:
         seen.add(without_class)
         yield (without_class,)
     texts = dict.fromkeys((given, closed_text, without_class))
-    for ordered in chain.from_iterable(map(_orders, texts)):
+    # Most of these are the same for most texts.
+    for ordered in dict.fromkeys(chain.from_iterable(map(_orders, texts))):
         closed = _SPACED_INITIALS.sub("", ordered)
-        for words in (ordered, closed, _INITIALS.sub(_without_stops, closed)):
-            for readings in ((words,), _short_or_long(words), *_written_out(words)):
+        without_stops = _INITIALS.sub(_without_stops, closed)
+        for words in dict.fromkeys((ordered, closed, without_stops)):
+            found = ((words,), _short_or_long(words), *_written_out(words))
+            for readings in dict.fromkeys(found):
                 # The same text without its full stop comes later.
                 ended = words == without_end_stop(words)
                 numerals = map(in_other_numerals, readings if ended else ())
