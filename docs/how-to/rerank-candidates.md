@@ -64,7 +64,7 @@ If you take out the candidate that was the answer, the text has no match. If you
 | --- | --- |
 | `question.text` | the text as typed |
 | `question.candidates` | what was found, with the candidates that may be the answer first |
-| `question.exact_matches` | the candidates that have the text as a full name |
+| `question.exact_matches` | the candidates that have the text as a full name or a code |
 | `question.answer` | the candidate that is the answer so far, or None |
 | `question.context` | the filters and hints of the call or the row |
 | `question.is_prefix` | True in `suggest()`, where the text may be half typed |
@@ -173,7 +173,7 @@ class NoParties(Capability):
 
 ## When a reranker fails
 
-`suggest()` logs the error and shows the order that it had without rerankers. It does the same when the `timeout` runs out. In `resolve()`, `bulk()` and `parse()` the text gets an error, because answers would otherwise change when a service is down.
+`suggest()` logs the error and shows the order that it had without rerankers. The log has the traceback of the first error of each class, and one line for each later one. If the `timeout` runs out before a reranker starts, the first order stands too, with a warning. ResolveKit cannot interrupt a reranker that is running: `suggest()` waits for it and uses its scores. Set a timeout on the client that calls your model, so that a slow service does not hold up the search box. In `resolve()`, `bulk()` and `parse()` the text gets an error, because answers would otherwise change when a service is down.
 
 ## Test a reranker
 

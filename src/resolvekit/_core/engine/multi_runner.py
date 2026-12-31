@@ -52,6 +52,7 @@ from resolvekit._core.engine.tier_utils import (
     truncation_blocks_decision,
 )
 from resolvekit._core.engine.validity import ruled_out_by_date
+from resolvekit._core.entity_types import has_type
 from resolvekit._core.errors_base import ResolverClosedError
 from resolvekit._core.explain import NullTraceSink, TraceSink
 from resolvekit._core.explain.events import EventType, TraceEvent
@@ -1704,6 +1705,40 @@ class MultiPackRunner:
             if len(unique) >= top_k and not _every:
                 break
         return list(unique.values())
+
+    def suggest_code(
+        self,
+        query: Query,
+        context: ResolutionContext,
+        *,
+        entity_type_prefixes: frozenset[str] | None = None,
+        deadline: float | None = None,
+    ) -> list[SuggestCandidate]:
+        """Return the entities whose code is the text, as ``resolve()`` reads it.
+
+        A code is no name, so :meth:`suggest_prefix` does not find it.
+        """
+        from resolvekit._core.engine.suggest_rank import sort_key
+
+        try:
+            stored = self.stored_text(query, context, deadline=deadline)
+        except TimeoutError:
+            record_retrieval_failure(ReasonCode.TIMEOUT)
+            return []
+        found = [
+            self._runners[owner.pack_id]._suggested_code(owner, query.raw_text.strip())
+            for owner in stored.owners
+            if owner.tier is MatchTier.EXACT_CODE
+        ]
+        return sorted(
+            (
+                candidate
+                for candidate in found
+                if candidate is not None
+                and has_type(candidate.entity_type, entity_type_prefixes)
+            ),
+            key=sort_key,
+        )
 
     def _find_winning_candidates(
         self,

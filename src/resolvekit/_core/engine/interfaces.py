@@ -339,6 +339,26 @@ class ResolverBackend(Protocol):
         """
         return []
 
+    def suggest_code(
+        self,
+        query: Query,
+        context: ResolutionContext,
+        *,
+        entity_type_prefixes: frozenset[str] | None = None,
+        deadline: float | None = None,
+    ) -> list[SuggestCandidate]:
+        """Return the entities whose code is the text, as ``resolve()`` reads it.
+
+        Args:
+            query: The text, with the packs to search.
+            context: What to search in them.
+            entity_type_prefixes: When set, restrict candidates to these entity types
+                and their subtypes.
+            deadline: Absolute ``time.monotonic()`` deadline. When it passes, the list
+                is empty.
+        """
+        return []
+
 
 class SourcePhase(StrEnum):
     """When the engine runs a source."""

@@ -92,6 +92,33 @@ def test_config_and_reset_own_only_the_process_default(country_resolvers):
     assert rk.resolve("France").entity_id == "country/FRA"
 
 
+def test_reset_does_not_close_the_default_under_a_call(monkeypatch):
+    rk.reset()
+    get_default = _convenience._get_default
+    taken = []
+
+    def interrupted():
+        # Another thread calls reset() before this one uses its resolver.
+        taken.append(get_default())
+        if len(taken) == 1:
+            rk.reset()
+        return taken[-1]
+
+    monkeypatch.setattr(_convenience, "_get_default", interrupted)
+    assert rk.resolve_id("France") == "country/FRA"
+    assert len(taken) == 2
+    with pytest.raises(ResolverClosedError):
+        taken[0].resolve("France")
+    assert taken[1].resolve_id("France") == "country/FRA"
+
+
+def test_a_call_on_a_default_that_the_caller_holds_fails_after_reset():
+    with rk.override(rk.default()):
+        rk.reset()
+        with pytest.raises(ResolverClosedError):
+            rk.resolve_id("France")
+
+
 def test_async_siblings_and_child_task_context(country_resolvers):
     outer, inner = country_resolvers
 

@@ -294,7 +294,7 @@ def contains(group: Group, values: Any, *, from_system: str | None) -> Any:
     held = (*(group._countries or ()), *group._lines)
     members = {member.entity_id or member.key for member in held}
     published = group._definition.list
-    with Operation(resolver := group._resolver()):
+    with group._resolver() as resolver, Operation(resolver):
         reading = read_column(
             column,
             resolver=resolver,

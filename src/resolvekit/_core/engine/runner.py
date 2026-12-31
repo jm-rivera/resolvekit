@@ -68,6 +68,7 @@ from resolvekit._core.model import (
     Candidate,
     CandidateEvidence,
     EntityRecord,
+    MatchClass,
     MatchTier,
     Query,
     ReasonCode,
@@ -619,6 +620,34 @@ class PipelineRunner:
             if item is not None:
                 candidates[entity_id] = item
         return candidates
+
+    def _suggested_code(self, owner: Owner, code: str) -> SuggestCandidate | None:
+        """Return the owner of *code* as a suggestion that the whole text matches."""
+        from resolvekit._core.engine import suggest_rank
+
+        store = self._require_store()
+        record = store.get_entity(owner.entity_id)
+        if record is None:
+            return None
+        entity = SuggestEntity.from_record(record, with_names=False)
+        return suggest_rank.SuggestCandidate(
+            entity_id=owner.entity_id,
+            match_class=MatchClass.EXACT_PREFIX,
+            exact_match=True,
+            typo_count=0,
+            prominence=entity.prominence,
+            name_kind_rank=suggest_rank.name_kind_rank("abbr"),
+            matched_value_norm=code.casefold(),
+            match_score=None,
+            pack_id=self._pack_id,
+            entity_type=entity.entity_type,
+            canonical_name=entity.canonical_name,
+            matched_value=code,
+            ranked=has_type(entity.entity_type, self._suggest_rules.ranked_types),
+            ended=suggest_rank.has_ended(entity),
+            is_code=True,
+            _store=store,
+        )
 
     @staticmethod
     def _read_literals(

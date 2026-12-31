@@ -18,6 +18,14 @@
 
 **Fixed.** `group()`, `groups()` and `within()` ignore "the", words for members and a space in an abbreviation. "the EU", "ASEAN members", "members of ASEAN", "OECD countries" and "G 7" gave an error, while "NATO members" worked. The names that `GroupNotFoundError` suggests are now found with and without these words.
 
+**Fixed.** `suggest()` puts the country whose ISO code is typed in capitals first. "CHE" offered Czechia, "GB" Guernsey and "ZAF" nothing. Other codes count where `resolve()` reads them.
+
+**Fixed.** `suggest()` warns when it runs out of time. It gave a short or empty list without a sign. It uses the scores of a reranker that answers late, because it has waited for them. It dropped them.
+
+**Fixed.** `rk.reset()` lets the module-level calls that other threads have in progress finish, and the last one closes the resolver. Some of them raised `ResolverClosedError`.
+
+**Changed.** The log has the traceback of a failed capability once for each class of error, and one line for each later failure.
+
 **Fixed.** The context keys `country` and `parent_ids` both apply when a call has both. With `country="KE"` and the parent Western Europe, "France" matched, because one of the two was enough.
 
 **Fixed.** A `country` code that no loaded country has, such as "ZZ", matches no place. It switched the filter off, so "France" matched. The warning stays. "UK", "EL" and "UAE" now stand for the United Kingdom, Greece and the United Arab Emirates, and withdrawn codes such as "YU" for the country that had them.
