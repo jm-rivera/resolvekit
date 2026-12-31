@@ -158,6 +158,7 @@ from resolvekit._core.model.entity_attributes import (
     _BundledCodeSystem,
     validate_pivot_target,
 )
+from resolvekit._core.model.row_outcome import is_corrected
 from resolvekit._core.store.sqlite import SQLiteTuning
 from resolvekit._core.util.dates import coerce_as_of
 from resolvekit._core.util.fork import reset_in_forked_child
@@ -167,6 +168,7 @@ from resolvekit._core.util.normalization import (
     TextNormalizer,
 )
 from resolvekit._core.util.sentinel import DEFAULT_BLOCKLIST, SentinelBlocklist
+from resolvekit._core.util.user_warnings import warn_user
 from resolvekit.capabilities import (
     Capability,
     DefaultMatching,
@@ -2210,6 +2212,9 @@ class Resolver:
 
             With ``to``, no match gives ``None``.
 
+        Warns:
+            ResolvekitWarning: When pivoting and the text was read by correcting its spelling.
+
         Raises:
             ValueError: If ``timeout <= 0``, if ``min_tier`` is not a known
                 tier, or if ``domain`` is an empty list.
@@ -2244,7 +2249,18 @@ class Resolver:
                 raise code_collision_error(result._explicit_candidates)
             if target is None:
                 return result
+            self._warn_if_corrected(text, result)
             return self._resolve_output(result, target)
+
+    def _warn_corrected(self, text: object, entity_id: str) -> None:
+        """Warn that *text* was read as an entity by correcting its spelling."""
+        name = self._runner.canonical_names_by_id({entity_id}).get(entity_id, entity_id)
+        warn_user(f"{text!r} was read as {name} by correcting the spelling.")
+
+    def _warn_if_corrected(self, text: object, result: ResolutionResult) -> None:
+        """Warn about a corrected spelling that the caller's value does not show."""
+        if is_corrected(result) and result.entity_id is not None:
+            self._warn_corrected(text, result.entity_id)
 
     def _resolve_output(
         self,
@@ -2311,6 +2327,9 @@ class Resolver:
         Returns:
             Entity ID string, or None if no match.
 
+        Warns:
+            ResolvekitWarning: When the text was read by correcting its spelling.
+
         Raises:
             TypeError: If *text* is a ``bool``, ``bytes``, ``list``, or any
                 other unsupported type.
@@ -2359,10 +2378,15 @@ class Resolver:
                 **projection,
             )
         if result.is_resolved:
+            self._warn_if_corrected(text, result)
             return result.entity_id
         if result.is_ambiguous:
             candidate = select_ambiguous_candidate(result, on_ambiguous)
-            return candidate.entity_id if candidate is not None else None
+            if candidate is None:
+                return None
+            if candidate.is_spelling_correction:
+                self._warn_corrected(text, candidate.entity_id)
+            return candidate.entity_id
         if result.status == ResolutionStatus.ERROR:
             raise _resolution_error(text, result)
         return None  # NO_MATCH
@@ -2384,12 +2408,16 @@ class Resolver:
         Returns:
             Entity ID string
 
+        Warns:
+            ResolvekitWarning: When the text was read by correcting its spelling.
+
         Raises:
             AmbiguousResolutionError: If resolution is ambiguous
             ResolutionError: For any other non-resolved status
         """
         result = self.resolve(text, domain=domain, context=context)
         if result.is_resolved and result.entity_id is not None:
+            self._warn_if_corrected(text, result)
             return result.entity_id
         if result.is_ambiguous:
             raise _ambiguous_error(result)
@@ -3072,6 +3100,9 @@ class Resolver:
             an ambiguous candidate can mean what the query names, and with *to* when
             the candidate that equals the query does not name one entity.
 
+        Warns:
+            ResolvekitWarning: When the query was read by correcting its spelling.
+
         Raises:
             ResolutionTimeoutError: If ``timeout`` runs out.
             ResolutionError: If the lookup of a candidate label fails, or if no
@@ -3120,6 +3151,7 @@ class Resolver:
         )
         if from_system is not None and result._explicit_candidates:
             raise code_collision_error(result._explicit_candidates)
+        self._warn_if_corrected(text, result)
         return cast("str | None", self._resolve_output(result, spec))
 
     def _snap_with_spec(

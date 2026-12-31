@@ -572,33 +572,32 @@ def test_an_unloaded_code_system_fails_only_its_own_mention(base):
 
 def test_capability_time_counts_towards_the_timeout(base):
     text = "FK and the World Bank"
-    base.parse(text)  # Build the index of names before the clock starts.
+
+    def parse_in_time(capability, **options):
+        with base.variant(capabilities=[*base.capabilities, capability]) as resolver:
+            # Each resolver builds its index of names before the clock starts.
+            resolver.parse("World Bank", domain="org")
+            return resolver.parse(text, domain="org", timeout=1, **options)
+
+    slow = {"delay": 1.2, "slow_on": "FK"}
     # Without the exact answers, no mention can be trusted.
-    parsed = parse(base, text, exact(delay=1.2), domain="org", timeout=1)
+    parsed = parse_in_time(exact(**slow))
     assert (links(parsed), parsed.timed_out) == ({}, True)
     assert dropped(parsed, "FK") == dropped(parsed, "World Bank") == {"lookup_failed"}
     # Suggestions only add to the links. "FK" is undecided without its answer.
     known = {"FK": suggest(USAID)}
-    parsed = parse(
-        base,
-        text,
-        inexact(known, delay=1.2),
-        domain="org",
-        timeout=1,
-        include_nil=True,
-    )
+    parsed = parse_in_time(inexact(known, **slow), include_nil=True)
     assert (links(parsed), parsed.timed_out) == ({"World Bank": WORLD_BANK}, True)
     assert dropped(parsed, "FK") == {"lookup_failed"}
     # A corrected spelling is a link already.
-    slow = {"delay": 1.2, "slow_on": "Bangladseh"}
-    late = inexact({"Bangladseh": suggest(KENYA)}, **slow)
+    late = inexact({"Bangladseh": suggest(KENYA)}, delay=1.2, slow_on="Bangladseh")
     with base.variant(capabilities=[*base.capabilities, late]) as resolver:
         # Load the spelling index before the clock starts.
         resolver.parse("Trade with Kenyaa today", correct_spelling=True)
         parsed = resolver.parse(MISSPELT, correct_spelling=True, timeout=1)
     assert (links(parsed), parsed.timed_out) == ({"Bangladseh": BANGLADESH}, True)
     # A late reply without a suggestion is late too.
-    parsed = parse(base, text, inexact(delay=1.2), domain="org", timeout=1)
+    parsed = parse_in_time(inexact(**slow))
     assert (links(parsed), parsed.timed_out) == ({"World Bank": WORLD_BANK}, True)
     assert dropped(parsed, "FK") == {"lookup_failed"}
     parsed = parse(base, text, inexact(known, delay=0.1), domain="org")

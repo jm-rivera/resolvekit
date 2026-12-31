@@ -96,6 +96,8 @@ resolver = Resolver.from_modules(module_ids=["geo.countries", "geo.cities"])
 
 `bulk(to=...)` still gives `None` for a row without a value, and now also warns once. The warning counts those rows and lists the spelling corrections and the texts read as codes. To accept a cause without the warning, set its policy to `"null"`, for example `on_no_match="null"`.
 
+`resolve(to=...)`, `resolve_id()`, `require_id()` and `snap()` still give the same values, and now warn when the text was read by correcting its spelling, such as "Germny" for Germany.
+
 `BulkResult.unnest()` keeps the index of a pandas Series. It used to number the rows from 0.
 
 `BulkResult.summary()` has three more fields at the end: `blank`, `ignored` and `corrected`. Rows without text, and texts that `Corrections` ignores, are no longer in `no_match`, and `failures` leaves them out. Code that unpacks five values, or that reads blank rows from `failures`, needs a change. `ParseResult.summary()` has the same fields.

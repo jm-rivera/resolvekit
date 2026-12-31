@@ -63,6 +63,9 @@ class OutputView:
         Returns:
             The value of the bound output, or ``None`` when nothing matched.
 
+        Warns:
+            ResolvekitWarning: When the text was read by correcting its spelling.
+
         Raises:
             ResolutionError: When the lookup failed. Running out of time raises
                 ``ResolutionTimeoutError``.
@@ -109,6 +112,9 @@ class OutputView:
 
         Returns:
             Entity ID string, or ``None`` if no match.
+
+        Warns:
+            ResolvekitWarning: When the text was read by correcting its spelling.
         """
         # The resolver validates the policy and reports invalid values.
         return self._resolver.resolve_id(
@@ -204,6 +210,9 @@ class OutputView:
         Returns:
             The value of the bound output for the best-matching candidate, or
             ``None`` if no candidate is accepted.
+
+        Warns:
+            ResolvekitWarning: When the query was read by correcting its spelling.
         """
         with Operation(self._resolver):
             return self._resolver._snap_with_spec(

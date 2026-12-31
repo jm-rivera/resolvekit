@@ -51,6 +51,8 @@ Resolve a text string or code against all loaded modules.
 - A [`ResolutionResult`](#resolutionresult) without `to`.
 - The pivot value directly (typically `str | None`) when `to` is set. It is `None` without a match.
 
+**Warns** With `to=`, a [`ResolvekitWarning`](#resolvekitwarning) names the entity when the text was read by correcting its spelling, because the output does not show it. Without `to=`, read `is_spelling_correction` of the result. Pass `min_tier="fts"` or a stricter tier to refuse corrections.
+
 **Raises**
 
 - [`OutputMissingError`](#outputmissingerror) when the entity has no value for the requested output.
@@ -106,6 +108,8 @@ Resolve text and return the entity ID string, or `None` on no match.
 | `prefer_types` | Entity types that break a tie, as in [`resolve`](#resolve). Applied before `on_ambiguous`. |
 
 **Returns** `str | None` — entity ID, or `None` when no match (or ambiguous with `on_ambiguous="null"`).
+
+**Warns** A [`ResolvekitWarning`](#resolvekitwarning) names the entity when the text was read by correcting its spelling, as in [`resolve`](#resolve) with `to=`.
 
 **Raises** [`AmbiguousResolutionError`](#ambiguousresolutionerror) when `on_ambiguous="raise"` and the query is ambiguous.
 
@@ -251,6 +255,8 @@ A candidate that equals the query is the answer, without a look-up. Letter case,
 | `timeout` | Time budget in seconds for the whole call, including the candidate labels and the context. `None` gives each label, and a country name in `context`, the resolver's `default_timeout`, if set. |
 
 **Returns** The best matching candidate as written in `candidates`, or its output for `to`. If several candidates name the matched entity, the first of them is returned. When the query is a name or code of several candidates, the answer is the one `resolve()` would choose if only the candidates existed. `None` when every candidate is below the threshold, or when that choice is ambiguous, such as `"Congo"` with both Congos, or when several inexact candidates are equally close.
+
+**Warns** A [`ResolvekitWarning`](#resolvekitwarning) names the entity when the query was read by correcting its spelling.
 
 **Raises** [`OutputMissingError`](#outputmissingerror) when the matched entity has no value for `to`, [`ResolutionTimeoutError`](#resolutiontimeouterror) when `timeout` runs out, and [`ResolutionError`](#resolutionerror) when the lookup of a candidate label fails, or when nothing matches and part of the search failed.
 
