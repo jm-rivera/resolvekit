@@ -28,6 +28,7 @@ import time
 from collections.abc import Mapping
 from contextlib import closing, suppress
 from pathlib import Path
+from typing import Self
 from uuid import uuid4
 
 from resolvekit._core.config import get_cache_dir
@@ -546,6 +547,11 @@ class TemporarySpaceError(OSError):
             f" directory. Set TMPDIR to one with that space: {error}"
         )
         self.error = error
+        self.needed_bytes = needed_bytes
+
+    def __reduce__(self) -> tuple[type[Self], tuple[Exception, int]]:
+        # OSError would pass the message alone, and a worker process could not raise it.
+        return type(self), (self.error, self.needed_bytes)
 
 
 _NO_ROOM = frozenset({errno.ENOSPC, errno.EDQUOT, errno.EROFS})
@@ -713,8 +719,8 @@ def compose_base_module_store(
         ValueError: if ``loaded_packs`` is empty or repeats a module ID.
         ModuleConflictError: if two modules share an ``entity_id`` (only on
             a cache miss; a hit implies the build previously succeeded).
-        TemporarySpaceError: if neither the cache nor the temporary directory can hold a DB
-            that is too large for memory.
+        TemporarySpaceError: if neither the cache nor the temporary directory can
+            hold a DB that is too large for memory.
     """
     if not loaded_packs:
         raise ValueError("loaded_packs must be non-empty")

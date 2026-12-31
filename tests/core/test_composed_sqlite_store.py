@@ -5,6 +5,7 @@ from __future__ import annotations
 import errno
 import json
 import os
+import pickle
 import shutil
 import sqlite3
 import subprocess
@@ -682,8 +683,12 @@ def test_a_composition_without_a_cache_is_in_memory_unless_it_is_large(
     packs = [pack_a, pack_b]
     if large:
         monkeypatch.setattr(memory_database, "_MEMORY_MAX_BYTES", 0)
-        with pytest.raises(OSError, match="1 MB in a writable temporary directory"):
+        with pytest.raises(
+            OSError, match="1 MB in a writable temporary directory"
+        ) as refused:
             compose_base_module_store(domain="geo", loaded_packs=packs)
+        # A worker process sends the error to its parent.
+        assert str(pickle.loads(pickle.dumps(refused.value))) == str(refused.value)
         temporary.mkdir()
         with closing(sqlite3.connect(pack_b.db_path)) as database:
             database.execute("ALTER TABLE relations RENAME TO other")
