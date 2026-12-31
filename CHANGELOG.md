@@ -26,6 +26,10 @@
 
 **Changed behaviour.** `snap()` gives the candidate that `resolve()` finds. It had rules of its own, and gave a candidate for words such as "united", "city" and "Bangkok". The list still decides between entities that `resolve()` cannot tell apart: "Virgin Islands" with one of the two in the list is that one, and "Embu" is the only record of yours in the list that has the word. A part of a name matches if a search finds it in no other loaded name, such as "Papua". A misspelling that `resolve()` does not correct, such as "Gbon" or "USSA", now gives `None`. Pass a `max_distance` above 0.5 for the closest candidate.
 
+**Fixed.** `parse()` finds an Arabic name written without its hamza, as `resolve()` does. "اسبانيا" and "المانيا" gave nothing. It also finds names in the joined letters of text from a PDF. The parts of a name with decomposed accents are no longer read as a name of their own: "Secrétariat des Nations Unies" gave the UN, and gives its secretariat.
+
+**Fixed.** `parse()` links "Island" as Iceland where common words around it are German, Danish, Norwegian or Swedish. It never did, unless the word was in capitals. Beside common English words it is still the ordinary word.
+
 **Changed behaviour.** `parse()` links "réunion", "reunión", "reunião" and "riunione" only when they have a capital. In small letters they are the words for a meeting, and gave Réunion. "Niger Delta" no longer gives Niger.
 
 **Changed behaviour.** A party name that many countries have, such as "Green Party", "Conservative Party" or "Democratic Party", matches only when the context has the party's country. All the parties in the data are of the United States or Puerto Rico, so these names gave the American party for every country. They are now ambiguous, with the reason `ambiguous_without_country`, and `parse()` links them only beside their country, as in "the U.S. Green Party". Otherwise pass `context={"country": "US"}`. The parties now have a `country_code`. Labels such as "Independent" and "Nonpartisan" follow the same rule.

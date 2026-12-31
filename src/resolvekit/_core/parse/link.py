@@ -183,7 +183,7 @@ def _unlinkable(hit: _RawHit) -> str | None:
     """Return why the text of a hit is not read as a name, or None if it is."""
     # All-capital text may be a code, so it skips the deny list, unless the
     # words around it are in capitals too.
-    if hit.word_in_capitals or _is_ordinary_word(hit.surface):
+    if hit.word_in_capitals or _is_ordinary_word(hit):
         return "deny_list"
     # A code-shaped name, such as "AND" for Andorra, links only when the text is
     # all-capital. "and" and "And" do not.
@@ -383,10 +383,14 @@ def dropped_span(hit: _RawHit, reason: str) -> DroppedSpan:
     )
 
 
-def _is_ordinary_word(surface: str) -> bool:
+def _is_ordinary_word(hit: _RawHit) -> bool:
     from resolvekit._core.parse.denylist import is_denied
 
-    return is_denied(surface) and not surface.isupper()
+    return (
+        is_denied(hit.surface)
+        and not hit.surface.isupper()
+        and not hit.in_other_language
+    )
 
 
 def names_an_entity(hit: _RawHit) -> bool:
@@ -403,7 +407,7 @@ def names_an_entity(hit: _RawHit) -> bool:
     return (
         not hit.code_shaped
         and len(hit.surface) > _SHORT_ALPHA_MAX_LEN
-        and not _is_ordinary_word(hit.surface)
+        and not _is_ordinary_word(hit)
     )
 
 
