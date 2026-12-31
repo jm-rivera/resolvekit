@@ -11,9 +11,12 @@ import re
 from collections.abc import Callable
 from typing import TYPE_CHECKING
 
+from rapidfuzz.distance import OSA
+
 from resolvekit._core.engine.name_lookup import without_replaced_names
 from resolvekit._core.engine.tier_utils import (
     DEFAULT_TOP_K_RESULTS,
+    ONE_EDIT_LETTERS,
     build_candidate_summary,
     derive_candidate_match_tier,
     is_spelling_correction,
@@ -225,6 +228,10 @@ def _rests_on_correction(
     return bool(matched) and all(s.is_spelling_correction for s in matched)
 
 
+# Longer names are rare, and each word more costs a lookup.
+_MOST_NAME_WORDS = 12
+
+
 class ResultEnricher:
     """Attaches user-facing metadata to a raw pipeline result."""
 
@@ -270,19 +277,10 @@ class ResultEnricher:
             candidate.entity_id: candidate for candidate in (final_candidates or [])
         }
 
-        spelling_candidates = []
-        if (
-            query is not None
-            and result.status == ResolutionStatus.NO_MATCH
-            and not result.candidates
-        ):
-            spelling_candidates = self._spelling_suggestions(
-                query.normalized.normalized, retain_eligible=retain_eligible
+        if query is not None and result.status == ResolutionStatus.NO_MATCH:
+            result = self._with_near_names(
+                result, query.normalized.normalized, retain_eligible=retain_eligible
             )
-            if spelling_candidates:
-                result = result.model_copy(
-                    update={"candidates": tuple(spelling_candidates)}
-                )
 
         entities = self._load_result_entities(result)
         result = self._enrich_result_candidates(result, entities, candidate_map)
@@ -319,6 +317,37 @@ class ResultEnricher:
             for candidate in final_candidates[:DEFAULT_TOP_K_RESULTS]
         )
         return result.model_copy(update={"candidates": summaries})
+
+    def _with_near_names(
+        self,
+        result: ResolutionResult,
+        text: str,
+        *,
+        retain_eligible: Callable[[list[str]], list[str]] | None,
+    ) -> ResolutionResult:
+        """Add the owners of names that are near a text without a match.
+
+        A search can find names that hold the text and miss a shorter one: "Netherland"
+        finds the Netherlands Antilles and is one letter from the Netherlands. The first
+        candidate stays, because the reason of the result is about it.
+        """
+        listed = result.candidates
+        found = self._spelling_suggestions(
+            text, retain_eligible=retain_eligible, one_letter_only=bool(listed)
+        )
+        if not listed:
+            found = found or self._named_at_start(text, retain_eligible=retain_eligible)
+        known = {candidate.entity_id for candidate in listed}
+        added = [candidate for candidate in found if candidate.entity_id not in known]
+        added = added[: DEFAULT_TOP_K_RESULTS - len(listed)]
+        if not added:
+            return result
+        rejected = result._rejected_ids
+        result = result.model_copy(update={"candidates": (*listed, *added)})
+        if listed:
+            rejected = rejected | {candidate.entity_id for candidate in added}
+        result._rejected_ids = rejected
+        return result
 
     def _load_result_entities(
         self,
@@ -481,6 +510,7 @@ class ResultEnricher:
         query_text: str,
         *,
         retain_eligible: Callable[[list[str]], list[str]] | None = None,
+        one_letter_only: bool = False,
     ) -> list[CandidateSummary]:
         """Build CandidateSummary entries from spelling suggestions.
 
@@ -504,6 +534,11 @@ class ResultEnricher:
                 continue
             for suggestion in suggestions:
                 if suggestion.term == query_text:
+                    continue
+                if one_letter_only and (
+                    len(query_text) < ONE_EDIT_LETTERS
+                    or OSA.distance(query_text, suggestion.term) > 1
+                ):
                     continue
                 entity_ids = without_replaced_names(
                     query_text,
@@ -532,6 +567,30 @@ class ResultEnricher:
             if len(candidates) >= 3:
                 return candidates
         return candidates
+
+    def _named_at_start(
+        self,
+        query_text: str,
+        *,
+        retain_eligible: Callable[[list[str]], list[str]] | None = None,
+    ) -> list[CandidateSummary]:
+        """List the owners of the longest name of several words that begins the text.
+
+        "Kibera School, Nairobi" is no match for "Kibera School", but a reviewer may
+        accept it.
+        """
+        store = self._require_store()
+        words = query_text.split()
+        for count in range(min(len(words) - 1, _MOST_NAME_WORDS), 1, -1):
+            entity_ids = store.lookup_name_exact(" ".join(words[:count]).rstrip(",;:-"))
+            if retain_eligible is not None:
+                entity_ids = retain_eligible(entity_ids)
+            if entity_ids:
+                return [
+                    CandidateSummary(entity_id=entity_id, match_tier=MatchTier.FTS)
+                    for entity_id in entity_ids[:3]
+                ]
+        return []
 
     def _close_candidates(
         self,

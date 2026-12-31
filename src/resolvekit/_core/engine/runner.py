@@ -1318,6 +1318,29 @@ class PipelineRunner:
         rejected._part_of_several = result.is_ambiguous and leader.entity_id in partial
         return rejected
 
+    def _other_owners(
+        self, query: Query, leader: Candidate, candidates: list[Candidate]
+    ) -> list[Candidate]:
+        """Return the other candidates of its type that share the text as a name with *leader*.
+
+        Text search ranks the owners of "Congo" by how long their names are, which does
+        not tell which is meant. Without exact matching, nothing else shows the tie.
+        """
+        store = self._require_store()
+        named = {
+            entity_id
+            for key in name_keys(query)
+            for entity_id in store.lookup_name_exact(key)
+        }
+        if leader.entity_id not in named or len(named) == 1:
+            return []
+        types = store.entity_types_by_id(named)
+        return [
+            c
+            for c in candidates
+            if c is not leader and types.get(c.entity_id) == types.get(leader.entity_id)
+        ]
+
     def _partial_names(
         self, query: Query, context: ResolutionContext, candidates: list[Candidate]
     ) -> set[str]:
@@ -1390,5 +1413,15 @@ class PipelineRunner:
             candidates=candidates,
             trace=trace,
         )
+        if result.is_resolved:
+            leader = next(c for c in candidates if c.entity_id == result.entity_id)
+            if candidate_reported_tier(leader) not in LITERAL_TIERS and (
+                others := self._other_owners(query, leader, candidates)
+            ):
+                result = ResolutionResult(
+                    status=ResolutionStatus.AMBIGUOUS,
+                    candidates=tuple(map(build_candidate_summary, [leader, *others])),
+                    reasons=(ReasonCode.AMBIGUOUS_LOW_GAP,),
+                )
         emit_decision(trace, result.status)
         return result

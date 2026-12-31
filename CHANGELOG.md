@@ -26,6 +26,14 @@
 
 **Changed behaviour.** "Garden City" no longer gives Singapore, and "Silla" no longer gives South Korea. "French Sudan" gives Mali. `parse()` read Sudan in it. "GRN" gives Grenada, and no longer the Green Climate Fund. "SEDATU" gives the Mexican ministry of urban development, and no longer the ministry of agriculture too.
 
+**Fixed.** In your own records with the generic rules, a name with one wrong letter finds its record when others have similar names. "Hope Communiy Initiative" was ambiguous beside "Hope Women Initiative".
+
+**Fixed.** A text with no match lists more of the names that it is close to. The candidates for "Netherland" and "Australi" left out the Netherlands and Australia. A text that begins with a name of several words lists the owner of that name, so "Kibera School, Nairobi" lists "Kibera School" with `domain="org"` too. A `rerank()` receives these candidates, and can choose one with a `Match`.
+
+**Fixed.** A name with another letter after a number is another name. "Unit 6B" and "Phase 1b" were corrected to "Unit 6A" and "Phase 1a". "Nº" and "Mª" in your own records are also found as "No" and "Ma".
+
+**Fixed.** With `FullTextSearch()` as the only capability, "Congo" is ambiguous, as it is with all of them. It gave DR Congo.
+
 **Fixed.** `parse()` finds a name that a hyphen breaks at the end of a line, as in text from a PDF. "Niger-" before a line with "ia" gave Niger, and gives Nigeria. "Guinea-" before "Bissau" gave Guinea, and gives Guinea-Bissau. The hyphen can be part of the name or added by the layout, and the longer stored name wins. `surface`, `start` and `end` describe the text as written. At least two letters have to stand on each side of the hyphen.
 
 **Fixed.** `parse()` finds a name whose stored form ends in an acronym in brackets when the text leaves the bracket out. "League of Arab States" and "Cooperation Council for the Arab States of the Gulf" gave the region Arab States, and "Arab Maghreb Union" gave nothing. The answer is the one that `resolve()` gives. The bracket has to hold the initials of the name or another name of the same entity.

@@ -139,6 +139,10 @@ class SpellingCorrection(NamedTuple):
 # Signal that marks evidence found by correcting the query. Its value is the
 # number of letters changed.
 SPELLING_EDITS_SIGNAL = "symspell_edit_distance"
+# Signal of a correction. It is 1 if every word of the query is a word of some stored
+# name, so that the query may be another name: "Red Skirt" beside "Red Shirt" and
+# "Blue Skirt".
+NO_MISSPELT_WORD_SIGNAL = "no_misspelt_word"
 
 
 def _wrong_letters(evidence: CandidateEvidence) -> int:
@@ -180,7 +184,7 @@ def only_lacks_letters(text: str, name: str) -> bool:
 
 
 # Fewest letters of typed text in which one and two wrong letters are accepted.
-_ONE_EDIT_LETTERS = 5
+ONE_EDIT_LETTERS = 5
 _TWO_EDIT_LETTERS = 9
 
 
@@ -217,7 +221,7 @@ def is_weak_correction(typed: str, candidate: Candidate) -> bool:
     if not is_spelling_correction(candidate):
         return False
     letters, compared = _typed_forms(typed)
-    allowed = (letters >= _ONE_EDIT_LETTERS) + (letters >= _TWO_EDIT_LETTERS)
+    allowed = (letters >= ONE_EDIT_LETTERS) + (letters >= _TWO_EDIT_LETTERS)
     for evidence in candidate.sources:
         if edits := _wrong_letters(evidence):
             name = evidence.matched_value or ""
@@ -350,6 +354,8 @@ __all__ = [
     "LITERAL_TIERS",
     "MATCH_TIER_PRIORITY",
     "MAX_RESULT_CANDIDATES",
+    "NO_MISSPELT_WORD_SIGNAL",
+    "ONE_EDIT_LETTERS",
     "SEARCH_TIERS",
     "SPELLING_EDITS_SIGNAL",
     "SpellingCorrection",

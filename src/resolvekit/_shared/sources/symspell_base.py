@@ -32,7 +32,10 @@ from resolvekit._core.config import get_cache_dir
 from resolvekit._core.datapack import ArtifactFile
 from resolvekit._core.engine import CandidateSource
 from resolvekit._core.engine.name_lookup import without_replaced_names
-from resolvekit._core.engine.tier_utils import SPELLING_EDITS_SIGNAL
+from resolvekit._core.engine.tier_utils import (
+    ONE_EDIT_LETTERS,
+    SPELLING_EDITS_SIGNAL,
+)
 from resolvekit._core.errors_base import ResolvekitWarning, ResolverClosedError
 from resolvekit._core.explain.helpers import emit_candidate_evidence
 from resolvekit._core.model import (
@@ -721,9 +724,12 @@ class SymSpellSource(CandidateSource):
     def spelling_suggestions(
         self, text: str, *, max_edit_distance: int | None = None
     ) -> list[Any]:
-        """Return SymSpell suggestions for *text*, or [] if unavailable.
+        """Return the closest other spellings of *text*, or [] if unavailable.
 
-        The runner uses it to suggest candidates for a miss. Triggers the lazy build on first call.
+        The runner uses it to suggest candidates for a miss. The words of longer names
+        are in the index too, so *text* can be there without being a name: "netherland"
+        is a word of "Netherland Antilles". The others then differ in one letter.
+        Triggers the lazy build on first call.
         """
         self._ensure_built()
         if self._sym_spell is None:
@@ -732,9 +738,13 @@ class SymSpellSource(CandidateSource):
         if verbosity is None:
             return []
         distance = self._max_edit if max_edit_distance is None else max_edit_distance
-        return list(
-            self._sym_spell.lookup(text, verbosity.CLOSEST, max_edit_distance=distance)
+        found = self._sym_spell.lookup(
+            text, verbosity.CLOSEST, max_edit_distance=distance
         )
+        if found and found[0].distance == 0 and len(text) >= ONE_EDIT_LETTERS:
+            near = self._sym_spell.lookup(text, verbosity.ALL, max_edit_distance=1)
+            return [other for other in near if other.distance]
+        return list(found)
 
     def generate(self, ctx: GenerationContext) -> list[CandidateEvidence]:
         text_norm = ctx.text_norm
