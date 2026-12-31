@@ -12,7 +12,7 @@ from functools import cached_property, lru_cache
 from typing import TYPE_CHECKING, Any, Final, Literal
 
 if TYPE_CHECKING:
-    from resolvekit._core.engine.suggest_rank import SuggestCandidate
+    from resolvekit._core.engine.suggest_rank import NameRow, SuggestCandidate
     from resolvekit._core.store.interface import SuggestEntity
 
 from resolvekit._core._retrieval_health import (
@@ -487,12 +487,12 @@ class PipelineRunner:
     # Suggestions, which bypass the resolution pipeline
 
     @cached_property
-    def _whole_name_owners(self) -> dict[str, set[str]]:
-        """The owners of each name that matches only as a whole, by its folded text."""
-        owners: dict[str, set[str]] = {}
-        for value_norm, entity_id in self._require_store()._iter_whole_names():
-            owners.setdefault(match_text(value_norm), set()).add(entity_id)
-        return owners
+    def _whole_names(self) -> dict[str, list[NameRow]]:
+        """The names that match only as a whole, by their folded text."""
+        names: dict[str, list[NameRow]] = {}
+        for row in self._require_store()._iter_whole_names():
+            names.setdefault(match_text(row[0]), []).append(row)
+        return names
 
     @cached_property
     def _suggest_names_cache(self):
@@ -500,7 +500,6 @@ class PipelineRunner:
         from resolvekit._core.engine.suggest_rank import (
             FUZZY_AUTO_MAX_NAMES,
             FuzzyNameIndex,
-            NameRow,
             collect_fuzzy_names,
         )
 
@@ -599,7 +598,7 @@ class PipelineRunner:
 
         # The search does not find a name that matches only as a whole.
         query_text = match_text(query_norm)
-        for entity_id in self._whole_name_owners.get(query_text, ()):
+        for entity_id in {row[1] for row in self._whole_names.get(query_text, ())}:
             if (record := store.get_entity(entity_id)) is not None:
                 entities[entity_id] = SuggestEntity.from_record(record, with_names=True)
 
@@ -697,14 +696,25 @@ class PipelineRunner:
             if names and deadline is not None and time.monotonic() >= deadline:
                 record_retrieval_failure(ReasonCode.TIMEOUT)
                 names = []
+            query_text = match_text(query_norm)
             best: dict[str, suggest_rank.FuzzyMatch] = {}
-            for match in suggest_rank.fuzzy_matches(
+            matches = suggest_rank.fuzzy_matches(
                 query_norm,
                 names,
                 limit=suggest_rank.SUGGEST_FUZZY_POOL_SIZE,
                 choices=choices,
                 index=index,
-            ):
+            )
+            close = [
+                match
+                for match in matches
+                if suggest_rank.is_misspelt_name(query_text, match.row[0])
+            ]
+            if names:
+                close += suggest_rank.misspelt_whole_names(
+                    query_text, self._whole_names
+                )
+            for match in close:
                 entity_id = match.row[1]
                 # A literal match always outranks a fuzzy one for the same entity.
                 if entity_id in literals:

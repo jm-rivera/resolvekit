@@ -168,7 +168,7 @@ def test_formal_and_former_names_match_only_as_a_whole(geo: Resolver) -> None:
         ("阿拉", ["ARE"]),
         ("brit", ["GBR", "VGB"]),
         # Close to a word of "Emiratos Árabes Unidos", and of no whole name
-        ("emir", ["ARE", "EGY", "KIR"]),
+        ("emir", ["ARE"]),
         # The whole name
         ("british guiana", ["GUY"]),
         ("birma", ["MMR"]),

@@ -180,6 +180,7 @@ class SuggestFlow:
                     ranking_quality="ranked" if cand.ranked else "unranked",
                     display=display,
                     highlight_ranges=highlight_ranges,
+                    matched_name=cand.matched_value,
                 )
             )
 

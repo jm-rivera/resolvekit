@@ -743,7 +743,7 @@ class MergingCompositeStore(EntityStore):
         )
 
     @override
-    def _iter_whole_names(self) -> Iterator[tuple[str, str]]:
+    def _iter_whole_names(self) -> Iterator[tuple[str, str, str, str]]:
         return self._name_rows(lambda store, *_: store._iter_whole_names(), None)
 
     def get_relations(

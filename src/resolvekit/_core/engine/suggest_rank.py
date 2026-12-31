@@ -10,7 +10,7 @@ from __future__ import annotations
 import re
 from bisect import bisect_right
 from collections import Counter
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date
 from functools import lru_cache
@@ -42,6 +42,7 @@ FUZZY_POOL_SIZE: Final[int] = 500
 # Name rows that suggest() keeps from fuzzy matching, whatever ``top_k`` is. Fewer
 # miss corrections of whole names such as "Easten Europe". More bring in short names,
 # which have few typos, ahead of the right answer to a prefix such as "Soouth".
+# suggest() then drops the rows that do not resemble the query.
 SUGGEST_FUZZY_POOL_SIZE: Final[int] = 100
 
 # On ranked tiers, an exact full-name hit below this prominence loses its lift,
@@ -53,6 +54,13 @@ EXACT_MATCH_MIN_PROMINENCE: Final[float] = 0.3
 # matched. "new" then offers New Zealand (0.82) before Australia (0.92, "New Holland"),
 # and "am" still offers the United States ("America") before American Samoa (0.41).
 OTHER_NAME_PROMINENCE_SHARE: Final[float] = 0.75
+
+# Fewest letters and digits of the query in which one, two and three typos are accepted.
+# With two in seven letters, "reunion" is the start of "union".
+_TYPO_LETTERS: Final[tuple[int, ...]] = (4, 8, 16)
+
+# A whole name says more than the start of one, so "Gemrnay" may have two typos.
+_TWO_TYPOS_WHOLE_NAME: Final[int] = 6
 
 # Numeric rank for each MatchClass (lower = better).
 MATCH_CLASS_RANK: Final[dict[MatchClass, int]] = {
@@ -737,6 +745,74 @@ class FuzzyMatch(NamedTuple):
             ended=ended,
             _store=store,
         )
+
+
+def _typos_accepted(query_text: str, *, whole: bool) -> int:
+    """Return how many typos the query may have, as a whole name or as the start."""
+    typed = len(query_text) - query_text.count(" ")
+    typos = sum(typed >= letters for letters in _TYPO_LETTERS)
+    return max(typos, 2) if whole and typed >= _TWO_TYPOS_WHOLE_NAME else typos
+
+
+def is_misspelt_name(query_text: str, value_norm: str) -> bool:
+    """Return whether the query is a misspelt name, or the misspelt start of one.
+
+    The start of any word in the name counts. One typo is accepted in a query of four
+    letters or digits, two in one of eight, or of six for a whole name, and three in one
+    of sixteen. Two letters that changed places are one typo.
+
+    Args:
+        query_text: Query already passed through ``match_text``.
+        value_norm: Normalized name.
+    """
+    from rapidfuzz.distance import DamerauLevenshtein
+
+    def is_close(text: str, typos: int) -> bool:
+        return (
+            DamerauLevenshtein.distance(query_text, text, score_cutoff=typos) <= typos
+        )
+
+    typos = _typos_accepted(query_text, whole=False)
+    if not typos:
+        return False
+    name = match_text(value_norm)
+    if is_close(name, _typos_accepted(query_text, whole=True)):
+        return True
+    lengths = range(len(query_text) - typos, len(query_text) + typos + 1)
+    return any(
+        is_close(name[start : start + length], typos)
+        for start in (0, *(at + 1 for at, char in enumerate(name) if char == " "))
+        for length in lengths
+    )
+
+
+def misspelt_whole_names(
+    query_text: str, names: Mapping[str, Sequence[NameRow]]
+) -> list[FuzzyMatch]:
+    """Return the names, among those that match only as a whole, that the query misspells.
+
+    Args:
+        query_text: Query already passed through ``match_text``.
+        names: The rows of each name, by its text from ``match_text``.
+    """
+    typos = _typos_accepted(query_text, whole=True)
+    if not typos:
+        return []
+    from rapidfuzz import fuzz, process
+    from rapidfuzz.distance import DamerauLevenshtein
+
+    found = process.extract(
+        query_text,
+        names.keys(),
+        scorer=DamerauLevenshtein.distance,
+        score_cutoff=typos,
+        limit=None,
+    )
+    return [
+        FuzzyMatch(row, fuzz.partial_ratio(query_text, text), int(typo_count))
+        for text, typo_count, _ in found
+        for row in names[text]
+    ]
 
 
 def fuzzy_candidates(

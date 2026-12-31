@@ -1263,7 +1263,8 @@ from resolvekit.types import MatchClass, SuggestionResult
 | `fuzzy_score` | `float | None` | Raw RapidFuzz `partial_ratio` (0–100). `None` unless `match_class == FUZZY`. Not comparable with `score`. |
 | `ranking_quality` | `"ranked" | "unranked"` | Whether prominence helps to order this entity type. `"ranked"` in the `geo` domain for countries, subregions, regions, continental unions, cities and `geo.admin1` to `geo.admin5`. `"unranked"` for continents, organizations and other domains. A country without a prominence value is also `"ranked"`. |
 | `display` | `str | None` | The `to=`-rendered output string, or `canonical_name` when no `to=` was set. `None` on an output miss. |
-| `highlight_ranges` | `list[tuple[int, int]]` | Unicode **code-point** offsets (not UTF-16), end-exclusive, into `display`. Empty for fuzzy matches and for matches that hit an alias rather than `display`. JS/browser callers must convert offsets. |
+| `highlight_ranges` | `list[tuple[int, int]]` | Unicode **code-point** offsets (not UTF-16), end-exclusive, into `display`. Empty for fuzzy matches, and when `display` does not hold the text because an alias matched. JS/browser callers must convert offsets. |
+| `matched_name` | `str | None` | The stored name that the text matched, such as `"Holland"` for the Netherlands. `None` if it is not known. |
 
 **Example**
 
@@ -1370,7 +1371,7 @@ The base class of matching that you add to a resolver. Write one or more of the 
 | `name` | `str` | The class name | Identifies the capability in results, profiles and saved files. |
 | `version` | `str \| None` | `None` | Identifies the rules, model or data. `fingerprint()` and `snapshot()` need it. |
 | `batch_size` | `int` | `256` | Most questions in one call of a `_bulk` method. |
-| `candidate_limit` | `int` | `100` | Most inexact candidates that `rerank()` receives. Exact matches are not counted, and `rerank()` receives all of them. In each domain, `suggest()` reads at most 500 entities with a word that starts with the text, and the 100 closest misspelt names. Records added with `augment()` have their own 500. |
+| `candidate_limit` | `int` | `100` | Most inexact candidates that `rerank()` receives. Exact matches are not counted, and `rerank()` receives all of them. In each domain, `suggest()` reads at most 500 entities with a word that starts with the text, and the misspelt names among the 100 closest. Records added with `augment()` have their own 500. |
 | `hint_keys` | `frozenset[str]` | `frozenset()` | The keys of `context={"hints": {...}}` that the class reads. |
 | `overrides_stored` | `bool` | `False` | Whether answers from `match()` win over stored names and over other capabilities. Such a class is also asked about blocklisted texts and about codes given with `from_system=`. |
 

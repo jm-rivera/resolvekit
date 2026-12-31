@@ -19,6 +19,7 @@ from resolvekit._core.engine.suggest_rank import (
     SuggestCandidate,
     fuzzy_matches,
     has_ended,
+    is_misspelt_name,
     sort_key,
 )
 from resolvekit._packs.geo import GeoPack
@@ -216,7 +217,11 @@ def test_suggest_fuzzy_ranks_as_if_it_read_every_entity(query: str):
                 fuzzy="auto",
                 deadline=None,
             )[:top_k]
-            matches = fuzzy_matches(query, names, limit=SUGGEST_FUZZY_POOL_SIZE)
+            matches = [
+                match
+                for match in fuzzy_matches(query, names, limit=SUGGEST_FUZZY_POOL_SIZE)
+                if is_misspelt_name(query, match.row[0])
+            ]
             entities = store._suggest_entities([match.row[1] for match in matches])
             everything = [*literals.values()]
             for match in matches:

@@ -2475,6 +2475,9 @@ class Resolver:
                 ``geo.admin5``.
                 ``"always"``: force fuzzy regardless (caller accepts noise).
                 ``"never"``: exact prefix and infix only.
+                A fuzzy match is a misspelt name or the misspelt start of one, with
+                one typo in four letters or more, two in eight (six for a whole
+                name) and three in sixteen.
             context: Hints for capabilities of your own, as ``{"hints": {...}}``.
                 It takes no filters.
             timeout: Per-call time budget in seconds.  Exceeding it returns
