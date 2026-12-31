@@ -1659,10 +1659,15 @@ whole_names:
     zh:
       - 北马其顿共和国
   MLI:
+    en:
+      - French Sudan
     ar:
       - جمهورية مالي
     es:
       - República de Malí
+      - Sudán francés
+    fr:
+      - Soudan français
     ru:
       - Республика Мали
     zh:
@@ -2493,10 +2498,18 @@ removed_names:
     en:
       # The number of the French department
       - '971'
+  KOR:
+    en:
+      # A kingdom that ended in 935
+      - Silla
   LKA:
     en:
       # The FIPS 10-4 code
       - CE
+  SGP:
+    en:
+      # A nickname, and the name of many towns
+      - Garden City
 
 # Labels of statistical tables, stored as they are written, without a "the" form.
 table_names:

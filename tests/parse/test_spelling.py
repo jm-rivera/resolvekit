@@ -335,6 +335,7 @@ def test_every_reviewed_text_is_shipped() -> None:
     assert set(review["other_meanings"]) <= set(shipped["terms"])
     assert set(review["unaccented"]) <= set(shipped["unaccented"])
     assert set(review["name_words"]) <= set(shipped["name_words"]["words"])
+    assert set(review["place_words"]) == set(shipped["place_words"])
     assert shipped["unaccented"] == sorted(set(shipped["unaccented"]))
 
 
