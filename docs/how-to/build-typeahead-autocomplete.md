@@ -108,8 +108,8 @@ word in it. One typo needs at least four letters or digits, two need eight, and 
 need sixteen. Two typos in a whole name, as in "Gemrnay", need six. Two letters that
 changed places are one typo. If no such name is found, the list is empty.
 
-Formal and former names, such as "Transjordan" for Jordan, match only as a whole, also
-when misspelt. While one of them is typed, the list can be empty until its last letters.
+Some formal and former names, such as "Transjordan" for Jordan, match only as a whole,
+also when misspelt. While one of them is typed, the list can be empty until its last letters.
 
 `fuzzy_score` is the raw RapidFuzz `partial_ratio` (0–100), set only on fuzzy
 matches. It's a similarity score, not a calibrated score — don't threshold

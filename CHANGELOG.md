@@ -10,7 +10,7 @@
 
 **Changed behaviour.** `resolve(to=)`, `resolve_id()`, `require_id()`, `snap()` and the same calls of `Resolver.to()` issue a `ResolvekitWarning` when the text was read by correcting its spelling: "'Germny' was read as Germany by correcting the spelling." Their output did not show it. `resolve()` without `to=` still says so in `is_spelling_correction`, without a warning, and `bulk(to=)` already warned once for all rows.
 
-**Changed behaviour.** `suggest()` no longer fills the list with names that do not resemble the text. "sao t" gave Angola, Samoa and the United States after São Tomé and Príncipe, and "germny" gave Greece and Guernsey. A fuzzy match is now a misspelt name, or the misspelt start of a name or of a word in it. One typo needs at least four letters or digits, two need eight, or six in a whole name, and three need sixteen. If no such name is found, the list is empty. Misspelt formal and former names, such as "Trasnjordan" for Jordan, are found as a whole.
+**Changed behaviour.** `suggest()` no longer fills the list with names that do not resemble the text. "sao t" gave Angola, Samoa and the United States after São Tomé and Príncipe, and "germny" gave Greece and Guernsey. A fuzzy match is now a misspelt name, or the misspelt start of a name or of a word in it. One typo needs at least four letters or digits, two need eight, or six in a whole name, and three need sixteen. If no such name is found, the list is empty. Misspelt formal and former names that match only as a whole, such as "Trasnjordan" for Jordan, are found too.
 
 **Added.** Each `suggest()` result has `matched_name`, the stored name that the text matched. "holl" gives the Netherlands with `matched_name="Holland"`, so a search box can show why an entity is in the list.
 
