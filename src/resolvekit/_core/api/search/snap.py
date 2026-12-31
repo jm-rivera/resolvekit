@@ -655,9 +655,9 @@ def _snap_dispatch(
             A candidate that equals the query is the answer. Other labels are
             resolved to entity IDs; unresolvable labels and missing values are
             skipped. A number is read as its text.
-        max_distance: Score floor; below this threshold returns ``None``.
-            Up to the default, an inexact match must also pass
-            :func:`_is_plausible`.
+        max_distance: How loose the match may be, from 0 to 1. A match needs a
+            score of at least ``1 - max_distance``. Up to the default, an inexact
+            match must also pass :func:`_is_plausible`.
         to: Output to read from the match. ``None`` returns the candidate.
         domain: Optional domain filter.
         context: Optional resolution context.

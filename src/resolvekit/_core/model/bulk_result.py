@@ -10,7 +10,16 @@ from contextlib import suppress
 from dataclasses import dataclass, field, replace
 from itertools import chain
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Literal, NamedTuple, overload
+from typing import (
+    TYPE_CHECKING,
+    Any,
+    Generic,
+    Literal,
+    NamedTuple,
+    Never,
+    TypeVar,
+    overload,
+)
 
 from resolvekit._core.errors_base import ResolverClosedError
 from resolvekit._core.model._repr import escape, next_container_id, scoped_table
@@ -49,15 +58,35 @@ from resolvekit._core.util.decision_csv import (
     read_csv_table,
     write_csv_table,
 )
+from resolvekit._core.util.pandas_text import text_dtype
 from resolvekit._core.util.row_notes import UNSTABLE_IDS
 from resolvekit._core.util.user_warnings import warn_user
 
 if TYPE_CHECKING:
+    import numpy as np
     import pandas as pd
     import polars as pl
 
+    # From this package for the default, which typing has from Python 3.13 on.
+    from typing_extensions import TypeVar as TypeVarWithDefault
+
     from resolvekit._core.explain.scorecard import Scorecard, Verbosity
     from resolvekit._core.model.entity import EntityRecord
+
+    # A column that bulk() takes and gives back in the same shape.
+    BulkColumn = TypeVar(
+        "BulkColumn",
+        list[Any],
+        tuple[Any, ...],
+        dict[Any, Any],
+        np.ndarray[Any, Any],
+        pd.Series[Any],
+        pl.Series,
+    )
+    # The shape of ``values``. Plain ``BulkResult`` means any.
+    _Shape = TypeVarWithDefault("_Shape", default=Any)
+else:
+    _Shape = TypeVar("_Shape")
 
 
 # A text, and the cells that say what the call gave beside it.
@@ -130,10 +159,11 @@ def _by_file_row(
     answered: defaultdict[str, list[int]] = defaultdict(list)
     noted: defaultdict[Hashable, list[int]] = defaultdict(list)
     for index, row in enumerate(rows):
+        text = row["value"].strip()
         if _choice(row):
-            answered[row["value"]].append(index)
+            answered[text].append(index)
         else:
-            noted[row["value"], frozenset(contexts[index].items())].append(index)
+            noted[text, frozenset(contexts[index].items())].append(index)
     settled: list[list[_Asked]] = [[] for _ in rows]
     new: dict[Hashable, dict[str, str]] = {}
     for one in asked:
@@ -435,7 +465,7 @@ def _shown_name(result: ResolutionResult) -> str:
 
 
 @dataclass(slots=True, frozen=True)
-class BulkResult:
+class BulkResult(Generic[_Shape]):  # noqa: UP046 - the default needs Python 3.13
     """The result of every row of a ``bulk()`` call.
 
     Attributes:
@@ -447,7 +477,7 @@ class BulkResult:
         kind: Which native shape is in ``values``.
     """
 
-    values: Any
+    values: _Shape
     source: Sequence[ResolutionResult]
     kind: Literal["pandas", "polars", "numpy", "list", "tuple", "dict"]
     # The resolver that made the result.
@@ -459,7 +489,7 @@ class BulkResult:
         """Leave out the weak reference, which cannot be pickled."""
         return [self.values, self.source, self.kind, None, self._ids_follow_rows]
 
-    def __copy__(self) -> BulkResult:
+    def __copy__(self) -> BulkResult[_Shape]:
         return replace(self)
 
     def to(
@@ -468,7 +498,7 @@ class BulkResult:
         *,
         on_no_value: Literal["warn", "null", "raise"] = "warn",
         fill_value: str | None = None,
-    ) -> Any:
+    ) -> _Shape:
         """Return an output of every row, as ``bulk(to=target)`` does.
 
         The policies given to ``bulk()`` hold: a row that ``on_ambiguous="best"``
@@ -504,13 +534,12 @@ class BulkResult:
 
     def to_list(self) -> list[Any]:
         """Return ``values`` as a plain Python list."""
-        if isinstance(self.values, list):
-            return self.values
-        if isinstance(self.values, tuple):
-            return list(self.values)
-        if isinstance(self.values, dict):
-            return list(self.values.values())
-        return list(self.values)
+        values: Any = self.values
+        if isinstance(values, list):
+            return values
+        if isinstance(values, dict):
+            return list(values.values())
+        return list(values)
 
     def to_pandas(self) -> pd.Series:
         """Return results as a ``pandas.Series``.
@@ -526,7 +555,8 @@ class BulkResult:
                 "Install with: pip install 'resolvekit[pandas]'"
             ) from exc
         if self.kind == "pandas":
-            return self.values  # type: ignore[return-value]
+            values: Any = self.values
+            return values
         return pd.Series(self.to_list())
 
     def to_polars(self) -> pl.Series:
@@ -543,7 +573,8 @@ class BulkResult:
                 "Install with: pip install 'resolvekit[polars]'"
             ) from exc
         if self.kind == "polars":
-            return self.values  # type: ignore[return-value]
+            values: Any = self.values
+            return values
         return pl.Series(self.to_list(), dtype=pl.Object)
 
     def _distinct(self) -> dict[int, ResolutionResult]:
@@ -583,10 +614,11 @@ class BulkResult:
         }
         failed = [i for i, row in enumerate(self.source) if id(row) in failures]
         kind: Literal["pandas", "polars", "list"] = "list"
+        values: Any = self.values
         if self.kind == "pandas":
-            kind, values = self.kind, self.values.iloc[failed]
+            kind, values = self.kind, values.iloc[failed]
         elif self.kind == "polars":
-            kind, values = self.kind, self.values.gather(failed)
+            kind, values = self.kind, values.gather(failed)
         else:
             every = self.to_list()
             values = [every[i] for i in failed]
@@ -634,12 +666,28 @@ class BulkResult:
                 scorecards.append(None)
         return scorecards
 
+    # Only a result of an unknown shape fits this one.
+    @overload
+    def unnest(self: BulkResult[Never]) -> Any: ...
+    @overload
+    def unnest(
+        self: BulkResult[list[Any]]
+        | BulkResult[tuple[Any, ...]]
+        | BulkResult[dict[Any, Any]]
+        | BulkResult[np.ndarray[Any, Any]],
+    ) -> list[dict[str, Any]]: ...
+    @overload
+    def unnest(self: BulkResult[pd.Series[Any]]) -> pd.DataFrame: ...
+    @overload
+    def unnest(self: BulkResult[pl.Series]) -> pl.DataFrame: ...
     def unnest(self) -> Any:
         """Flatten ``self.source`` into columns.
 
         The columns are ``status``, ``entity_id``, ``score``, ``pack_id``,
         ``query_text``, ``match_tier`` and ``is_spelling_correction``. The last two
-        are ``None`` and ``False`` for a row that was not resolved.
+        are ``None`` and ``False`` for a row that was not resolved. A row that
+        :meth:`summary` counts as ``blank`` has the status ``no_match`` and no
+        ``query_text``.
 
         Returns:
             ``pd.DataFrame`` with the index of ``values`` when
@@ -651,7 +699,7 @@ class BulkResult:
                 "entity_id": r.entity_id,
                 "score": r.score,
                 "pack_id": r.pack_id,
-                "query_text": r.query_text,
+                "query_text": text if (text := r.query_text) and text.strip() else None,
                 "match_tier": matched_tier(r),
                 "is_spelling_correction": is_corrected(r),
             }
@@ -666,11 +714,16 @@ class BulkResult:
                     "unnest() with kind='pandas' requires pandas. "
                     "Install with: pip install 'resolvekit[pandas]'"
                 ) from exc
-            frame = pd.DataFrame(
-                records, index=self.values.index, columns=list(_UNNESTED)
+            values: Any = self.values
+            frame = pd.DataFrame(records, index=values.index, columns=list(_UNNESTED))
+            # Without this, the dtype of a column would depend on its values.
+            text = text_dtype()
+            return frame.astype(
+                {
+                    name: text if kind is str else kind
+                    for name, kind in _UNNESTED.items()
+                }
             )
-            # An empty column of objects would not work as a filter.
-            return frame.astype({"is_spelling_correction": bool})
         if self.kind == "polars":
             try:
                 import polars as pl
@@ -689,14 +742,16 @@ class BulkResult:
     ) -> Iterator[tuple[_Question, frozenset[tuple[str, str]], ResolutionResult]]:
         """Return each row that has an answer, with what it asked and its cells.
 
+        Spaces around a text do not count.
+
         A date is part of the question only if another date gave another answer. The
         blocklist uses only the text.
         """
         outcomes: defaultdict[_Question, set[Hashable]] = defaultdict(set)
         asked = []
         for row in self.source:
-            text = row.query_text
-            if not (text and text.strip()) or row.status is ResolutionStatus.ERROR:
+            text = (row.query_text or "").strip()
+            if not text or row.status is ResolutionStatus.ERROR:
                 continue
             cells = (
                 {}
@@ -723,10 +778,11 @@ class BulkResult:
     ) -> None:
         """Write the values that need a decision to a CSV for a person to fill in.
 
-        Each distinct text gets one row when it is ambiguous, has no match, or was
-        resolved by a match weaker than *min_tier*. With a context, each distinct
-        text and context gets one. Rows with an error, without text, or answered by
-        :class:`~resolvekit.capabilities.Corrections` are left out.
+        Each distinct text, without the spaces around it, gets one row when it is
+        ambiguous, has no match, or was resolved by a match weaker than *min_tier*.
+        With a context, each distinct text and context gets one. Rows with an error,
+        without text, or answered by :class:`~resolvekit.capabilities.Corrections` are
+        left out.
 
         The person writes an entity ID in ``chosen``, or ``IGNORE`` for a text that
         names no entity. ``Corrections.from_csv()`` reads the file.

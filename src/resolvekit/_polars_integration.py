@@ -146,8 +146,8 @@ def register() -> None:
                     length as the input batch. Use a column expression for grouped
                     or windowed resolution.
                     The expression captures the domain list, the entries of the
-                    context and its hints at construction. It copies materialized
-                    columns. Mutable objects inside hints remain shared.
+                    context, its attributes and its hints at construction. It copies
+                    materialized columns. Mutable objects inside them remain shared.
                 from_system: Force code-system for lookup.
                 on_no_match: Policy for a row without a match.
                 on_ambiguous: Policy for a row that could mean several entities.
@@ -170,7 +170,10 @@ def register() -> None:
                 _RowValues,
                 _to_plain_list,
             )
-            from resolvekit._core.api.bulk.rows import check_bulk_context
+            from resolvekit._core.api.bulk.rows import (
+                NAMED_VALUES,
+                check_bulk_context,
+            )
             from resolvekit._core.api.output_spec import list_output_error
             from resolvekit._core.api.policies import check_row_policies
             from resolvekit._core.api.query.match_policy import (
@@ -221,7 +224,7 @@ def register() -> None:
                         # A one-row Series must stay a column. Polars would
                         # broadcast it if it were wrapped in a literal expression.
                         kept[key] = _RowValues(_to_plain_list(value))
-                    elif key == "hints" and isinstance(value, dict) and not path:
+                    elif not path and key in NAMED_VALUES and isinstance(value, dict):
                         kept[key] = capture(value, key)
                     else:
                         kept[key] = value
@@ -246,10 +249,10 @@ def register() -> None:
                         )
                     values = series.struct.field(names[0])
                     batch_context = dict(context)
-                    if "hints" in batch_context:
-                        batch_context["hints"] = dict(batch_context["hints"])
+                    for outer in {path[0] for path in fields if len(path) > 1}:
+                        batch_context[outer] = dict(batch_context[outer])
                     for (*path, key), name in fields.items():
-                        entries = batch_context["hints"] if path else batch_context
+                        entries = batch_context[path[0]] if path else batch_context
                         entries[key] = series.struct.field(name)
 
                 with warnings_at(site), _errors_for_polars():

@@ -3,7 +3,7 @@
 Resolve against your own entities and attach external data to an existing resolver —
 using `Resolver.from_records` and `Resolver.augment`.
 
-Use [a recipe with named inputs](rebuild-a-resolver.md#rebind-named-tables) when you need to save the build settings and rebind tables. Named inputs check all declared columns and IDs. Direct calls to `Resolver.from_records()` warn when an explicit alias column is missing or a declared ID is missing or null, and keep the existing behavior during migration.
+Use [a recipe with named inputs](rebuild-a-resolver.md#rebind-named-tables) when you need to save the build settings and rebind tables. Named inputs check all declared columns and IDs. `Resolver.from_records()` and `augment()` raise `ValueError` when the data lacks a column that you name. A row with a blank `id` in `from_records()` gives a `ResolvekitWarning` and gets its position as the ID.
 
 To search your records and the bundled countries or organizations with one resolver, [list both in a recipe](rebuild-a-resolver.md#combine-sources).
 
@@ -117,7 +117,7 @@ Numbers, legal forms such as "Ltd", and words such as "the" and "group" do not c
 | `id` | Column to use as the entity-ID seed; sequential ints if omitted. Give it if you save IDs, because a new or moved row changes the numbers | No |
 | `codes` | List of column names to expose as code systems, or a `{"system": "column"}` dict | No |
 | `aliases` | Column or list of columns holding extra resolvable aliases | No |
-| `attrs` | Columns to attach as attributes; `"rest"` keeps all unlisted columns (default drops them) | No |
+| `attrs` | Columns to attach as attributes; `"rest"` keeps all unlisted columns (default drops them). [Filter by them](refine-resolution-with-context.md#filter-by-attributes) with `context={"attributes": {column: value}}`, also for a column of countries | No |
 | `entity_type` | Column name to read the type from each row, or a literal string to stamp on every entity. Defaults to `domain`, also for a row with a blank cell in the column. A blank string raises `ValueError` | No |
 | `valid_from` | Column of the first day on which a record is valid. See [Records with dates](#records-with-dates) | No |
 | `valid_until` | Column of the first day on which a record is no longer valid | No |

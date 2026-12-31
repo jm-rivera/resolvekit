@@ -57,7 +57,8 @@ class OrgExactCodeSource(CandidateSource):
         # Catch-all fallback when prioritized lookups miss
         if not evidence:
             hits = (
-                [
+                _user_codes_as_typed(ctx)
+                or [
                     hit
                     for hit in ctx.store.lookup_code_any(text)
                     if _matches_bare_text(*hit, ctx)
@@ -80,6 +81,22 @@ class OrgExactCodeSource(CandidateSource):
         )
 
         return evidence
+
+
+def _user_codes_as_typed(ctx: GenerationContext) -> list[tuple[str, str]]:
+    """Return the owners of a text with punctuation as a code in the caller's data.
+
+    Each comes with its code system. Codes are stored with their punctuation, which
+    the normalized text loses: "1.1" would find the code "11".
+    """
+    typed = " ".join(ctx.query.raw_text.casefold().split())
+    if typed == ctx.text_norm:
+        return []
+    return [
+        (entity_id, system)
+        for entity_id, system in ctx.store.lookup_code_any(typed)
+        if entity_id in ctx.store.lookup_user_code(system, typed)
+    ]
 
 
 def _matches_bare_text(entity_id: str, system: str, ctx: GenerationContext) -> bool:

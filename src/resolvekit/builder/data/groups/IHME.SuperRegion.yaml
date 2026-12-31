@@ -121,6 +121,7 @@ groups:
   - {iso3: VIR}
 - id: groups/IHME.SuperRegion.NAFME
   name: North Africa and Middle East
+  shared_names: [North Africa and Middle East]
   members:
   - {iso3: AFG}
   - {iso3: ARE}
@@ -145,6 +146,7 @@ groups:
   - {iso3: YEM}
 - id: groups/IHME.SuperRegion.SAS
   name: South Asia
+  shared_names: [South Asia]
   members:
   - {iso3: BGD}
   - {iso3: BTN}

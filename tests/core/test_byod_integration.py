@@ -357,6 +357,14 @@ class TestAugmentColumnsRename:
             # An empty table has no columns to compare with.
             base.augment([], link_on=["iso3"], **options).close()
 
+    @pytest.mark.parametrize(
+        "options", [{"id": "gone"}, {"aliases": "gone"}, {"aliases": ["name", "gone"]}]
+    )
+    def test_missing_column_raises_without_a_base(self, options) -> None:
+        with pytest.raises(ValueError, match="'gone' not found"):
+            Resolver.from_records([{"name": "France"}], name="name", **options)
+        Resolver.from_records([], name="name", warm=False, **options).close()
+
 
 class TestFromRecordsGeoDomain:
     def test_resolve_by_name(self) -> None:

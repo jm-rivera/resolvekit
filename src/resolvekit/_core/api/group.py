@@ -236,8 +236,7 @@ class Group:
         "Africa unspecified", or is a country that the list leaves out although another
         definition of the group has it, such as Kosovo in the UN's Europe. It also
         names the values that were read by correcting their spelling, and the
-        publisher's codes that are codes of another member too, such as the World
-        Bank's "CHI".
+        publisher's codes that are codes of another member too in your own data.
 
         Args:
             values: One value, or a column of them in any shape that ``bulk()`` takes.

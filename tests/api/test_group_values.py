@@ -31,6 +31,7 @@ from resolvekit._core.api import group_columns, group_values, groups
 from resolvekit._core.groups import catalogue, lookup
 from resolvekit._core.module_registry import get_module_path
 from resolvekit._core.store import sqlite as sqlite_store
+from resolvekit._core.util.pandas_text import text_dtype
 from resolvekit.capabilities import (
     DefaultMatching,
     ForDomain,
@@ -294,7 +295,7 @@ def test_columns_keep_their_type_index_and_name(geo):
     )
     pd.testing.assert_series_equal(
         geo.group_of(column, source=INCOME, as_of=as_of),
-        pd.Series(labels, index=column.index, name="place", dtype=object),
+        pd.Series(labels, index=column.index, name="place", dtype=text_dtype()),
     )
     assert column[africa.contains(column)].tolist() == ["Kenya", "Kenya"]
     assert africa.contains(pd.Series(["Kenya"], dtype="category")).dtype == bool
@@ -517,24 +518,32 @@ def test_a_code_that_the_world_bank_reused(geo):
 
 def test_a_code_of_the_world_bank_that_chile_has_too(geo):
     """The Bank's CHI is the Channel Islands. The Olympic code is Chile's."""
-    assert geo.resolve_id("CHI") == "country/CHL"
-    source = "World Bank regions"
-    with pytest.warns(UserWarning) as caught:
-        found = geo.group_of(["CHI", "CHL", "CHI"], source=source)
-    assert found == [
+    source, codes = "World Bank regions", ["CHI", "CHL", "CHI"]
+    expected = [
         "Europe & Central Asia",
         "Latin America & Caribbean",
         "Europe & Central Asia",
     ]
-    message = _message(caught)
-    assert "2 rows" in message
-    assert "Channel Islands" in message
-    assert "Chile" in message
+    past = {"source": INCOME, "as_of": "2005-07-01"}
+    with warnings.catch_warnings(action="error"):
+        assert geo.group_of(codes, source=source) == expected
+        assert geo.group("High income", **past).contains(codes) == [True, False, True]
 
-    old = geo.group("High income", source=INCOME, as_of="2005-07-01")
-    with pytest.warns(UserWarning) as caught:
-        assert old.contains(["CHI", "CHL"]) == [True, False]
-    assert "Chile" in _message(caught)
+    # In the caller's own data the code can name Chile too.
+    rows = [{"iso3": "CHL", "alias": "CHI"}]
+    with geo.augment(rows, link_on=["iso3"], add_aliases="alias") as own:
+        with pytest.warns(UserWarning) as caught:
+            assert own.group_of(codes, source=source) == expected
+        message = _message(caught)
+        assert "2 rows" in message
+        assert "Channel Islands" in message
+        assert "Chile" in message
+        with pytest.warns(UserWarning) as caught:
+            assert own.group("High income", **past).contains(["CHI", "CHL"]) == [
+                True,
+                False,
+            ]
+        assert "Chile" in _message(caught)
 
 
 def test_a_former_member_is_no_line_of_another_list(small):
@@ -919,6 +928,8 @@ def test_every_shape_gives_the_same_answers_and_warning(geo, monkeypatch, chunk)
     def ask(call) -> tuple[list[Any], str]:
         with pytest.warns(UserWarning) as caught:
             answers = call()
+        if isinstance(answers, pd.Series):
+            answers = answers.astype(object).where(answers.notna(), None)
         return list(answers), str(caught.pop(UserWarning).message)
 
     for group in map(geo.group, ("EU", "Europe", "Upper middle income")):
@@ -968,7 +979,8 @@ def test_a_number_and_its_text_are_one_country(geo):
         found = geo.group_of(
             column, source=INCOME, as_of=["2024-01-01"] * 3, from_system="iso_numeric"
         )
-    assert found.tolist() == [None, None, LOWER]
+    assert found.isna().tolist() == [True, True, False]
+    assert found.iloc[2] == LOWER
 
 
 def test_a_category_without_rows_is_not_read(geo, matched):

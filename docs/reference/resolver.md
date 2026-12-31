@@ -130,6 +130,48 @@ See [Rebuild a resolver from a recipe](../how-to/rebuild-a-resolver.md) for vers
 
 ---
 
+### `Resolver.from_records(data, *, domain="custom", namespace=None, name, id=None, aliases=None, codes=None, attrs=None, entity_type=None, valid_from=None, valid_until=None, cache=True, warm=True, capabilities=UNSET, **resolver_kwargs)` { #resolverfrom_records }
+
+Builds a resolver from a table of your own. Each row becomes one entity with the ID `<namespace>/<id>`. [How to bring your own data](../how-to/bring-your-own-data.md) has the steps.
+
+**Parameters**
+
+- **`data`**: A list of dicts, a dict from ID to record, the path of a CSV, JSON or JSONL file, or a pandas or Polars DataFrame. Required.
+- **`domain`** (`str`, default: `"custom"`): Name of the domain. `"geo"` and `"org"` use the matching rules of those domains, and any other name the generic rules.
+- **`namespace`** (`str | None`, default: `None`): Prefix of the entity IDs. `None` uses `domain`.
+- **`name`** (`str | list[str]`): Column of the canonical name, or a list of columns. Required.
+- **`id`** (`str | None`, default: `None`): Column of the IDs. With `None`, the keys of a dict are the IDs, and other records are numbered in order.
+- **`aliases`** (`str | list[str] | None`, default: `None`): Columns of other names. A cell can hold a list.
+- **`codes`** (`list[str] | dict[str, str] | None`, default: `None`): Columns of codes. A list uses the column names as code systems. A dict maps each system to its column.
+- **`attrs`** (`list[str] | "rest" | None`, default: `None`): Columns to keep as attributes. `"rest"` keeps every column that no other argument names. `None` leaves these columns out.
+- **`entity_type`** (`str | Column | EntityType | None`, default: `None`): Column of the types, or one type for every row. `None` uses `domain`.
+- **`valid_from`**, **`valid_until`** (`str | None`, default: `None`): Columns of the first day on which a record is valid, and of the first day on which it no longer is. Lookups with `as_of` use them.
+- **`cache`** (`bool`, default: `True`): Keep the built data on disk, and use it again for the same input.
+- **`warm`**, **`capabilities`** and `**resolver_kwargs`: The [shared options](#shared-options).
+
+**Returns** a `Resolver`.
+
+**Raises**
+
+- **`RecordsError`**: When a record has no name, a repeated ID, a value that cannot be stored, or dates in the wrong order. The error lists all of them.
+- **`ValueError`**: When the data lacks a column that an argument names, `domain` or `namespace` has a character that is not allowed, or a code or attribute has the name of a built-in output.
+
+**Example**
+
+```python
+from resolvekit import Resolver
+
+r = Resolver.from_records(
+    [{"id": "w1", "label": "Widget", "sku": "abc"},
+     {"id": "w2", "label": "Gadget", "sku": "xyz"}],
+    name="label", id="id", codes=["sku"],
+)
+r.resolve_id("Widget")          # "custom/w1"
+r.resolve("Gadget", to="sku")   # "xyz"
+```
+
+---
+
 ### Resolver inspection and replay
 
 | Method or property | Purpose |
@@ -139,7 +181,7 @@ See [Rebuild a resolver from a recipe](../how-to/rebuild-a-resolver.md) for vers
 | `resolver.variant(capabilities=...)` | Independently open the same catalogue with a replacement capability selection. |
 | `resolver.fingerprint()` | Verify and identify the effective catalogue and plan. A capability of your own needs a `version`. |
 | `resolver.snapshot()` | Retain verified data and options for independent opens or export. |
-| `Resolver.from_bundle(path, *, strict=False, capability_types=())` | Open an exported snapshot bundle. `strict=True` refuses a different runtime. `capability_types` supplies the classes of your own capabilities. |
+| `Resolver.from_bundle(path, *, strict=False, capability_types=())` | Open an exported snapshot bundle, which must stay in place for later calls of `fingerprint()`, `snapshot()`, `augment()` and `variant()`. `strict=True` refuses a different runtime. `capability_types` supplies the classes of your own capabilities. |
 
 See [Configure matching](../how-to/configure-matching.md) and [Deploy a verified resolver](../how-to/deploy-a-resolver.md).
 
@@ -155,6 +197,10 @@ The four data-loading constructors accept these keyword arguments. With `from_sp
 | `capabilities` | `Sequence[Capability]` | Pack defaults | Select matching and decision behavior. See [Configure matching](../how-to/configure-matching.md). |
 | `default_timeout` | `float | None` | `None` | Default per-call timeout in seconds. `None` means no limit. Zero, negative, infinite and NaN values raise `ValueError` when the resolver is built. `bulk()` applies it to each row, and `snap()` to each candidate label. `entity()`, `parse()` and `parse_bulk()` do not use it. |
 | `sentinel_blocklist` | `SentinelBlocklist | None` | `DEFAULT_BLOCKLIST` | Junk-input blocklist. `None` disables it. |
+| `max_query_length` | `int` | `1000` | Longer inputs are cut to this number of characters. |
+| `normalizer` | `TextNormalizer | None` | `None` | Text transform of your own, which runs before the normalization of each pack. |
+| `sqlite_tuning` | `SQLiteTuning | None` | `None` | Connections and memory for each data file. `None` uses `SQLiteTuning(pool_size=2, cache_size_mb=8, mmap_size_mb=128)`. |
+| `trace` | `bool | TraceSink` | `False` | A [`TraceSink`](api.md#other-classes) that receives the events of the matching pipeline. To read the events, pass a sink of your own or `LoggingTraceSink()`. |
 | `warm` | `bool` | `True` | Start a background daemon thread during construction that pre-builds all lazily-constructed indexes (the SymSpell typo index and the lists of accented place and organization names). `False` keeps construction fully lazy; the index builds on the first query that reaches the fuzzy tier. See [`Resolver.warm()`](#resolverwarm). |
 
 !!! info "Threads and the cache"
@@ -162,7 +208,7 @@ The four data-loading constructors accept these keyword arguments. With `from_sp
 
 **Threshold** — `resolver.profile` shows the score from which each pack accepts a match. A `NO_MATCH` result caused by a score below the threshold still carries `result.score` equal to the top candidate's calibrated score. This lets you distinguish a near-miss (`score=0.66`) from a true no-candidate (`score=None`).
 
-**`sentinel_blocklist`** — Inputs like `"unknown"`, `"n/a"`, and `"null"` return `NO_MATCH` without running the pipeline. Only a [`Capability`](api.md#capability) with `overrides_stored` can answer for them. Extend the defaults:
+**`sentinel_blocklist`** — Inputs like `"unknown"`, `"n/a"`, and `"null"` return `NO_MATCH` without running the pipeline. Only a record of your own with one of the default texts as its name, or a [`Capability`](api.md#capability) with `overrides_stored`, can answer for them. Extend the defaults:
 
 ```python
 from resolvekit import SentinelBlocklist
@@ -326,14 +372,14 @@ Use this when a missing match should be treated as a pipeline error rather than 
 
 ### `bulk(values, *, to=None, domain=None, context=None, from_system=None, on_no_match="warn", on_ambiguous="warn", on_no_value="warn", on_error="raise", fill_value=None, min_tier=None, prefer_types=UNSET, timeout=None)`
 
-Resolves a collection of values. With `to=`, one `ResolvekitWarning` counts the rows without a value by cause, and names the texts that were read by correcting the spelling. In each policy, `"warn"` gives `None` and counts the row, and `"null"` gives `None` without counting it. Empty inputs, and texts that [`Corrections`](api.md#corrections) ignores, are never counted.
+Resolves a collection of values. With `to=`, one `ResolvekitWarning` counts the rows without a value by cause, and names the texts that were read by correcting the spelling. In each policy, `"warn"` gives `None` and counts the row, and `"null"` gives `None` without counting it. In a pandas column of text, `None` is NaN, or `pandas.NA` before pandas 3. Empty inputs, and texts that [`Corrections`](api.md#corrections) ignores, are never counted.
 
 **Parameters**
 
 - **`values`** — Input collection: `pd.Series`, `pl.Series`, `numpy.ndarray`, `list`, or `tuple`. Required.
 - **`to`** — Output of each row. `None` (default) returns a `BulkResult`. A scalar code or attribute name returns the native shape directly, and so does a list of names, which is a fallback chain.
 - **`domain`** — Optional domain filter.
-- **`context`** (`ResolutionContext | dict | None`) — Resolution hints, broadcast to every row. Dict shorthand keys: `country` (ISO alpha-2/alpha-3 or a country name), `entity_types`, `parent_ids`, `attributes`, `as_of`, `hints`. A dict value that is a `pd.Series`, `pl.Series` or NumPy array has one value for each row, by position. If it is a `pd.Series` with another index than the values, it raises `ValueError`. A list is one value for every row, and raises `ValueError` for a key that takes one value. Each distinct parent and entity type is checked once for a call. A parent name that several groups share raises `AmbiguousGroupError` in any row, whatever `on_error` is, and a parent or type that nothing loaded has gives a `ResolvekitWarning`. Unknown keys, and keys that none of the searched domains can apply, raise `UnknownContextKeyError`, whatever `on_error` is.
+- **`context`** (`ResolutionContext | dict | None`) — Resolution hints, broadcast to every row. Dict shorthand keys: `country` (ISO alpha-2/alpha-3 or a country name), `entity_types`, `parent_ids`, `attributes`, `as_of`, `hints`. A dict value that is a `pd.Series`, `pl.Series` or NumPy array has one value for each row, by position. If it is a `pd.Series` with another index than the values, it raises `ValueError`. A column can also be a value inside `attributes` or `hints`. A list is one value for every row, and raises `ValueError` for a key that takes one value. A blank text or a missing value in a column gives its row no value for that key. The context of a row whose own text is blank is not read. A text in a `country` column that names no country, or several, raises `ValueError` with the position of the first such row, or follows `on_error`. Each distinct parent and entity type is checked once for a call. A parent name that several groups share raises `AmbiguousGroupError` in any row, whatever `on_error` is, and a parent or type that nothing loaded has gives a `ResolvekitWarning`. Unknown keys, and keys that none of the searched domains can apply, raise `UnknownContextKeyError`, whatever `on_error` is.
 - **`from_system`** — Force code-system interpretation for all inputs.
 - **`on_no_match`** (`"warn" | "null" | "raise"`, default: `"warn"`) — A row without a match. `"raise"` raises `ResolutionError`.
 - **`on_ambiguous`** (`"warn" | "null" | "raise" | "best"`, default: `"warn"`) — A row that could mean several entities. `"raise"` raises `AmbiguousResolutionError`. `"best"` requires a ranked candidate and raises for an unranked exact-code tie. `BulkResult.source` retains the raw ambiguity for review.
@@ -343,7 +389,7 @@ Resolves a collection of values. With `to=`, one `ResolvekitWarning` counts the 
 - **`min_tier`**, **`prefer_types`** — Same as `resolve()`, applied to every row before `on_ambiguous`. A row below `min_tier` follows `on_no_match`.
 - **`timeout`** (`float | None`, default: `None`) — Soft time budget in seconds, shared by all rows. Must be positive if set. Rows not reached in time are errors with the reason `timeout` and follow `on_error`, so the default raises `ResolutionTimeoutError`. Rows finished in time, and repeats of them, are kept. Your own capabilities can be asked about all rows first, so if the budget ends during those calls no row is matched. `None` gives each row the resolver's `default_timeout`, if set.
 
-**Returns** — Native shape (e.g. `pd.Series`) when `to=` is given; `BulkResult` otherwise.
+**Returns** — Native shape (e.g. `pd.Series`) when `to=` is given; `BulkResult` otherwise. A pandas column of text has the [text dtype](api.md#bulk) of your pandas version, whatever its values.
 
 Identical inputs are deduplicated automatically — each unique value is resolved once.
 
@@ -352,7 +398,7 @@ Identical inputs are deduplicated automatically — each unique value is resolve
 ```python
 import pandas as pd
 
-# pd.Series(["DEU", "FRA", "NGA", None])
+# pd.Series(["DEU", "FRA", "NGA", nan])
 r.bulk(
     pd.Series(["Germany", "France", "Nigeria", "zzznotacountry"]),
     to="iso3",
@@ -371,7 +417,7 @@ A candidate that equals the query is the answer, also when it names no entity ("
 
 - **`query`** (`str`) — The string to match. Required.
 - **`candidates`** (`list[str]`) — Entity IDs or free-text labels to match against. Required.
-- **`max_distance`** (`float`, default: `0.5`) — Score floor. Results below this return `None`. Up to `0.5`, an inexact match is accepted when the query equals one of the candidate's own names. The query may be another form of that name, as in `resolve()`: "N Korea" is North Korea. Otherwise it is rejected when the query names an entity outside `candidates` or is misspelt and closer to the name of one, when it has another number or point of the compass, when it has a word that the name of a record of your own lacks, or when it neither resembles the candidate's name nor leads to it in an unrestricted search. Text of fewer than four letters resembles no name, and misspelt text leads to a candidate only with a score of 0.7 or more. Pass a larger value to accept a looser match, such as one shared word.
+- **`max_distance`** (`float`, default: `0.5`) — How loose the match may be, from 0 to 1. A match needs a score of at least `1 - max_distance`, so a larger value accepts looser matches. Up to `0.5`, an inexact match is accepted when the query equals one of the candidate's own names. The query may be another form of that name, as in `resolve()`: "N Korea" is North Korea. Otherwise it is rejected when the query names an entity outside `candidates` or is misspelt and closer to the name of one, when it has another number or point of the compass, when it has a word that the name of a record of your own lacks, or when it neither resembles the candidate's name nor leads to it in an unrestricted search. Text of fewer than four letters resembles no name, and misspelt text leads to a candidate only with a score of 0.7 or more. Pass a larger value to accept a looser match, such as one shared word.
 - **`to`** — Optional output of the matched entity (same semantics as `resolve()`). Omit it for the candidate. For the entity ID, pass `EntityRecord` and read `entity_id`.
 - **`domain`**, **`context`** — Optional filters.
 - **`timeout`** (`float | None`, default: `None`) — Time budget in seconds for the whole call, including the candidate labels and the context. Must be positive if set. `None` gives each label, and a country name in `context`, the resolver's `default_timeout`, if set. The search itself then has no limit.
@@ -397,6 +443,98 @@ r.snap(
 
 !!! warning "Heads up"
     `snap` matches the query against each candidate by resolving both sides, unless one equals the query. Entity IDs (`"country/DEU"`) work reliably. Free-text labels work when they resolve without ambiguity. When a query names an entity that only an ambiguous label can mean, the answer is `None`.
+
+---
+
+### `parse(text, *, domain=None, context=None, to=None, min_score=None, include_nil=False, correct_spelling=False, timeout=None)` { #resolverparse }
+
+Finds the names and codes in a text and links each one to an entity. [`rk.parse`](api.md#parse) is the same call on the active resolver.
+
+**Parameters**
+
+- **`text`** (`str | int | float | None`): The text to scan. A missing value has no mentions. Required.
+- **`domain`** (`str | list[str] | None`, default: `None`): Domains to search, as in `resolve()`.
+- **`context`** (`ResolutionContext | dict | None`, default: `None`): Resolution hints, applied to every mention.
+- **`to`** (`str | list[str] | None`, default: `None`): Output of each linked entity, stored in `ParsedEntity.output`.
+- **`min_score`** (`float | None`, default: `None`): Lowest score to accept, from 0 to 1. `None` uses the threshold of each pack.
+- **`include_nil`** (`bool`, default: `False`): Also return mentions below the threshold, with the status `no_match`.
+- **`correct_spelling`** (`bool`, default: `False`): Also find [misspelt country names](../how-to/extract-entities-from-text.md#find-misspelt-country-names).
+- **`timeout`** (`float | None`, default: `None`): Time budget in seconds. Mentions linked in time are kept, and [`timed_out`](api.md#parseresult) is set. `None` means no limit, whatever `default_timeout` is.
+
+**Returns** a [`ParseResult`](api.md#parseresult), with the mentions in the order of the text.
+
+**Raises** `TypeError` when `text` is neither text nor a number, `ValueError` when `min_score` is not between 0 and 1, and `UnknownDomainError` when a domain is not loaded.
+
+**Example**
+
+```python
+[(m.surface, m.output) for m in r.parse("Travel from France to Brazil", to="iso3")]
+# [('France', 'FRA'), ('Brazil', 'BRA')]
+```
+
+---
+
+### `parse_bulk(values, *, domain=None, context=None, to=None, min_score=None, include_nil=False, correct_spelling=False, timeout=None)` { #resolverparse_bulk }
+
+Applies `parse()` to every row of a column. [`rk.parse_bulk`](api.md#parse-bulk) is the same call on the active resolver.
+
+**Parameters**
+
+- **`values`**: A list, tuple, `pd.Series`, `pl.Series` or `numpy.ndarray` of texts. Required.
+- **`timeout`** (`float | None`, default: `None`): Time budget in seconds, shared by all rows. Later rows may be missing when it runs out.
+- The other parameters are those of [`parse()`](#resolverparse), and apply to every row.
+
+**Returns** one [`ParseResult`](api.md#parseresult) for all rows. `row_idx` of each mention is the position of its row, counted from 0.
+
+**Raises** the errors of `parse()`, and `TypeError` when `values` is not one of the types above or a cell is neither text nor a number.
+
+**Example**
+
+```python
+[(m.row_idx, m.output) for m in r.parse_bulk(["Kenya and Peru", "Japan"], to="iso3")]
+# [(0, 'KEN'), (0, 'PER'), (1, 'JPN')]
+```
+
+---
+
+### `augment(data, *, link_on, columns=None, add_codes=None, add_aliases=None, add_attrs=None, valid_from=None, valid_until=None, on_miss="skip", namespace=None, return_report=False, cache=True)` { #resolveraugment }
+
+Adds codes, names or attributes to the entities of this resolver, and returns a new resolver that has them. This resolver does not change. [How to bring your own data](../how-to/bring-your-own-data.md) has the steps.
+
+**Parameters**
+
+- **`data`**: Records, in any form that [`from_records()`](#resolverfrom_records) takes. Required.
+- **`link_on`** (`list[str]`): What finds the entity of each row, in the order to try: code systems of this resolver, or `"name"` for its exact names. Required.
+- **`columns`** (`dict[str, str] | None`, default: `None`): The column to read for `"name"`, `"id"` or a code system, if it has another name.
+- **`add_codes`** (`list[str] | dict[str, str] | None`, default: `None`): Code columns to add. A dict maps each system to its column.
+- **`add_aliases`** (`str | list[str] | None`, default: `None`): Columns of names to add.
+- **`add_attrs`** (`list[str] | "rest" | None`, default: `None`): Attribute columns to add, or `"rest"` for every column that no other argument names.
+- **`valid_from`**, **`valid_until`** (`str | None`, default: `None`): Columns of the dates of new entities. They do not change the dates of a loaded entity.
+- **`on_miss`** (`"skip" | "mint" | "error"`, default: `"skip"`): What to do with a row that finds no entity. `"skip"` leaves it out, `"mint"` creates an entity, and `"error"` raises `RecordsError`.
+- **`namespace`** (`str | None`, default: `None`): Prefix of the IDs of new entities. `None` uses the domain.
+- **`return_report`** (`bool`, default: `False`): Return an [`AugmentResult`](api.md#augmentresult), which has the new resolver and the number of rows that were linked, created, skipped and ambiguous.
+- **`cache`** (`bool`, default: `True`): Keep the built data on disk, and use it again for the same input.
+
+**Returns** a `Resolver`, or an `AugmentResult` with `return_report=True`.
+
+**Warns** with a `ResolvekitWarning` when no row was linked or added, when the table has no column for an entry of `link_on`, or when rows with dates link to a loaded entity.
+
+**Raises**
+
+- **`RecordsError`**: When a record cannot be used, or finds no entity with `on_miss="error"`. The error lists all of them.
+- **`ValueError`**: When `link_on` is empty or names an unknown system, the data lacks a column that an argument names, or the resolver has several domains and the data does not say which one to extend.
+
+**Example**
+
+```python
+base = Resolver.from_modules(module_ids=["geo.countries"])
+extended = base.augment(
+    [{"iso3": "KEN", "desk": "Nairobi"}],
+    link_on=["iso3"],
+    add_attrs=["desk"],
+)
+extended.entity("Kenya").attributes["desk"]   # "Nairobi"
+```
 
 ---
 
@@ -457,9 +595,9 @@ r = Resolver.lite()
 # Prefix match, ranked best-first:
 for s in r.suggest("unit", top_k=3):
     print(s.canonical_name, s.entity_id, s.match_class.value)
-# United States   country/USA   exact_prefix
-# Mexico          country/MEX   exact_prefix
-# United Kingdom  country/GBR   exact_prefix
+# United States         country/USA   exact_prefix
+# United Kingdom        country/GBR   exact_prefix
+# United Arab Emirates  country/ARE   exact_prefix
 
 # Typo-tolerant under fuzzy="auto":
 for s in r.suggest("germny", top_k=2):
@@ -471,8 +609,8 @@ for s in r.suggest("germny", top_k=2):
 for s in r.suggest("united", top_k=3, entity_type="geo.country", to="iso3"):
     print(s.display, s.highlight_ranges)
 # USA   []
-# MEX   []
 # GBR   []
+# ARE   []
 ```
 
 !!! note

@@ -23,6 +23,7 @@ if TYPE_CHECKING:
         CatalogueSelection,
         SharedDirectory,
     )
+    from resolvekit._core.datapack import CompositionCache
 
 
 def open_catalogue(
@@ -32,7 +33,7 @@ def open_catalogue(
     paths: list[Path],
     domains: Sequence[str],
     directories: Sequence[SharedDirectory],
-    cache: Path | None,
+    cache: CompositionCache | None,
     original: CatalogueSelection | None = None,
     expected_id: str | None = None,
     ids_follow_rows: bool = False,
@@ -40,7 +41,7 @@ def open_catalogue(
     """Verify before transferring ownership or starting background work.
 
     Live peers preserve file generations. Retained opens also require the
-    expected identity. An imported bundle has already verified its private copy.
+    expected identity. The caller has verified the files of an imported bundle.
     """
     if original is not None:
         original.assert_unchanged()

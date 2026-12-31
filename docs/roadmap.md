@@ -10,7 +10,7 @@ Resolution and lookup:
 
 - `resolve()` / `resolve_id()` — scalar resolution returning a result or a pivoted value.
 - `bulk()` — vectorized batch resolution over list, pandas Series, polars Series, ndarray, or dict, with deduplication and per-row error/ambiguity policies.
-- `snap()` — closest match against a caller-supplied candidate list with a score floor.
+- `snap()` — closest match against a caller-supplied candidate list, with a limit on how loose the match may be.
 - `entity()` — direct lookup by free text, entity ID, or explicit code in any loaded code system.
 - `parse()` / `parse_bulk()` — entity-mention extraction from free text via a dictionary pass, with offsets and per-span resolution.
 - `suggest()` — typo-tolerant typeahead returning ranked suggestions with match class and highlight ranges; fuzzy mode auto-enables on the bundled tiers.
@@ -24,7 +24,7 @@ Entity data:
 Codes and output:
 
 - 50+ country code systems per entity, including ISO 3166-1 alpha-2/alpha-3/numeric, M49, FIPS 10-4, Wikidata QID, DCID, IOC, ITU, UN numeric, and 40+ national-library authority IDs.
-- Output pivot grammar: `name`, `name:fr`, `name:zh:Hant`, plus computed properties iso2/iso3/numeric/name/flag/continent/aliases.
+- Output pivot grammar: `name`, `name:fr`, plus computed properties iso2/iso3/numeric/name/flag/continent/aliases.
 - `to()` binds an output to a view, with a fallback chain and on-missing policy.
 - Bundled country names in 11 languages: en, fr, es, de, ru, ja, it, pt, zh, ar, sw. Names of organizations and groups in English, French and Spanish, and for many in English alone.
 
@@ -46,7 +46,7 @@ Engineering surface:
 - Accessors of pandas and Polars Series and DataFrames and of Polars expressions (`resolvekit[pandas]`, `resolvekit[polars]`).
 - `ResolutionResult.explain()` resolution scorecard; resolver `diagnostics` namespace (inspect/search/cache).
 - `Capability` in `resolvekit.capabilities` is the supported way to add your own matching. [Stability](reference/stability.md) lists what can change in a release.
-- Accuracy (offline, leading all compared offline tools): geo_countries_en 0.793, geo_admin 0.935, geo_cities 0.858, geo_countries_multilingual 0.632. Wheel ~9.5 MB; `Resolver.lite()` country-only path ~50–100 MB RSS.
+- Accuracy (offline, leading all compared offline tools): geo_countries_en 0.793, geo_admin 0.935, geo_cities 0.858, geo_countries_multilingual 0.632. Wheel ~3.3 MB; `Resolver.lite()` country-only path ~50–100 MB RSS.
 
 ## Next (1.x)
 

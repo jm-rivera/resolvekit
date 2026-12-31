@@ -116,6 +116,10 @@ class SQLiteSnapshot:
         return self.generation, self.ctime_ns
 
     @property
+    def size_bytes(self) -> int:
+        return self.generation[2]
+
+    @property
     def uri(self) -> str:
         return self.path.as_uri() + "?mode=ro&immutable=1"
 

@@ -94,7 +94,9 @@ rk.download("geo.cities")
 resolver = Resolver.from_modules(module_ids=["geo.countries", "geo.cities"])
 ```
 
-`bulk(to=...)` still gives `None` for a row without a value, and now also warns once. The warning counts those rows and lists the spelling corrections and the texts read as codes. To accept a cause without the warning, set its policy to `"null"`, for example `on_no_match="null"`.
+`bulk(to=...)` still gives a missing value for a row without a value, and now also warns once. The warning counts those rows and lists the spelling corrections and the texts read as codes. To accept a cause without the warning, set its policy to `"null"`, for example `on_no_match="null"`.
+
+In pandas, the columns of text from `bulk(to=...)`, `BulkResult.to()`, `add_columns()`, `unnest()` and `group_of()` have the dtype `str`, or `string` before pandas 3. They had the dtype `object`. A missing value is now NaN or `pandas.NA`, where it was `None`. Replace `value is None` with `pd.isna(value)`. Replace `if code:` with `if pd.notna(code):`, because `if code:` is true for NaN and raises `TypeError` for `pandas.NA`. For the old column, use `column.astype(object).where(column.notna(), None)`.
 
 `resolve(to=...)`, `resolve_id()`, `require_id()` and `snap()` still give the same values, and now warn when the text was read by correcting its spelling, such as "Germny" for Germany.
 
@@ -164,6 +166,8 @@ These lists have other members:
 | `resolver.data_version_summary()` | `resolver.info.data_version`, which is `None` without loaded modules |
 | `entity(iso3="FRA")`, `entity(wikidata="Q142")` | `entity("FRA", from_system="iso3")`, `entity("Q142", from_system="wikidata")` |
 | `entity(alpha_2=...)`, `entity(alpha_3=...)`, `entity(numeric=...)` | `from_system="iso2"`, `"iso3"` or `"iso_numeric"` |
+| `entity.attribute("prominence")` | `entity.prominence` |
+| `entity.attribute()` with `"source"`, `"source_class_family"` or `"raw_entity_type"` | Leave it out. The data no longer has these attributes, so it gives `None` |
 | The modules `org.providers` and `org.lenders` | `org.institutions` |
 | The types `org.development_finance_provider` and `org.lending_entity` in `context=` or `entity_type=` | `org.institution` |
 | `Resolver.from_modules(domains=...)` | `module_ids=` with only the modules that you want |
@@ -208,8 +212,9 @@ These lists have other members:
 - A list, a dict, bytes or an infinite number in an ID, name, code or type column raises `RecordsError`. So does a dict, bytes or an infinite number in an alias column. Convert the value to text, or leave the column out.
 - A CSV row with more filled cells than the header raises `RecordsError`. Put quotation marks around a value that holds the separator.
 - A CSV file with a quotation mark that is out of place or never closed raises `ValueError`, and so does one with two columns of the same name. Write a quotation mark inside a value twice, and rename the column.
+- A JSON or JSONL file with an object that has a key twice raises `ValueError`. Only the last value of the key was read. Give each record its own ID, and each field its own name.
 - Spaces around an ID are left out, so `"F1"` and `"F1 "` are the same ID.
-- A column named in `attrs`, `add_attrs` or `add_aliases` must be in the data.
+- A column named in `id`, `aliases`, `attrs`, `add_attrs` or `add_aliases` must be in the data.
 - A code or attribute cannot have the name of a built-in output, such as `name` or `aliases`, and a code cannot be called `numeric`. Rename it, for example with `codes={"my_name": "name"}`. An attribute also cannot have the name of a code that is read from another column.
 
 `RecordsError` lists every record that cannot be used, so one run shows all of them.

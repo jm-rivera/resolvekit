@@ -479,12 +479,34 @@ def test_ordinary_word_links_only_in_the_stored_capitals(
         ("DE\u2013FR\u2013IT\nKenya. `KE` grew", ["DE", "FR", "IT", "Kenya"]),
         ("ＫＥ、ＵＧ、ＴＺ", ["ＫＥ", "ＵＧ", "ＴＺ"]),  # noqa: RUF001 - full-width text
         ("ＩＴ 部門, I\u00adT team", []),  # noqa: RUF001 - full-width text
+        ("GDP 45\nKEN TZA UGA\n61", ["KEN", "TZA", "UGA"]),
+        ("Members: KE TZ UG", ["KE", "TZ", "UG"]),
+        ("offices in KE TZ UGA today", ["UGA"]),
+        ("Trade between US UK EU and Japan", ["US", "UK", "EU", "Japan"]),
+        ("TRADE IN US AND EU", ["US", "EU"]),
+        ("NEITHER USA NOR CHN", ["USA"]),
+        ("SWE, NOR, ARE", ["SWE", "NOR", "ARE"]),
     ],
 )
 def test_a_code_of_two_letters_links_where_the_text_shows_a_code(
     default_resolver: Resolver, text: str, expected: list[str]
 ) -> None:
     assert [mention.surface for mention in default_resolver.parse(text)] == expected
+
+
+@pytest.mark.parametrize(
+    ("text", "codes"),
+    [
+        ("offices in KE TZ UG today", {"KE", "TZ", "UG"}),
+        ("TEAMS HR IT PR", {"HR", "IT", "PR"}),
+        ("FR DE IT ES", {"FR", "DE", "IT", "ES"}),
+    ],
+)
+def test_the_codes_of_a_row_that_do_not_link_are_dropped_spans(
+    default_resolver: Resolver, text: str, codes: set[str]
+) -> None:
+    dropped = default_resolver.parse(text).dropped_spans
+    assert {span.surface for span in dropped if span.surface.isupper()} == codes
 
 
 def test_a_code_in_a_list_is_read_as_a_code(default_resolver: Resolver) -> None:
@@ -505,13 +527,15 @@ def test_short_names_that_the_caller_added_link_in_a_sentence() -> None:
     with (
         Resolver.auto(domains=["geo"], warm=False) as geo,
         geo.augment(
-            [{"name": "Italy", "short": "IT"}],
+            [{"name": "Italy", "short": "IT"}, {"name": "Norway", "short": "NOR"}],
             link_on=["name"],
             add_aliases="short",
             cache=False,
         ) as own,
     ):
         assert [m.surface for m in own.parse("our IT team, our PR team")] == ["IT"]
+        row = own.parse("USA NOR CHN FRA")
+        assert [m.surface for m in row] == ["USA", "NOR", "CHN", "FRA"]
     # An added name of an agency is no common word either.
     with (
         Resolver.auto(domains=["org"], warm=False) as org,

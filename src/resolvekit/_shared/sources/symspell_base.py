@@ -395,7 +395,7 @@ class SymSpellSource(CandidateSource):
         files = self._dictionary_inputs(all_paths)
         for file in files:
             if file is not None:
-                file.assert_unchanged()
+                file.assert_readable_unchanged()
         fully_observed = all(raw in self._observed_dicts for raw in all_paths)
         partially_observed = bool(self._observed_dicts) and not fully_observed
         if partially_observed:
@@ -412,7 +412,7 @@ class SymSpellSource(CandidateSource):
             try:
                 for file in files:
                     if file is not None:
-                        file.assert_unchanged()
+                        file.assert_readable_unchanged()
             except BaseException:
                 self._sym_spell = None
                 raise
@@ -422,9 +422,9 @@ class SymSpellSource(CandidateSource):
         words: dict[str, int] = {}
         for file in files:
             if file is not None:
-                file.assert_unchanged()
-                self._load_dictionary_from_path(file.path, words)
-                file.assert_unchanged()
+                file.assert_readable_unchanged()
+                self._load_dictionary(file, words)
+                file.assert_readable_unchanged()
         index = self._new_index(symspell_class)
         index.load(words)
         index.source_files = None if partially_observed else files
@@ -587,7 +587,7 @@ class SymSpellSource(CandidateSource):
             )
             return False
 
-    def _load_dictionary_from_path(self, path: Path, words: dict[str, int]) -> None:
+    def _load_dictionary(self, file: ArtifactFile, words: dict[str, int]) -> None:
         """Add a dictionary file to *words*, auto-detecting separator.
 
         Supports:
@@ -595,11 +595,11 @@ class SymSpellSource(CandidateSource):
         - Space-separated: term frequency (last token is numeric)
         - Single column: term (uses frequency=1)
         """
-        with open(path, encoding="utf-8") as f:
+        with file.open_text() as f:
             first_line = f.readline()
 
         if "\t" in first_line:
-            with open(path, encoding="utf-8") as f:
+            with file.open_text() as f:
                 for number, line in enumerate(self._paced(f), 1):
                     fields = line.rstrip().split("\t")
                     if len(fields) < 2:
@@ -611,7 +611,7 @@ class SymSpellSource(CandidateSource):
                     if count is None or not -(2**63) <= count < 2**63:
                         if _symspell_warns_on_bad_counts():
                             warnings.warn(
-                                f"{path}:{number}: skipped, the count is not a"
+                                f"{file.path}:{number}: skipped, the count is not a"
                                 " 64-bit integer",
                                 ResolvekitWarning,
                                 stacklevel=2,
@@ -620,9 +620,9 @@ class SymSpellSource(CandidateSource):
                     _add_entry(words, fields[0], count)
         elif self._is_space_delimited_with_count(first_line):
             # Terms can hold spaces, as in "world bank 123".
-            self._load_space_delimited_dictionary(path, words)
+            self._load_space_delimited_dictionary(file, words)
         else:
-            with open(path, encoding="utf-8") as f:
+            with file.open_text() as f:
                 for line in self._paced(f):
                     term = line.strip()
                     if term:
@@ -646,10 +646,10 @@ class SymSpellSource(CandidateSource):
         return False
 
     def _load_space_delimited_dictionary(
-        self, path: Path, words: dict[str, int]
+        self, file: ArtifactFile, words: dict[str, int]
     ) -> None:
         """Load space-delimited dictionary where last token is frequency."""
-        with open(path, encoding="utf-8") as f:
+        with file.open_text() as f:
             for raw_line in self._paced(f):
                 line = raw_line.strip()
                 if not line:
@@ -671,7 +671,7 @@ class SymSpellSource(CandidateSource):
         path = Path(dict_path)
         if self._sym_spell is not None and path.exists():
             words = self._sym_spell.words
-            self._load_dictionary_from_path(path, words)
+            self._load_dictionary(ArtifactFile.observe(path), words)
             self._sym_spell.load(words)
             self._gap.forget()
 

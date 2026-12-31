@@ -96,6 +96,10 @@ class _Regions:
     ``edition`` matches the edition in a comment of the file, for the publisher whose
     edition the file gives. ``licence`` and ``reuse`` are those of the publisher. The
     licence of the file does not cover what it repeats from others.
+
+    ``undivided`` is the ``defined_by`` value of the level above, if the publisher also
+    counts a region of that level as one of this level when nothing divides it. The file
+    has such a region once, at the upper level.
     """
 
     list_id: str
@@ -106,6 +110,7 @@ class _Regions:
     reuse: Reuse
     note: str | None = None
     edition: str | None = None
+    undivided: str | None = None
 
 
 _GBD_ROUND = r"ghdx\.healthdata\.org/record/(gbd-\d{4})"
@@ -139,9 +144,10 @@ _LISTS = (
         "ihme_gbd_2",
         "IHME terms, no commercial use without permission",
         "restricted",
-        "Of the Global Burden of Disease study. The super-regions North Africa and "
-        "Middle East and South Asia have no regions within them.",
+        "Of the Global Burden of Disease study. North Africa and Middle East and South "
+        "Asia are regions and also super-regions.",
         _GBD_ROUND,
+        undivided="ihme_gbd_1",
     ),
     _Regions("ILO.Region", "ILO", "Regions", "ilo_1", "CC BY 4.0", "open"),
     _Regions(
@@ -188,7 +194,10 @@ _LISTS = (
         "WHO terms, no commercial use without permission",
         "restricted",
         "Saint Vincent and the Grenadines is added to the Americas, where the file "
-        "lacks it.",
+        "lacks it. Names such as 'WHO African Region' are those in WHO's reports: "
+        "https://github.com/WorldHealthOrganization/who-iris. Names such as 'AFRO' are "
+        "the codes of WHO's regional offices: "
+        "http://smart.who.int/trust/CodeSystem/WHORegionalOffices.",
     ),
     _Regions(
         "WID.Region",
@@ -282,7 +291,16 @@ def parse_regions(
                             for _, iso3 in _members(entry["code"], entries, packs)
                         ),
                     )
-                    for entry in by_definition[one.defined_by]
+                    for entry in (
+                        *by_definition[one.defined_by],
+                        *(
+                            above
+                            for above in by_definition.get(one.undivided or "", ())
+                            if not any(
+                                entries[key].get("members") for key in above["members"]
+                            )
+                        ),
+                    )
                 ],
                 one.note,
                 licence=one.licence,

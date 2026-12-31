@@ -195,13 +195,13 @@ rk.snap(query="Republic of Congo", candidates=candidate_ids)
 # 'country/COG'
 ```
 
-`snap` resolves each candidate from your list and returns the one whose name or aliases most closely match the query. A list of names gives a name from the list: `rk.snap(query="Tanzanya", candidates=["Tanzania", "Kenya"])` is `'Tanzania'`. For another output of the match, pass `to=`. It returns `None` when nothing clears the `max_distance` threshold (default `0.5`). Up to the default, an inexact match faces a further check. It passes when the query equals one of the candidate's names. Any other query must resemble one of those names or lead to the candidate in an unrestricted search, and must not exactly name an entity outside your list. Pass a larger `max_distance` to accept looser matches.
+`snap` resolves each candidate from your list and returns the one whose name or aliases most closely match the query. A list of names gives a name from the list: `rk.snap(query="Tanzanya", candidates=["Tanzania", "Kenya"])` is `'Tanzania'`. For another output of the match, pass `to=`. It returns `None` when no candidate has a score of at least `1 - max_distance` (default `0.5`). Up to the default, an inexact match faces a further check. It passes when the query equals one of the candidate's names. Any other query must resemble one of those names or lead to the candidate in an unrestricted search, and must not exactly name an entity outside your list. Pass a larger `max_distance` to accept looser matches.
 
 When the query is a name of several candidates, `snap` chooses among them as `resolve` would, and returns `None` if that is ambiguous. `rk.snap(query="Congo", candidates=candidate_ids)` is `None`. A query that equals a candidate as text is that candidate: `rk.snap(query="Congo", candidates=["Congo", "DR Congo"])` is `'Congo'`.
 
 ## Handling ambiguity in bulk
 
-`rk.bulk` defaults to `on_ambiguous="warn"`. Ambiguous rows become `None`, and one warning counts them and names a few:
+`rk.bulk` defaults to `on_ambiguous="warn"`. Ambiguous rows have no value, and one warning counts them and names a few:
 
 ```python
 import pandas as pd
@@ -211,10 +211,10 @@ countries = pd.Series(["United States", "Congo", "Germany"])
 iso3s = rk.bulk(countries, to="iso3")
 # ResolvekitWarning: to='iso3' gives no value for these:
 #   1 row ambiguous: 'Congo' (country/COD or country/COG).
-# 0     USA
-# 1    None
-# 2     DEU
-# dtype: object
+# 0    USA
+# 1    NaN
+# 2    DEU
+# dtype: str
 
 # Find the rows that need attention
 detail = rk.bulk(countries).unnest()
