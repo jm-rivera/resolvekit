@@ -140,17 +140,18 @@ def _named(
     return [(coded.pack_id, coded.entity_id)]
 
 
-def _read_label(
+def _resolve_label(
     resolver: Resolver,
     label: str,
     *,
     domains: frozenset[str] | None,
     context: ResolutionContext | None,
     deadline: float | None,
-) -> tuple[_Identity | None, list[_Identity]]:
-    """Return the entity of a label, and the entities that an ambiguous one can mean.
+) -> ResolutionResult:
+    """Look up a label by ordinary resolution.
 
-    Labels use ordinary resolution.
+    Raises:
+        ResolutionError: If the lookup failed.
     """
     flow = resolver._resolve_flow
     result = flow.resolve_label(
@@ -165,13 +166,19 @@ def _read_label(
         )
     if result.status is ResolutionStatus.ERROR:
         raise _resolution_error(label, result)
+    return result
+
+
+def _read_label(
+    resolver: Resolver, label: str, **scope: Any
+) -> tuple[_Identity | None, list[_Identity]]:
+    """Return the entity of a label, and the entities that an ambiguous one can mean."""
+    result = _resolve_label(resolver, label, **scope)
     if result.is_resolved and result.entity_id is not None:
         return (result.pack_id, result.entity_id), []
     if result.is_ambiguous:
         # The result lists a few of the entities that have the name.
-        possible = _named(
-            resolver, label, domains=domains, context=context, deadline=deadline
-        )
+        possible = _named(resolver, label, **scope)
         possible += [
             (hit.pack_id or result.pack_id, hit.entity_id) for hit in result.candidates
         ]
@@ -235,6 +242,8 @@ def _equal_match(
 
     Returns None if the domain and the context leave out all that the candidate names.
     A label that names nothing, such as "Other", has nothing to leave out.
+
+    Warns if the entity was found by correcting the spelling of the candidate.
     """
     effective = resolver._query_preparer.effective_context(context)
     filtered = domains is not None or effective.model_copy(update={"hints": {}}) != (
@@ -258,9 +267,14 @@ def _equal_match(
                 deadline=deadline,
             )
             return (equal, kept[0]) if kept else None
-    identity, _ = _read_label(
+    result = _resolve_label(
         resolver, label, domains=domains, context=context, deadline=deadline
     )
+    identity = None
+    if result.is_resolved and result.entity_id is not None:
+        identity = result.pack_id, result.entity_id
+    if needs_entity:
+        resolver._warn_if_corrected(label, result)
     if filtered and identity is None:
         named = partial(_named, resolver, label, deadline=deadline)
         if named(domains=None, context=ResolutionContext()) and not named(
@@ -734,7 +748,10 @@ def _closest(
     context: ResolutionContext | None,
     deadline: float | None,
 ) -> tuple[str, _Identity] | None:
-    """Return the candidate that the search among *written* accepts, and its entity."""
+    """Return the candidate that the search among *written* accepts, and its entity.
+
+    Warns if it was found by correcting the spelling of *query*.
+    """
     if not written:
         return None
     candidate_set = frozenset(written)
@@ -844,4 +861,11 @@ def _closest(
         if decision.entity_id is not None:
             entity_id, pack_id = decision.entity_id, decision.pack_id
 
-    return _written_as(written, entity_id, pack_id)
+    found = _written_as(written, entity_id, pack_id)
+    if (
+        found is not None
+        and best.is_spelling_correction
+        and not _is_named(resolver, query, best)
+    ):
+        resolver._warn_corrected(query, entity_id)
+    return found

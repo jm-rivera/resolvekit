@@ -218,6 +218,8 @@ Resolves a single string.
 
 With `to=`, no match gives `None`.
 
+**Warns** — With `to=`, a `ResolvekitWarning` names the entity when the text was read by correcting its spelling. Without `to=`, read `is_spelling_correction` of the result.
+
 **Raises**
 
 - **`AmbiguousResolutionError`** — When `to=` is set and the result is ambiguous, and without `to=` when several entities have the code in `from_system=` and `prefer_types=` does not choose one.
@@ -286,6 +288,8 @@ Resolves text and returns the entity ID string, or `None`.
 
 **Returns** — Entity ID string (`"country/DEU"`), or `None` on no match or ambiguity (`on_ambiguous="null"`).
 
+**Warns** — A `ResolvekitWarning` names the entity when the text was read by correcting its spelling.
+
 **Raises**
 
 - **`AmbiguousResolutionError`** — When `on_ambiguous="raise"` and the input is ambiguous. The exception carries `.candidates`.
@@ -307,6 +311,8 @@ r.resolve_id("Congo", on_ambiguous="null")
 Like `resolve_id()`, but raises instead of returning `None`. The resolver's `PreferTypes` capability applies.
 
 **Returns** — Entity ID string. Guaranteed non-None.
+
+**Warns** — A `ResolvekitWarning` names the entity when the text was read by correcting its spelling.
 
 **Raises**
 
@@ -371,6 +377,8 @@ A candidate that equals the query is the answer, also when it names no entity ("
 - **`timeout`** (`float | None`, default: `None`) — Time budget in seconds for the whole call, including the candidate labels and the context. Must be positive if set. `None` gives each label, and a country name in `context`, the resolver's `default_timeout`, if set. The search itself then has no limit.
 
 **Returns** — The matching candidate as written in `candidates`, or its output for `to`, or `None`. If several candidates name the matched entity, the first of them is returned.
+
+**Warns** — A `ResolvekitWarning` names the entity when the query was read by correcting its spelling.
 
 **Raises** — `OutputMissingError` when the matched entity has no value for `to`, `ResolutionTimeoutError` when `timeout` runs out, and `ResolutionError` when the lookup of a candidate label fails, or when nothing matches and part of the search failed.
 

@@ -290,6 +290,9 @@ def resolve(
         A :class:`~resolvekit.ResolutionResult` without ``to``. With ``to``, the
         requested code, attribute or entity record, or ``None`` when nothing
         matches.
+
+    Warns:
+        ResolvekitWarning: When ``to`` is given and the text was read by correcting its spelling.
     """
     return _get_default().resolve(
         text,
@@ -346,6 +349,9 @@ def resolve_id(
 
     Returns:
         Entity ID string, or None if no match.
+
+    Warns:
+        ResolvekitWarning: When the text was read by correcting its spelling.
 
     Raises:
         TypeError: If *text* is a ``bool``, ``bytes``, ``list``, or any
@@ -513,6 +519,9 @@ def snap(
         When the query is a name or code of several candidates, the answer is
         the one :func:`resolve` would choose if only the candidates existed, or
         ``None`` if it would find the query ambiguous. See :meth:`Resolver.snap`.
+
+    Warns:
+        ResolvekitWarning: When the query was read by correcting its spelling.
 
     Raises:
         ResolutionTimeoutError: If ``timeout`` runs out.
