@@ -1,4 +1,7 @@
-"""Find the web addresses and file names in a text. ``parse()`` reads no name in them."""
+"""Find the web addresses, file names and currency signs with letters in a text.
+
+``parse()`` reads no name in them.
+"""
 
 from __future__ import annotations
 
@@ -43,10 +46,27 @@ _ADDRESS = re.compile(
     r")"
 )
 
+# "US$" and "$US". A space ends the sign, because "US $3bn" can be the country and an
+# amount.
+_SIGN = r"[$\u00a2-\u00a5\u20a0-\u20cf\uff04\uffe0\uffe1\uffe5\uffe6]"
+_LETTERS = r"(?:[A-Z]\.?){1,3}"
+_CURRENCY = re.compile(
+    rf"(?<!{_CHAR}){_LETTERS}{_SIGN}|{_SIGN}{_LETTERS}(?!{_CHAR})",
+)
+
 
 def address_spans(raw: str) -> list[tuple[int, int]]:
-    """Return the offsets of the web, e-mail and file addresses in *raw*, in order."""
-    return [address.span() for address in _ADDRESS.finditer(raw)]
+    """Return the offsets of the texts in *raw* that hold no name, in order.
+
+    These are web, e-mail and file addresses, and currency signs with letters.
+    """
+    spans: list[tuple[int, int]] = []
+    for span in sorted(
+        found.span() for form in (_ADDRESS, _CURRENCY) for found in form.finditer(raw)
+    ):
+        if not spans or span[0] >= spans[-1][1]:
+            spans.append(span)
+    return spans
 
 
 def outside_addresses[Hit: _Span](

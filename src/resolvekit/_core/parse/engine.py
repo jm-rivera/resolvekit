@@ -159,7 +159,8 @@ class Document:
         exact_hits: Every stored name found, if misspelt names are wanted too.
         unaccented: The names typed without their accents that each pack found,
             with the types of their owners. They may overlap.
-        addresses: The offsets of the web and file addresses, which hold no names.
+        addresses: The offsets of the web and file addresses and of the currency signs
+            with letters, which hold no names.
     """
 
     raw: str
