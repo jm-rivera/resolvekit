@@ -193,9 +193,18 @@ _DIRECTIONS: Final = {
         ("north", "south"), ("east", "west"), ("", "ern")
     )
 }
+# The same points in Chinese characters, which Japanese uses too. At the start they are a
+# word, as in "北塞浦路斯" for Northern Cyprus. Inside a name they can give its sound, as in
+# "印度尼西亚" for Indonesia.
+_DIRECTION_CHARACTERS: Final = dict(zip("北南东東西", "北南东东西", strict=True))
 # "N Korea" is compared as "north Korea", so that "South Korea" is closer than "Korea".
 _POINT_LETTERS: Final = {point[0]: point for point in _DIRECTION_WORDS}
 _POINT_LETTER: Final = re.compile(r"(?<![\w.'\u2019])[nsewNSEW](?=\s+[^\W\d_]{2})")
+
+# Words that limit what a name stands for.
+_LIMITS: Final = frozenset({"except", "excluding", "non"})
+# A dash between the name of an owner and the name of its part.
+_OWNER_AND_PART: Final = re.compile(r"\s[-\N{EN DASH}\N{EM DASH}]\s")
 
 _AROUND_NAME: Final = " ,;:/|()[]-\N{EN DASH}\N{EM DASH}"
 
@@ -271,10 +280,11 @@ def identifies_owner(
     Civil Aviation" identifies the Croatian Civil Aviation Agency, and "Aviation" does
     not. With *in_full*, every identifying word is needed, and none may be cut short.
 
-    Identifying words may be missing only at the start or end of the name, unless
-    *with_gaps* is true, and none of them may be a direction. "Asian Development Fund"
-    is not the South Asian Development Fund. A word may not occur more often than in the
-    name, because "Sudan, South Sudan" names two countries.
+    None of the missing identifying words may be a direction, because "Asian Development
+    Fund" is not the South Asian Development Fund. Unless *with_gaps* is true, they may
+    be only at the start or end of the name, and may not limit it: "East Asia and
+    Pacific" is not "East Asia and Pacific (excluding high income)". A word may not occur
+    more often than in the name, because "Sudan, South Sudan" names two countries.
 
     The last word of *text* may be cut short, as in "European Uni". *kinds* are more
     words that identify nothing, in lower case and without accents.
@@ -292,7 +302,24 @@ def identifies_owner(
         len(held) >= _PART_OF_NAME_WORDS
         and 2 * len(held) >= len(needed)
         and _DIRECTIONS.keys().isdisjoint(needed - held)
+        and (with_gaps or _LIMITS.isdisjoint(needed - held))
         and (with_gaps or _are_neighbours(held, [w for w in stored if w in needed]))
+    )
+
+
+def names_only_the_owner(text: str, name: str) -> bool:
+    """Tell whether *name* is that of a body behind its owner, and *text* the owner.
+
+    "European Molecular Biology Laboratory" is not "European Molecular Biology Laboratory
+    - European Bioinformatics Institute". What follows the dash is a body if it has a
+    word such as "institute". Initials after a dash are the owner itself.
+    """
+    owner, *parts = _OWNER_AND_PART.split(name, maxsplit=1)
+    if not parts or are_initials(parts[0], owner):
+        return False
+    part = {*_words(parts[0])}
+    return not part.isdisjoint(_KINDS) and part.isdisjoint(
+        {*_words(text)} - {*_words(owner)}
     )
 
 
@@ -490,8 +517,12 @@ def other_word(
     either side: "Gen." and "General". With *may_cut*, the first three or more letters
     of a word in *name* are that word without a full stop too. Words that identify
     nothing do not count, and numbers are left to :func:`replaced_part`, except for one
-    letter after a number: "6B" is not "6A", but "1o" is "1º".
+    letter after a number: "6B" is not "6A", but "1o" is "1º". In Chinese characters,
+    a point of the compass at the start is a word.
     """
+    point, held = (_DIRECTION_CHARACTERS.get(value[:1]) for value in (text, name))
+    if point != held:
+        return "replaced" if held else "added"
     labels = {word.casefold() for word in _WORD.findall(text) if _is_capital(word)}
     typed, stored = (
         _AND_SIGN.sub("and", without_accents(value)).translate(_ORDINAL_SIGNS)
@@ -812,6 +843,7 @@ __all__ = [
     "is_shortened_name",
     "is_whole_name",
     "legal_forms",
+    "names_only_the_owner",
     "number_in_digits",
     "other_word",
     "replaced_part",

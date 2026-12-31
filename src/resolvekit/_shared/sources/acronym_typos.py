@@ -8,6 +8,7 @@ from collections.abc import Collection
 
 from resolvekit._core.model import EntityRecord
 from resolvekit._core.store import EntityStore
+from resolvekit._core.util.normalization import without_accents
 
 # Acronyms up to this length are as close to each other: "UKAID" is one edit from
 # "USAID", and "USDA" from "FSDA".
@@ -25,7 +26,11 @@ def without_acronym_typos(
     """Leave out the entities that have *corrected* only as an acronym.
 
     A longer acronym is left out when the text is another name with a letter
-    added. "UNITA" is as close to UNTA as to UNITAR.
+    added. "UNITA" is as close to UNTA as to UNITAR. One of a single word is also left
+    out when the text has an accent, because acronyms are written without. "Servië" is
+    Serbia in Dutch, and one letter from SERVIR of Peru. Spaces do not count, so "UN DCO"
+    is an acronym of five letters. The entities stay when the text is
+    *corrected* with accents or without its spaces. "Nora D" is not NORAD.
 
     Args:
         text_norm: The text as typed, normalized.
@@ -34,8 +39,12 @@ def without_acronym_typos(
         store: The records of the entities.
         entity_types: The types that the rule applies to. None means every type.
     """
-    if not entity_ids or (
-        len(corrected) > _ACRONYM_MAX_LENGTH
+    letters = corrected.replace(" ", "")
+    if not entity_ids or without_accents(text_norm) in {corrected, letters}:
+        return entity_ids
+    if (
+        len(letters) > _ACRONYM_MAX_LENGTH
+        and (text_norm.isascii() or not corrected.isascii() or " " in corrected)
         and not (
             len(text_norm) <= _ACRONYM_MAX_LENGTH
             and _adds_letter_to_name(text_norm, store)
