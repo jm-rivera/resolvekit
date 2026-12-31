@@ -309,6 +309,13 @@ def test_snap_chooses_the_name_with_the_fewest_wrong_letters():
         # A mark is no word that could stand for the 4.
         assert own.snap(query="Garissa Clinic *", candidates=names) == names[0]
         assert own.snap(query="Garissa Clinic 4B", candidates=names) == names[1]
+        # A number stands for no other word.
+        assert own.snap(query="Garissa Clin 4B", candidates=names) is None
+    with Resolver.from_records(
+        [{"name": name} for name in names], name="name", domain="geo", cache=False
+    ) as places:
+        assert places.snap(query="Garissa 4", candidates=names) == names[1]
+        assert places.snap(query="Garissa 4", candidates=names[:1]) is None
 
 
 def test_snap_does_not_choose_by_the_order_of_the_catalogue():

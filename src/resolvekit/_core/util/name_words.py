@@ -379,6 +379,11 @@ def _numbers(text: str) -> Counter[float]:
     return Counter(map(_number, _NUMBER.findall(text)))
 
 
+def count_missing_numbers(text: str, name: str) -> int:
+    """Return how many numbers of *text* are not in *name*, such as the 4 of "Ward 4"."""
+    return (_numbers(text) - _numbers(name)).total()
+
+
 def _directions(words: Iterable[str]) -> Counter[str]:
     return Counter(point for word in words for point in _DIRECTIONS.get(word, ()))
 
@@ -769,6 +774,7 @@ __all__ = [
     "adds_legal_form",
     "are_initials",
     "as_written_in",
+    "count_missing_numbers",
     "ends_in_name",
     "has_every_word",
     "has_number_or_direction",

@@ -31,6 +31,7 @@ from resolvekit._core.model import (
 from resolvekit._core.util.lookup_input import coerce_lookup_input
 from resolvekit._core.util.name_forms import plain_text
 from resolvekit._core.util.name_words import (
+    count_missing_numbers,
     is_part_of_name,
     is_shortened_name,
     other_word,
@@ -511,6 +512,7 @@ def _is_abbreviated(resolver: Resolver, query: str, hit: CandidateSummary) -> bo
     return any(
         _word_count(text) == _word_count(name)
         and not other_word(typed, name, may_cut=True)
+        and not count_missing_numbers(text, name)
         and replaced_part(text, [name]) is None
         for name in names
     )
@@ -527,32 +529,28 @@ def _is_part(resolver: Resolver, query: str, hit: CandidateSummary) -> bool:
     return any(is_part_of_name(text, name) for name in names)
 
 
-def _is_cut_short(query: str, hit: CandidateSummary) -> bool:
-    return any(
-        is_shortened_name(query, item.matched_value)
-        for item in hit.top_evidence
-        if item.matched_value
-    )
+def _edits(resolver: Resolver, query: str, hit: CandidateSummary) -> tuple[int, int]:
+    """Return how many numbers and letters of *query* are wrong for the hit's name.
 
-
-def _edits(query: str, hit: CandidateSummary) -> int:
-    """Return how many letters of *query* are wrong for the name that found the hit.
-
-    A missing space is no wrong letter: "Clinic4" is Clinic 4, and not Clinic.
+    A number tells one record from another, so it comes first. A missing space is no
+    wrong letter: "Clinic4" is Clinic 4, and not Clinic.
     """
     from rapidfuzz.distance import OSA
 
-    text = _as_text(query).replace(" ", "")
-    names = [item.matched_value for item in hit.top_evidence if item.matched_value]
-    if (
-        is_exact(hit)
-        or _is_cut_short(query, hit)
-        or any(is_part_of_name(query, name) for name in names)
-    ):
-        return 0
+    if is_exact(hit):
+        return 0, 0
+    text, names = _query_and_names(resolver, query, hit)
     return min(
-        (OSA.distance(text, _as_text(name).replace(" ", "")) for name in names),
-        default=len(text),
+        (
+            (0, 0)
+            if is_part_of_name(text, name) or is_shortened_name(text, name)
+            else (
+                count_missing_numbers(text, name),
+                OSA.distance(text.replace(" ", ""), name.replace(" ", "")),
+            )
+            for name in names
+        ),
+        default=(0, len(text)),
     )
 
 
@@ -581,18 +579,22 @@ def _only_listed(
     if ReasonCode.FILTERED_BY_CONSTRAINT in result.reasons and not result.is_ambiguous:
         return None  # The text names a record that is out of date.
     if result.is_ambiguous and (
-        cut := [hit for hit in abbreviated if _is_cut_short(query, hit)]
+        cut := [h for h in abbreviated if _edits(resolver, query, h) == (0, 0)]
     ):
         hits = cut
     elif result.is_ambiguous:
-        rivals = [h for h in rivals if h.entity_id not in result._rejected_ids]
         hits = [h for h in hits if h.entity_id not in among._rejected_ids]
         # "Homa" is part of several names, and is not read as a misspelt "Mombasa".
-        tiers = {hit.match_tier for hit in rivals}
-        hits = [hit for hit in hits if hit.match_tier in tiers]
-        fewest = min((_edits(query, hit) for hit in (*rivals, *hits)), default=0)
-        hits = [hit for hit in hits if _edits(query, hit) == fewest]
-    elif abbreviated:
+        tiers = {
+            h.match_tier for h in rivals if h.entity_id not in result._rejected_ids
+        }
+        wrong = {h.entity_id: _edits(resolver, query, h) for h in (*rivals, *hits)}
+        hits = [
+            hit
+            for hit in hits
+            if hit.match_tier in tiers and wrong[hit.entity_id] == min(wrong.values())
+        ]
+    elif abbreviated and not result.is_resolved:
         hits = abbreviated
     elif ReasonCode.PARTIAL_NAME in result.reasons:
         held = {h.entity_id for h in holders() if _is_part(resolver, query, h)}
