@@ -570,7 +570,9 @@ class CapabilityStep:
         code_lookup: Looks up codes.
         query_preparer: Normalizes the names that capabilities return.
         prefer_group: The built-in preference for groups between tied names.
-        is_blocked: Whether a text is blocklisted.
+        is_blocked: Whether a text is blocklisted and names no record of the caller.
+        own_names: Returns the caller's records that a blocklisted text names, which
+            are then the only ones to match.
         overrides: Whether a declared capability wins over stored names, the blocklist
             and codes. It is known without opening the capabilities.
     """
@@ -584,11 +586,15 @@ class CapabilityStep:
         query_preparer: QueryPreparer,
         prefer_group: Callable[[ResolutionResult], ResolutionResult],
         is_blocked: Callable[[str], bool],
+        own_names: Callable[
+            [str, frozenset[str] | None], frozenset[tuple[str | None, str]]
+        ],
         overrides: bool,
     ) -> None:
         self.overrides = overrides
         self._methods = methods
         self._is_blocked = is_blocked
+        self._own_names = own_names
         self._runner = runner
         self._code_lookup = code_lookup
         self._query_preparer = query_preparer
@@ -1052,6 +1058,7 @@ class CapabilityStep:
             context,
             deadline=deadline,
             trace_sink=trace_sink,
+            _allowed=self._own_names(query.raw_text, domains) or None,
             _is_blocked=self._is_blocked,
         )
         details.result = self._prefer_group(details.result)

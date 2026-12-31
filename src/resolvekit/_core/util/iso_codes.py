@@ -1,4 +1,4 @@
-"""Static ISO 3166-1 alpha-3 to alpha-2 mapping.
+"""Static ISO 3166 codes: the alpha-3 to alpha-2 mapping, and the withdrawn codes.
 
 Standards data for converting alpha-3 country hints where no entity store
 with code lookups is available (e.g. the org pack's country-relevance
@@ -258,6 +258,43 @@ ISO3_TO_ISO2: dict[str, str] = {
     "ZMB": "ZM",
     "ZWE": "ZW",
 }
+
+# The alpha-3 codes in ISO 3166-3, the part of the standard for withdrawn names.
+FORMER_ISO3 = frozenset(
+    [
+        "AFI",
+        "ANT",
+        "ATB",
+        "ATF",
+        "ATN",
+        "BUR",
+        "BYS",
+        "CSK",
+        "CTE",
+        "DDR",
+        "DHY",
+        "FXX",
+        "GEL",
+        "HVO",
+        "JTN",
+        "MID",
+        "NHB",
+        "NTZ",
+        "PCI",
+        "PCZ",
+        "PUS",
+        "RHO",
+        "SCG",
+        "SKM",
+        "SUN",
+        "TMP",
+        "VDR",
+        "WAK",
+        "YMD",
+        "YUG",
+        "ZAR",
+    ]
+)
 
 
 def iso3_to_iso2(code: str) -> str | None:

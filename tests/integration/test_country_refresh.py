@@ -13,6 +13,7 @@ from resolvekit import Resolver
 from resolvekit._core.model import ResolutionContext
 from resolvekit._core.model.entity import EntityRecord
 from resolvekit._core.store import sqlite
+from resolvekit._core.util.iso_codes import FORMER_ISO3
 from scripts.data_maintenance.build_optional_phrases import BuildConfig, build
 
 
@@ -239,6 +240,27 @@ def test_a_region_keeps_its_name_from_a_country(geo: Resolver) -> None:
 def test_countries_have_their_current_ioc_codes(geo: Resolver) -> None:
     codes = {"Lebanon": "LBN", "Puerto Rico": "PUR", "Taiwan": "TPE"}
     assert geo.bulk(list(codes), to="ioccountrycode") == list(codes.values())
+
+
+def test_an_olympic_code_that_others_use_for_another_place_needs_its_system(
+    geo: Resolver,
+) -> None:
+    for code, country in {"CHI": "country/CHL", "BUR": "country/BFA"}.items():
+        assert geo.resolve_id(code) is None
+        assert geo.bulk([code]).source[0].entity_id is None
+        assert geo.resolve_id(code, from_system="ioccountrycode") == country
+        assert "ioccountrycode" in str(geo.resolve(code).explain().applied_rules)
+    codes = {"GER": "country/DEU", "SUI": "country/CHE", "NED": "country/NLD"}
+    assert {code: geo.resolve_id(code) for code in codes} == codes
+    with geo.augment(
+        [{"iso3": "CHL", "alias": "CHI"}], link_on=["iso3"], add_aliases="alias"
+    ) as own:
+        assert own.resolve_id("CHI") == "country/CHL"
+
+
+def test_the_withdrawn_codes_are_those_of_iso_3166_3() -> None:
+    pycountry = pytest.importorskip("pycountry")
+    assert {c.alpha_3 for c in pycountry.historic_countries} == FORMER_ISO3
 
 
 def test_countries_have_their_un_continent(geo: Resolver) -> None:

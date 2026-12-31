@@ -34,6 +34,8 @@ from resolvekit._core.model import (
 )
 from resolvekit._core.util.lookup_input import coerce_lookup_input
 from resolvekit._core.util.name_forms import plain_text, without_end_stop
+from resolvekit._core.util.normalization import NormalizationError
+from resolvekit._core.util.sentinel import DEFAULT_BLOCKLIST
 
 if TYPE_CHECKING:
     from resolvekit._core.api.query.capabilities import CapabilityCall, CapabilityStep
@@ -113,13 +115,51 @@ class ResolveFlow:
         forms = {text, plain, without_end_stop(plain)}
         return any(map(self._sentinel_blocklist.is_blocked, forms))
 
+    def own_names(
+        self, text: str, domains: frozenset[str] | None = None
+    ) -> frozenset[tuple[str | None, str]]:
+        """Return the caller's records that have a blocklisted text as their name.
+
+        Each comes with its domain. Other texts, and names that differ in more than
+        capitals and outer spaces, give nothing. Neither do texts that the caller put
+        on the blocklist, nor aliases, whose column can hold "n/a" for a missing value.
+        """
+        if not isinstance(self._runner, MultiPackRunner) or not self.is_blocked(text):
+            return frozenset()
+        forms = {
+            form.strip().casefold()
+            for form in (text, without_end_stop(plain_text(text)))
+        }
+        if not any(map(DEFAULT_BLOCKLIST.is_blocked, forms)):
+            return frozenset()
+        found = set()
+        for domain in domains or self._runner.available_packs:
+            store = self._runner.store_for_domain(domain)
+            for form in forms:
+                try:
+                    key = self._resolver._name_key(form, domain)
+                except NormalizationError:
+                    continue
+                for entity_id in store.lookup_user_name_exact(key, {"canonical"}):
+                    record = store.get_entity(entity_id)
+                    if (
+                        record is not None
+                        and record.canonical_name.strip().casefold() in forms
+                    ):
+                        found.add((domain, entity_id))
+        return frozenset(found)
+
+    def names_nothing(self, text: str, domains: frozenset[str] | None = None) -> bool:
+        """Whether *text* is on the blocklist and no record of the caller has it."""
+        return self.is_blocked(text) and not self.own_names(text, domains)
+
     def uses_context(self, text: str, from_system: str | None) -> bool:
         """Whether the context can change the result for a text or a code."""
         step = self.capabilities
         return (
             from_system is not None
             or (step is not None and step.overrides)
-            or not self.is_blocked(text)
+            or not self.names_nothing(text)
         )
 
     def resolve_input(
@@ -267,7 +307,7 @@ class ResolveFlow:
                     source="invalid_input",
                 )
             )
-        if from_system is None and self.is_blocked(text):
+        if from_system is None and self.names_nothing(text, normalized_domain):
             blocked = ResolutionResult(
                 status=ResolutionStatus.NO_MATCH,
                 reasons=(ReasonCode.SENTINEL_BLOCKED,),
@@ -527,7 +567,6 @@ class ResolveFlow:
         policy: MatchPolicy | None,
     ) -> ResolutionResult:
         """Ask the custom capabilities, run the built-in matching and combine both."""
-        from resolvekit._core.util.normalization import NormalizationError
 
         def match(
             domains: frozenset[str] | None, trace_sink: TraceSink | None
@@ -637,8 +676,6 @@ class ResolveFlow:
         trace_sink: TraceSink | None = None,
     ) -> ResolutionResult:
         """Resolve a validated row, collecting pipeline details only on request."""
-        from resolvekit._core.util.normalization import NormalizationError
-
         try:
             query, ctx = self._query_preparer.prepare_query(
                 text, context, normalized_domain
@@ -646,19 +683,22 @@ class ResolveFlow:
         except NormalizationError:
             return self._query_preparer.invalid_query_result()
 
-        if on_detailed is None:
-            result = self._runner.resolve(
-                query, ctx, deadline=deadline, **self._runner_options
-            )
+        options: dict[str, Any] = self._runner_options
+        if own := self.own_names(text, normalized_domain):
+            # Bundled agencies are called "Other" too.
+            options = {"_allowed": own}
+        if on_detailed is None and not own:
+            result = self._runner.resolve(query, ctx, deadline=deadline, **options)
         else:
             details = self._runner.resolve_detailed(
                 query,
                 ctx,
                 deadline=deadline,
                 trace_sink=trace_sink,
-                **self._runner_options,
+                **options,
             )
-            on_detailed(query, details)
+            if on_detailed is not None:
+                on_detailed(query, details)
             result = details.result
         return self._prefer_group(result.model_copy(update={"query_text": text}))
 

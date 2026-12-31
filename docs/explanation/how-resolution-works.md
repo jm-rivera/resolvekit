@@ -32,6 +32,8 @@ rk.resolve("unknown").status  # no_match
 
 The blocklist tests the whole text, without quotation marks around it or a full stop, comma, colon or semicolon at the end, so a longer text that contains a blocked form still reaches the pipeline. `"NA"` is not on this list, because it is also the ISO code of Namibia. The geography data reads it as a missing value, so `rk.resolve("NA")` gives no match. For Namibia, pass `from_system="iso2"`. In the candidates of `snap()`, `"NA"` is Namibia.
 
+A record of your own with such a name is found by it. If your list of answers has a record "Other" or "None", `resolve()` and `bulk()` give that record for this text, with any capitals. Only your own records count then: the agencies of the bundled data that are called "Other" are left out. An alias such as "n/a" stays blocked, because a column of aliases can hold it for a missing value. `None` and NaN are missing values in any case, and a text that you add to the blocklist stays blocked.
+
 You can extend or replace the blocklist:
 
 ```python
@@ -58,7 +60,7 @@ The normalized form is what gets compared against the data. The original text is
 
 The pipeline runs several sources in order and merges the results before scoring. Sources are ordered by cost and specificity: cheap exact lookups run first; fuzzy and typo-correction sources run after.
 
-**exact_code** — looks up the input against every registered code system (ISO 3166 alpha-2, alpha-3, DCID, Wikidata ID, and many others). A match here is near-certain. `"DEU"`, `"DE"`, and `"country/DEU"` all hit this path for Germany.
+**exact_code** — looks up the input against every registered code system (ISO 3166 alpha-2, alpha-3, DCID, Wikidata ID, and many others). A match here is near-certain. `"DEU"`, `"DE"`, and `"country/DEU"` all hit this path for Germany. The codes that need `from_system=` are listed under [Forcing the input system](../how-to/convert-between-code-systems.md#forcing-the-input-system).
 
 **exact_name** — checks the normalized input against canonical names and all registered aliases. `"United States"`, `"Estados Unidos"`, and `"Vereinigte Staaten"` all resolve via this path.
 
@@ -288,7 +290,7 @@ Match Details:
 
 `"United States"` resolves at 95.5% via `exact_name` rather than 97.4% via `exact_code` because the input matched a name, not a code. The score is high but not as high as submitting `"USA"` directly.
 
-If `min_tier` or a type preference changed the outcome, a "Rule Applied" line names the rule, the entities it refused or chose, and the result. The rest of the scorecard describes the decision before the rule.
+If `min_tier` or a type preference changed the outcome, a "Rule Applied" line names the rule, the entities it refused or chose, and the result. The rest of the scorecard describes the decision before the rule. For a text without a match that is a stored code or short name, such as `"BiH"` or `"usa"`, the line says that it is read as one only in capitals.
 
 Verbosity levels are `"minimal"` (the decision: status, entity ID, score, and the other lines above "Match Details"), `"standard"` (adds sources, constraints, features, evidence, and alternatives), and `"full"` (adds trace events and timing).
 

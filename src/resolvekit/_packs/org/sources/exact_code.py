@@ -62,6 +62,7 @@ class OrgExactCodeSource(CandidateSource):
                     for hit in ctx.store.lookup_code_any(text)
                     if _matches_bare_text(*hit, ctx)
                 ]
+                or _user_code_hits(ctx)
                 or identifier_hits(ctx.query.raw_text, ctx.store)
                 or retired_identifier_hits(ctx)
             )
@@ -80,6 +81,20 @@ class OrgExactCodeSource(CandidateSource):
         )
 
         return evidence
+
+
+def _user_code_hits(ctx: GenerationContext) -> list[tuple[str, str]]:
+    """Return the owners of the text as a code in the caller's data, and its system.
+
+    Codes are stored with their punctuation, which the text of the query loses:
+    "KE/NGO/10007" is looked up as typed.
+    """
+    typed = " ".join(ctx.query.raw_text.casefold().split())
+    return [
+        (entity_id, system)
+        for entity_id, system in ctx.store.lookup_code_any(typed)
+        if entity_id in ctx.store.lookup_user_code(system, typed)
+    ]
 
 
 def _matches_bare_text(entity_id: str, system: str, ctx: GenerationContext) -> bool:

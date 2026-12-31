@@ -257,7 +257,7 @@ class _OpenCorrections(Capability):
             return None
         text = folded(question.text)
         rows = [row for row in rows if folded(row.text) == text] or rows
-        exact = [row for row in rows if row.text == question.text]
+        exact = [row for row in rows if row.text == question.text.strip()]
         rows = exact or rows
         most = max(len(row.context) for row in rows)
         rows = [row for row in rows if len(row.context) == most]
@@ -343,9 +343,9 @@ def _read(rows: Sequence[dict[str, str]], numbers: Sequence[int]) -> list[_Row]:
     """
     read = []
     for index, row in enumerate(rows):
-        text, chosen = row.get("value", ""), row.get("chosen", "")
+        text, chosen = row.get("value", "").strip(), row.get("chosen", "")
         place = f"row {numbers[index]}" if numbers else f"the answer for {text!r}"
-        if not text.strip():
+        if not text:
             raise ValueError(f"corrections: {place} has no text")
         if not chosen:
             raise ValueError(f"corrections: {place} has no entity ID")

@@ -85,6 +85,8 @@ type _AskCapabilities = Callable[..., list[RowAnswers | None]]
 
 # The context keys that hold several values.
 _LISTED_KEYS = frozenset({"entity_types", "parent_ids"})
+# The context keys that hold a dict, in which each value can be a column.
+NAMED_VALUES = frozenset({"attributes", "hints"})
 
 
 def check_bulk_context(
@@ -123,15 +125,17 @@ def check_bulk_context(
 
 
 def _varies(key: str, value: Any) -> bool:
-    """Return whether a key of the context, or a hint in it, has a value per row."""
-    if key == "hints" and isinstance(value, dict):
+    """Return whether a key of the context, or a value in it, has a value per row."""
+    if key in NAMED_VALUES and isinstance(value, dict):
         return any(map(_is_per_row_value, value.values()))
     return _is_per_row_value(value)
 
 
-def _hint_rows(hints: dict[str, Any], n: int, index: Any) -> list[dict[str, Any]]:
-    """Return the hints of each row, without the keys that the row leaves empty."""
-    fixed, columns = _context_columns(hints, n, index)
+def _rows_of_values(
+    key: str, named: dict[str, Any], n: int, index: Any
+) -> list[dict[str, Any]]:
+    """Return the attributes or hints of each row, without those that it leaves empty."""
+    fixed, columns = _context_columns(named, n, index, inside=key)
     return [
         fixed
         | {
@@ -157,13 +161,19 @@ def _extract_scalar_list(v: Any, n: int, index: Any, key: str) -> list[Any]:
 
 
 def _context_columns(
-    context: dict[str, Any], n: int, index: Any
+    context: dict[str, Any], n: int, index: Any, *, inside: str | None = None
 ) -> tuple[dict[str, Any], dict[str, list[Any]]]:
+    """Split a context, or the values *inside* one of its keys, by ``_varies``."""
     fixed = {}
     columns = {}
     for key, value in context.items():
-        if key == "hints" and _varies(key, value) and isinstance(value, dict):
-            columns[key] = _hint_rows(value, n, index)
+        if (
+            inside is None
+            and key in NAMED_VALUES
+            and isinstance(value, dict)
+            and _varies(key, value)
+        ):
+            columns[key] = _rows_of_values(key, value, n, index)
         elif _is_per_row_value(value):
             columns[key] = _extract_scalar_list(value, n, index, key)
         else:
@@ -910,7 +920,9 @@ def _bulk_dispatch(
             causes=causes,
             corrected=corrected,
             codes=codes,
-            advice="bulk() without to= gives the result of each row.",
+            advice='The outputs "status" and "match_tier" describe each row.'
+            if isinstance(to, SeveralOutputs)
+            else "bulk() without to= gives the result of each row.",
         )
         # The other causes are the same for every output, so they are told once.
         causes, corrected, codes = {}, [], []

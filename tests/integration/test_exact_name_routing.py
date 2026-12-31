@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pytest
 
-from resolvekit import Resolver, SentinelBlocklist
+from resolvekit import Resolver, ResolverSpec, SentinelBlocklist
 from resolvekit._core.model import (
     MatchTier,
     ReasonCode,
@@ -22,7 +22,7 @@ from resolvekit._core.store.sqlite import SQLiteEntityStore
 from resolvekit.capabilities import Corrections, Reject
 from resolvekit.errors import ResolutionError
 from resolvekit.evals import Ambiguous, Case, Dataset, QualityError, Resolved
-from resolvekit.specs import EntityType
+from resolvekit.specs import EntityType, Modules, RecordSource
 
 _COUNTRIES = Path(str(files("resolvekit"))) / "_data" / "geo" / "countries"
 
@@ -1179,3 +1179,35 @@ def test_error_result_does_not_keep_the_resolver_alive(monkeypatch):
     del resolver
     gc.collect()
     assert alive() is None
+
+
+@pytest.mark.parametrize("domain", ["org", "custom"])
+def test_own_codes_with_punctuation_match_as_written(domain):
+    codes = ["KE/NGO/10007", "SP.POP.TOTL", "AB C-9"]
+    rows = [{"name": f"Record {n}", "code": code} for n, code in enumerate(codes)]
+    with Resolver.from_records(
+        rows, name="name", codes=["code"], domain=domain, cache=False, warm=False
+    ) as own:
+        texts = [*codes, "ke/ngo/10007"]
+        assert list(own.bulk(texts, to="code")) == [*codes, codes[0]]
+        for text in ("KE/NGO/10008", "KE NGO 10007"):
+            assert own.resolve_id(text) is None
+
+
+@pytest.mark.parametrize("domain", ["answers", "org", "geo"])
+def test_own_records_are_found_by_a_blocked_name(domain):
+    names = ["None", "Other", "Not applicable", "Unknown", "Kisumu Clinic"]
+    source = RecordSource("own", name="name", aliases="alias", domain=domain)
+    # Bundled agencies are called "Other" too.
+    spec = ResolverSpec(
+        sources=[Modules(["org.governments", "geo.countries"]), source], warm=False
+    )
+    rows = [{"name": name, "alias": "n/a"} for name in names]
+    with Resolver.from_spec(spec, inputs={"own": rows}) as resolver:
+        texts = [*names, " OTHER ", "other."]
+        for text, name in zip(texts, [*names, "Other", "Other"], strict=True):
+            assert resolver.resolve(text).name == name
+        assert list(resolver.bulk(texts, to="name")) == [*names, "Other", "Other"]
+        missing = ["n/a", "misc", None, float("nan")]
+        found = resolver.bulk(missing, to="name", on_no_match="null")
+        assert list(found) == [None] * 4

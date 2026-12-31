@@ -49,6 +49,7 @@ def read(path: Path, text: str, **options: bool) -> Corrections:
         "value\tchosen\tnote\nCongo\tcountry/COG\ta river\n",
         "Value,Chosen, NOTE\nCongo,country/COG,a river\n",
         "Value;ENTITY_ID;note\nCongo;country/COG;a river\n",
+        '"value";"chosen";"note"\n"Congo";"country/COG";"a ""river"";\nlong"\n',
     ],
 )
 def test_a_file_as_a_spreadsheet_or_a_person_writes_it(tmp_path, text):
@@ -325,6 +326,9 @@ def test_the_error_for_an_id_of_another_domain_names_that_domain():
             ["context.country"],
         ),
         ("name,chosen\nX,a/1\n", ["value"]),
+        # Read as one cell, the rest of the file would be lost.
+        ('value,chosen\nX,a/1\n"Y,a/2\nZ,a/3\n', ["corrections.csv", "line 3"]),
+        ('value;chosen\n"Y" Ltd;a/2\n', ["corrections.csv", "line 2"]),
     ],
 )
 def test_a_file_that_cannot_be_followed_is_refused(tmp_path, text, names):
@@ -549,7 +553,7 @@ def test_no_cell_of_a_review_is_a_formula(tmp_path):
         frame.assign(change="-5").to_csv(path, index=False)
 
         answers = Corrections.from_csv(path)
-        assert [row["value"] for row in answers.rows] == values
+        assert [row["value"] for row in answers.rows] == [v.strip() for v in values]
         resolver.bulk(values).to_review(path)
     assert Corrections.from_csv(path) == answers
     # The column that a person added is left as it is.
@@ -569,6 +573,19 @@ def test_a_row_with_a_note_and_no_answer_is_counted(tmp_path):
         resolver.bulk(["B"]).to_review(tmp_path / "corrections.csv")
     kept = [row["Entity_ID"] for row in reviewed(tmp_path / "corrections.csv")]
     assert kept == ["custom/1", ""]
+
+
+def test_outer_spaces_do_not_make_another_question(base, tmp_path):
+    path = tmp_path / "review.csv"
+    base.bulk(["Zork", "Zork ", " Zork"]).to_review(path)
+    assert [row["value"] for row in reviewed(path)] == ["Zork"]
+    # An earlier version wrote the spaces.
+    corrections = read(tmp_path, f"value,chosen\nZork ,{KENYA}\n")
+    with with_corrections(base, corrections) as resolver:
+        rows = resolver.bulk(["Zork", "Zork "])
+        assert [row.entity_id for row in rows] == [KENYA, KENYA]
+        rows.to_review(path)
+    assert reviewed(path) == []
 
 
 def test_a_review_of_numbered_records_warns(tmp_path):

@@ -210,13 +210,21 @@ class ResolutionContext(BaseModel):
             return value
         checked = {}
         for name, given in value.items():
+            if isinstance(given, (Sequence, AbstractSet)) and not isinstance(
+                given, (str, bytes)
+            ):
+                checked[name] = tuple(_attribute_value(item) for item in given)
+                continue
             wanted = _plain(given)
             if isinstance(wanted, Iterable) and not isinstance(
                 wanted, (str, bytes, Mapping)
             ):
-                checked[name] = tuple(_attribute_value(item) for item in wanted)
-            else:
-                checked[name] = _attribute_value(wanted)
+                raise ValueError(
+                    f"attributes[{name!r}] is a {type(given).__name__}, which has one "
+                    "value for each row in the context of bulk(). To accept any of "
+                    "several values, pass a list"
+                )
+            checked[name] = _attribute_value(wanted)
         return checked
 
     @field_validator("hints", mode="before")

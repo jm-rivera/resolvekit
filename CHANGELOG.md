@@ -8,6 +8,28 @@
 
 **Geography and groups** now include 86 World Bank high-income economies and 43 least developed countries after Lao PDR's graduation. Czechoslovakia, East Germany and Yugoslavia have dated regional and UN memberships. M49 searches ignore political links between countries to avoid counting overseas territories in two regions. The OECD DAC source lists, government names, geographic regions and data sources have been refreshed.
 
+**Changed behaviour.** The Olympic codes "BUR" and "CHI" need `from_system="ioccountrycode"`. "BUR" was the ISO code of Burma and gave Burkina Faso, and "CHI" is the World Bank's code for the Channel Islands and gave Chile. `resolve()`, `bulk()` and `snap()` give no match, `parse()` no longer links "CHI", and `explain()` names the code system to pass. The rule is that an Olympic code does not match by itself if ISO 3166-3 or the publisher of a bundled list uses it for another place. Other Olympic codes, such as "GER" and "SUI", still match. `groups(member="CHI")` gives the groups of the Channel Islands. It raised `AmbiguousResolutionError`.
+
+**Fixed.** A pandas or Polars Series or a NumPy array inside `context={"attributes": {...}}` gives `bulk()` one value for each row, as it does for the other keys of the context. Every row accepted any value of the column, so a row could get the record of another country. An empty cell gives its row no filter on the attribute. A Polars expression can name a column there too. `resolve()` raises `ValueError` for a Series or an array. To accept any of several values, pass a list.
+
+**Fixed.** `resolve()` and `bulk()` find your own records named "None", "Other", "Unknown" or "Not applicable". The blocklist refused these texts without a word about the record. Capitals and outer spaces do not count. Bundled agencies called "Other" are still left out, an alias such as "n/a" stays blocked, and so does a text that you add to the blocklist yourself. `parse()` still drops these words.
+
+**Fixed.** With `domain="org"`, `resolve()` and `bulk()` match the codes of your own records that hold punctuation, such as "KE/NGO/10007" and "SP.POP.TOTL". They gave no match without `from_system`.
+
+**Fixed.** The error for a context key that your own records cannot use, such as `country`, names `attributes`, which filters them by a column of `attrs=`.
+
+**Fixed.** `explain()` says why "BiH" and "usa" give no match: a code or short name is read as one only in capitals. The line is in `Scorecard.applied_rules`.
+
+**Changed behaviour.** Outer spaces do not make another question in a review file or in `Corrections`. `to_review()` wrote one row for "NWDA" and one for "NWDA ". A file that gives the two different answers raises `ValueError`.
+
+**Fixed.** `UnknownOutputError` lists the outputs in its message when none has a similar name, as for `to="region"`. The message named only the unknown output.
+
+**Fixed.** The warning of `add_columns()` names the outputs "status" and "match_tier", which describe each row. It gave advice about `bulk()`.
+
+**Fixed.** `Corrections.from_csv()` and `to_review()` raise `ValueError` for a file with a quotation mark that is never closed or is out of place, and name the line. The rest of the file was read as one cell, so the answers after it were lost.
+
+**Changed behaviour.** `from_records()` and `augment()` raise `ValueError` for a JSON or JSONL file in which an object has a key twice, and name the key. They kept the last record or field and dropped the others. Recipes already refused such a file.
+
 **Changed behaviour.** `resolve(to=)`, `resolve_id()`, `require_id()`, `snap()` and the same calls of `Resolver.to()` issue a `ResolvekitWarning` when the text was read by correcting its spelling: "'Germny' was read as Germany by correcting the spelling." Their output did not show it. `resolve()` without `to=` still says so in `is_spelling_correction`, without a warning, and `bulk(to=)` already warned once for all rows.
 
 **Changed behaviour.** `suggest()` no longer fills the list with names that do not resemble the text. "sao t" gave Angola, Samoa and the United States after São Tomé and Príncipe, and "germny" gave Greece and Guernsey. A fuzzy match is now a misspelt name, or the misspelt start of a name or of a word in it. One typo needs at least four letters or digits, two need eight, or six in a whole name, and three need sixteen. If no such name is found, the list is empty. Misspelt formal and former names that match only as a whole, such as "Trasnjordan" for Jordan, are found too.

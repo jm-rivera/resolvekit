@@ -660,7 +660,8 @@ class ResolutionResult(BaseModel):  # noqa: PLW1641 - Pydantic adds the hash
         For a ``bulk()`` row before the first date of a group in ``parent_ids``,
         ``applied_rules`` names the group and the date. When the reasons
         include ``filtered_by_constraint``, it names the filters that removed
-        candidates or the answer of a capability.
+        candidates or the answer of a capability. For a text without a match, such as
+        "BiH", it says if the letter case kept the text from being read as a code.
 
         Args:
             verbosity: Scorecard detail level.  Accepts the ``Verbosity`` enum

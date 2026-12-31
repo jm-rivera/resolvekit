@@ -27,7 +27,11 @@ from typing import Any, Literal, TextIO, cast
 from resolvekit._core.errors import RecordProblem, RecordsError
 from resolvekit._core.model.entity_attributes import hidden_outputs
 from resolvekit._core.util.dates import coerce_as_of
-from resolvekit._core.util.decision_csv import SEPARATORS, refuse_other_encodings
+from resolvekit._core.util.decision_csv import (
+    SEPARATORS,
+    refuse_other_encodings,
+    unreadable_csv,
+)
 from resolvekit._core.util.lookup_input import coerce_lookup_input, is_missing
 
 #: Accepted ``data`` shapes for ``read_records``.
@@ -312,13 +316,14 @@ def read_records(
         data: Any of the supported source shapes.
         columns: Names of columns that the caller will read. The separator of a CSV
             file is the first one that finds any of them in the header.
-        strict_columns: Reject duplicate columns before mapping file records.
+        strict_columns: Also reject a CSV file with several columns without a name.
 
     Returns:
         A ``list`` of plain ``dict[str, Any]`` row objects.
 
     Raises:
-        ValueError: For an unsupported file extension or a malformed file.
+        ValueError: For an unsupported file extension, a malformed file, or a JSON
+            object that has a key twice.
         RecordsError: If a row is not a mapping, or a CSV row has more cells than
             the header.
     """
@@ -339,11 +344,21 @@ def read_records(
     return _read_file(Path(data), columns=columns, strict_columns=strict_columns)
 
 
-def _unique_fields(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
-    row = dict(pairs)
-    if len(row) != len(pairs):
-        raise ValueError("JSON record contains duplicate keys")
-    return row
+def _parse_json(text: str, *, name: str) -> Any:
+    """Parse JSON, and refuse an object that has a key twice.
+
+    ``json.loads`` keeps the last value of such a key, which loses a record or a field.
+    """
+
+    def unique(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+        found = dict(pairs)
+        if len(found) != len(pairs):
+            counts = Counter(key for key, _ in pairs)
+            repeated = ", ".join(repr(key) for key, n in counts.items() if n > 1)
+            raise ValueError(f"{name}: duplicate keys in one JSON object: {repeated}")
+        return found
+
+    return json.loads(text, object_pairs_hook=unique)
 
 
 def _check_row_lengths(rows: list[dict[Any, Any]], header: Sequence[str]) -> None:
@@ -394,12 +409,7 @@ def _read_csv(
             header = reader.fieldnames or ()
             rows: list[dict[Any, Any]] = list(reader)
         except csv.Error as exc:
-            fh.seek(0)
-            line = _unreadable_line(fh, separator)
-            raise ValueError(
-                f"{path.name}: the record that starts on line {line} cannot be read "
-                f"({exc}). Check its quotation marks; one inside a value is written twice"
-            ) from exc
+            raise unreadable_csv(fh, separator, exc, name=path.name) from exc
     # Excel pads the header with blank names.
     repeated = sorted(
         {name for name in header if name.strip() and header.count(name) > 1}
@@ -408,17 +418,6 @@ def _read_csv(
         names = ", ".join(map(repr, repeated))
         raise ValueError(f"{path.name}: duplicate column names: {names}")
     return rows, header
-
-
-def _unreadable_line(file: TextIO, separator: str) -> int:
-    """Return the line on which the first record that is not valid CSV starts."""
-    # DictReader passes over empty lines without saying so.
-    reader = csv.reader(file, delimiter=separator, strict=True)
-    line = 1
-    with contextlib.suppress(csv.Error):
-        for _ in reader:
-            line = reader.line_num + 1
-    return line
 
 
 def _read_file(
@@ -436,12 +435,10 @@ def _read_file(
         _check_row_lengths(rows, header)
         return rows
 
-    hook = _unique_fields if strict_columns else None
-
     if suffix == ".json":
         with refuse_other_encodings(path):
             text = path.read_text(encoding=encoding)
-        raw = json.loads(text, object_pairs_hook=hook)
+        raw = _parse_json(text, name=path.name)
         if isinstance(raw, list):
             return _record_rows(raw)
         if isinstance(raw, dict):
@@ -459,7 +456,9 @@ def _read_file(
             if not (stripped := line.strip()):
                 continue
             try:
-                rows.append(json.loads(stripped, object_pairs_hook=hook))
+                rows.append(
+                    _parse_json(stripped, name=f"{path.name}, line {index + 1}")
+                )
             except json.JSONDecodeError as exc:
                 # The empty lines give the error the line number in the file.
                 raise json.JSONDecodeError(
