@@ -35,9 +35,11 @@ agnt	1
 agnt inc	1
 agricultural	1
 agricultural bank of china limited	1
-air	3
+air	5
+air china	1
 air china limited	1
 air france - klm	1
+air liquide sa	1
 airlines	5
 aisin	1
 aisin corporation	1
@@ -57,6 +59,7 @@ alps alpine co., ltd.	1
 alstom	1
 aluminum	1
 aluminum corporation of china limited	1
+amazon	1
 amazon.com,	1
 amazon.com, inc.	1
 amc	1
@@ -99,6 +102,7 @@ atlas	1
 atlas copco ab	1
 atos	1
 atos se	1
+att	1
 australia	1
 auto	1
 autoliv,	1
@@ -106,12 +110,14 @@ autoliv, inc.	1
 automatic	1
 automatic data processing, inc.	1
 automotive,	1
+autozone	1
 autozone,	1
 autozone, inc.	1
 avis	1
 avis budget group, inc.	1
 axa	1
-axis	1
+axis	2
+axis bank	1
 axis bank limited	1
 bae	1
 bae systems plc	1
@@ -124,7 +130,7 @@ banco santander sa	1
 bancorp	1
 bandhan	1
 bandhan bank limited	1
-bank	21
+bank	22
 bank of america corporation	1
 bank of baroda	1
 banking	1
@@ -167,6 +173,8 @@ boeing	1
 boots	1
 borgwarner	1
 borgwarner inc.	1
+bosch	2
+bosch stiftung	1
 boshoku	1
 boston	1
 boston scientific corporation	1
@@ -233,7 +241,7 @@ cheesecake	1
 chevron	2
 chevron corp	1
 chevron corporation	1
-china	14
+china	15
 china eastern airlines corporation limited	1
 china energy engineering corporation limited	1
 china merchants bank co., ltd.	1
@@ -299,8 +307,9 @@ costco wholesale corporation	1
 country	1
 cracker	1
 cracker barrel old country store, inc.	1
-credit	1
+credit	2
 credit suisse group ag	1
+credit suisse group ltd	1
 crh	1
 crh public limited company	1
 cruises	1
@@ -406,6 +415,7 @@ enterprises	1
 entertainment	1
 entertainment,	1
 environnement	1
+eon	1
 epam	1
 epam systems, inc.	1
 epson	1
@@ -479,6 +489,7 @@ gesellschaft	1
 glencore	1
 glencore plc	1
 global	6
+gmbh	1
 goldman	1
 goods,	1
 goodyear	1
@@ -492,7 +503,7 @@ greenland	1
 greenland holdings corporation limited	1
 grid	1
 grill,	1
-group	33
+group	36
 group,	5
 groupe	1
 grumman	1
@@ -510,6 +521,7 @@ hanesbrands	1
 hanesbrands inc.	1
 hangzhou	1
 hangzhou hikvision digital technology co., ltd.	1
+hannifin	1
 hathaway	1
 hca	1
 hca healthcare, inc.	1
@@ -540,7 +552,7 @@ hisense	1
 hisense home appliances group co., ltd.	1
 hitachi,	1
 hitachi, ltd.	1
-holding	1
+holding	2
 holdings	9
 holdings,	10
 home	3
@@ -595,7 +607,7 @@ ingalls	1
 inner	1
 inner mongolia yili industrial group co., ltd.	1
 institución	1
-insurance	3
+insurance	4
 intel	1
 intel corporation	1
 intercontinental	1
@@ -703,12 +715,12 @@ liberty	1
 liberty global plc	1
 life	1
 lifesciences	1
-limited	42
+limited	43
 limitednv	1
 linde	1
 linde public limited company	1
 lines,	1
-liquide	1
+liquide	2
 liuhe	1
 lixil	1
 lixil corporation	1
@@ -720,15 +732,16 @@ lockheed martin corporation	1
 logistics,	2
 longi	1
 longi green energy technology co., ltd.	1
-lonza	1
+lonza	2
 lonza group ag	1
+lonza group ltd	1
 lotte	1
 lotte shopping co., ltd.	1
 louis	1
 lowe's	1
 lowe's companies, inc.	1
 lp	1
-ltd	3
+ltd	9
 ltd.	46
 lumen	1
 lumen technologies, inc.	1
@@ -830,6 +843,7 @@ newmont	1
 newmont corporation	1
 nidec	1
 nidec corporation	1
+nike	1
 nike,	1
 nike, inc.	1
 ningbo	1
@@ -850,8 +864,9 @@ nordstrom,	1
 nordstrom, inc.	1
 northrop	1
 northrop grumman corporation	1
-novartis	1
+novartis	2
 novartis ag	1
+novartis ltd	1
 o'reilly	1
 o'reilly automotive, inc.	1
 odp	1
@@ -876,10 +891,13 @@ pacific	1
 packard	1
 parcel	1
 paribas	1
+parker	1
+parker hannifin	1
 parker-hannifin	1
 parker-hannifin corporation	1
 parts	1
 parts,	1
+pepsico	1
 pepsico,	1
 pepsico, inc.	1
 pfizer	1
@@ -951,8 +969,12 @@ rheinmetall ag	1
 ricoh	1
 ricoh company,ltd.	1
 roadhouse,	1
-roche	1
+robert	1
+robert bosch stiftung gmbh	1
+roche	3
 roche holding ag	1
+roche holding ltd	1
+roche ltd	1
 rolls-royce	1
 rolls-royce holdings plc	1
 ross	1
@@ -969,7 +991,7 @@ s.a.	1
 s.a.,	1
 s.a.b.	2
 s/a	1
-sa	2
+sa	3
 sab	1
 sachs	1
 saint-gobain	1
@@ -986,7 +1008,8 @@ sanofi	1
 santander	1
 sap	1
 sap se	1
-schlumberger	1
+schlumberger	2
+schlumberger limited	1
 schlumberger n.v.	1
 schneider	1
 schneider electric se	1
@@ -1058,6 +1081,7 @@ steel	1
 steel,	1
 stellantis	1
 stellantis n.v.	1
+stiftung	2
 storage	1
 store,	1
 stores,	3
@@ -1066,7 +1090,7 @@ stryker	1
 stryker corporation	1
 subaru	1
 subaru corporation	1
-suisse	1
+suisse	2
 sumitomo	2
 sumitomo corporation	1
 sumitomo electric industries, ltd.	1
@@ -1277,5 +1301,6 @@ zhifei	1
 zhuhai	1
 zte	1
 zte corporation	1
-zurich	1
+zurich	2
 zurich insurance group ag	1
+zurich insurance group ltd	1

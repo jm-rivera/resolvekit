@@ -11,7 +11,7 @@ resolvekit ships with two classes of modules:
 | `geo.continents` | Continents |
 | `geo.continental_unions` | Continental unions (AU, EU, ASEAN, …) |
 | `org.channels` | OECD CRS channels of delivery. Loads only when you name it in `from_modules()` |
-| `org.companies` | Companies |
+| `org.companies` | 498 large companies |
 | `org.data_sources` | Data sources |
 | `org.governments` | National governments |
 | `org.institutions` | Development finance institutions, such as donors and lenders, and UN bodies |

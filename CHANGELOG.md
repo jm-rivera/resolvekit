@@ -26,6 +26,18 @@
 
 **Changed.** The log has the traceback of a failed capability once for each class of error, and one line for each later failure.
 
+**Changed behaviour.** A company with a legal form of another language is no match, and the stored company is a candidate. "Merck KGaA" gave Merck & Co., Inc., which is another company, and "Siemens Ltd" gave Siemens AG. Forms of one language still stand for each other, so "Canon Ltd" gives Canon Inc., and so does any form for a name stored without one, as in "Danone Ltd". This applies to your own organizations too: a record "Danone SAS" matches "Danone SA" and no longer "Danone Ltd" or "Danone NV".
+
+**Fixed.** The letters of a legal form no longer allow more typing mistakes in the name before it. "AIC Inc" gave AGC Inc.
+
+**Fixed.** `country_code` was `None` for companies and national agencies. It has the country that a company is registered in, or the donor country of an agency. `country` in the context still does not leave out companies.
+
+**Fixed.** "3M", "AT&T", "BP", "HP", "Amazon", "PepsiCo", "Parker Hannifin" and other short names of companies are found. So are legal forms in full, such as "Siemens Aktiengesellschaft" and "SAP Societas Europaea", and a class of shares, as in "Alphabet Inc. (Class A)". `parse()` does not link "3M", "BP", "HP" and "Amazon", which mostly mean something else in a sentence. It links "3M Company", "BP P.L.C." and names in your own data.
+
+**Fixed.** The codes of US parties in the data of the Federal Election Commission are no names. "TEA" gave the Tea Party, and "ACE" and "NON" gave parties too. They still match with `from_system="fec:party"`.
+
+**Changed.** The two records of the G7 are one, `groups/G7`. The ID `GroupOf7` gives it. `suggest("g7")` showed both.
+
 **Fixed.** The context keys `country` and `parent_ids` both apply when a call has both. With `country="KE"` and the parent Western Europe, "France" matched, because one of the two was enough.
 
 **Fixed.** A `country` code that no loaded country has, such as "ZZ", matches no place. It switched the filter off, so "France" matched. The warning stays. "UK", "EL" and "UAE" now stand for the United Kingdom, Greece and the United Arab Emirates, and withdrawn codes such as "YU" for the country that had them.

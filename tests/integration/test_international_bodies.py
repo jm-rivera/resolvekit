@@ -59,10 +59,9 @@ def test_every_call_finds_the_bodies_and_no_place(bundled, scope):
     parsed = bundled.parse(text, include_nil=True, correct_spelling=True, **scope)
     assert not parsed.dropped_spans
     assert [one.entity_id for one in parsed.entities] == ["groups/NATO"]
-    # The G7 has a second record, from published statistics.
     [found] = bundled.parse("The G7 met", **scope).entities
     ids = [one.entity_id for one in found.resolution.candidates]
-    assert (found.entity_id, ids) == ("groups/G7", ["groups/G7", "GroupOf7"])
+    assert (found.entity_id, ids) == ("groups/G7", ["groups/G7"])
     choices = ["groups/NATO", "groups/OECD", "country/FRA"]
     assert bundled.snap(query="NATO", candidates=choices, **scope) == "groups/NATO"
     assert bundled.snap(query="France", candidates=choices, **scope) is None

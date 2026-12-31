@@ -3,7 +3,7 @@
 A full build joins the records of each organization and packages every module. This
 script runs the same steps on the packs in ``src/resolvekit/_data``, without a Data
 Commons fetch. Use it after a change to the OECD lists, ``oecd_curation.yaml``,
-``institutions.yaml``, ``organization_names.yaml``,
+``institutions.yaml``, ``organization_names.yaml``, ``company_countries.yaml``,
 ``_core/linking/data/retired_ids.json``, the types in ``groups.yaml``, or the IDs that
 ``builder/module_catalog.py`` lists.
 
@@ -38,6 +38,7 @@ from resolvekit.builder.institutions import (
 )
 from resolvekit.builder.module_catalog import module_entry, module_recipe
 from resolvekit.builder.oecd_curation import load_curation, unknown_curated_ids
+from resolvekit.builder.organization_countries import load_company_countries
 from resolvekit.builder.pipeline.enrich import enrich_organizations
 from resolvekit.builder.pipeline.packaging import (
     _publish_pack,
@@ -97,7 +98,13 @@ def rebuild(root: Path, *, output: Path | None = None) -> list[str]:
         SourceFileError: If a source file has a mistake. Nothing is written then.
     """
     if problems := collect_problems(
-        [load_institutions, load_organization_names, load_curation, check_retired_ids]
+        [
+            load_institutions,
+            load_organization_names,
+            load_curation,
+            load_company_countries,
+            check_retired_ids,
+        ]
     ):
         raise SourceFileError(problems)
     changed: dict[str, Path] = {}
