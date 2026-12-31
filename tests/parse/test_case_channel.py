@@ -527,13 +527,15 @@ def test_short_names_that_the_caller_added_link_in_a_sentence() -> None:
     with (
         Resolver.auto(domains=["geo"], warm=False) as geo,
         geo.augment(
-            [{"name": "Italy", "short": "IT"}],
+            [{"name": "Italy", "short": "IT"}, {"name": "Norway", "short": "NOR"}],
             link_on=["name"],
             add_aliases="short",
             cache=False,
         ) as own,
     ):
         assert [m.surface for m in own.parse("our IT team, our PR team")] == ["IT"]
+        row = own.parse("USA NOR CHN FRA")
+        assert [m.surface for m in row] == ["USA", "NOR", "CHN", "FRA"]
     # An added name of an agency is no common word either.
     with (
         Resolver.auto(domains=["org"], warm=False) as org,

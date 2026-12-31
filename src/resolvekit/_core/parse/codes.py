@@ -359,7 +359,11 @@ def _in_rows(
         }
         if len(no_words) >= _SHORTEST_LIST and _is_in_place(text, row):
             found |= _meanings(row, codes)
-            found |= {token[:2]: () for token in row if token.text in _ROW_WORDS}
+            found |= {
+                token[:2]: ()
+                for token in row
+                if token.text in _ROW_WORDS and token.hit is None
+            }
         else:
             found |= {token[:2]: () for token in row if token.hit is None}
     return found
