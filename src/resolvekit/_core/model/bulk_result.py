@@ -159,10 +159,11 @@ def _by_file_row(
     answered: defaultdict[str, list[int]] = defaultdict(list)
     noted: defaultdict[Hashable, list[int]] = defaultdict(list)
     for index, row in enumerate(rows):
+        text = row["value"].strip()
         if _choice(row):
-            answered[row["value"]].append(index)
+            answered[text].append(index)
         else:
-            noted[row["value"], frozenset(contexts[index].items())].append(index)
+            noted[text, frozenset(contexts[index].items())].append(index)
     settled: list[list[_Asked]] = [[] for _ in rows]
     new: dict[Hashable, dict[str, str]] = {}
     for one in asked:
@@ -741,14 +742,16 @@ class BulkResult(Generic[_Shape]):  # noqa: UP046 - the default needs Python 3.1
     ) -> Iterator[tuple[_Question, frozenset[tuple[str, str]], ResolutionResult]]:
         """Return each row that has an answer, with what it asked and its cells.
 
+        Spaces around a text do not count.
+
         A date is part of the question only if another date gave another answer. The
         blocklist uses only the text.
         """
         outcomes: defaultdict[_Question, set[Hashable]] = defaultdict(set)
         asked = []
         for row in self.source:
-            text = row.query_text
-            if not (text and text.strip()) or row.status is ResolutionStatus.ERROR:
+            text = (row.query_text or "").strip()
+            if not text or row.status is ResolutionStatus.ERROR:
                 continue
             cells = (
                 {}
@@ -775,10 +778,11 @@ class BulkResult(Generic[_Shape]):  # noqa: UP046 - the default needs Python 3.1
     ) -> None:
         """Write the values that need a decision to a CSV for a person to fill in.
 
-        Each distinct text gets one row when it is ambiguous, has no match, or was
-        resolved by a match weaker than *min_tier*. With a context, each distinct
-        text and context gets one. Rows with an error, without text, or answered by
-        :class:`~resolvekit.capabilities.Corrections` are left out.
+        Each distinct text, without the spaces around it, gets one row when it is
+        ambiguous, has no match, or was resolved by a match weaker than *min_tier*.
+        With a context, each distinct text and context gets one. Rows with an error,
+        without text, or answered by :class:`~resolvekit.capabilities.Corrections` are
+        left out.
 
         The person writes an entity ID in ``chosen``, or ``IGNORE`` for a text that
         names no entity. ``Corrections.from_csv()`` reads the file.

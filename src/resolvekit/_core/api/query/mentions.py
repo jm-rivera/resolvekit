@@ -56,7 +56,12 @@ class ResolverMentionCapabilities:
             Question(text[:limit], scope.context, scope.domains)
             for text, scope in mentions
         ]
-        replies = self._call.ask(questions, exact=exact, deadline=self._deadline)
+        replies = self._call.ask(
+            questions,
+            exact=exact,
+            deadline=self._deadline,
+            is_blocked=self._resolver._resolve_flow.is_blocked,
+        )
         for (_, scope), answers in zip(mentions, replies, strict=True):
             yield replace(answers, mention=scope)
 

@@ -10,6 +10,7 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
+import polars as pl
 import pytest
 
 from resolvekit import ResolutionContext, Resolver, ResolverSpec
@@ -52,9 +53,7 @@ def mixed(own) -> Iterator[Resolver]:
         ({"total": 1}, set()),
         ({"total": np.bool_(True)}, {"custom/f"}),
         ({"total": [np.bool_(True)]}, {"custom/f"}),
-        ({"total": np.array([True])}, {"custom/f"}),
         ({"age": np.bool_(True)}, set()),
-        ({"age": np.array([True])}, set()),
         ({"age": 15.0}, {"custom/f"}),
     ],
 )
@@ -78,6 +77,21 @@ def test_attributes_keep_only_the_records_that_have_them(
 def test_attribute_values_that_nothing_can_equal_are_refused(value):
     with pytest.raises(ValueError, match="attributes"):
         ResolutionContext(attributes={"age": value})
+
+
+@pytest.mark.parametrize("column", [pd.Series, pl.Series, np.array])
+def test_a_column_of_attributes_has_a_value_for_each_row(own, column):
+    context = {"attributes": {"sex": column(["Male", "Female", "Other"]), "age": 1}}
+    rows = own.bulk(["Enrolment"] * 3, context=context).source
+    assert [row.entity_id for row in rows] == ["custom/m", None, None]
+    with pytest.raises(ValueError, match=r"attributes.*bulk"):
+        own.resolve("Enrolment", context=context)
+
+
+def test_an_empty_cell_does_not_filter_on_the_attribute(own):
+    context = {"attributes": {"sex": pd.Series(["Male", None])}}
+    rows = own.bulk(["Enrolment"] * 2, context=context).source
+    assert [row.status for row in rows] == ["resolved", "ambiguous"]
 
 
 def test_attributes_filter_every_domain(mixed):
@@ -125,6 +139,7 @@ def test_a_key_that_no_searched_domain_applies_is_refused(own, mixed, call, cont
             call(resolver, context, domain)
         assert caught.value.valid == ["attributes", "entity_types"]
         assert caught.value.domains == ["custom"]
+        assert "attributes" in str(caught.value)
 
 
 def test_a_column_of_an_unusable_key_is_refused_whatever_on_error_says(own):

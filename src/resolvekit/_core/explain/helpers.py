@@ -153,3 +153,9 @@ def filter_rules(events: Iterable[TraceEvent], *, removed: str) -> list[str]:
         return []
     noun = "filter" if len(names) == 1 else "filters"
     return [f"The {noun} {' and '.join(names)} removed {removed}."]
+
+
+def source_notes(events: Iterable[TraceEvent]) -> list[str]:
+    """Return what the sources say of a text that they left alone, each once."""
+    notes = (event.data.get("note") for event in events)
+    return list(dict.fromkeys(note for note in notes if note))

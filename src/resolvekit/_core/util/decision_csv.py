@@ -6,9 +6,9 @@ import csv
 import shutil
 import tempfile
 from collections.abc import Callable, Collection, Iterator, Sequence
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from pathlib import Path
-from typing import NamedTuple
+from typing import NamedTuple, TextIO
 
 # A spreadsheet saves with semicolons where the comma is the decimal mark, and a copied
 # table has tabs.
@@ -39,6 +39,30 @@ def refuse_other_encodings(path: Path) -> Iterator[None]:
         raise ValueError(message) from error
 
 
+def unreadable_csv(
+    file: TextIO, delimiter: str, error: csv.Error, *, name: str
+) -> ValueError:
+    """Return the error for a file that is not valid CSV, with the line of the record.
+
+    Args:
+        file: The open file.
+        delimiter: What separates its columns.
+        error: What the strict reader raised.
+        name: Name of the file.
+    """
+    file.seek(0)
+    # DictReader passes over empty lines without saying so.
+    reader = csv.reader(file, delimiter=delimiter, strict=True)
+    line = 1
+    with suppress(csv.Error):
+        for _ in reader:
+            line = reader.line_num + 1
+    return ValueError(
+        f"{name}: the record that starts on line {line} cannot be read ({error}). "
+        "Check its quotation marks; one inside a value is written twice"
+    )
+
+
 def read_csv_table(
     path: Path,
     *,
@@ -59,8 +83,9 @@ def read_csv_table(
             them.
 
     Raises:
-        ValueError: The file is not UTF-8, a required column is missing, two columns
-            have one name, or a row has more cells than the header.
+        ValueError: The file is not UTF-8, a quotation mark is out of place or never
+            closed, a required column is missing, two columns have one name, or a row
+            has more cells than the header.
     """
     with refuse_other_encodings(path):
         return _read(path, kind, required, spell)
@@ -74,11 +99,19 @@ def _read(
 ) -> CsvTable:
     for delimiter in SEPARATORS:
         with path.open(newline="", encoding="utf-8-sig") as fh:
-            reader = csv.reader(fh, delimiter=delimiter)
-            columns = spell(next(reader, []))
+            # A quoted header is not valid CSV under the wrong delimiter, so only the
+            # delimiter that finds the columns gets the strict reader.
+            columns = spell(next(csv.reader(fh, delimiter=delimiter), []))
             if set(required) <= set(columns):
+                fh.seek(0)
+                try:
+                    lines = list(csv.reader(fh, delimiter=delimiter, strict=True))
+                except csv.Error as error:
+                    raise unreadable_csv(
+                        fh, delimiter, error, name=path.name
+                    ) from error
                 # An empty line has no cells.
-                found = {n: cells for n, cells in enumerate(reader, start=2) if cells}
+                found = {n: cells for n, cells in enumerate(lines[1:], 2) if cells}
                 break
     else:
         names = ",".join(map(repr, required))

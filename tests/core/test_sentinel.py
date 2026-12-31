@@ -278,9 +278,13 @@ class TestResolverSentinelIntegration:
             ),
         ],
     )
-    def test_resolve_and_parse_block_the_same_texts(
+    def test_blocked_texts_that_are_names_of_own_records(
         self, blocklist: SentinelBlocklist | None, blocked: set[str]
     ) -> None:
+        """resolve() finds a record by a default text, and parse() blocks it.
+
+        Both block the texts that the caller put on the list.
+        """
         names = ["Placeholder", "Bluebird", "Fund for Projects without a Name"]
         with Resolver.from_records(
             [{"name": name} for name in names],
@@ -291,7 +295,8 @@ class TestResolverSentinelIntegration:
         ) as resolver:
             for name in names:
                 expected = None if name in blocked else name
-                assert resolver.resolve(name).name == expected
+                own = name if name == "Placeholder" else expected
+                assert resolver.resolve(name).name == own
                 parsed = resolver.parse(name, to="name")
                 assert [e.output for e in parsed.entities] == [expected] * (
                     expected is not None

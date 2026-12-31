@@ -102,6 +102,8 @@ set on your install (50+ systems with the default geo + org packs), call
 
 FIPS 10-4 codes match a country only with `from_system="fips104"`. Without it, "SW" is not Sweden and "WA" is not Namibia.
 
+Olympic codes such as "GER" and "SUI" match without `from_system`. Two of them are left out, because ISO or the publisher of a bundled list uses the code for another place: "BUR" was the ISO code of Burma and is the Olympic code of Burkina Faso, and "CHI" is the World Bank's code for the Channel Islands and the Olympic code of Chile. They give no match without `from_system="ioccountrycode"`, unless your own data has the text as a name or code. If a column holds ISO codes only, pass `from_system="iso3"`, so that no Olympic code is read.
+
 ## Converting a whole column
 
 `rk.bulk()` takes a list, pandas Series, or polars Series and returns the same

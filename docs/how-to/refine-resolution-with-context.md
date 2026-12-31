@@ -41,7 +41,7 @@ except rk.UnknownContextKeyError as e:
     # ['as_of', 'attributes', 'country', 'entity_types', 'hints', 'parent_ids']
 ```
 
-The same error is raised for a valid key that none of the searched data can apply. Your own records from `from_records()` have no country, parent or dates, so with those records alone only `entity_types` and `attributes` work. Beside the bundled countries, `country` limits the countries and leaves your records as they are. Filter your records by [their attributes](#filter-by-attributes).
+The same error is raised for a valid key that none of the searched data can apply. Your own records from `from_records()` have no country, parent or dates, so with those records alone only `entity_types` and `attributes` work. If your records have a column `country`, load it with `attrs=` and pass `context={"attributes": {"country": "UG"}}` in place of `context={"country": "UG"}`. With `domain="org"`, `country` is accepted, but it does not read your column. Beside the bundled countries, `country` limits the countries and leaves your records as they are. Filter your records by [their attributes](#filter-by-attributes).
 
 A value that nothing loaded can match raises a `ResolvekitWarning`. The warning does not change the result. Calls that look nothing up, such as those with empty text or a spent `timeout`, do not warn.
 
@@ -196,6 +196,19 @@ resolver.resolve_id("Enrolment", context={"attributes": {"sex": "Female"}})
 resolver.resolve("Enrolment", context={"attributes": {"sex": ["Female", "Male"]}}).status
 # 'ambiguous'
 ```
+
+In `bulk()`, a Series or an array has one value for each row, and an empty cell gives that row no filter:
+
+```python
+import pandas as pd
+
+df = pd.DataFrame({"indicator": ["Enrolment", "Enrolment"], "sex": ["Male", "Female"]})
+results = resolver.bulk(df["indicator"], context={"attributes": {"sex": df["sex"]}})
+[row.entity_id for row in results]
+# ['custom/m', 'custom/f']
+```
+
+`resolve()` raises `ValueError` for a Series or an array. Pass a list to accept any of several values.
 
 With several attributes, a record must pass all of them. Values are compared exactly, so `"female"` and `"Female"` differ. A record without the attribute does not pass, so the filter also leaves out every record of the bundled data that lacks it.
 

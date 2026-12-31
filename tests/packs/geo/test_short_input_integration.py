@@ -106,6 +106,12 @@ def test_explain_says_that_the_gate_stopped_each_source(resolver, query):
         assert reasons[source] == "short_input", source
 
 
+def test_explain_says_that_a_code_needs_capitals(resolver):
+    assert "'USA'" in str(resolver.resolve("usa").explain().applied_rules)
+    # No code or short name has this text.
+    assert resolver.resolve("zzq").explain().applied_rules == []
+
+
 @pytest.mark.parametrize("query,expected", _GOOD_INPUTS)
 def test_good_inputs_still_resolve(resolver, query, expected):
     result = resolver.resolve(query)
