@@ -748,6 +748,31 @@ class CapabilityStep:
             answers[index] = RowAnswers(unreadable=cause)
         return list(answers.values())
 
+    def overriding_answer(
+        self,
+        text: str,
+        context: ResolutionContext | None,
+        domains: frozenset[str] | None,
+        deadline: float | None = None,
+    ) -> RowAnswers | None:
+        """Return what the capabilities that override stored names decide about *text*.
+
+        No other capability is asked. The result is None if they decide nothing.
+        """
+        if not self.overrides:
+            return None
+        question = Question(
+            text,
+            context or ResolutionContext(),
+            domains or self._runner.available_packs,
+        )
+        # Only the overriding capabilities are asked about a blocked text.
+        asked = self.start().ask(
+            [question], exact=True, deadline=deadline, is_blocked=lambda _: True
+        )
+        (answers,) = asked
+        return None if answers.decide_nothing else answers
+
     def ask_ahead(
         self,
         rows: Sequence[tuple[str, ResolutionContext | None, frozenset[str] | None]],

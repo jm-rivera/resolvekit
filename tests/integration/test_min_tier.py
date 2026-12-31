@@ -962,10 +962,15 @@ class TestUnmatchableContext:
         assert _context_warnings(call) == []
         assert found == [entity_id, None]
 
-    def test_named_country_without_any_iso_code_is_silent(self) -> None:
+    @pytest.mark.parametrize("namespace", ["geo", "mine"])
+    @pytest.mark.parametrize("record_id", ["ATL", "atl"])
+    def test_named_country_without_any_iso_code_is_silent(
+        self, namespace, record_id
+    ) -> None:
         with Resolver.from_records(
-            [{"id": "ATL", "name": "Atlantis"}],
+            [{"id": record_id, "name": "Atlantis"}],
             domain="geo",
+            namespace=namespace,
             name="name",
             id="id",
             entity_type="geo.country",
@@ -978,6 +983,21 @@ class TestUnmatchableContext:
             )
             assert _context_warnings(call) == []
             assert found[0].is_resolved
+
+    @pytest.mark.parametrize("country", ["UK", "United Kingdom"])
+    def test_own_country_keeps_a_code_that_stands_for_another(self, country) -> None:
+        with Resolver.from_records(
+            [{"id": "1", "name": "United Kingdom", "code": "UK"}],
+            domain="geo",
+            namespace="mine",
+            name="name",
+            id="id",
+            codes={"iso2": "code"},
+            entity_type="geo.country",
+            cache=False,
+        ) as own:
+            found = own.resolve_id("United Kingdom", context={"country": country})
+            assert found == "mine/1"
 
     def test_store_failure_is_left_to_the_pipeline(self) -> None:
         context = ResolutionContext(parent_ids=["country/XXX"], country="ZZ")
@@ -1014,7 +1034,7 @@ class TestUnmatchableContext:
             (["org.governments", "geo.countries"], 1),
         ],
     )
-    def test_unknown_country_warns_only_beside_countries(
+    def test_unknown_country_warns_and_filters_only_beside_countries(
         self, module_ids, count
     ) -> None:
         with Resolver.from_modules(module_ids=module_ids, warm=False) as resolver:
@@ -1026,7 +1046,7 @@ class TestUnmatchableContext:
                 )
             )
         assert len(caught) == count
-        assert hinted[0].entity_id == plain.entity_id
+        assert hinted[0].entity_id == (None if count else plain.entity_id)
 
     def test_catalogue_is_read_once(self, monkeypatch) -> None:
         reads = []

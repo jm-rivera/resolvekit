@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING
 
 from resolvekit._core.api.query.match_policy import warn_caller, warn_unknown_types
 from resolvekit._core.engine import MultiPackRunner
-from resolvekit._core.linking.containment import COUNTRY_TYPE, countries_with_code
+from resolvekit._core.linking.containment import countries_with_code, has_countries
 from resolvekit._core.model import ResolutionContext
 from resolvekit._core.util.normalization import NormalizationError
 
@@ -174,7 +174,8 @@ class ContextChecks:
             and not self._has_country(country, deadline)
         ):
             warn_caller(
-                f"country: no loaded module has a country with the code {country!r}"
+                f"country: no loaded module has a country with the code {country!r}, "
+                "so no place can match"
             )
             checked.add(("country", country))
         return True
@@ -272,17 +273,10 @@ class ContextChecks:
     @cached_property
     def _country_packs(self) -> frozenset[str]:
         """The loaded domains that hold countries."""
-        # One name is enough. Listing the countries would read every record.
-        kinds = frozenset({COUNTRY_TYPE})
         return frozenset(
             pack
             for pack in self._runner.available_packs
-            if any(
-                True
-                for _ in self._runner.store_for_domain(pack).iter_names(
-                    entity_type_prefixes=kinds
-                )
-            )
+            if has_countries(self._runner.store_for_domain(pack))
         )
 
     def warn_unknown(
