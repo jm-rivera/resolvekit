@@ -10,6 +10,7 @@ from resolvekit._core.model import MatchTier, ReasonCode, ResolutionStatus
 
 MINISTRY = "Ministry of Industry and Trade"
 CZECH_MINISTRY = "org/oecd:agency:CZE:9"
+EUROPE = "org/oecd:provider:68"
 
 
 @pytest.fixture(scope="module")
@@ -28,7 +29,6 @@ def org() -> Iterator[Resolver]:
 def test_out_of_scope_ministry_does_not_match(auto, org, recipient):
     context = {"parent_ids": [f"country/{recipient}"]}
     for resolver in (auto, org):
-        assert resolver.resolve(MINISTRY).entity_id == CZECH_MINISTRY
         scoped = resolver.resolve(MINISTRY, context=context)
         assert scoped.status is ResolutionStatus.NO_MATCH
         assert not scoped.candidates
@@ -44,9 +44,58 @@ def test_in_scope_ministry_still_matches(auto):
         )
 
 
-def test_country_stays_a_hint(auto):
-    context = {"country": "KE"}
-    assert auto.resolve_id(MINISTRY, context=context) == CZECH_MINISTRY
+@pytest.mark.parametrize(
+    ("name", "agency", "donor"),
+    [
+        (MINISTRY, CZECH_MINISTRY, "CZ"),
+        # A misspelt name, part of one, and an acronym.
+        ("Ministry of Comerce", "org/oecd:agency:THA:5", "THA"),
+        ("National Institute of Canc", "org/oecd:agency:BRA:9", "BR"),
+        ("SENER", "org/oecd:agency:MEX:7", "MX"),
+    ],
+)
+def test_a_name_that_many_countries_use_needs_the_country(
+    auto, org, name, agency, donor
+):
+    for resolver in (auto, org):
+        for context in (None, {"parent_ids": [EUROPE]}):
+            result = resolver.resolve(name, context=context)
+            assert result.is_ambiguous
+            assert result.reasons == (ReasonCode.AMBIGUOUS_WITHOUT_COUNTRY,)
+            assert result.candidates[0].entity_id == agency
+            assert resolver.resolve(
+                name, context=context, prefer_types="org.government_organization"
+            ).is_ambiguous
+        assert resolver.resolve_id(name, context={"country": donor}) == agency
+        assert not resolver.parse(f"The {name} said so.").entities
+
+
+def test_another_country_does_not_give_the_agency_of_a_common_name(auto):
+    assert auto.resolve(MINISTRY, context={"country": "KE"}).is_ambiguous
+
+
+@pytest.mark.parametrize(
+    ("name", "agency"),
+    [
+        # No other country has one.
+        ("Department for International Development", "org/oecd:agency:GBR:1"),
+        # The text has the country, or the acronym of one agency.
+        ("US Department of Agriculture", "org/oecd:agency:USA:2"),
+        ("USDA", "org/oecd:agency:USA:2"),
+    ],
+)
+def test_a_name_that_one_agency_has_needs_no_country(auto, org, name, agency):
+    for resolver in (auto, org):
+        assert resolver.resolve_id(name) == agency
+        assert resolver.resolve_id(name, context={"country": "KE"}) == agency
+
+
+def test_a_name_that_the_caller_gave_an_agency_needs_no_country(org):
+    rows = [{"name": MINISTRY, "oecd:agency": "CZE:9"}]
+    with org.augment(
+        rows, link_on=["oecd:agency"], add_aliases="name", cache=False
+    ) as own:
+        assert own.resolve_id(MINISTRY) == CZECH_MINISTRY
 
 
 @pytest.mark.parametrize(
@@ -159,7 +208,7 @@ def test_organizations_without_a_donor_country_stay_in_scope(org, name, entity_i
 
 def test_parents_that_are_not_countries_scope_nothing(org):
     context = {"parent_ids": ["org/oecd:provider:68"]}
-    assert org.resolve_id(MINISTRY, context=context) == CZECH_MINISTRY
+    assert org.resolve_id("Norfund", context=context) == "org/oecd:agency:NOR:8"
 
 
 def test_scope_applies_to_explicit_codes_and_bulk_rows(org):

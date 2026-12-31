@@ -346,9 +346,11 @@ def is_common_name(
     "ministry of health" without the country. The other is the name of
     a country that data also gives to its agency.
     """
-    from resolvekit._core.model.result import ResolutionStatus
+    from resolvekit._core.model.result import ReasonCode, ResolutionStatus
 
     result = span.result
+    if ReasonCode.AMBIGUOUS_WITHOUT_COUNTRY in result.reasons:
+        return True
     if result.status is ResolutionStatus.NO_MATCH or any(
         has_user_alias_hit(candidate, backend._runner.store_for_domain(hit.pack_id))
         for candidate in result.candidates

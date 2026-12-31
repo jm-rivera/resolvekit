@@ -209,7 +209,7 @@ def _as_ambiguous_correction(
             update={"pack_id": summary.pack_id or match.pack_id}
         )
         for summary in match.candidates
-        if summary.entity_id == match.entity_id
+        if summary.entity_id == winner.entity_id
     }
     result = match.model_copy(
         update={
@@ -957,11 +957,13 @@ class MultiPackRunner:
         then already searched the longer names for it.
         """
         result = details.result
-        if not result.is_resolved or not result.is_spelling_correction:
+        if not result.is_spelling_correction or not (
+            result.is_resolved or ReasonCode.AMBIGUOUS_WITHOUT_COUNTRY in result.reasons
+        ):
             return details
+        matched = result.entity_id or result.candidates[0].entity_id
         winner = next(
-            (c for c in details.candidates or () if c.entity_id == result.entity_id),
-            None,
+            (c for c in details.candidates or () if c.entity_id == matched), None
         )
         correction = spelling_correction(winner) if winner is not None else None
         if winner is None or correction is None:
@@ -979,10 +981,7 @@ class MultiPackRunner:
             )
             if found.result.status is ResolutionStatus.ERROR:
                 return found
-            if (
-                _names_literally(found.result)
-                and found.result.entity_id != result.entity_id
-            ):
+            if _names_literally(found.result) and found.result.entity_id != matched:
                 if trace_enabled(trace):
                     trace.emit(
                         TraceEvent(

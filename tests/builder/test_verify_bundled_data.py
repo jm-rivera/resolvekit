@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
+from collections.abc import Callable
 from contextlib import closing
 from datetime import date
 from pathlib import Path
@@ -196,3 +197,42 @@ def test_run_fails_when_a_catalogue_module_is_missing(
     _write_manifest(entry)
     assert _exit_code() == 1
     assert "geo.regions" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(
+    ("change", "problem"),
+    [
+        (
+            lambda names: names["CZE"].remove("Ministry of Industry and Trade"),
+            "neither",
+        ),
+        (lambda names: names["CZE"].append("Ministry of Magic"), "no name"),
+        (lambda names: names["GBR"].append("Department for Work and Pensions"), "both"),
+    ],
+)
+def test_run_checks_the_names_that_need_their_country(
+    change: Callable[[dict[str, list[str]]], None],
+    problem: str,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    modules = json.loads(mod.MANIFEST_PATH.read_text(encoding="utf-8"))["modules"]
+    used = {"org.governments", "geo.countries"}
+    manifest = tmp_path / "manifest.json"
+    manifest.write_text(
+        json.dumps({"modules": [m for m in modules if m["module_id"] in used]}),
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(mod, "MANIFEST_PATH", manifest)
+    monkeypatch.setattr(mod, "catalog_entries", tuple)
+    run(settings=VerifySettings(strict=False))
+
+    names = json.loads(mod.NATIONAL_NAMES_PATH.read_text(encoding="utf-8"))
+    change(names["needs_country"])
+    edited = tmp_path / "national_names.json"
+    edited.write_text(json.dumps(names), encoding="utf-8")
+    monkeypatch.setattr(mod, "NATIONAL_NAMES_PATH", edited)
+    assert _exit_code() == 1
+    [line] = capsys.readouterr().err.splitlines()
+    assert problem in line

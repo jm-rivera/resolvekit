@@ -1,5 +1,6 @@
 """Org decision policy - ambiguity-aware."""
 
+from collections.abc import Sequence
 from typing import override
 from weakref import WeakKeyDictionary
 
@@ -40,6 +41,7 @@ from resolvekit._packs.org._donor import (
     donors_by_word,
     is_country,
 )
+from resolvekit._packs.org._national_names import needs_country
 from resolvekit._shared.sources.other_meanings import has_other_meaning
 
 DEFAULT_SCORE_THRESHOLD = 0.7
@@ -166,6 +168,39 @@ class OrgDecisionPolicy(ThresholdDecisionPolicy):
             and donor is not None
             and donor.isalpha()
             and not context_names_donor(donor, context)
+        )
+
+    @override
+    def _lacks_country(
+        self,
+        texts: Sequence[str],
+        entity: EntityRecord,
+        *,
+        context: ResolutionContext,
+        store: EntityStore,
+    ) -> bool:
+        """Whether a national agency matches only by a name that needs its country.
+
+        "Ministry of Commerce" is such a name, in full or in part. A name in the
+        caller's own data is not.
+        """
+        donor = agency_donor(entity.entity_id)
+        if donor is None or context_names_donor(donor, context):
+            return False
+        if any(
+            entity.entity_id in store.lookup_user_name_exact(text) for text in texts
+        ):
+            return False
+        names = {entity.canonical_name, *(name.value for name in entity.names)}
+        needing = {name for name in names if needs_country(donor, name)}
+        return any(
+            needs_country(donor, text)
+            or any(identifies_owner(text, name) for name in needing)
+            for text in texts
+        ) and not any(
+            identifies_owner(text, name, in_full=True)
+            for text in texts
+            for name in names - needing
         )
 
     def _donors_by_word(self, store: EntityStore) -> dict[str, set[str]]:
