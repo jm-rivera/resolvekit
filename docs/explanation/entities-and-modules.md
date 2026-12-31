@@ -55,7 +55,7 @@ e.code("iso_numeric")# "276"
 ```
 
 The `.codes_dict` property returns every code system as a `{system: value}`
-dict. Germany's record contains 49 entries spanning ISO, Wikidata, GND,
+dict. Germany's record contains 50 entries spanning ISO, Wikidata, GND,
 VIAF, OpenStreetMap, IOC, and many national library authority IDs:
 
 ```python

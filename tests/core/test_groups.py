@@ -86,6 +86,13 @@ def _keys(group, as_of=None):
         ("SSA", "World Bank", "groups/WB.Region.SSF"),
         ("LMIC", "World Bank income groups", "groups/WB.IncomeGroup.LowerMiddle"),
         ("LMICs", "WB aggregates", "groups/WB.Aggregate.LMY"),
+        ("OECD members", None, "groups/OECD"),
+        ("WHO African Region", None, "groups/WHO.Region.AFR"),
+        ("AFRO", None, "groups/WHO.Region.AFR"),
+        ("EA19", None, "groups/EU.EuroArea.EA19"),
+        ("Euro area (19)", None, "groups/EU.EuroArea.EA19"),
+        # A super-region that no region divides is also a region.
+        ("South Asia", "IHME GBD regions", "groups/IHME.Region.SAS"),
     ],
 )
 def test_group_by_name_and_source(name, source, group_id):
@@ -143,6 +150,8 @@ def test_several_groups_without_a_default_are_ambiguous():
     ("name", "publishers"),
     [
         ("South Asia", {"UN", "World Bank", "UNICEF", "UNDP", "IHME"}),
+        # A region and a super-region, in two lists of one publisher.
+        ("North Africa and Middle East", {"IHME"}),
         (
             "Latin America",
             {"UN", "World Bank", "World Inequality Database", "Maddison Project"},

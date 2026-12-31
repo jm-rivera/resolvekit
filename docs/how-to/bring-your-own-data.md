@@ -3,7 +3,7 @@
 Resolve against your own entities and attach external data to an existing resolver —
 using `Resolver.from_records` and `Resolver.augment`.
 
-Use [a recipe with named inputs](rebuild-a-resolver.md#rebind-named-tables) when you need to save the build settings and rebind tables. Named inputs check all declared columns and IDs. Direct calls to `Resolver.from_records()` warn when an explicit alias column is missing or a declared ID is missing or null, and keep the existing behavior during migration.
+Use [a recipe with named inputs](rebuild-a-resolver.md#rebind-named-tables) when you need to save the build settings and rebind tables. Named inputs check all declared columns and IDs. `Resolver.from_records()` and `augment()` raise `ValueError` when the data lacks a column that you name. A row with a blank `id` in `from_records()` gives a `ResolvekitWarning` and gets its position as the ID.
 
 To search your records and the bundled countries or organizations with one resolver, [list both in a recipe](rebuild-a-resolver.md#combine-sources).
 

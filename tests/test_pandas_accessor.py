@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import re
+from pathlib import Path
+
 import pytest
 
 from resolvekit._core.util.pandas_text import text_dtype
@@ -188,3 +191,18 @@ def test_the_terms_warning_points_at_the_callers_line():
     with pytest.warns(rk.GroupTermsWarning) as caught:
         column.resolvekit.resolve("iso3", context=scope)
     assert [warning.filename for warning in caught] == [__file__]
+
+
+def test_recipe_for_cells_that_hold_more_than_a_country():
+    import resolvekit.pandas  # noqa: F401  # Adds the accessor.
+
+    guide = Path(__file__).parents[1] / "docs/how-to/clean-a-dataframe-column.md"
+    text = guide.read_text(encoding="utf-8")
+    section = text[text.index("## Cells that hold more than a country") :]
+    recipe = re.search(r"^```python\n(.*?)^```$", section, re.M | re.S)
+    assert recipe is not None
+    namespace: dict[str, object] = {}
+    exec(recipe[1], namespace)
+
+    codes = namespace["df"].set_index("area")["iso3"].dropna()
+    assert codes.to_dict() == {"Kenya": "KEN", "DRC (Goma)": "COD", "Syria - NW": "SYR"}

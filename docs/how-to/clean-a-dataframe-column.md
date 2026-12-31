@@ -170,6 +170,25 @@ df["iso3"] = rk.bulk(df["country"], to="iso3", on_ambiguous="best")
 
 Use `"raise"` to surface them as `AmbiguousResolutionError` during a data-quality pass.
 
+## Regions in the column
+
+A region matches, but has no country code. With `to="iso3"`, "Melanesia" and "Polynesia" give `None`, and the warning counts them as rows that matched without `iso3`.
+
+"Micronesia" is the exception. It is a common name of the country and also the name of a UN M.49 region, and it always gives the country, FSM. In a table of regions, that code is wrong. Limit the column to regions with `context=`:
+
+```python
+regions = ["Melanesia", "Micronesia", "Polynesia"]
+
+rk.bulk(regions, to="iso3", on_no_value="null")
+# [None, 'FSM', None]
+
+rows = rk.bulk(regions, context={"entity_types": ["geo.subregion"]})
+[row.entity_id for row in rows]
+# ['m49/054', 'm49/057', 'm49/061']
+```
+
+In a column that has both countries and regions, check the rows with "Micronesia" yourself.
+
 ## Accept only exact matches
 
 By default a column also accepts full-text matches and corrected typos. When a wrong code costs more than a gap, set `min_tier="exact"` to accept only codes and names, including aliases:
@@ -187,6 +206,36 @@ rk.bulk(names, to="iso3", min_tier="exact")
 `min_tier="acronym"` also accepts acronym matches, and `min_tier="fts"` adds full-text matches such as `Mali Republic`. A corrected typo never qualifies. The dropped rows follow `on_no_match`. They list no candidates below the tier, so run them again without `min_tier` to see what they would have matched.
 
 With `min_tier="exact"`, an abbreviation of a national agency of up to three letters, such as `"KFW"`, gives `None` unless the context names the donor country, for example `context={"country": "DE"}`. Without `min_tier`, `"KFW"` gives KfW by full-text search.
+
+## Cells that hold more than a country
+
+A cell such as "DRC (Goma)" is not a name, so it gives no match. `parse_bulk()` finds the names inside a cell. This recipe reads the rows without a match, and accepts a row only if it mentions exactly one country:
+
+```python
+import pandas as pd
+import resolvekit as rk
+
+df = pd.DataFrame(
+    {"area": ["Kenya", "DRC (Goma)", "Syria - NW", "Kenya / Uganda", "Congo / Niger", "Goma"]}
+)
+df = df.resolvekit.add_columns("area", {"iso3": "iso3", "status": "status"})
+
+rest = df.loc[df["status"] == "no_match", "area"]
+found = {}
+for mention in rk.parse_bulk(rest, to="iso3"):
+    if mention.entity_type == "geo.country" or mention.status == "ambiguous":
+        found.setdefault(mention.row_idx, set()).add(mention.output)
+for position, codes in found.items():
+    if len(codes) == 1:
+        df.loc[rest.index[position], "iso3"] = codes.pop()
+
+df["iso3"].tolist()
+# ['KEN', 'COD', 'SYR', None, None, None]
+```
+
+"Kenya / Uganda" has two countries. "Congo / Niger" has an ambiguous name, whose output is `None`, so the row also counts as two. `row_idx` is the position of the row in `rest`, counted from 0. The index of `df` must have no repeated labels.
+
+Check the accepted rows, which are `df.loc[rest.index].dropna(subset=["iso3"])`. The recipe also accepts a longer name that holds the name of a country: "Niger Delta" gives Niger, and "Bank of Kenya" gives Kenya. A second country that is misspelt is not found, so "Mali; Nigr" gives Mali.
 
 ## Inspect failures
 

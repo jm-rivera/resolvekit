@@ -3074,13 +3074,13 @@ class Resolver:
             candidates: Entity IDs or free-text labels to match against. One that
                 equals the query, letter case and spaces aside, is the answer, even if
                 it names no entity.
-            max_distance: Score floor; below this threshold returns ``None``.
-                Up to the default, an inexact match faces a further check. It passes
-                when the query equals one of the candidate's names. Any other query
-                must resemble one of those names or lead to the candidate in an
-                unrestricted search. It must not exactly name an entity outside
-                *candidates*, or be closer to the name of one when it is misspelt. A
-                larger value accepts looser matches.
+            max_distance: How loose the match may be, from 0 to 1. A match needs a
+                score of at least ``1 - max_distance``. Up to the default, an inexact
+                match faces a further check. It passes when the query equals one of
+                the candidate's names. Any other query must resemble one of those
+                names or lead to the candidate in an unrestricted search. It must not
+                exactly name an entity outside *candidates*, or be closer to the name
+                of one when it is misspelt. A larger value accepts looser matches.
             to: Output of the match, a string, a fallback list or ``EntityRecord``.
                 ``None`` (default) returns the candidate. For the entity ID, pass
                 ``EntityRecord`` and read ``entity_id``.
@@ -3405,8 +3405,9 @@ class Resolver:
                 a dict, or a CSV row has more filled cells than the header.
             ValueError: If *domain* or *namespace* contains disallowed
                 characters (path-traversal guard), or *entity_type* is blank.
-            ValueError: If *name* is missing or a *codes*, *attrs*, *valid_from* or
-                *valid_until* column does not exist in the records.
+            ValueError: If *name* is missing, or a column named in *name*, *id*,
+                *aliases*, *codes*, *attrs*, *valid_from* or *valid_until* does not
+                exist in the records.
             ValueError: If a listed code system or attribute has a name for which
                 ``to=`` returns a built-in output, such as ``"name"``, or an
                 attribute has the name of a code read from another column.

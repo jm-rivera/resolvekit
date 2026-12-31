@@ -98,6 +98,7 @@ affghaunistan	1
 afganistán	1
 afghania	1
 afghanistan	6
+afghanistan, i.r. of	1
 afghanisthan	1
 afghaunistan	1
 afghaunistaun	1
@@ -1537,6 +1538,7 @@ iran (islamische republik)	1
 iran (république islamique d')	1
 iran (république islamique de)	1
 iran,	4
+iran, i.r. of	1
 iran, islamic rep.	1
 iran, islamic republic of	1
 iraq	5
@@ -1841,6 +1843,9 @@ korea, republic of	1
 korea, south	1
 kosova	1
 kosovo	8
+kosovo (in accordance with un security council resolution 1244 (1999))	1
+kosovo (under unsc res. 1244)	1
+kosovo (unscr 1244)	1
 kostarika	1
 koweit	1
 koweït	1
@@ -2375,7 +2380,8 @@ occas	1
 occas island	1
 occidental	2
 occidentale	1
-occupied	2
+occupied	4
+occupied palestinian territories	1
 occupied palestinian territory	1
 occupied palestinian territory, including east jerusalem	1
 ocean	4
@@ -2425,7 +2431,7 @@ palau	7
 palestina	4
 palestine	3
 palestinesi	1
-palestinian	7
+palestinian	9
 palestinian authority	1
 palestinian national authority	1
 palestinian territories	2
@@ -3182,6 +3188,7 @@ sahara marocain	1
 sahara occidental	1
 sahara occidentale	1
 saharaui	1
+sahrawi arab democratic republic	1
 saint	47
 saint barth	1
 saint barthelemy	1
@@ -3506,6 +3513,7 @@ st. pierre and miquelon	1
 st. pierre und miquelon	1
 st. vincent	1
 st. vincent & grenadines	1
+st. vincent & grens.	1
 st. vincent and the grenadines	1
 st. vincent na grenadines	1
 st. vincent und die grenadinen	1
@@ -3707,8 +3715,10 @@ territoire des nouvelle-calédonie et dépendances	1
 territoire des terres australes et antarctiques françaises	1
 territoire des îles cocos	1
 territoire des îles wallis et futuna	1
+territoire palestinien occupé	1
 territoires	1
 territoires palestiniens	1
+territoires palestiniens occupés	1
 territori	1
 territori palestinesi	1
 territorial	3
@@ -3716,7 +3726,7 @@ territorial collectivity of martinique	1
 territorial collectivity of saint pierre and miquelon	1
 territorial collectivity of saint-barthélemy	1
 territoriale	2
-territories	6
+territories	8
 territories,	2
 territorio	4
 territorio antártico británico	1
@@ -3754,7 +3764,7 @@ thai	2
 thailand	3
 thailandia	1
 thaïlande	1
-the	425
+the	426
 the antigua	1
 the arab republic of egypt	1
 the argentine republic	1
@@ -3901,6 +3911,7 @@ the netherlands antilles	1
 the niger	1
 the niue	1
 the northern mariana islands	1
+the occupied palestinian territories	1
 the oriental republic of uruguay	1
 the people's democratic republic of algeria	1
 the people's democratic republic of yemen	1
@@ -4349,6 +4360,7 @@ venezuela (république bolivarienne du)	1
 venezuela,	3
 venezuela, bolivarian republic of	1
 venezuela, rb	1
+venezuela, rep. bolivariana de	1
 verde	15
 vereinigte	3
 vereinigte arabische emirate	1

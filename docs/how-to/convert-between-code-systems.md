@@ -104,6 +104,23 @@ FIPS 10-4 codes match a country only with `from_system="fips104"`. Without it, "
 
 Olympic codes such as "GER" and "SUI" match without `from_system`. Two of them are left out, because ISO or the publisher of a bundled list uses the code for another place: "BUR" was the ISO code of Burma and is the Olympic code of Burkina Faso, and "CHI" is the World Bank's code for the Channel Islands and the Olympic code of Chile. They give no match without `from_system="ioccountrycode"`, unless your own data has the text as a name or code. If a column holds ISO codes only, pass `from_system="iso3"`, so that no Olympic code is read.
 
+ISO 3166 has no code for Kosovo. The data has the codes that publishers use for it, `XK` and `XKX`, from the range that ISO leaves to users. `to="iso2"` gives "XK" and `to="iso3"` gives "XKX". The World Bank uses `XKX`, and the OECD uses `XKV`.
+
+### Codes that match no country
+
+Some publishers have codes that resolvekit does not have. Change them before you convert the column:
+
+| Codes | Example | What to do |
+| --- | --- | --- |
+| Place codes of humanitarian data (P-codes) | "SD01", "SY02", "AF0101" | Many countries' codes start with the ISO 3166-1 alpha-2 code. For these, convert the first two letters with `from_system="iso2"`. |
+| Numbers of UN Comtrade that differ from ISO 3166 | "842" for the United States | Replace 251 with 250 (France), 579 with 578 (Norway), 699 with 356 (India), 757 with 756 (Switzerland), and 842 with 840 (United States). 490 is "Other Asia, nes", which is no country in ISO 3166. |
+| Codes of Eurostat | "EL" for Greece | Replace "EL" with "GR". "UK" is read as the United Kingdom, but not with `from_system="iso2"`. For that, replace it with "GB". |
+
+```python
+rk.bulk([code[:2] for code in ["SD01", "SY02", "AF0101"]], from_system="iso2", to="iso3")
+# ["SDN", "SYR", "AFG"]
+```
+
 ## Converting a whole column
 
 `rk.bulk()` takes a list, pandas Series, or polars Series and returns the same

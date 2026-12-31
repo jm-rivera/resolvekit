@@ -43,6 +43,13 @@ def test_countries_have_their_current_names(geo: Resolver) -> None:
     assert geo.bulk(list(current), to="name") == list(current.values())
 
 
+def test_codes_outside_iso_3166(geo: Resolver) -> None:
+    kosovo = geo.entity("XK", from_system="iso2")
+    assert kosovo is not None
+    assert (kosovo.iso2, kosovo.iso3, kosovo.flag) == ("XK", "XKX", "🇽🇰")
+    assert geo.resolve("RQ", from_system="fips104", to="iso3") == "PRI"
+
+
 def test_countries_have_the_names_that_tables_use(geo: Resolver) -> None:
     names = {
         "China, mainland": "CHN",
@@ -69,6 +76,16 @@ def test_countries_have_the_names_that_tables_use(geo: Resolver) -> None:
         "ЮАР": "ZAF",
         "刚果(金)": "COD",
         "Irão": "IRN",
+        "Afghanistan, I.R. of": "AFG",
+        "Iran, I.R. of": "IRN",
+        "St. Vincent & Grens.": "VCT",
+        "Venezuela, Rep. Bolivariana de": "VEN",
+        "Sahrawi Arab Democratic Republic": "ESH",
+        "Occupied Palestinian Territories": "PSE",
+        "Territoires palestiniens occupés": "PSE",
+        "Kosovo (UNSCR 1244)": "XKX",
+        "Kosovo (under UNSC res. 1244)": "XKX",
+        "Kosovo (in accordance with UN Security Council resolution 1244 (1999))": "XKX",
         "São Marinho": "SMR",
         "Sao Marinho": "SMR",
         "Barém": "BHR",
