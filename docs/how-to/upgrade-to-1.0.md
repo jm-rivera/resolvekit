@@ -50,6 +50,7 @@ for name, old in before.items():
 | Part of a country name, such as "Santa", "Sierra" or "Russian" | A country that has the word in one of its names | No match, with the countries in `candidates`. Common short forms, such as "Czech" and "Burkina", still match |
 | Part of the name of a region or town, such as "Phnom" or "Pasture" | A place that has the word in its name | No match, with the places in `candidates`. The kind of place can still be left out, as in "Chernihiv" for Chernihiv Oblast |
 | A short misspelt name, such as "Preu" | A country | No match. One wrong letter needs five letters, and two need nine. This includes missing letters, so "Swed" and "Male" match no country. Acronyms have a stricter rule, in the next row |
+| A misspelt name that several entities have, or that is part of the name of another one, such as "Ministry of Economy and Finanse" | Often one of them | Ambiguous when the correct name is |
 | A misspelt acronym of up to five characters, such as "NATOO" for NATO or "OPECC" for OPEC, also in `snap()` | The body or group | No match, usually with the body in `candidates`. A longer acronym, such as "COMESSA" for COMESA, still matches |
 | A code that several places own, such as "76" | One of them | Ambiguous. Pass the system of your column, such as `from_system="iso_numeric"` |
 | A FIPS 10-4 code that is no ISO code, such as "SW" or "WA" | The country, here Sweden or Namibia | No match. Pass `from_system="fips104"` |

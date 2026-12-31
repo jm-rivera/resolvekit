@@ -3039,8 +3039,9 @@ class Resolver:
                 Up to the default, an inexact match faces a further check. It passes
                 when the query equals one of the candidate's names. Any other query
                 must resemble one of those names or lead to the candidate in an
-                unrestricted search, and must not exactly name an entity outside
-                *candidates*. A larger value accepts looser matches.
+                unrestricted search. It must not exactly name an entity outside
+                *candidates*, or be closer to the name of one when it is misspelt. A
+                larger value accepts looser matches.
             to: Output of the match, a string, a fallback list or ``EntityRecord``.
                 ``None`` (default) returns the candidate. For the entity ID, pass
                 ``EntityRecord`` and read ``entity_id``.
@@ -3066,7 +3067,8 @@ class Resolver:
             candidates name the matched entity, the first of them is returned.
             When the query is a name or code of several candidates, the answer is
             the one :meth:`resolve` would choose if only the candidates existed, or
-            ``None`` if it would find the query ambiguous. It is ``None`` too when only
+            ``None`` if it would find the query ambiguous. For a misspelt query, the
+            corrected name counts as the query. It is ``None`` too when only
             an ambiguous candidate can mean what the query names, and with *to* when
             the candidate that equals the query does not name one entity.
 

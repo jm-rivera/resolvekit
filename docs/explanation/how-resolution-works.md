@@ -104,6 +104,8 @@ The match tier is `fts`, or `fuzzy` when the rest lacks its accents, the score i
 
 The result and the candidate set `is_spelling_correction=True` when the strongest evidence comes only from a correction. This applies at every tier: `"Untied Kingdm"` is two edits from "united kingdom", and its tier is `fuzzy`. `min_tier` refuses all of these matches.
 
+A misspelt name is as ambiguous as the correct one. When a correction gives a stored name, that name is resolved too, and if it does not give the same entity, the result is `ambiguous`. `"Ministry of Labour and Social Affairs"` is ambiguous between a Czech ministry and the German Federal Ministry of Labour and Social Affairs, and so is `"Ministry of Labuor and Social Affairs"`. All candidates are marked as corrections.
+
 A correction does not replace the name of another entity. `"Republic of Slovakia"` is two edits from "republic of slovenia", but Slovakia is itself a country name, so Slovenia is neither returned nor listed as a candidate. The optional phrases above give Slovakia. Punctuation does not hide the name, so `"Republic of Niue."` is not corrected to Niger, and a name can have several words, as in `"Republic of North Sudan"`. Two kinds of name are still corrected: one that differs by a single edit, so `"Central Africa Republic"` gives the Central African Republic, and one of up to three letters, which may be cut off.
 
 An acronym of up to five characters is not the target of a correction when it stands for an organization, a region or a group of countries, because most acronyms of this length are one letter from another body. `"CEFTA"`, the Central European Free Trade Agreement, does not match EFTA, and `"NATOO"` does not match NATO. The entity is usually still listed as a candidate.

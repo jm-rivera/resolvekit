@@ -318,18 +318,30 @@ def _names_several(
     query: str,
     best: CandidateSummary,
     ranked: list[CandidateSummary],
-) -> bool:
-    """Return whether the query is a code or name of *best* and of another hit."""
+) -> str | None:
+    """Return the text that is a code or name of *best* and of another hit.
+
+    For a spelling correction, it is one of the texts that *best* matched.
+    """
     rivals = [
         hit
         for hit in ranked
         if hit.entity_id != best.entity_id
         and (is_exact(hit) or hit.match_tier is best.match_tier)
     ]
-    return (
-        bool(rivals)
-        and _is_named(resolver, query, best)
-        and any(_is_named(resolver, query, hit) for hit in rivals)
+    texts = (
+        [item.matched_value for item in best.top_evidence if item.matched_value]
+        if best.is_spelling_correction
+        else [query]
+    )
+    return next(
+        (
+            text
+            for text in dict.fromkeys(texts if rivals else ())
+            if _is_named(resolver, text, best)
+            and any(_is_named(resolver, text, hit) for hit in rivals)
+        ),
+        None,
     )
 
 
@@ -408,6 +420,8 @@ class _Reading(NamedTuple):
     entity_id: str | None = None
     #: Whether only the date of the context keeps out a record with that name.
     is_out_of_date: bool = False
+    #: Entities that the query matches only as a misspelt name.
+    corrected: tuple[CandidateSummary, ...] = ()
 
 
 def _read_as_resolve(
@@ -440,11 +454,17 @@ def _read_as_resolve(
     if decision is None or decision.status is ResolutionStatus.ERROR:
         return _Reading([])
     is_out_of_date = bool(decision._out_of_date)
+    corrected = tuple(
+        hit
+        for hit in decision.candidates
+        if hit.is_spelling_correction
+        and decision.status is not ResolutionStatus.NO_MATCH
+    )
     policy = resolver._match_rules(None, UNSET).get("policy")
     if policy is not None:
         decision = policy.apply(decision, get_entity=resolver._code_lookup.get_entity)
     named = [hit for hit in decision.candidates if is_exact(hit)]
-    return _Reading(named, decision.entity_id, is_out_of_date)
+    return _Reading(named, decision.entity_id, is_out_of_date, corrected)
 
 
 def _is_candidate(
@@ -532,6 +552,29 @@ def _is_plausible(
         )
         for other in preview
     )
+
+
+def _misspells_another(
+    resolver: Resolver,
+    query: str,
+    hit: CandidateSummary,
+    corrected: tuple[CandidateSummary, ...],
+    candidates: frozenset[tuple[str | None, str]],
+) -> bool:
+    """Return whether the query is a misspelt name of an entity outside *candidates*.
+
+    It may be a misspelt name of *hit* instead, if that has a name as close to it.
+    """
+    from rapidfuzz.distance import OSA
+
+    def edits(one: CandidateSummary) -> int:
+        query_norm, names = _query_and_names(resolver, query, one)
+        return min(
+            (OSA.distance(query_norm, name) for name in names), default=sys.maxsize
+        )
+
+    others = [one for one in corrected if not _is_candidate(one, candidates)]
+    return bool(others) and edits(hit) > min(map(edits, others))
 
 
 def _word_similarity(query_norm: str, names: set[str]) -> float:
@@ -749,6 +792,10 @@ def _closest(
                 # the number or direction.
                 must_resemble = True
                 continue
+            if hit.is_spelling_correction and _misspells_another(
+                resolver, query, hit, reading.corrected, candidate_set
+            ):
+                continue
             query_norm, names = _query_and_names(resolver, query, hit)
             if unrestricted is None:
                 unrestricted = resolver._search_internal(
@@ -778,10 +825,11 @@ def _closest(
             raise _resolution_error(query, failed[0])
         return None
     entity_id, pack_id = best.entity_id, best.pack_id
-    if _names_several(resolver, query, best, rivals):
+    shared = _names_several(resolver, query, best, rivals)
+    if shared is not None:
         decision = _decide_as_resolve(
             resolver,
-            query,
+            shared,
             candidates=candidate_set,
             domain=domain,
             context=context,

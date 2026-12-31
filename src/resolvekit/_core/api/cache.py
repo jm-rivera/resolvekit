@@ -77,6 +77,8 @@ def _detach_mutables(result: ResolutionResult) -> ResolutionResult:
     private = result.__pydantic_private__ or {}
     if unlisted := private.get("_unlisted_exact"):
         detached._unlisted_exact = _detach_candidates(unlisted)
+    if corrected := private.get("_corrected_names"):
+        detached._corrected_names = _detach_candidates(corrected)
     if place := private.get("_before_yield"):
         detached._before_yield = _detach_mutables(place)
     return detached

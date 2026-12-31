@@ -32,12 +32,16 @@ from resolvekit._core.engine.suggest_rank import SuggestCandidate
 from resolvekit._core.engine.tier_utils import (
     LITERAL_TIERS,
     MAX_RESULT_CANDIDATES,
+    SPELLING_EDITS_SIGNAL,
+    SpellingCorrection,
     build_candidate_summary,
     candidate_reported_tier,
     is_exact,
     is_spelling_correction,
     match_strength,
     match_tier_rank,
+    reported_tier,
+    spelling_correction,
     truncation_blocks_decision,
 )
 from resolvekit._core.engine.validity import ruled_out_by_date
@@ -165,6 +169,84 @@ def _one_or_ambiguous(found: Sequence[PipelineResult]) -> PipelineResult:
         ),
         candidates=list(kept.values()),
     )
+
+
+def _marked_corrected(
+    summary: CandidateSummary, other: ResolutionResult, match: ResolutionResult
+) -> CandidateSummary:
+    """Return a candidate of *other*, the result of the corrected text, as a correction.
+
+    No score may exceed that of *match*, the result of the text as typed.
+    """
+    return summary.model_copy(
+        update={
+            "is_spelling_correction": True,
+            "match_tier": reported_tier(None, corrected=True),
+            "pack_id": summary.pack_id or other.pack_id,
+            "score": min(summary.score or 0.0, match.score or 0.0),
+        }
+    )
+
+
+def _as_ambiguous_correction(
+    details: PipelineResult,
+    winner: Candidate,
+    found: PipelineResult,
+    correction: SpellingCorrection,
+) -> PipelineResult:
+    """Return *details* as ambiguous between the candidates of the corrected text.
+
+    Args:
+        details: The match by a spelling correction.
+        winner: Its candidate.
+        found: The result of the corrected text.
+        correction: The correction that *winner* rests on.
+    """
+    match, other = details.result, found.result
+    listed = {c.entity_id: _marked_corrected(c, other, match) for c in other.candidates}
+    listed |= {
+        summary.entity_id: summary.model_copy(
+            update={"pack_id": summary.pack_id or match.pack_id}
+        )
+        for summary in match.candidates
+        if summary.entity_id == match.entity_id
+    }
+    result = match.model_copy(
+        update={
+            "status": ResolutionStatus.AMBIGUOUS,
+            "entity_id": None,
+            "score": None,
+            "pack_id": other.pack_id if other.pack_id == match.pack_id else None,
+            "candidates": tuple(listed.values())[:MAX_RESULT_CANDIDATES],
+            "reasons": other.reasons
+            if other.is_ambiguous
+            else (ReasonCode.AMBIGUOUS_LOW_GAP,),
+        }
+    )
+    result._rejected_ids = other._rejected_ids
+    result._incomplete_tier = other._incomplete_tier
+    result._candidate_preview_complete = other._candidate_preview_complete
+    result._corrected_names = tuple(
+        listed.get(owner.entity_id) or _marked_corrected(owner, other, match)
+        for owner in (*other.candidates, *other._unlisted_exact)
+        if is_exact(owner)
+    )
+    signal = {SPELLING_EDITS_SIGNAL: float(correction.edits)}
+    candidates = [winner] + [
+        candidate.model_copy(
+            update={
+                "sources": [
+                    evidence.model_copy(
+                        update={"signals": {**evidence.signals, **signal}}
+                    )
+                    for evidence in candidate.sources
+                ]
+            }
+        )
+        for candidate in found.candidates or ()
+        if candidate.entity_id != winner.entity_id
+    ]
+    return PipelineResult(result=result, candidates=candidates, pack_id=result.pack_id)
 
 
 # A place in capitals ranks behind a name, code or acronym in another pack and
@@ -642,7 +724,8 @@ class MultiPackRunner:
         with None for any pack. *_budget* raises the number of candidates that a
         *_ranked* search takes from each source.
         *_names_in* looks the text up as a stored name in exactly these packs.
-        *_as_typed* reads the text only as it is: no other form of the name is tried.
+        *_as_typed* reads the text only as it is: no other form of the name is tried,
+        and the text of a spelling correction is not resolved to check the match.
         *_is_blocked* says which texts name nothing.
         """
         trace = trace_sink if trace_sink is not None else self._trace
@@ -838,6 +921,10 @@ class MultiPackRunner:
                 candidates=winning_candidates,
                 pack_id=winning_pack_id,
             )
+            if _names_in is None and not _as_typed:
+                details = self._no_surer_than_corrected(
+                    query, context, details, trace, allowed=_allowed, deadline=deadline
+                )
             details._set_pack_normalizations(tuple(pack_normalizations))
             return details
 
@@ -848,6 +935,67 @@ class MultiPackRunner:
             return PipelineResult(
                 result=ResolutionResult._from_error(e), candidates=None
             )
+
+    def _no_surer_than_corrected(
+        self,
+        query: Query,
+        context: ResolutionContext,
+        details: PipelineResult,
+        trace: TraceSink,
+        *,
+        allowed: frozenset[tuple[str | None, str]] | None,
+        deadline: float | None,
+    ) -> PipelineResult:
+        """Return *details*, or an ambiguous result if the corrected text gives one.
+
+        A correction finds only the owners of the corrected name. Text search finds the
+        longer names that hold it, and it reads the text as typed. So the corrected
+        text is resolved too, and a match that it does not share is ambiguous. The result
+        keeps the owners of the corrected text for a tie-break.
+
+        A text made up by correcting each word need not be a name. The correction has
+        then already searched the longer names for it.
+        """
+        result = details.result
+        if not result.is_resolved or not result.is_spelling_correction:
+            return details
+        winner = next(
+            (c for c in details.candidates or () if c.entity_id == result.entity_id),
+            None,
+        )
+        correction = spelling_correction(winner) if winner is not None else None
+        if winner is None or correction is None:
+            return details
+        if isinstance(context, _SpanContext):
+            context = context.model_copy(update={"detected_names": ()})
+        for text in correction.texts:
+            found = self._run(
+                _with_text(query, text),
+                context,
+                trace_sink=NullTraceSink(),
+                deadline=deadline,
+                _allowed=allowed,
+                _as_typed=True,
+            )
+            if found.result.status is ResolutionStatus.ERROR:
+                return found
+            if (
+                _names_literally(found.result)
+                and found.result.entity_id != result.entity_id
+            ):
+                if trace_enabled(trace):
+                    trace.emit(
+                        TraceEvent(
+                            event_type=EventType.DECIDED,
+                            source="multi_runner",
+                            data={
+                                "status": ResolutionStatus.AMBIGUOUS.value,
+                                "reason": f"The corrected text {text!r} has other matches",
+                            },
+                        )
+                    )
+                return _as_ambiguous_correction(details, winner, found, correction)
+        return details
 
     def stores_apart(
         self, text: str, plain: str, domains: frozenset[str] | None

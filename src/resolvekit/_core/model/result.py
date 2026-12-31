@@ -393,6 +393,10 @@ class ResolutionResult(BaseModel):  # noqa: PLW1641 - Pydantic adds the hash
     # A tie-break needs all of them to tell that a match is the only one.
     _unlisted_exact: tuple[CandidateSummary, ...] = PrivateAttr(default=())
 
+    # On a match by a spelling correction that the corrected text made ambiguous, all
+    # that have this text as a name or code. A tie-break treats them as exact matches.
+    _corrected_names: tuple[CandidateSummary, ...] = PrivateAttr(default=())
+
     # True when this pack knows the query as a code whose owners are all outside
     # the caller's scope, so other packs may not match its letters approximately.
     _code_out_of_scope: bool = PrivateAttr(default=False)

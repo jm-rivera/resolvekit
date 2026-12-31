@@ -106,7 +106,10 @@ class MatchPolicy:
     def _break_tie(
         self, result: ResolutionResult, get_entity: _GetEntity
     ) -> ResolutionResult:
-        """Resolve to the only exact match of a preferred type, if there is one."""
+        """Resolve to the only exact match of a preferred type, if there is one.
+
+        For a misspelt name, the corrected text has to match exactly.
+        """
         if ReasonCode.AMBIGUOUS_INCOMPLETE_EVIDENCE in result.reasons:
             return result  # A second preferred match may not have been found.
         if ReasonCode.CAPABILITY_CONFLICT in result.reasons:
@@ -114,6 +117,7 @@ class MatchPolicy:
         exact = result._explicit_candidates or (
             *filter(is_exact, result.candidates),
             *result._unlisted_exact,
+            *result._corrected_names,
         )
         winners = [
             (c, preference)
@@ -138,7 +142,7 @@ class MatchPolicy:
                 "score": winner.score,
                 "pack_id": winner.pack_id or result.pack_id,
                 "match_tier": winner.match_tier or MatchTier.EXACT_CODE,
-                "is_spelling_correction": False,
+                "is_spelling_correction": winner.is_spelling_correction,
                 "candidates": result.candidates
                 if listed
                 else (winner, *result.candidates)[:MAX_RESULT_CANDIDATES],
@@ -147,6 +151,7 @@ class MatchPolicy:
         )
         resolved._explicit_candidates = ()
         resolved._unlisted_exact = ()
+        resolved._corrected_names = ()
         rivals = _ids(exact, besides=winner.entity_id) or _ids(
             result.candidates, besides=winner.entity_id
         )
