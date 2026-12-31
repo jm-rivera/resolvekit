@@ -58,7 +58,7 @@ _PACKAGE = str(Path(__file__).parents[2])
 _BEFORE_NAME = re.compile(r"(?:['\u2019]s?)?[^\S\r\n]+")
 # The text between a ministry and its country: "Ministry of Health of the Gambia".
 _AFTER_NAME = re.compile(
-    r"[^\S\r\n]*\(|[^\S\r\n]+(?:(?:of|de|del|du|des)[^\S\r\n]+(?:(?:the|la|el|los)[^\S\r\n]+)?|d['\u2019])",
+    r"[^\S\r\n]*\(|[^\S\r\n]+(?:(?:of|de|del|du|des)[^\S\r\n]+(?:(?:the|la|el|los)[^\S\r\n]+|l['\u2019])?|d['\u2019])",
     re.IGNORECASE,
 )
 

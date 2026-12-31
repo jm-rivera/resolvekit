@@ -54,6 +54,7 @@ def test_in_scope_ministry_still_matches(auto):
         ("SENER", "org/oecd:agency:MEX:7", "MX"),
         # Agencies of several countries have the acronym.
         ("Ministry of Industry and Trade (MIT)", CZECH_MINISTRY, "CZ"),
+        ("Department of Agriculture (AGR)", "org/oecd:agency:USA:2", "US"),
         # The data also has a shorter name of the agency, "JUSTICE".
         ("Department of Justice", "org/oecd:agency:USA:15", "US"),
         ("Federal Ministry of Health", "org/oecd:agency:DEU:66", "DE"),

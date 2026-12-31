@@ -1234,9 +1234,9 @@ class MultiPackRunner:
                 deadline=deadline,
                 _as_typed=True,
             )
-            if own.result.is_resolved and own.result.entity_id in named:
-                return own
-        elif result.is_ambiguous and len(both) == 1:
+            is_own = own.result.is_resolved and own.result.entity_id in named
+            return own if is_own else found
+        if result.is_ambiguous and len(both) == 1:
             return self._run(
                 _with_text(query, name),
                 context,
