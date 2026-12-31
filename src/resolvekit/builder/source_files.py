@@ -30,6 +30,7 @@ from resolvekit._core.util.normalization import (
     TextNormalizer,
     fold_for_match,
 )
+from resolvekit._shared.sources.other_meanings import text_key
 from resolvekit.builder.sqlite.context import connect_sqlite
 
 _normalize = TextNormalizer().normalize
@@ -317,14 +318,15 @@ def shared_name_problems(
 ) -> list[str]:
     """Report the listed names that another record also has.
 
-    A query for such a name no longer finds one record. The section ``shared_names``
-    of a file declares the names that several records do have.
+    A query for such a name no longer finds one record. ``shared_names.yaml`` lists the
+    names that several records do have, and ``verify_bundled_data`` checks the finished
+    packs against it.
 
     Args:
         listed: The names that the files add.
         packs: The records and names in the packs.
-        file: The file with the section ``shared_names``.
-        shared: That section: the entity IDs that share a name, by name.
+        file: The name of the file with *shared*.
+        shared: The entity IDs that share a name, by name.
         normalizers: The ways in which the packs can store a name.
         is_rival: Whether a record, the second argument, may not have a name of the
             first.
@@ -344,16 +346,7 @@ def shared_name_problems(
     problems: dict[str, None] = {}
     allowed: defaultdict[str, set[str]] = defaultdict(set)
     for value, sharers in shared.items():
-        holders: set[str] = set()
-        for key in _match_keys(value, normalizers):
-            allowed[key].update(sharers)
-            holders |= stored(key) | given[key].keys()
-        for one in sharers:
-            if one not in holders:
-                problems[
-                    f"{file}: shared_names: {value}: {one} does not have this name. "
-                    "Correct the ID, or delete it here"
-                ] = None
+        allowed[name_key(value)].update(sharers)
 
     reported: set[tuple[str, str, str]] = set()
     for name in listed:
@@ -361,7 +354,7 @@ def shared_name_problems(
             for other in sorted(stored(key) | given[key].keys()):
                 if (
                     other == name.entity_id
-                    or {name.entity_id, other} <= allowed[key]
+                    or {name.entity_id, other} <= allowed[name_key(name.value)]
                     or (other, name.entity_id, key) in reported
                     or not is_rival(name.entity_id, other)
                 ):
@@ -377,9 +370,17 @@ def shared_name_problems(
                 problems[
                     f"{name.place}: {name.value!r} is also a name of "
                     f"{packs.describe(other)}{advice}. If both have this name, add it "
-                    f"to shared_names in {file}"
+                    f"to {file}"
                 ] = None
     return [*problems]
+
+
+def name_key(name: str) -> str:
+    """Return the letters and digits of *name*, or the name if it has none.
+
+    The packs of one domain store names with punctuation, and those of another without.
+    """
+    return text_key(name).replace(" ", "") or name
 
 
 def _match_keys(value: str, normalizers: Iterable[Callable[[str], str]]) -> set[str]:

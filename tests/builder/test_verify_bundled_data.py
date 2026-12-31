@@ -13,7 +13,7 @@ from typing import Any
 import pytest
 
 import scripts.release.verify_bundled_data as mod
-from resolvekit.builder import group_snapshots
+from resolvekit.builder import group_snapshots, shared_names
 from resolvekit.builder.module_catalog import module_entry
 from resolvekit.builder.sqlite import SCHEMA_SQL
 from resolvekit.builder.utils import sha256_file
@@ -41,6 +41,8 @@ def entry(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
     monkeypatch.setattr(mod, "MANIFEST_PATH", tmp_path / "manifest.json")
     monkeypatch.setattr(mod, "DATA_ROOT", tmp_path)
     monkeypatch.setattr(mod, "BUILDER_DATA", tmp_path)
+    monkeypatch.setattr(shared_names, "SHARED_NAMES_YAML", tmp_path / "shared.yaml")
+    _write_shared(names={}, codes={})
     _write_source_date(date.today().isoformat())
     monkeypatch.setattr(
         mod, "catalog_entries", lambda: (module_entry("geo.countries"),)
@@ -69,6 +71,10 @@ def _write_source_date(value: str) -> None:
     (mod.BUILDER_DATA / "oecd_dac.yaml").write_text(
         f"generated_from: {{oecd_query_date: {value}}}", encoding="utf-8"
     )
+
+
+def _write_shared(**sections: Any) -> None:
+    shared_names.SHARED_NAMES_YAML.write_text(json.dumps(sections), encoding="utf-8")
 
 
 def _exit_code() -> int | str | None:
@@ -162,6 +168,77 @@ def test_run_fails_for_a_row_that_the_entity_model_refuses(
     assert "lang" in error
 
 
+def test_run_fails_for_a_name_or_code_of_two_records(
+    entry: dict[str, Any], capsys: pytest.CaptureFixture[str]
+) -> None:
+    ministries = ["org/oecd:agency:FRA:1", "org/oecd:agency:FRA:2"]
+    ministries.append("org/oecd:agency:DEU:1")
+    sqlite_path = mod.DATA_ROOT / "geo" / "countries" / "store.sqlite"
+    with closing(sqlite3.connect(sqlite_path)) as db, db:
+        for entity_id in ministries:
+            _add_entity(db, entity_id, None)
+        db.executemany(
+            "INSERT INTO names VALUES (?, 'alias', ?, ?, 'en', '', 0)",
+            [
+                ("a", "Middle East", "middle east"),
+                ("b", "Middle Éast", "middle éast"),
+                # Geo packs store a name with its punctuation, and org packs without.
+                ("a", "Iran, Islamic Republic", "iran, islamic republic"),
+                ("b", "Iran, Islamic Republic", "iran islamic republic"),
+                *((one, "Treasury", "treasury") for one in ministries),
+            ],
+        )
+        db.executemany(
+            "INSERT INTO codes VALUES (?, 'iso2', 'FR', 'fr')", [("a",), ("b",)]
+        )
+
+    def write_manifest() -> None:
+        # Reading a new database can change its file.
+        _write_manifest(entry | {"checksums": {"sqlite": sha256_file(sqlite_path)}})
+
+    write_manifest()
+    assert _exit_code() == 1
+    # Agencies of two donors may have one name.
+    lines = capsys.readouterr().err.splitlines()
+    expected = [
+        ("Iran, Islamic Republic", "a (A)", "b (A)"),
+        ("Middle East", "a (A)", "b (A)"),
+        ("Treasury", "FRA:1", "FRA:2"),
+        ("iso2: fr", "a (A)", "b (A)"),
+    ]
+    assert len(lines) == len(expected)
+    for line, parts in zip(lines, expected, strict=True):
+        assert all(part in line for part in parts)
+        assert "DEU" not in line
+
+    names = {
+        "Iran, Islamic Republic": ["a", "b"],
+        "Middle East": ["a", "b"],
+        "Treasury": ministries,
+    }
+    _write_shared(names=names, codes={"iso2": {"FR": ["a", "b"]}})
+    write_manifest()
+    run(settings=VerifySettings(strict=False))
+
+    # An entry that no record needs any more is a mistake too.
+    _write_shared(
+        names={**names, "Near East": ["a", "b"]},
+        codes={"iso2": {"FR": ["a", "b"], "DE": ["a", "c"]}},
+    )
+    write_manifest()
+    assert _exit_code() == 1
+    assert len(capsys.readouterr().err.splitlines()) == 4
+
+    # Of two entries for one name, one could hide the mistakes of the other.
+    _write_shared(
+        names={"MIDDLE EAST": ["c", "d"], **names},
+        codes={"iso2": {"fr": ["c", "d"], "FR": ["a", "b"]}},
+    )
+    write_manifest()
+    assert _exit_code() == 1
+    assert len(capsys.readouterr().err.splitlines()) == 2
+
+
 @pytest.mark.parametrize(
     ("file", "content"),
     [
@@ -218,12 +295,9 @@ def test_run_checks_the_names_that_need_their_country(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     modules = json.loads(mod.MANIFEST_PATH.read_text(encoding="utf-8"))["modules"]
-    used = {"org.governments", "geo.countries"}
+    bundled = [one for one in modules if one["distribution"] == "bundled"]
     manifest = tmp_path / "manifest.json"
-    manifest.write_text(
-        json.dumps({"modules": [m for m in modules if m["module_id"] in used]}),
-        encoding="utf-8",
-    )
+    manifest.write_text(json.dumps({"modules": bundled}), encoding="utf-8")
     monkeypatch.setattr(mod, "MANIFEST_PATH", manifest)
     monkeypatch.setattr(mod, "catalog_entries", tuple)
     run(settings=VerifySettings(strict=False))

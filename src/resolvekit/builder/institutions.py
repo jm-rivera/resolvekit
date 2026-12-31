@@ -33,6 +33,7 @@ from resolvekit.builder.oecd_dac import (
     _normalizer,
 )
 from resolvekit.builder.pipeline.contribution import GraphContribution, name_row
+from resolvekit.builder.shared_names import SHARED_NAMES_YAML, load_shared_names
 from resolvekit.builder.source_files import (
     EntityId,
     ListedName,
@@ -40,7 +41,6 @@ from resolvekit.builder.source_files import (
     Names,
     NamesByLanguage,
     PackNames,
-    Sharers,
     SourceModel,
     read_source,
     shared_name_problems,
@@ -73,16 +73,12 @@ _ACRONYM_IN_BRACKETS = re.compile(
 
 
 class Institutions(SourceModel):
-    """The sections of ``institutions.yaml``, by entity ID.
-
-    ``shared_names`` has the IDs of the records that share a name, by name.
-    """
+    """The sections of ``institutions.yaml``, by entity ID."""
 
     version: int
     names: dict[EntityId, Names]
     shown: dict[EntityId, Name]
     parts: dict[EntityId, tuple[EntityId, ...]]
-    shared_names: dict[Name, Sharers] = Field(default_factory=dict)
 
 
 class OrganizationNames(SourceModel):
@@ -467,8 +463,8 @@ def organization_problems(packs: PackNames) -> list[str]:
     taken = shared_name_problems(
         listed,
         packs,
-        file=_INSTITUTIONS_YAML.name,
-        shared=load_institutions().shared_names,
+        file=SHARED_NAMES_YAML.name,
+        shared=load_shared_names().names,
         normalizers=_NAME_KEYS.values(),
         is_rival=is_rival,
         how_to_undo=lambda entity_id: how_to_drop_name(entity_id) or _RESTORE_PACK,
