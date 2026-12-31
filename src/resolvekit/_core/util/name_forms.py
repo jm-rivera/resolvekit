@@ -40,6 +40,12 @@ _NOTE_MARKS: Final = re.compile(
     rf"(?<=\S)(?:\s*[(\[]\s*{_NOTE}(?:\s*,\s*{_NOTE})*\s*[)\]])+[\s{_STOPS}]*$"
 )
 
+# These, asterisks, daggers, raised digits and full stops, in any order.
+_CLOSING_MARKS: Final = re.compile(
+    rf"(?<=\S)(?:\s*(?:[*\u2020\u2021\u2070\u00b9\u00b2\u00b3\u2074-\u2079{_STOPS}]"
+    rf"|[(\[]\s*{_NOTE}(?:\s*,\s*{_NOTE})*\s*[)\]]))+\s*$"
+)
+
 _ARTICLE: Final = re.compile(r"the\s+(?=\S)", re.IGNORECASE)
 _ARTICLE_AT_END: Final = re.compile(
     r"(?<=\S)\s*(?:,\s*the|\(\s*the\s*\))$", re.IGNORECASE
@@ -107,6 +113,11 @@ def without_end_stop(text: str) -> str:
 def without_note_marks(text: str) -> str:
     """Return *text* without footnote marks in brackets at its end: "Kenya (1)"."""
     return _NOTE_MARKS.sub("", text)
+
+
+def without_closing_marks(text: str) -> str:
+    """Return *text* without footnote marks and full stops at its end: "Kenya*."."""
+    return unwrapped(_CLOSING_MARKS.sub("", text))
 
 
 def name_and_short_name(text: str) -> tuple[str, str] | None:
@@ -224,6 +235,7 @@ __all__ = [
     "other_forms",
     "plain_text",
     "unwrapped",
+    "without_closing_marks",
     "without_end_stop",
     "without_note_marks",
 ]
