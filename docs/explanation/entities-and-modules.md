@@ -136,7 +136,7 @@ Few of these are linked to the region that contains them, so use `entity_type="g
 | `org.companies` | Corporations and subsidiaries |
 | `org.governments` | Government bodies and agencies |
 | `org.institutions` | Donors, lenders and international institutions, such as UNICEF, the World Bank and the Gates Foundation |
-| `org.political_parties` | Political parties |
+| `org.political_parties` | Political parties of the United States and Puerto Rico, from the list of the Federal Election Commission |
 | `org.data_sources` | Statistical data sources and publishers |
 | `org.channels` | OECD CRS channels of delivery (446 codes, English and French names). Loads only on request |
 

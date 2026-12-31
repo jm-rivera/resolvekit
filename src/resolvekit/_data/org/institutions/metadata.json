@@ -10,7 +10,7 @@
     "fts": "fts5",
     "symspell": "symspell.dict"
   },
-  "build_timestamp": "2026-12-31T15:10:48.878870+00:00",
+  "build_timestamp": "2026-12-31T16:26:35.002918+00:00",
   "source_datasets": [
     "datacommons",
     "oecd_dfo",
@@ -21,8 +21,8 @@
   },
   "description": null,
   "checksums": {
-    "sqlite": "7689b7117223535cc5c6ad64c9bc7abc10888d286560460af098530bdc14f8c7",
-    "symspell": "cf755839f9798326ca91d3d9ba8eecf3f5e3144f6276bafa17ca61baf00502e7"
+    "sqlite": "52f96bffb6d3a38667d3b5a6f05b0cc48c5989cd07f09cba500df02c28003d5d",
+    "symspell": "2fda25431bb78e51667676de85f78857f634dd2f713f7c9bedff9c252df453e5"
   },
   "distribution": "bundled",
   "remote_artifacts": null,

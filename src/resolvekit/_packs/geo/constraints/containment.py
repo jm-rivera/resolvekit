@@ -1,9 +1,10 @@
 """Containment constraint for geo entities."""
 
 from collections import deque
-from collections.abc import Set
+from collections.abc import Iterable, Set
 from copy import copy
 from dataclasses import dataclass
+from datetime import date
 from typing import Self, override
 
 from rapidfuzz.distance import OSA
@@ -14,6 +15,7 @@ from resolvekit._core.linking.containment import (
     COUNTRY_RELATION,
     countries_with_code,
     counts_country_links,
+    has_countries,
     is_country_link,
 )
 from resolvekit._core.model import (
@@ -33,11 +35,12 @@ from resolvekit._packs.geo.sources.optional_phrase import _split_phrases
 
 @dataclass(frozen=True, slots=True)
 class _Scope:
-    """What the context asks for.
+    """What one key of the context asks for.
 
     Attributes:
-        hinted: The entities with the country code of the context.
-        countries: The parents that are countries, with the hinted ones.
+        hinted: The entities with the country code of the context. Empty for
+            ``parent_ids``.
+        countries: The parents that are countries, or the hinted ones.
         groupings: The other parents.
         members: The members of parents that are groups.
     """
@@ -56,7 +59,9 @@ class GeoContainmentConstraint(GroupConstraint):
     """Check if candidates are within a parent or the context country.
 
     ``parent_ids`` accepts only what is inside a parent. ``country`` accepts the
-    country itself as well, so "France" with the country FR is France.
+    country itself as well, so "France" with the country FR is France. With both, a
+    candidate has to pass each of them. A country code that no loaded country has
+    accepts nothing.
 
     Follow the full ancestor chain by default. Local units can be more than
     five links below their country when statistical areas intervene. An explicit
@@ -114,9 +119,12 @@ class GeoContainmentConstraint(GroupConstraint):
     ) -> set[str] | None:
         if self._max_depth is not None:
             return None
-        scope = self._scope(context, store)
-        if scope is None:
-            return entity_ids
+        for scope in self._scopes(context, store):
+            entity_ids = entity_ids & self._admitted_by(scope, store)
+        return entity_ids
+
+    def _admitted_by(self, scope: _Scope, store: EntityStore) -> set[str]:
+        """Return the entities that *scope* accepts for most texts."""
         countries, groupings, members = scope.countries, scope.groupings, scope.members
         found = _linked_below(countries, store)
         if groupings:
@@ -135,17 +143,18 @@ class GeoContainmentConstraint(GroupConstraint):
                 store=store,
             ):
                 found.remove(parent)
-        return entity_ids & (found | scope.hinted)
+        return found | scope.hinted
 
     @override
     def _named(
         self, query: Query, context: ResolutionContext, store: EntityStore
     ) -> set[str] | None:
-        scope = self._scope(context, store)
-        if scope is None:
+        scopes = self._scopes(context, store)
+        if not scopes:
             return None
         namesakes = set(store.lookup_name_exact(query.normalized.normalized))
-        return namesakes if scope.is_named_by(namesakes) else None
+        named = any(scope.is_named_by(namesakes) for scope in scopes)
+        return namesakes if named else None
 
     def apply(
         self,
@@ -155,21 +164,23 @@ class GeoContainmentConstraint(GroupConstraint):
         store: EntityStore,
         trace: TraceSink,
     ) -> list[Candidate]:
-        scope = self._scope(context, store)
-        if scope is None:
+        scopes = self._scopes(context, store)
+        if not scopes:
             return candidates
 
-        hinted = scope.hinted
         result = []
         filtered_count = 0
         namesakes = set(store.lookup_name_exact(query.normalized.normalized))
-        names_parent = scope.is_named_by(namesakes)
+        names_parent = any(scope.is_named_by(namesakes) for scope in scopes)
+        hinted = set[str]().union(*(scope.hinted for scope in scopes))
         accepted = hinted and _named_by(query, hinted, namesakes, store)
 
         for candidate in candidates:
-            contained = (not names_parent or candidate.entity_id in namesakes) and (
-                candidate.entity_id in accepted
-                or (candidate.entity_id in hinted and _matched_elsewhere(candidate))
+            named = candidate.entity_id in hinted and (
+                candidate.entity_id in accepted or _matched_elsewhere(candidate)
+            )
+            contained = (not names_parent or candidate.entity_id in namesakes) and all(
+                (named and candidate.entity_id in scope.hinted)
                 or self._is_contained(
                     candidate.entity_id,
                     countries=scope.countries,
@@ -177,6 +188,7 @@ class GeoContainmentConstraint(GroupConstraint):
                     members=scope.members,
                     store=store,
                 )
+                for scope in scopes
             )
 
             candidate.constraint_outcomes.append(
@@ -200,27 +212,36 @@ class GeoContainmentConstraint(GroupConstraint):
 
         return result
 
-    def _scope(self, context: ResolutionContext, store: EntityStore) -> _Scope | None:
-        """Return what the context asks for, or None if nothing is to be filtered.
+    def _scopes(self, context: ResolutionContext, store: EntityStore) -> list[_Scope]:
+        """Return what each key of the context asks for. A candidate must pass all.
 
-        A country code that no record has does not filter.
+        Data without countries cannot apply a country code.
         """
-        hinted = self._hinted_countries(context, store)
-        if not hinted and not context.parent_ids:
-            return None
+        scopes = []
+        if context.country:
+            hinted = set(countries_with_code(context.country, store))
+            if hinted or has_countries(store):
+                scopes.append(_Scope(hinted, hinted, set(), set()))
+        if context.parent_ids:
+            scopes.append(self._parent_scope(context.parent_ids, context.as_of, store))
+        return scopes
+
+    def _parent_scope(
+        self, parent_ids: Iterable[str], as_of: date | None, store: EntityStore
+    ) -> _Scope:
+        """Return what ``parent_ids`` asks for: what is inside any of them."""
         countries: set[str] = set()
         groupings: set[str] = set()
         members: set[str] = set()
-        for reference in hinted.union(context.parent_ids or ()):
+        for reference in parent_ids:
             parent_id = reference
             published = False
-            # The country hint names a country, which is no group.
-            if self._groups is not None and reference in (context.parent_ids or ()):
+            if self._groups is not None:
                 container = self._groups.container(reference)
                 parent_id = container.place or reference
                 for group in container.groups:
                     groupings.update((group.id, *group.entities))
-                    members |= self._groups.member_ids(group, context.as_of)
+                    members |= self._groups.member_ids(group, as_of)
                     published = group.list.shipped
             if published:
                 continue
@@ -231,15 +252,8 @@ class GeoContainmentConstraint(GroupConstraint):
                 groupings.add(parent_id)
         if self._groups is not None:
             for one in groupings:
-                members |= self._groups.linked_across_packs(one, context.as_of)
-        return _Scope(hinted, countries, groupings, members)
-
-    @staticmethod
-    def _hinted_countries(context: ResolutionContext, store: EntityStore) -> set[str]:
-        """Return the entities with the country code in the context."""
-        if not context.country:
-            return set()
-        return set(countries_with_code(context.country, store))
+                members |= self._groups.linked_across_packs(one, as_of)
+        return _Scope(set(), countries, groupings, members)
 
     @staticmethod
     def _type_of(entity_id: str, store: EntityStore) -> str | None:

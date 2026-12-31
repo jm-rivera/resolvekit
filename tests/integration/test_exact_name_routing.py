@@ -146,7 +146,20 @@ def test_every_canonical_name_matches_exactly(bundled, module):
         ("Japan", {"country": "FR"}, None),
         # A parent does not contain itself, so its agency is meant.
         ("Russia", {"parent_ids": ["country/RUS"]}, "org/oecd:agency:RUS:1"),
-        ("Russia", {"parent_ids": ["country/RUS"], "country": "RU"}, "country/RUS"),
+        # Both filters apply, and Russia is not inside itself.
+        (
+            "Russia",
+            {"parent_ids": ["country/RUS"], "country": "RU"},
+            "org/oecd:agency:RUS:1",
+        ),
+        ("France", {"country": "FR", "parent_ids": ["m49/155"]}, "country/FRA"),
+        ("France", {"country": "KE", "parent_ids": ["m49/155"]}, None),
+        ("Kenya", {"country": "KE", "parent_ids": ["m49/155"]}, None),
+        ("United Kingdom", {"country": "UK"}, "country/GBR"),
+        ("France", {"country": "UK"}, None),
+        ("United Arab Emirates", {"country": "uae"}, "country/ARE"),
+        ("Greece", {"country": "EL"}, "country/GRC"),
+        ("Yugoslavia", {"country": "YU"}, "country/YUG"),
         # A stored name of other countries only does not mean the country asked for.
         ("Guinea", {"country": "GW"}, None),
         ("Sudan", {"country": "SS"}, None),
@@ -831,6 +844,9 @@ def test_name_written_in_another_form_is_an_exact_match(bundled, text, expected)
         ("Peru*", "country/PER"),
         ("South Korea*", "country/KOR"),
         ("Egypt\u00b9", "country/EGY"),
+        ("Kenya (the) *", "country/KEN"),
+        # Both Congos have the name, with the mark and without it.
+        ("Congo (the) *", None),
         ("Republic of Slovakia.", "country/SVK"),
         ("Republic of Slovakia (a)", "country/SVK"),
         ("Republic of Iran.", "country/IRN"),

@@ -1141,12 +1141,13 @@ class PipelineRunner:
         """Whether the answer matched by a name that bodies in other countries have.
 
         In an ambiguous result, every candidate that has the name must be such a body.
+        A code or an entity ID belongs to one body, whatever its name.
         """
         if ReasonCode.AMBIGUOUS_INCOMPLETE_EVIDENCE in result.reasons:
             return False
         listed = {c.entity_id for c in result.candidates}
-        matches = {
-            c.entity_id: spelling_correction(c)
+        found = [
+            c
             for c in candidates
             if c.entity_id == result.entity_id
             or (
@@ -1156,9 +1157,12 @@ class PipelineRunner:
                     candidate_reported_tier(c) in EXACT_TIERS or spelling_correction(c)
                 )
             )
-        }
-        if not matches:
+        ]
+        if not found or any(
+            candidate_reported_tier(c) is MatchTier.EXACT_CODE for c in found
+        ):
             return False
+        matches = {c.entity_id: spelling_correction(c) for c in found}
         store = self._require_store()
         entities = store.bulk_get_entities([*matches])
         return len(entities) == len(matches) and all(

@@ -297,5 +297,5 @@ def test_user_rows_composed_with_shipped_rows_keep_their_columns(
             "org.political_party"
         )
         parties = [party for party in records if party != own]
-        assert {party.country_code for party in parties} == {None, "US"}
+        assert {party.country_code for party in parties} == {"US", "PR"}
         assert not any(party.attributes for party in parties)

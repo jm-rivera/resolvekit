@@ -8,7 +8,11 @@
 
 **Geography and groups** now include 86 World Bank high-income economies and 43 least developed countries after Lao PDR's graduation. Czechoslovakia, East Germany and Yugoslavia have dated regional and UN memberships. M49 searches ignore political links between countries to avoid counting overseas territories in two regions. The OECD DAC source lists, government names, geographic regions and data sources have been refreshed.
 
-**Fixed.** `resolve()` and `bulk()` find a stored name behind an asterisk, a dagger or a raised digit at its end when the text as typed has no match or an ambiguous one. With organizations loaded, "Egypt*", "Peru*", "Mexico*", "South Korea*" and "Indonesia*" were ambiguous between the country and an agency. A code does not count, so "KEN¹" and "CO²" still give no match. A resolver with custom capabilities or `Corrections` reads these texts as before.
+**Fixed.** `resolve()` and `bulk()` find a stored name behind an asterisk, a dagger or a raised digit at its end when the text as typed has no exact match. With organizations loaded, "Egypt*", "Peru*", "Mexico*", "South Korea*" and "Indonesia*" were ambiguous between the country and an agency. A code does not count, so "KEN¹" and "CO²" still give no match. `Corrections` for the text as typed come first, and then those for the text without the marks. "Congo (the) *" gave DR Congo and is now ambiguous, as "Congo (the)" is.
+
+**Fixed.** The context keys `country` and `parent_ids` both apply when a call has both. With `country="KE"` and the parent Western Europe, "France" matched, because one of the two was enough.
+
+**Fixed.** A `country` code that no loaded country has, such as "ZZ", matches no place. It switched the filter off, so "France" matched. The warning stays. "UK", "EL" and "UAE" now stand for the United Kingdom, Greece and the United Arab Emirates, and withdrawn codes such as "YU" for the country that had them.
 
 **Fixed.** `resolve()` and `bulk()` find a country's name after a phrase such as "Republic of" when a full stop, comma or footnote mark follows. "Republic of Slovakia." and "Republic of Slovakia (a)" gave no match, and "Republic of Iran." was ambiguous.
 
@@ -28,7 +32,17 @@
 
 **Changed behaviour.** `snap()` gives the candidate that `resolve()` finds. It had rules of its own, and gave a candidate for words such as "united", "city" and "Bangkok". The list still decides between entities that `resolve()` cannot tell apart: "Virgin Islands" with one of the two in the list is that one, and "Embu" is the only record of yours in the list that has the word. A part of a name matches if a search finds it in no other loaded name, such as "Papua". A misspelling that `resolve()` does not correct, such as "Gbon" or "USSA", now gives `None`. Pass a `max_distance` above 0.5 for the closest candidate.
 
+**Fixed.** `parse()` finds an Arabic name written without its hamza, as `resolve()` does. "اسبانيا" and "المانيا" gave nothing. It also finds names in the joined letters of text from a PDF. The parts of a name with decomposed accents are no longer read as a name of their own: "Secrétariat des Nations Unies" gave the UN, and gives its secretariat.
+
+**Fixed.** `parse()` links "Island" as Iceland where common words around it are German, Danish, Norwegian or Swedish. It never did, unless the word was in capitals. Beside common English words it is still the ordinary word.
+
 **Changed behaviour.** `parse()` links "réunion", "reunión", "reunião" and "riunione" only when they have a capital. In small letters they are the words for a meeting, and gave Réunion. "Niger Delta" no longer gives Niger.
+
+**Changed behaviour.** A party name that many countries have, such as "Green Party", "Conservative Party" or "Democratic Party", matches only when the context has the party's country. All the parties in the data are of the United States or Puerto Rico, so these names gave the American party for every country. They are now ambiguous, with the reason `ambiguous_without_country`, and `parse()` links them only beside their country, as in "the U.S. Green Party". Otherwise pass `context={"country": "US"}`. The parties now have a `country_code`. Labels such as "Independent" and "Nonpartisan" follow the same rule.
+
+**Changed behaviour.** "the States" and "States" no longer give the United States, which `parse()` linked in "the States agreed". "MetLife" is no longer a name of the MetLife Foundation. `resolve("MetLife")` gives the company Metlife, Inc., and `parse()` links nothing.
+
+**Fixed.** The Federal Republic of Yugoslavia is found by its name in Arabic, Chinese, French, Italian, Portuguese, Russian and Spanish, and the UN refugee agency as "Alto Comisionado de las Naciones Unidas para los Refugiados". `parse()` linked "Yugoslavia", the older state, and "Naciones Unidas" in them.
 
 **Changed behaviour.** "Garden City" no longer gives Singapore, and "Silla" no longer gives South Korea. "French Sudan" gives Mali. `parse()` read Sudan in it. "GRN" gives Grenada, and no longer the Green Climate Fund. "SEDATU" gives the Mexican ministry of urban development, and no longer the ministry of agriculture too.
 

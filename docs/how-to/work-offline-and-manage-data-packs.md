@@ -15,7 +15,7 @@ resolvekit ships with two classes of modules:
 | `org.data_sources` | Data sources |
 | `org.governments` | National governments |
 | `org.institutions` | Development finance institutions, such as donors and lenders, and UN bodies |
-| `org.political_parties` | Political parties |
+| `org.political_parties` | Political parties of the United States and Puerto Rico |
 
 **Remote** — not bundled. Fetched on demand from GitHub Release `data-v2026.12` and verified by checksum. All six are in the `geo` domain:
 

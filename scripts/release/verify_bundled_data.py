@@ -12,8 +12,8 @@ Remote modules are checked for the presence of metadata.json and a populated
 ``remote_artifacts['sqlite']`` spec. No local SQLite or symspell is expected,
 as those ship from the GitHub Release and are fetched on first use.
 
-Checks that ``national_names.json`` says of each name of a ministry or office if it
-needs its country, and that it has no other names.
+Checks that ``national_names.json`` says of each name of a ministry, office or party if
+it needs its country, and that it has no other names.
 
 Checks that no two records of the bundled modules have one name or code, unless
 ``shared_names.yaml`` lists it.
@@ -53,6 +53,7 @@ from pydantic import ValidationError
 from resolvekit._core.api.loading.module_catalog import ON_REQUEST_MODULE_IDS
 from resolvekit._core.module_registry import module_id_to_suffix
 from resolvekit._core.store import SQLiteEntityStore
+from resolvekit._core.util.iso_codes import iso2_to_iso3
 from resolvekit._packs.org._donor import agency_donor
 from resolvekit._shared.sources.other_meanings import text_key
 from resolvekit.builder.group_snapshots import (
@@ -289,12 +290,15 @@ def _verify_shared_names(modules: list[dict]) -> list[str]:
         return [*exc.problems]
 
 
-def _verify_national_names(governments: Path, countries: Path) -> list[str]:
+def _verify_national_names(
+    governments: Path, parties: Path, countries: Path
+) -> list[str]:
     """Return an error for each name that the list of national names lacks or misplaces.
 
     A name that begins as those of ministries do, without a word of its country, must
-    be in the list: "Ministry of Commerce" is a name in many countries. Every listed
-    name must be one that an agency of its country still has.
+    be in the list: "Ministry of Commerce" is a name in many countries. So must every
+    name of a political party. Every listed name must be one that an agency or party of
+    its country still has.
     """
     owners: dict[str, set[str]] = {}
     with closing(sqlite3.connect(countries)) as db:
@@ -314,6 +318,15 @@ def _verify_national_names(governments: Path, countries: Path) -> list[str]:
             donor = agency_donor(entity_id)
             if donor is not None and donor.isalpha():
                 stored[donor, text_key(name)] = name
+    party_names: dict[tuple[str, str], str] = {}
+    with closing(sqlite3.connect(parties)) as db:
+        for country, name in db.execute(
+            "SELECT json_extract(attrs_json, '$.country_code'), value "
+            "FROM names JOIN entities USING (entity_id)"
+        ):
+            party_names[iso2_to_iso3(country or "") or "no country", text_key(name)] = (
+                name
+            )
     data = json.loads(NATIONAL_NAMES_PATH.read_text(encoding="utf-8"))
     lists = [
         {
@@ -336,8 +349,13 @@ def _verify_national_names(governments: Path, countries: Path) -> list[str]:
             )
         ),
         *(
-            f"{where}: '{key}' ({donor}) is no name of an agency of the country"
-            for donor, key in sorted(listed - stored.keys())
+            f"{where}: the party '{name}' ({key[0]}) is in neither list"
+            for key, name in sorted(party_names.items())
+            if key not in listed
+        ),
+        *(
+            f"{where}: '{key}' ({donor}) is no name of an agency or party of the country"
+            for donor, key in sorted(listed - stored.keys() - party_names.keys())
         ),
         *(
             f"{where}: '{key}' ({donor}) is in both lists"
@@ -406,6 +424,7 @@ def run(*, settings: VerifySettings) -> None:
         all_errors.extend(
             _verify_national_names(
                 DATA_ROOT / "org" / "governments" / "entities.sqlite",
+                DATA_ROOT / "org" / "political_parties" / "entities.sqlite",
                 DATA_ROOT / "geo" / "countries" / "entities.sqlite",
             )
         )

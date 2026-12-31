@@ -26,6 +26,7 @@ import sqlite3
 import time
 import warnings
 from bisect import bisect_left, bisect_right
+from collections import defaultdict
 from collections.abc import Sequence
 from dataclasses import dataclass, field, replace
 from datetime import date
@@ -36,6 +37,7 @@ from typing import TYPE_CHECKING
 
 from resolvekit._core.errors_base import ResolvekitWarning
 from resolvekit._core.linking.containment import COUNTRY_TYPE
+from resolvekit._core.util.iso_codes import iso2_to_iso3
 
 if TYPE_CHECKING:
     from collections.abc import Collection, Iterable, Iterator
@@ -297,7 +299,7 @@ def detect(
             small_or_full="small" if small_prefixes is not None else "full",
             small_prefixes=small_prefixes,
             data_version_summary=backend._summary_data_version() or "",
-            language_types=policy.language_types,
+            country_types=policy.country_types,
         )
         if call.expired(pack_id):
             break
@@ -643,19 +645,24 @@ def _link_beside_country(document: Document, call: ParseCall) -> None:
     ]
     if not waiting:
         return
-    countries = [
-        span
-        for span in document.linked
-        if span.entity_id is not None and span.entity_type == COUNTRY_TYPE
-    ]
+    raw = document.raw
+    # The countries by where the name of a ministry can start after them, and by where
+    # they start.
+    before: defaultdict[int, set[str]] = defaultdict(set)
+    after: defaultdict[int, set[str]] = defaultdict(set)
+    for span in document.linked:
+        if span.entity_id is not None and span.entity_type == COUNTRY_TYPE:
+            after[span.start].add(span.entity_id)
+            if gap := _BEFORE_NAME.match(raw, span.end):
+                before[gap.end()].add(span.entity_id)
     for mention in waiting:
         hit = mention.hit
-        beside = {
-            span.entity_id
-            for span in countries
-            if _BEFORE_NAME.fullmatch(document.raw, span.end, hit.start)
-            or _AFTER_NAME.fullmatch(document.raw, hit.end, span.start)
-        }
+        beside = set(before.get(hit.start, ()))
+        if gap := _AFTER_NAME.match(raw, hit.end):
+            # The gap can hold the start of "the Gambia".
+            for start in after.keys() & range(hit.end, gap.end() + 1):
+                if _AFTER_NAME.fullmatch(raw, hit.end, start):
+                    beside |= after[start]
         if len(beside) != 1:
             continue
         if call.expired(hit.pack_id):
@@ -670,7 +677,12 @@ def _link_beside_country(document: Document, call: ParseCall) -> None:
             continue
         # A body of no country can have the name too, or a longer one.
         entity = call.backend._runner.get_entity(result.entity_id)
-        if entity and beside & {each.target_id for each in entity.relations}:
+        countries_of = (
+            {each.target_id for each in entity.relations} if entity else set()
+        )
+        if entity and entity.country_code:
+            countries_of.add(f"country/{iso2_to_iso3(entity.country_code[:2])}")
+        if beside & countries_of:
             _decide(mention, result, call, built_in=True)
 
 

@@ -704,7 +704,7 @@ class TestContainmentConstraint:
         assert len(result) == 1
         assert result[0].entity_id == "city/ConcepcionGT"
 
-    def test_country_without_match_does_not_filter(self):
+    def test_country_does_not_filter_data_without_countries(self):
         from resolvekit._core.explain import NullTraceSink
         from resolvekit._core.model import (
             Candidate,
@@ -727,6 +727,9 @@ class TestContainmentConstraint:
 
             def lookup_code(self, system, value_norm):
                 return []
+
+            def iter_names(self, **_):
+                return iter(())
 
             def lookup_name_exact(self, value_norm, name_kinds=None):
                 return []
