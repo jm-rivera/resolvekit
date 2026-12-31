@@ -140,7 +140,7 @@ eu.countries(to="iso3")     # ['AUT', 'BEL', 'BGR', ...]
 eu.countries(to="name")     # ['Austria', 'Belgium', 'Bulgaria', ...]
 ```
 
-`group()` takes a name, an abbreviation or an entity ID, so `"EU"`, `"European Union"` and `"EuropeanUnion"` open the same group. It ignores case and does not correct spelling. A name it does not know raises `GroupNotFoundError` with the nearest names.
+`group()` takes a name, an abbreviation or an entity ID, so `"EU"`, `"European Union"` and `"EuropeanUnion"` open the same group. It ignores case, "the" and words for members, as in "ASEAN members" and "the G20 countries", and reads "G 7" as "G7". It does not correct spelling. A name it does not know raises `GroupNotFoundError` with the nearest names.
 
 `to=` takes any code system or name that [`resolve()`](../reference/api.md#resolve) can return as one value. A country without the code is left out, and a `ResolvekitWarning` names it.
 
