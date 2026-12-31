@@ -15,9 +15,10 @@ unlocking.
 from __future__ import annotations
 
 import logging
+import re
 import threading
 import time
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence, Set
 from typing import Any, override
 
 from rapidfuzz.distance import OSA
@@ -30,6 +31,7 @@ from resolvekit._core.engine.suggest_rank import (
     fuzzy_candidates,
 )
 from resolvekit._core.engine.tier_utils import (
+    NO_MISSPELT_WORD_SIGNAL,
     SPELLING_EDITS_SIGNAL,
     one_entity_named,
 )
@@ -50,10 +52,23 @@ from resolvekit._shared.sources.short_input import (
 
 logger = logging.getLogger(__name__)
 
+_WORD = re.compile(r"\w+")
+
 
 _MIN_QUERY_LENGTH = 3
 
 _MAX_CANDIDATES = 25
+
+
+def _words_of(texts: Iterable[str]) -> frozenset[str]:
+    return frozenset(word for text in texts for word in _WORD.findall(text))
+
+
+def _has_no_misspelt_word(text: str, known: Set[str]) -> bool:
+    """Whether each word of *text* is one of *known* or a label such as "1b"."""
+    return all(
+        word in known or any(map(str.isdigit, word)) for word in _WORD.findall(text)
+    )
 
 
 def _wrong_letters(text: str, name: str) -> int:
@@ -106,6 +121,7 @@ class FuzzyRetrievalBruteSource(CandidateSource):
 
         self._names_cache: list[tuple[str, str, str, str]] | None = None
         self._choices_cache: list[str] | None = None
+        self._words_cache: frozenset[str] = frozenset()
 
         self._build_lock = threading.Lock()
         self._built = False
@@ -134,6 +150,7 @@ class FuzzyRetrievalBruteSource(CandidateSource):
                 )
                 if names is not None:
                     self._names_cache = names
+                    self._words_cache = _words_of(row[0] for row in names)
                     self._choices_cache = [row[0] for row in names]
             except ResolverClosedError:
                 raise
@@ -209,10 +226,12 @@ class FuzzyRetrievalBruteSource(CandidateSource):
                 for name in record.names
             ]
             choices = [row[0] for row in names]
+            words = _words_of(choices)
         else:
             self._ensure_built(ctx.store)
             names = self._names_cache
             choices = self._choices_cache
+            words = self._words_cache
         if names is None or choices is None:
             # A completed build with no cached list exceeded the size cap.
             emit_candidate_evidence(
@@ -255,6 +274,7 @@ class FuzzyRetrievalBruteSource(CandidateSource):
                 ):
                     best[eid] = cand
 
+        no_misspelt = float(_has_no_misspelt_word(query_norm, words))
         evidence: list[CandidateEvidence] = []
         for rank, cand in enumerate(best.values(), start=1):
             evidence.append(
@@ -268,7 +288,8 @@ class FuzzyRetrievalBruteSource(CandidateSource):
                     signals={
                         SPELLING_EDITS_SIGNAL: float(
                             _wrong_letters(query_norm, cand.matched_value_norm)
-                        )
+                        ),
+                        NO_MISSPELT_WORD_SIGNAL: no_misspelt,
                     },
                     match_tier=self.tier,
                 )

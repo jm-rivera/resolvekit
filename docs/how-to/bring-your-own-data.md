@@ -75,8 +75,12 @@ with Resolver.from_records(
 A text that is one or two letters from a record can also be the name of something that
 your data does not have. Pass `min_tier="exact"` to refuse corrections.
 
-The generic rules correct misspelt names in data with up to 25,000 names. With `"geo"`,
-a misspelt name is found only if its first four letters are right.
+The generic rules correct misspelt names in data with up to 25,000 names. If another
+record has a similar name, they correct one wrong letter: "Hope Communiy Initiative" is
+"Hope Community Initiative" beside "Hope Women Initiative". The result is ambiguous with
+two wrong letters, and if each word is in one of your names: "Red Skirt" can be a third
+article beside "Red Shirt" and "Blue Skirt". With `"geo"`, a misspelt name is found only
+if its first four letters are right.
 
 ### Text with more words than the name
 
