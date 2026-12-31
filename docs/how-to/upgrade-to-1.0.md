@@ -52,6 +52,7 @@ for name, old in before.items():
 | A short misspelt name, such as "Preu" | A country | No match. One wrong letter needs five letters, and two need nine. This includes missing letters, so "Swed" and "Male" match no country. Acronyms have a stricter rule, in the next row |
 | A misspelt name that several entities have, or that is part of the name of another one, such as "Ministry of Economy and Finanse" | Often one of them | Ambiguous when the correct name is |
 | The name of a ministry or office that many countries have, such as "Ministry of Commerce" | The agency of the one country in the data, here Thailand | Ambiguous. Pass the country, as in `context={"country": "TH"}` |
+| The name of a party that many countries have, such as "Green Party" | The party of the United States | Ambiguous. Pass `context={"country": "US"}` for that one |
 | A misspelt acronym of up to five characters, such as "NATOO" for NATO or "OPECC" for OPEC, also in `snap()` | The body or group | No match, usually with the body in `candidates`. A longer acronym, such as "COMESSA" for COMESA, still matches |
 | A code that several places own, such as "76" | One of them | Ambiguous. Pass the system of your column, such as `from_system="iso_numeric"` |
 | A FIPS 10-4 code that is no ISO code, such as "SW" or "WA" | The country, here Sweden or Namibia | No match. Pass `from_system="fips104"` |

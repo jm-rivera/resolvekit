@@ -4,30 +4,26 @@ import re
 from array import array
 from collections.abc import Iterator, Set
 from functools import lru_cache
-from itertools import pairwise
+from itertools import islice
 from typing import NamedTuple
 
-from resolvekit._core.parse.readings import Reading
-from resolvekit._core.util.name_forms import words_of
-from resolvekit._core.util.name_words import ABBREVIATIONS, SHORT_FORMS, is_legal_form
+from resolvekit._core.parse.readings import SHORTENED, TURNING_MARK, SourceText, Words
+from resolvekit._core.util.name_forms import said_by, words_of
+from resolvekit._core.util.name_words import ABBREVIATIONS, is_legal_form
 from resolvekit._core.util.normalization import without_accents
 from resolvekit._core.util.string_table import StringTable
 
 _MOST_WORDS = 12
 # "the" and "of" are no words of a name's key, but stand between them.
 _MOST_PLACES = 2 * _MOST_WORDS
-# What can stand between two words of one name.
-_GAP = re.compile(r"[-\u2010-\u2015/,.()\[\]*\s]*")
-_BLANK_LINE = re.compile(r"\n\s*\n")
 _CLOSED_BY = {"(": ")", "[": "]"}
-# What stands before the part of a name that is written first elsewhere.
-_MARK = re.compile(r"[,(\[]")
+# What can be added at the end of a form.
+_CLOSING = frozenset({".", *_CLOSED_BY.values()})
 # What ends a line or a cell.
 _EDGE = re.compile(r"[ \xa0]*(?:\Z|[\n\r\t;|\"])")
 # The "of" of a longer name: "Korea, Republic of Kenya".
 _NAME_FOLLOWS = re.compile(r" (?:the )?[^\W\d_a-z]")
 _ENDS_IN_OF = re.compile(r"\bof(?:\s+the)?$", re.IGNORECASE)
-_SHORTENED = frozenset({*ABBREVIATIONS, *SHORT_FORMS})
 _LONG_WORD = re.compile(r"[^\W\d_]{4,}")
 
 
@@ -47,14 +43,6 @@ class Form(NamedTuple):
     abbreviations: int
 
 
-class _Word(NamedTuple):
-    """A word of a text, and what it says. "the" and "of" say nothing."""
-
-    start: int
-    end: int
-    says: str
-
-
 class WrittenForms:
     """The names of a table, found by the words that they have.
 
@@ -68,87 +56,114 @@ class WrittenForms:
 
     def __init__(self, names: StringTable, count: int) -> None:
         self._names = names
+        self._count = count
+        # The rows of the names that do not equal their key, and these keys. The others
+        # are found in the names themselves, which are many in the large packs.
         self._rows = array("I")
-        begins: set[str] = set()
+        # The most words of a name whose key begins with two words, at the hash of
+        # these. Other words can have the same place, so it can be too high.
+        self._most_words = bytearray(4 << count.bit_length())
 
         def keys() -> Iterator[str]:
-            for row in range(count):
-                words = [said for _, _, said in words_of(names[row]) if said]
+            for row, name in enumerate(islice(names, count)):
+                if name.isalpha():
+                    continue
+                words = said_by(name)
                 if 1 < len(words) <= _MOST_WORDS:
-                    self._rows.append(row)
-                    begins.add(" ".join(words[:2]))
-                    yield " ".join(words)
+                    place = self._place(f"{words[0]} {words[1]}")
+                    self._most_words[place] = max(self._most_words[place], len(words))
+                    key = " ".join(words)
+                    if key != name:
+                        self._rows.append(row)
+                        yield key
 
         self._keys = StringTable(keys())
-        self._begins = StringTable(begins)
 
-    def find(self, text: Reading) -> Iterator[Form]:
-        """Yield the forms in *text*, which can overlap."""
-        plain = text.text
-        words = [_Word(*found) for found in words_of(plain)]
-        # Whether a word goes on with the name of the word before it.
-        joined = [False, *(_goes_on(plain, *pair) for pair in pairwise(words))]
-        for first, word in enumerate(words):
-            if word.says:
-                yield from self._in_order(plain, words, joined, first)
-            if first and joined[first]:
-                gap = plain[words[first - 1].end : word.start].strip()
-                if gap in _CLOSED_BY or gap == ",":
-                    yield from self._turned(plain, words, joined, first, gap)
+    def _place(self, pair: str) -> int:
+        return hash(pair) & len(self._most_words) - 1
+
+    def find(self, source: SourceText, known: Set[tuple[int, int]]) -> Iterator[Form]:
+        """Yield the forms in the plain reading of *source*, which can overlap.
+
+        Args:
+            source: The text.
+            known: The original offsets of names that need not be found again. They are
+                only left out where that saves work.
+        """
+        words = source.words
+        most_words, mask = self._most_words, len(self._most_words) - 1
+        for first, pair in words.pairs:
+            if most := most_words[hash(pair) & mask]:
+                yield from self._in_order(source, known, first, most)
+        for first, mark in words.turns:
+            yield from self._turned(words, first, mark)
 
     def _in_order(
-        self, text: str, words: list[_Word], joined: list[bool], first: int
+        self, source: SourceText, known: Set[tuple[int, int]], first: int, most: int
     ) -> Iterator[Form]:
-        """Yield the forms that begin with the word at *first*."""
+        """Yield the forms of up to *most* words that begin with the one at *first*."""
+        words = source.words
+        text = words.text
         said: list[str] = []
-        start = words[first].start
+        start = words.starts[first]
         for at in range(first, min(first + _MOST_PLACES, len(words))):
-            if at > first and not joined[at]:
+            if at > first and not words.is_joined(at):
                 return
-            if not words[at].says:
+            if not words.says[at]:
                 continue
-            said.append(words[at].says)
+            said.append(words.says[at])
             if len(said) == 1:
                 continue
-            if len(said) == 2 and " ".join(said) not in self._begins:
+            if len(said) > most:
                 return
-            end = words[at].end
-            rows = [
-                row
-                for row in self._rows_of(said)
-                if _keeps_marks(text, start, end, self._names[row])
-                and _keeps_of(
-                    _places_of(text[start:end]),
-                    self._names[row],
-                    all_of_them="\n" in text[start:end],
-                )
-            ]
-            if any(_ENDS_IN_OF.search(self._names[row]) for row in rows):
+            rows = self._rows_of(said)
+            if not rows:
+                continue
+            end = words.ends[at]
+            names = self._names.at(rows)
+            open_ended = {name for name in names if _ENDS_IN_OF.search(name)}
+            if (
+                not open_ended
+                and text[end : end + 1] not in _CLOSING
+                and source.plain.span(start, end) in known
+            ):
+                # Neither "of" nor a mark is added to it below.
+                continue
+            places = _places_of(text[start:end])
+            fitting = {
+                name
+                for name in {*names}
+                if _keeps_marks(text, start, end, name)
+                and _keeps_of(places, name, all_of_them="\n" in text[start:end])
+            }
+            if not open_ended.isdisjoint(fitting):
                 for last in range(at + 1, min(at + 3, len(words))):
-                    if joined[last] and _ENDS_IN_OF.search(
-                        text[start : words[last].end]
+                    if words.is_joined(last) and _ENDS_IN_OF.search(
+                        text[start : words.ends[last]]
                     ):
-                        end = words[last].end
+                        end = words.ends[last]
+            rows = [
+                row for row, name in zip(rows, names, strict=True) if name in fitting
+            ]
             yield from _form(text, start, end, rows)
 
-    def _turned(
-        self, text: str, words: list[_Word], joined: list[bool], first: int, mark: str
-    ) -> Iterator[Form]:
+    def _turned(self, words: Words, first: int, mark: str) -> Iterator[Form]:
         """Yield the forms whose name begins with the word at *first*, after *mark*.
 
         In running text a comma also stands between two names. So the words after it
         have to end in "of", or the form is a whole line or cell: "Sudan, South".
         """
+        text = words.text
         opening: list[str] = []
-        word_start = words[first].start
+        word_start = words.starts[first]
         for at in range(first, min(first + _MOST_PLACES, len(words))):
-            if at > first and not joined[at]:
+            if at > first and not words.is_joined(at):
                 return
-            if words[at].says:
-                opening.append(words[at].says)
-                if len(opening) == 2 and " ".join(opening) not in self._begins:
+            if words.says[at]:
+                opening.append(words.says[at])
+                if len(opening) == 2 and not self._can_be_name(opening):
                     return
-            end = words[at].end
+            end = words.ends[at]
             in_line = False
             if mark != ",":
                 if text[end : end + 1] != _CLOSED_BY[mark]:
@@ -162,15 +177,11 @@ class WrittenForms:
             else:
                 continue
             if opening:
-                yield from self._closed(
-                    text, words, joined, first, end, opening, in_line
-                )
+                yield from self._closed(words, first, end, opening, in_line)
 
     def _closed(
         self,
-        text: str,
-        words: list[_Word],
-        joined: list[bool],
+        words: Words,
         first: int,
         end: int,
         opening: list[str],
@@ -180,15 +191,16 @@ class WrittenForms:
 
         With *in_line*, the form has to begin the line or cell.
         """
+        text = words.text
         said = opening
-        places = _places_of(text[words[first].start : end])
+        places = _places_of(text[words.starts[first] : end])
         for at in range(first - 1, max(-1, first - 1 - _MOST_PLACES), -1):
-            word = words[at]
-            if word.says:
-                said = [*opening, word.says, *said[len(opening) :]]
+            start = words.starts[at]
+            if words.says[at]:
+                said = [*opening, words.says[at], *said[len(opening) :]]
                 rows = self._rows_of(said)
-                if rows and (not in_line or _begins_line(text, word.start)):
-                    rest = text[word.start : words[first - 1].end]
+                if rows and (not in_line or _begins_line(text, start)):
+                    rest = text[start : words.ends[first - 1]]
                     used = places | {len(opening) + at for at in _places_of(rest)}
                     rows = [
                         row
@@ -196,16 +208,28 @@ class WrittenForms:
                         if _keeps_of(
                             used,
                             self._names[row],
-                            all_of_them="\n" in text[word.start : end],
+                            all_of_them="\n" in text[start:end],
                         )
                     ]
-                    yield from _form(text, word.start, end, rows)
-            if not joined[at] or len(said) == _MOST_WORDS:
+                    yield from _form(text, start, end, rows)
+            if not words.is_joined(at) or len(said) == _MOST_WORDS:
                 return
 
+    def _can_be_name(self, said: list[str]) -> bool:
+        """Whether a name can begin with the first two words and have as many."""
+        most = self._most_words[self._place(f"{said[0]} {said[1]}")]
+        return len(said) <= most
+
     def _rows_of(self, said: list[str]) -> list[int]:
-        """Return the rows of the names with these words."""
-        return [self._rows[at] for at in self._keys.find(" ".join(said))]
+        """Return the rows of the names with these words, which are at least two."""
+        if not self._can_be_name(said):
+            return []
+        key = " ".join(said)
+        rows = [self._rows[at] for at in self._keys.find(key)]
+        same = [row for row in self._names.find(key) if row < self._count]
+        if same and said_by(key) == said:
+            rows = sorted(rows + same)
+        return rows
 
 
 def _keeps_marks(text: str, start: int, end: int, name: str) -> bool:
@@ -219,8 +243,8 @@ def _keeps_marks(text: str, start: int, end: int, name: str) -> bool:
     on_one_line = "\n" not in text[start:end]
     if on_one_line and _begins_line(text, start) and _EDGE.match(text, end):
         return True
-    marks = [mark.end() for mark in _MARK.finditer(name)]
-    missing = len(marks) - len(_MARK.findall(text, start, end))
+    marks = [mark.end() for mark in TURNING_MARK.finditer(name)]
+    missing = len(marks) - len(TURNING_MARK.findall(text, start, end))
     if missing < 0 or name.count(",") < text.count(",", start, end):
         return False
     return not missing or (
@@ -248,9 +272,9 @@ def _places_of(name: str) -> frozenset[int]:
     """Return after how many words of *name* it has an "of"."""
     places = set()
     count = 0
-    for start, end, says in words_of(name):
+    for word, says in zip(*words_of(name), strict=True):
         count += bool(says)
-        if name[start:end].casefold() == "of":
+        if word[0].casefold() == "of":
             places.add(count)
     return frozenset(places)
 
@@ -267,8 +291,7 @@ def _form(text: str, start: int, end: int, rows: list[int]) -> Iterator[Form]:
         return
     if _has_capitals(surface):
         abbreviations = sum(
-            without_accents(surface[at:to]) in ABBREVIATIONS
-            for at, to, _ in words_of(surface)
+            without_accents(word[0]) in ABBREVIATIONS for word in words_of(surface)[0]
         )
         yield Form(start, end, rows, abbreviations)
 
@@ -278,7 +301,7 @@ def _missing_mark(text: str, start: int, end: int) -> int:
     mark = text[end : end + 1]
     if mark == ".":
         last = re.search(r"\w+$", text[start:end])
-        return last is not None and last[0].casefold() in _SHORTENED
+        return last is not None and last[0].casefold() in SHORTENED
     return any(
         mark == closing
         and text.count(opening, start, end) > text.count(mark, start, end)
@@ -291,26 +314,6 @@ def _begins_line(text: str, start: int) -> bool:
     while start and text[start - 1] in " \xa0":
         start -= 1
     return not start or text[start - 1] in '\n\r\t;|"'
-
-
-def _goes_on(text: str, word: _Word, following: _Word) -> bool:
-    """Whether *following* can be a word of the same name as *word* before it.
-
-    A full stop ends the name, unless it is that of an abbreviation. Neither it nor a
-    comma can end the line, because the next one can begin another row. A tab stands
-    between two cells.
-    """
-    gap = text[word.end : following.start]
-    if gap == " ":
-        return True
-    if not _GAP.fullmatch(gap) or "\t" in gap or _BLANK_LINE.search(gap):
-        return False
-    if "\n" in gap and ("," in gap or "." in gap):
-        return False
-    if "." not in gap:
-        return True
-    last = text[word.start : word.end].casefold()
-    return len(last) == 1 or last in _SHORTENED
 
 
 def _has_capitals(text: str) -> bool:

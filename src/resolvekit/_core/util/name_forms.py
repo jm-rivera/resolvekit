@@ -4,10 +4,12 @@ import re
 from collections.abc import Iterator
 from functools import lru_cache
 from itertools import chain, product
+from operator import itemgetter
 from typing import Final
 
 from resolvekit._core.util.name_words import (
     ABBREVIATIONS,
+    ROMAN_NUMERALS,
     SAINT_WORDS,
     SHORT_FORMS,
     in_other_numerals,
@@ -103,6 +105,8 @@ _SAME_WORD: Final = {
     "&amp;": "and",
 }
 _LEFT_OUT: Final = frozenset({"the", "of"})
+# The words in small letters that do not say themselves.
+_SAY_ANOTHER: Final = frozenset({*_LEFT_OUT, *_SAME_WORD, *ROMAN_NUMERALS})
 # A word, the initials of several, or an "&".
 _KEY_WORD: Final = re.compile(
     r"(?:[^\W\d_]\.\s?)+[^\W\d_]\b\.?|[^\W_]+(?:['\u2019][^\W_]+)*|&(?:amp;)?"
@@ -190,21 +194,38 @@ def other_forms(text: str) -> Iterator[tuple[str, ...]]:
                         yield new
 
 
-def words_of(text: str) -> Iterator[tuple[int, int, str]]:
-    """Yield the place of each word of a name, and what it says there.
+def words_of(text: str) -> tuple[list[re.Match[str]], list[str]]:
+    """Return the words of a name, and what each says there.
 
     Words that :func:`other_forms` puts for each other say the same: "N." and "Northern"
     both say "north", and "S.", "Saint" and "Southern" say "south". "the" and "of" say
     nothing, which is "". Two texts that say the same can be one name. Not all are, so
     ask ``resolve()``.
     """
-    for found in _KEY_WORD.finditer(text):
-        yield found.start(), found.end(), _says(found[0])
+    words = [*_KEY_WORD.finditer(text)]
+    return words, [*map(_says, map(itemgetter(0), words))]
+
+
+def said_by(text: str) -> list[str]:
+    """Return what the words of a name say, without those that say nothing."""
+    words = text.split()
+    if (
+        text.isascii()
+        and text.islower()
+        and text.replace(" ", "").isalpha()
+        and _SAY_ANOTHER.isdisjoint(words)
+    ):
+        # Most names are such, and a data pack can have a million of them.
+        return words
+    return [*filter(None, map(_says, _KEY_WORD.findall(text)))]
 
 
 @lru_cache(maxsize=4096)
 def _says(word: str) -> str:
-    word = _NO_LETTER.sub("", without_accents(word))
+    if word.isascii() and word.isalpha():
+        word = word.casefold()
+    else:
+        word = _NO_LETTER.sub("", without_accents(word))
     if word in _LEFT_OUT:
         return ""
     return _SAME_WORD.get(word) or number_in_digits(word) or word
@@ -278,6 +299,7 @@ __all__ = [
     "name_and_short_name",
     "other_forms",
     "plain_text",
+    "said_by",
     "unwrapped",
     "without_closing_marks",
     "without_end_stop",

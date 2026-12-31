@@ -175,7 +175,8 @@ class _RawHit(NamedTuple):
             case-sensitive code channel.
         ordinary_word: True when the pattern is also an ordinary word and the
             surface has other capitals than every stored spelling of the name:
-            "found" where "Found" is stored.
+            "found" where "Found" is stored. The name of a place is an ordinary word
+            when its last word has no capital: "La réunion" is a meeting.
         stored_names: The normalized names that the surface spells without
             their accents, or with other apostrophes and dashes. Empty when the
             surface is a stored name itself.
@@ -325,8 +326,10 @@ def _respelled(name: str) -> str | None:
     because "A-Mark" would match the text "a mark". Two capitals can come first, as
     in "UN-Habitat".
     """
-    if _SPACED_INITIALS.fullmatch(name):
+    if ". " in name and _SPACED_INITIALS.fullmatch(name):
         return name.replace(" ", "")
+    if "-" not in name:
+        return None
     first, _, rest = name.partition("-")
     last = rest.rpartition("-")[2]
     if (
@@ -474,7 +477,11 @@ class PackAutomaton:
                     self._joined.setdefault(written, []).append(
                         (value, len(row_owners))
                     )
-                if (parts := _END_ACRONYM.fullmatch(value)) and parts[2].isupper():
+                if (
+                    value.endswith(")")
+                    and (parts := _END_ACRONYM.fullmatch(value))
+                    and parts[2].isupper()
+                ):
                     before_acronym.append((parts[1], parts[2], len(row_owners)))
                 if not value_norm.isascii():
                     accented_rows.append(len(row_owners))
@@ -557,6 +564,12 @@ class PackAutomaton:
             if words.name_words[name].issuperset(self._entity_ids(names.find(name)))
         }
 
+        self._place_words = {
+            word
+            for word, owners in words.place_words.items()
+            if owners.issuperset(self._entity_ids(names.find(word)))
+        }
+
         # Phrases that hold a name without meaning it. One that is a stored name
         # itself keeps its owners.
         phrases = dict.fromkeys(
@@ -632,6 +645,8 @@ class PackAutomaton:
             other = _SPACED_AMPERSAND.sub(_AND, name)
         else:
             other = _respelled(name)
+            if other is None and not _LONG_WORD.search(name):
+                return set()
         keys = set() if other is None else {key(other)}
         for shortened, count in chain(_shortened(name), _shortened(other or "")):
             # "N. Korea", "N Korea" and "N.Korea".
@@ -827,8 +842,13 @@ class PackAutomaton:
                     pack_id=self._pack_id,
                     code_shaped=name in self._code_shaped,
                     noncode_owners=self._mixed.get(name),
-                    ordinary_word=spellings is not None
-                    and self._cased(surface) not in spellings,
+                    ordinary_word=(
+                        spellings is not None and self._cased(surface) not in spellings
+                    )
+                    or (
+                        not self._place_words.isdisjoint(stored_names or (name,))
+                        and surface.split()[-1].islower()
+                    ),
                     stored_names=stored_names,
                     lookup_text=lookup_text,
                     word_in_capitals=is_word_in_capitals(raw, start, end),
@@ -857,7 +877,7 @@ class PackAutomaton:
         """
         known = {(hit.start, hit.end) for hit in hits}
         found = []
-        for form in self._forms.find(source.plain):
+        for form in self._forms.find(source, known):
             span = source.plain.span(form.start, form.end)
             if (
                 span is None

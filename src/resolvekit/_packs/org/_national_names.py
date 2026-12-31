@@ -1,7 +1,8 @@
-"""Names of national agencies that many countries give to a body of their own.
+"""Names of national agencies and parties that many countries give to one of their own.
 
-The OECD's lists have one "Ministry of Commerce", that of Thailand. The name alone does
-not say which country is meant.
+The OECD's lists have one "Ministry of Commerce", that of Thailand, and the parties
+are of the United States and Puerto Rico. The name alone does not say which country is
+meant.
 """
 
 import json
@@ -19,11 +20,11 @@ def _load_names() -> dict[str, frozenset[str]]:
         .read_text(encoding="utf-8")
     )
     return {
-        donor: frozenset(map(text_key, names))
-        for donor, names in data["needs_country"].items()
+        country: frozenset(map(text_key, names))
+        for country, names in data["needs_country"].items()
     }
 
 
-def needs_country(donor: str, name: str) -> bool:
-    """Tell whether *name*, of an agency of *donor*, is the name of others elsewhere."""
-    return text_key(name) in _load_names().get(donor, ())
+def needs_country(country: str, name: str) -> bool:
+    """Tell whether *name*, of a body of *country*, is the name of others elsewhere."""
+    return text_key(name) in _load_names().get(country, ())

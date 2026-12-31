@@ -258,6 +258,7 @@ ISO3_TO_ISO2: dict[str, str] = {
     "ZMB": "ZM",
     "ZWE": "ZW",
 }
+_ISO2_TO_ISO3 = {iso2: iso3 for iso3, iso2 in ISO3_TO_ISO2.items()}
 
 # The alpha-3 codes in ISO 3166-3, the part of the standard for withdrawn names.
 FORMER_ISO3 = frozenset(
@@ -300,3 +301,8 @@ FORMER_ISO3 = frozenset(
 def iso3_to_iso2(code: str) -> str | None:
     """Return the alpha-2 code for an alpha-3 code, or None if unknown."""
     return ISO3_TO_ISO2.get(code.upper())
+
+
+def iso2_to_iso3(code: str) -> str | None:
+    """Return the alpha-3 code for an alpha-2 code, or None if unknown."""
+    return _ISO2_TO_ISO3.get(code.upper())

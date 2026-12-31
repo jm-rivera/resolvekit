@@ -58,6 +58,10 @@ def test_in_scope_ministry_still_matches(auto):
         # The data also has a shorter name of the agency, "JUSTICE".
         ("Department of Justice", "org/oecd:agency:USA:15", "US"),
         ("Federal Ministry of Health", "org/oecd:agency:DEU:66", "DE"),
+        # The parties are of the United States and Puerto Rico.
+        ("Green Party", "politicalParty/GreenParty", "US"),
+        ("Labour Party", "politicalParty/LaborParty", "US"),
+        ("Popular Democratic Party", "org/fec:party:PPD", "PR"),
     ],
 )
 def test_a_name_that_many_countries_use_needs_the_country(
@@ -90,6 +94,9 @@ def test_another_country_does_not_give_the_agency_of_a_common_name(auto):
         ("USDA", "org/oecd:agency:USA:2"),
         ("Department of Agriculture (USDA)", "org/oecd:agency:USA:2"),
         ("Department of Defense (DOD)", "org/oecd:agency:USA:7"),
+        ("Socialist Party USA", "politicalParty/SocialistPartyUSA"),
+        # The ID has the name "Independent", which needs the country.
+        ("politicalParty/Independent", "politicalParty/Independent"),
     ],
 )
 def test_a_name_that_one_agency_has_needs_no_country(auto, org, name, agency):
@@ -102,6 +109,10 @@ def test_a_name_that_one_agency_has_needs_no_country(auto, org, name, agency):
     ("text", "agency"),
     [
         ("The U.S. Department of Commerce said so.", "org/oecd:agency:USA:16"),
+        (
+            "The Department of Commerce of the United States said so.",
+            "org/oecd:agency:USA:16",
+        ),
         ("Thailand's Ministry of Commerce said so.", "org/oecd:agency:THA:5"),
         ("The Ministry of Commerce of Thailand said so.", "org/oecd:agency:THA:5"),
         ("The Ministry of Commerce (Thailand)", "org/oecd:agency:THA:5"),
@@ -111,6 +122,9 @@ def test_a_name_that_one_agency_has_needs_no_country(auto, org, name, agency):
         ("Members: Kenya, Thailand\nMinistry of Commerce", None),
         # The bank of that name belongs to no country.
         ("The Export Import Bank of Kenya said so.", None),
+        ("The U.S. Republican Party said so.", "politicalParty/RepublicanParty"),
+        ("The Green Party of Germany said so.", None),
+        ("The European Liberal, Democrat and Reform Party said so.", None),
     ],
 )
 def test_parse_reads_the_country_beside_a_name_that_needs_it(auto, text, agency):
@@ -138,8 +152,13 @@ def test_a_name_that_the_caller_gave_an_agency_needs_no_country(org):
             "org/oecd:agency:NOR:13",
         ),
         ("Ministry of Finance", {"country": "KE"}, None),
-        # Two agencies of Mexico have the name.
-        ("SEDATU", {"country": "MX"}, None),
+        # Two agencies of Croatia have the name.
+        (
+            "Ministère de la Démographie et de l'Immigration",
+            {"country": "HR"},
+            None,
+        ),
+        ("SEDATU", {"country": "MX"}, "org/oecd:agency:MEX:15"),
         # A misspelt name counts as the name.
         ("ministry of finnance", {"country": "CZ"}, "org/oecd:agency:CZE:3"),
         # So does one typed without its accents, "Ministère des finances".

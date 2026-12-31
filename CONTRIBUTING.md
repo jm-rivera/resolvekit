@@ -102,14 +102,14 @@ If nothing changed in those files, the commands change nothing. Run `sync_manife
 
 Names of organizations and groups are in English, French and Spanish. To add one, edit `organization_names.yaml` or `institutions.yaml` in the same folder, and run `scripts.build.build_organizations` in place of `refresh_country_names` and `build_optional_phrases`. A name that you change or delete there stays in the pack, because the build starts from the packs. To take out a name that your branch added, restore `src/resolvekit/_data/` from git and build again. List a wrong name of an OECD agency under `drop_names` in `oecd_curation.yaml`. The build also applies `retired_ids.json`, described in [data-releases.md](data-releases.md).
 
-`src/resolvekit/_packs/org/data/national_names.json` sorts names of national agencies that hold no word of their country. It must have each that begins like the name of a ministry or an office, and can have others. Put a name that other countries give to a body of their own, such as "Ministry of Commerce", under `needs_country`, and any other under `identifies`. Edit the file by hand.
+`src/resolvekit/_packs/org/data/national_names.json` sorts names of national agencies that hold no word of their country. It must have each that begins like the name of a ministry or an office, and can have others. Put a name that other countries give to a body of their own, such as "Ministry of Commerce", under `needs_country`, and any other under `identifies`. Every name of a political party must be in the file too. Edit it by hand.
 
 These checks find mistakes:
 
 | Check | Finds |
 | --- | --- |
 | `refresh_country_names`, `build_organizations`, and `compile_groups` | mistakes in the source files: a repeated key, an unknown language code or ID, text where a list belongs, a name that another record of the domain has. They print a line for each and write nothing. |
-| `verify_bundled_data` | packs that do not match the manifest or that resolvekit cannot read, group files that are out of date, names and codes that two records have and `shared_names.yaml` does not list, and names of ministries and offices that `national_names.json` does not sort. It does not check that a name is right. |
+| `verify_bundled_data` | packs that do not match the manifest or that resolvekit cannot read, group files that are out of date, names and codes that two records have and `shared_names.yaml` does not list, and names of ministries, offices and parties that `national_names.json` does not sort. It does not check that a name is right. |
 | `uv run pytest -n auto --benchmark-disable` | names that change the answers to other queries. Run the full suite after a change to the data. |
 
 Languages are ISO 639 codes, such as `fr`. If several records have one name or code, list it in `src/resolvekit/builder/data/shared_names.yaml`. Any other name or code that two records of the default modules have is a mistake, also if only the accents or the punctuation differ. Agencies of different donors can have one name, such as "Ministry of Finance". `refresh_country_names` and `build_organizations` print the names that they added and removed. Copy those to the pull request.

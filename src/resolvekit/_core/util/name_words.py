@@ -154,6 +154,9 @@ _ELISION: Final = re.compile(r"\b[dl]'(?=\w)")
 _POSSESSIVE: Final = re.compile(r"['\u2019]s\b")
 _END_BRACKET: Final = re.compile(r"\s*(?:\([^()]*\)|\[[^\[\]]*\])\s*$")
 
+_ORDINAL_SIGNS: Final = str.maketrans("ºª", "oa")
+# "6B".
+_NUMBER_AND_LETTER: Final = re.compile(r"\d+[^\W\d_]")
 # A comma between thousands and a decimal mark belong to the number, but not the full
 # stops of "30.12.2026". A Roman numeral is a whole word.
 _THOUSANDS: Final = r"(?!0)\d{1,3}(?:,\d{3})+(?:\.\d+)?(?!\d)"
@@ -166,6 +169,10 @@ _NUMBER: Final = re.compile(
 )
 _ROMAN_DIGITS: Final = {"i": 1, "v": 5, "x": 10}
 _ROMAN_ONES: Final = ("", "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX")
+# Those that ``_NUMBER`` reads, in small letters.
+ROMAN_NUMERALS: Final = frozenset(
+    ("X" * tens + ones).lower() for tens in range(4) for ones in _ROMAN_ONES
+)
 _HIGHEST_ROMAN: Final = 39
 _MOST_REWRITTEN: Final = 2
 
@@ -341,6 +348,8 @@ def _number(text: str) -> float:
 
 def number_in_digits(word: str) -> str | None:
     """Return a word that is a number in digits: "4" for "IV". Otherwise None."""
+    if word.isalpha() and word.strip("ivxIVX"):
+        return None
     return f"{_number(word):g}" if _NUMBER.fullmatch(word) else None
 
 
@@ -480,11 +489,13 @@ def other_word(
     abbreviation is the same word, and so is the beginning of a word with a full stop, on
     either side: "Gen." and "General". With *may_cut*, the first three or more letters
     of a word in *name* are that word without a full stop too. Words that identify
-    nothing do not count, and numbers are left to :func:`replaced_part`.
+    nothing do not count, and numbers are left to :func:`replaced_part`, except for one
+    letter after a number: "6B" is not "6A", but "1o" is "1º".
     """
     labels = {word.casefold() for word in _WORD.findall(text) if _is_capital(word)}
     typed, stored = (
-        _AND_SIGN.sub("and", without_accents(value)) for value in (text, name)
+        _AND_SIGN.sub("and", without_accents(value)).translate(_ORDINAL_SIGNS)
+        for value in (text, name)
     )
     typed = _ELISION.sub("", typed)
     elided = {found[0][0] for found in _ELISION.finditer(stored)}
@@ -555,6 +566,11 @@ def _other_word(
             continue
         if _NUMBER.search(word):
             letters_or_numerals += word.isalpha()
+            # "Unit 6B" is not "Unit 6A".
+            others += _NUMBER_AND_LETTER.fullmatch(word) is not None and any(
+                _NUMBER_AND_LETTER.fullmatch(other) and other[:-1] == word[:-1]
+                for other in free.values()
+            )
             continue
         if word in _NEVER_IDENTIFY and len(word) > 1:
             continue

@@ -129,12 +129,13 @@ def test_scores_order_the_candidates_and_do_not_decide(base):
 
 def test_the_match_stays_first_whatever_its_score(both):
     text = "Conservativ Party"
-    expected = both.resolve(text)
+    context = {"country": "US"}
+    expected = both.resolve(text, context=context)
     assert expected.is_resolved
     with both.variant(
         capabilities=[Rerank(lambda q: range(len(q.candidates)))]
     ) as resolver:
-        result = resolver.resolve(text)
+        result = resolver.resolve(text, context=context)
     assert (result.entity_id, result.score) == (expected.entity_id, expected.score)
     assert ids(result)[0] == expected.entity_id
 
@@ -454,12 +455,12 @@ def test_a_score_does_not_bring_a_worse_spelling_forward(base):
 
 def test_suggest_shows_the_first_order_when_time_runs_out(base):
     def slow(question):
-        time.sleep(0.3)
+        time.sleep(1.1)
         return Match(id=question.candidates[-1].entity_id)
 
     with base.variant(capabilities=[Rerank(slow)]) as resolver:
         expected = suggested(base, "con")
-        assert suggested(resolver, "con", timeout=0.25) == expected
+        assert suggested(resolver, "con", timeout=1) == expected
 
 
 class Home(Capability):

@@ -71,7 +71,7 @@ names:
   - undata-geo/G00001020
   EU:
   - EuropeanUnion
-  - country/USA  # États-Unis
+  - country/USA  # É.-U., in French
   G7:
   - GroupOf7  # Group of 7
   - groups/G7  # Group of Seven
@@ -203,8 +203,8 @@ names:
   - org/oecd:agency:USA:13  # African Development Foundation
   - org/oecd:provider:914  # African Development Fund
   B&H:
-  - country/BHR  # Bahrain, as BH
-  - country/BIH  # Bosnia and Herzegovina
+  - country/BHR  # Bahrain has BH
+  - country/BIH  # Bosnia and Herzegovina has B&H
   BF:
   - country/BFA  # Burkina Faso
   - org/oecd:agency:PRT:22  # Banco Português de Fomento - Development Bank
@@ -252,14 +252,6 @@ names:
   - country/SGP  # Singapore
   - org/oecd:agency:GBR:21  # Scottish Government
   - org/oecd:agency:SWE:3
-  # Mistakes in the OECD's list. SEDATU is the acronym of MEX:15, and GRN an account
-  # code of the Inter-American Development Bank.
-  GRN:
-  - country/GRD  # Grenada
-  - org/oecd:provider:1016  # Green Climate Fund
-  SEDATU:
-  - org/oecd:agency:MEX:15  # Ministry of Agrarian, Territorial and Urban Development
-  - org/oecd:agency:MEX:9  # Ministry of Agriculture and Rural Development
 codes:
   # One range of barcode numbers for neighbouring countries.
   gs1countrycode:

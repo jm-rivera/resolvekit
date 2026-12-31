@@ -130,6 +130,8 @@ def reads_as_phrase(surface: str) -> bool:
     """Whether the capitals of *surface* allow it to be one of ``PHRASES``.
 
     "a new Mexico policy" is about Mexico, so a phrase starts with a capital or has
-    none at all.
+    none at all. A "the" before it does not count.
     """
-    return surface[0].isupper() or surface == surface.lower()
+    first, *rest = surface.split(maxsplit=1)
+    name = rest[0] if first == "the" and rest else surface
+    return name[0].isupper() or surface == surface.lower()

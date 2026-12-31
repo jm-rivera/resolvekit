@@ -10,7 +10,7 @@
     "fts": "fts5",
     "symspell": "symspell.dict"
   },
-  "build_timestamp": "2026-12-30T22:31:39.360539+00:00",
+  "build_timestamp": "2026-12-31T16:26:35.002918+00:00",
   "source_datasets": [
     "datacommons",
     "oecd_dfo",
@@ -21,8 +21,8 @@
   },
   "description": null,
   "checksums": {
-    "sqlite": "ff87827f222946e70f777e21314d03edf404b28c73a9e526d4b7cab7b27f7d2f",
-    "symspell": "51a97360e67299db3a12a85cff6ab2577edd6a81db6ff02cea4b34933e403cf4"
+    "sqlite": "52f96bffb6d3a38667d3b5a6f05b0cc48c5989cd07f09cba500df02c28003d5d",
+    "symspell": "2fda25431bb78e51667676de85f78857f634dd2f713f7c9bedff9c252df453e5"
   },
   "distribution": "bundled",
   "remote_artifacts": null,
@@ -36,7 +36,7 @@
   "allow_new_entities": false,
   "quality_metrics": {
     "entity_count": 200,
-    "names_count": 883,
+    "names_count": 882,
     "canonical_placeholder_count": 2,
     "codes_count": 695,
     "relations_count": 4,

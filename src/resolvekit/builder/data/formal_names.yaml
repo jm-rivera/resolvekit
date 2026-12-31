@@ -1659,10 +1659,15 @@ whole_names:
     zh:
       - 北马其顿共和国
   MLI:
+    en:
+      - French Sudan
     ar:
       - جمهورية مالي
     es:
       - República de Malí
+      - Sudán francés
+    fr:
+      - Soudan français
     ru:
       - Республика Мали
     zh:
@@ -2493,10 +2498,22 @@ removed_names:
     en:
       # The number of the French department
       - '971'
+  KOR:
+    en:
+      # A kingdom that ended in 935
+      - Silla
   LKA:
     en:
       # The FIPS 10-4 code
       - CE
+  SGP:
+    en:
+      # A nickname, and the name of many towns
+      - Garden City
+  USA:
+    en:
+      # Words of "Member States" and of many texts on federal countries
+      - the States
 
 # Labels of statistical tables, stored as they are written, without a "the" form.
 table_names:
@@ -2590,20 +2607,20 @@ multilingual_overrides:
   # Everyday names, where CLDR has a longer form or another one. Those with [DC] are the
   # label in Data Commons (nameWithLanguage), and those with [MFA] are in the country
   # list of China's foreign ministry, https://www.mfa.gov.cn/web/gjhdq_676201/. The
-  # others are short forms in general use. A language model wrote those of MKD, TKM, YUG
+  # others are short forms in general use. A language model wrote those of MKD, SCG, TKM, YUG
   # and CSK, the Japanese name of MMR, and the Arabic names of LKA and STP. Nobody has
   # compared them with a source.
   SCG:
-    ar: [صربيا والجبل الأسود]
+    ar: [صربيا والجبل الأسود, جمهورية يوغوسلافيا الاتحادية]
     de: [Serbien und Montenegro, Bundesrepublik Jugoslawien]
-    es: [Serbia y Montenegro]
-    fr: [Serbie-et-Monténégro]
-    it: [Serbia e Montenegro]
+    es: [Serbia y Montenegro, República Federal de Yugoslavia, República Federativa de Yugoslavia]
+    fr: [Serbie-et-Monténégro, République fédérale de Yougoslavie]
+    it: [Serbia e Montenegro, Repubblica Federale di Jugoslavia]
     ja: [セルビア・モンテネグロ]
-    pt: [Sérvia e Montenegro]
-    ru: [Сербия и Черногория]
+    pt: [Sérvia e Montenegro, República Federal da Jugoslávia, República Federal da Iugoslávia]
+    ru: [Сербия и Черногория, Союзная Республика Югославия]
     sw: [Serbia na Montenegro]
-    zh: [塞尔维亚和黑山, 塞爾維亞和黑山]
+    zh: [塞尔维亚和黑山, 塞爾維亞和黑山, 南斯拉夫联盟共和国, 南斯拉夫聯盟共和國]
   SUN:
     ar: [الاتحاد السوفيتي, الاتحاد السوفياتي]
     de: [Sowjetunion, UdSSR]

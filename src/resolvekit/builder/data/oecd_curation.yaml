@@ -54,6 +54,7 @@ agencies:
   "909:82": {drop_names: [STC]}
   "909:83": {drop_names: [TDF]}
   "909:84": {drop_names: [FMM]}
+  "909:85": {drop_names: [GRN]}
   "909:86": {drop_names: [MCB]}
   "909:88": {drop_names: [SCC]}
   "909:89": {drop_names: [AMZ]}
@@ -99,6 +100,8 @@ agencies:
   "1056:7": {drop_names: [SHA]}
   "1313:3": {drop_names: [TL]}
   "1313:4": {drop_names: [GIS]}
+  # The company that MetLife Foundation belongs to.
+  "1605:1": {drop_names: [MetLife]}
   # Short forms of a group of bodies, which are words or the start of a word.
   "BEL:60": {drop_names: [LOC]}
   "DEU:17": {drop_names: [Found]}
@@ -131,6 +134,8 @@ agencies:
   "BRA:40": {drop_names: ["1"]}
   "BRA:41": {drop_names: ["1"]}
   "BRA:42": {drop_names: ["1"]}
+  # The list gives this ministry the acronym of MEX:15 too.
+  "MEX:9": {drop_names: [SEDATU]}
   # Acronyms that spell an ordinary word.
   "GBR:28": {drop_names: [INVENT]}
   "GRC:9": {drop_names: [MESS]}

@@ -3,8 +3,14 @@
 from typing import override
 
 from resolvekit._core.engine.decision import ThresholdDecisionPolicy
-from resolvekit._core.engine.tier_utils import sole_exact_match
-from resolvekit._core.model import Candidate, ReasonCode, ResolutionContext
+from resolvekit._core.engine.tier_utils import (
+    NO_MISSPELT_WORD_SIGNAL,
+    is_weak_correction,
+    sole_exact_match,
+    spelling_correction,
+)
+from resolvekit._core.model import Candidate, Query, ReasonCode, ResolutionContext
+from resolvekit._core.util.name_words import other_word
 
 # Conservative, because names in packs built from user records may be ambiguous.
 _SCORE_THRESHOLD = 0.7
@@ -29,6 +35,36 @@ class CustomDecisionPolicy(ThresholdDecisionPolicy):
             min_gap=min_gap,
             gap_inclusive=True,
         )
+
+    @override
+    def _effective_gap(self, query: Query, candidates: list[Candidate]) -> float:
+        """Ignore close records that have another word in place of a typed one.
+
+        In a list of similar names, "Hope Communiy Initiative" is close to "Hope Women
+        Initiative" too, but only one of them has a misspelt "Communiy". A text whose
+        words are all in stored names may be a name that is not stored, and so may one
+        with two wrong letters, such as "Arusha" for "Arua". A misspelt part of a name
+        can be part of another name.
+        """
+        gap = super()._effective_gap(query, candidates)
+        typed = query.normalized.normalized
+        top, *others = candidates
+        rivals = [
+            c
+            for c in others
+            if top.scores.calibrated_score - c.scores.calibrated_score < gap
+        ]
+        correction = spelling_correction(top)
+        if (
+            correction is not None
+            and correction.edits == 1
+            and any(other_word(name, typed) is None for name in correction.texts)
+            and not any(e.signals.get(NO_MISSPELT_WORD_SIGNAL) for e in top.sources)
+            and not is_weak_correction(typed, top)
+            and all(is_weak_correction(typed, c) for c in rivals)
+        ):
+            return 0.0
+        return gap
 
     @override
     def _tiebreak(
