@@ -754,7 +754,7 @@ def test_spelling_correction_flag_survives_copies_and_caches(bundled):
 
 @pytest.mark.parametrize(
     ("text", "expected"),
-    [("Turkiye", "country/TUR"), ("Republik Osterreich", "country/AUT")],
+    [("Bresil", "country/BRA"), ("Republik Osterreich", "country/AUT")],
 )
 def test_country_typed_without_accents_is_a_correction(bundled, text, expected):
     result = bundled.resolve(text)
@@ -1012,13 +1012,14 @@ def test_another_form_of_a_shared_name_is_ambiguous(bundled, name, text):
 @pytest.mark.parametrize("domain", ["custom", "org", "geo"])
 def test_every_reading_keeps_the_records_that_share_it(domain):
     names = ["South Works", "South Works", "São Works", "Saint Works", "St. Works"]
-    names += ["Southern Works", "Western Works"]
+    names += ["Southern Works", "Western Works", "North Tech IS"]
     records = [{"id": str(key), "name": name} for key, name in enumerate(names)]
     with Resolver.from_records(
         records, name="name", id="id", domain=domain, cache=False
     ) as own:
         result = own.resolve("S. Works")
         assert own.resolve("W Works", to="name") == "Western Works"
+        assert own.resolve("N. Tech IS", to="name") == "North Tech IS"
     assert result.is_ambiguous
     assert {c.match_tier for c in result.candidates} == {MatchTier.EXACT_NAME}
     assert {c.entity_id for c in result.candidates} == {

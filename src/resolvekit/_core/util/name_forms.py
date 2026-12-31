@@ -69,8 +69,9 @@ _INITIALS: Final = re.compile(r"\b(?:[^\W\d_]\.){2,}")
 _AND: Final = re.compile(r"\s+and\s+|\s*&\s*", re.IGNORECASE)
 
 _ABBREVIATION: Final = re.compile(
-    # Without "a", a dotless i would count as the "i" of "is."
-    rf"\b((?ai:{'|'.join(ABBREVIATIONS)}))\.(?=\s|$)"
+    # Without "a", a dotless i would count as the "i" of "is.". With a capital, "Is" at
+    # the end of a name needs no full stop, as in "Cook Is" and "Falkland Is (Malvinas)".
+    rf"\b((?ai:{'|'.join(ABBREVIATIONS)})(?=\.)|(?<=\s)I[Ss](?=\s\(|$))\.?(?=\s|$)"
 )
 # What "S." can also stand for as the first word of a name.
 _SAINT: Final = (*SAINT_WORDS, "st.", "são")
@@ -295,6 +296,8 @@ def _written_out(text: str) -> Iterator[tuple[str, ...]]:
     ]
     if not parts[0] and parts[1].casefold() == "s":
         choices[1] += _SAINT
+    if parts[-2] in ("Is", "IS"):
+        choices[-2] += (parts[-2],)  # A name can end in the word: "N. Tech IS".
     yield tuple(map("".join, product(*choices)))
     points = [at for at in range(1, len(parts), 2) if parts[at].casefold() in "nsew"]
     for at in points:

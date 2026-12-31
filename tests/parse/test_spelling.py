@@ -174,7 +174,7 @@ def test_context_and_threshold_apply_to_corrections(resolver: rk.Resolver) -> No
 
 @pytest.mark.parametrize(
     ("text", "options"),
-    [("Bangladseh", {"correct_spelling": True}), ("Turkiye", {"include_nil": True})],
+    [("Bangladseh", {"correct_spelling": True}), ("Bresil", {"include_nil": True})],
 )
 def test_unconfirmed_corrections_are_reported(
     resolver: rk.Resolver, monkeypatch: pytest.MonkeyPatch, text: str, options: Any
@@ -200,7 +200,7 @@ def test_pivot_and_bulk_rows(resolver: rk.Resolver) -> None:
 def test_frame_always_marks_corrections(resolver: rk.Resolver) -> None:
     pytest.importorskip("pandas")
     column = "is_spelling_correction"
-    frame = resolver.parse("Kenya, Turkiye").to_dataframe()
+    frame = resolver.parse("Kenya, Bresil").to_dataframe()
     assert frame[column].tolist() == [False, True]
     frame = resolver.parse("Kenya, Germny", correct_spelling=True).to_dataframe()
     assert frame[column].tolist() == [False, True]
@@ -210,7 +210,7 @@ def test_frame_always_marks_corrections(resolver: rk.Resolver) -> None:
 def test_repr_shows_whether_the_surface_is_a_correction(resolver: rk.Resolver) -> None:
     [plain] = resolver.parse("Kenya")
     [asked] = resolver.parse("Kenya", correct_spelling=True)
-    [unaccented] = resolver.parse("Turkiye")
+    [unaccented] = resolver.parse("Bresil")
     assert repr(plain) == repr(asked)
     assert "is_spelling_correction=False" in repr(plain)
     assert "is_spelling_correction=True" in repr(unaccented)
@@ -461,11 +461,11 @@ def test_region_beats_the_agency_listed_under_its_name() -> None:
 
 
 def test_unaccented_country_is_marked(resolver: rk.Resolver) -> None:
-    text = "From Türkiye and TURKIYE to Republik Osterreich"
+    text = "From Brésil and BRESIL to Republik Osterreich"
     result = resolver.parse(text)
     assert links(result) == [
-        ("Türkiye", "country/TUR", False),
-        ("TURKIYE", "country/TUR", True),
+        ("Brésil", "country/BRA", False),
+        ("BRESIL", "country/BRA", True),
         ("Republik Osterreich", "country/AUT", True),
     ]
     assert all(text[e.start : e.end] == e.surface for e in result)
@@ -495,7 +495,6 @@ def test_ordinary_word_needs_its_accents_to_be_a_place(places: rk.Resolver) -> N
 @pytest.mark.parametrize(
     ("surface", "expected"),
     [
-        ("Turkiye", "country/TUR"),
         ("Bresil", "country/BRA"),
         ("Perou", "country/PER"),
         ("Belgica", "country/BEL"),

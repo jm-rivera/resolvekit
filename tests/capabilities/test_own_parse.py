@@ -44,7 +44,7 @@ TEXTS = [
     "In São Tomé, Côte d'Ivoire and Cyprus met the World Bank and BMZ.",
     "Ministry of Foreign Affairs of Congo; Africa, IFAD, FK and AG found us.",
     "Trade between Bangladseh and Kenya, FK included.",
-    "Federation de Russie, Turkiye and Reunion",
+    "Federation de Russie, Bresil and Reunion",
     "nothing to see here",
     "",
 ]
