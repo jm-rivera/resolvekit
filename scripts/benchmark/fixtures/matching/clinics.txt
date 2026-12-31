@@ -1,0 +1,144 @@
+Bungoma Dispensary
+Bungoma Dispensary 4
+Bungoma Health Centre
+Bungoma Primary School
+Busia Clinic
+Busia Clinic 4
+Busia Dispensary North
+Busia District Hospital
+Busia District Hospital 4
+Busia District Hospital North
+Busia Girls School South
+Busia Primary School
+Embu Dispensary
+Embu Dispensary 4
+Embu Dispensary II
+Embu District Hospital
+Embu Girls School
+Embu Health Centre II
+Embu Primary School
+Garissa Clinic
+Garissa Clinic 4
+Garissa Dispensary
+Garissa Dispensary North
+Garissa District Hospital South
+Garissa Girls School North
+Garissa Health Centre II
+Garissa Primary School
+Homa District Hospital
+Homa Girls School North
+Homa Girls School South
+Homa Health Centre
+Homa Health Centre 4
+Homa Primary School North
+Kawempe Clinic
+Kawempe Clinic North
+Kawempe Dispensary
+Kawempe District Hospital 3
+Kawempe Primary School
+Kawempe Primary School 3
+Kawempe Primary School South
+Kibera Clinic
+Kibera Clinic 3
+Kibera Clinic North
+Kibera District Hospital
+Kibera Health Centre
+Kibera Health Centre 3
+Kibera Primary School North
+Kisumu Clinic
+Kisumu Clinic 4
+Kisumu Clinic II
+Kisumu District Hospital II
+Kisumu Girls School South
+Kisumu Health Centre
+Kisumu Health Centre 4
+Kisumu Health Centre South
+Kitale Clinic 3
+Kitale Clinic South
+Kitale Dispensary
+Kitale Dispensary 4
+Kitale Dispensary II
+Kitale District Hospital
+Kitale District Hospital 4
+Kitale Girls School North
+Kitale Primary School 4
+Lamu Dispensary
+Lamu District Hospital 3
+Lamu District Hospital North
+Lamu Girls School II
+Lamu Health Centre 3
+Lamu Health Centre North
+Lamu Primary School II
+Lodwar Dispensary
+Lodwar Dispensary II
+Lodwar Girls School
+Lodwar Girls School South
+Lodwar Primary School
+Lodwar Primary School II
+Lodwar Primary School South
+Mandera Clinic North
+Mandera District Hospital
+Mandera District Hospital 4
+Mandera District Hospital South
+Mandera Health Centre 3
+Mandera Primary School
+Mandera Primary School 4
+Mandera Primary School North
+Meru Clinic 3
+Meru Dispensary
+Meru Girls School
+Meru Health Centre
+Meru Health Centre 3
+Meru Health Centre II
+Meru Health Centre North
+Mombasa Clinic 4
+Mombasa Clinic South
+Mombasa Dispensary South
+Mombasa District Hospital
+Mombasa District Hospital 3
+Mombasa Girls School 4
+Mombasa Girls School II
+Mombasa Health Centre
+Mombasa Primary School
+Nakuru Clinic
+Nakuru District Hospital 4
+Nakuru District Hospital II
+Nakuru Girls School
+Nakuru Health Centre
+Nakuru Primary School 4
+Nakuru Primary School II
+Nyeri Clinic
+Nyeri Clinic II
+Nyeri Clinic North
+Nyeri Dispensary South
+Nyeri District Hospital
+Nyeri Primary School
+Nyeri Primary School 3
+Turkana Clinic North
+Turkana Dispensary
+Turkana Health Centre
+Turkana Health Centre 3
+Turkana Primary School II
+Uhuru Dispensary 3
+Uhuru Dispensary 4
+Uhuru Dispensary North
+Uhuru District Hospital 3
+Uhuru Girls School 3
+Uhuru Health Centre
+Uhuru Health Centre 3
+Uhuru Health Centre South
+Uhuru Primary School South
+Voi Clinic
+Voi Dispensary
+Voi Girls School
+Voi Girls School II
+Voi Primary School
+Voi Primary School 4
+Wajir Clinic South
+Wajir Dispensary 3
+Wajir Dispensary 4
+Wajir Dispensary II
+Wajir District Hospital
+Wajir Girls School North
+Wajir Health Centre South
+Wajir Primary School North
