@@ -227,7 +227,7 @@ _U_S_AND_NORTH_KOREA = {"U.S.": "USA", "N. Korea": "PRK", "S. Sudan": "SSD"}
         ("Czech Rep. Haiti", {"Czech Rep.": "CZE", "Haiti": "HTI"}),
         ("EE.UU. y S. Africa", {"EE.UU.": "USA", "S. Africa": "ZAF"}),
         ("U.S. Jordan, N. Nigeria, N Nigeria", {"U.S.": "USA", "Jordan": "JOR"}),
-        ("Rep. Moldova, the Fed. China", {"Moldova": "MDA", "China": "CHN"}),
+        ("Rep. Moldova, the Fed. China", {"Rep. Moldova": "MDA", "China": "CHN"}),
         ("N KOREA, KENYA'S SUDAN", {"N KOREA": "PRK", "KENYA": "KEN", "SUDAN": "SDN"}),
         ("BRASIL E CHINA", {"BRASIL": "BRA", "CHINA": "CHN"}),
         ("U.S.-N. Korea, \u2018S. Sudan\u2019", _U_S_AND_NORTH_KOREA),
@@ -236,7 +236,7 @@ _U_S_AND_NORTH_KOREA = {"U.S.": "USA", "N. Korea": "PRK", "S. Sudan": "SSD"}
             "Korea, Dem. Rep. or Dem. Rep. Korea",
             {"Korea, Dem. Rep.": "PRK", "Dem. Rep. Korea": "PRK"},
         ),
-        ("Korea (Dem. Rep. of)", {}),
+        ("Korea (Dem. Rep. of)", {"Korea (Dem. Rep. of)": "PRK"}),
         # The comma separates two countries.
         (
             "Mali, Korea, Democratic Republic of the Congo",

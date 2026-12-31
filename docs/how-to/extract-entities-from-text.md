@@ -196,9 +196,13 @@ Separate codes with commas, slashes, tabs or line breaks. In "USA IT" and "USA C
 
 - Common abbreviations: "N. Korea", "N Korea", "Eq. Guinea", "Am. Samoa", "Czech Rep." and "EE.UU.".
 - Without its hyphens, or with hyphens for its spaces: "Guinea Bissau" and "South-Sudan".
+- In another order, with brackets or a final "of": "Korea (North)" and "Congo, Democratic Republic of". Without them the form has to fill a line or a cell between tabs, semicolons or quotation marks. So "Sudan, South" on a line of its own is South Sudan, and "In America, Latin music" gives the United States.
+- With the short forms that [`resolve()` reads](../explanation/how-resolution-works.md#candidate-generation), such as "Intl Monetary Fund" and "St Lucia", and without "the" or an apostrophe.
 - With characters that are not seen, such as a soft hyphen, or in full-width letters: "Ｊａｐａｎ".
 - Broken by a hyphen at the end of a line, as in text from a PDF, with at least two letters on each side. "Niger-" before a line with "ia" is Nigeria, and "Guinea-" before "Bissau" is Guinea-Bissau.
 - Without the acronym that the stored name has in brackets: "League of Arab States" for "League of Arab States (LAS)". The bracket has to hold the initials of the name, or another name of the same entity.
+
+`resolve()` decides whether such a form is the name. The words of four letters or more need their capitals, so "intl monetary fund" gives nothing.
 
 The letters "N", "S", "E" and "W", and "Eq.", belong to the name after them. "N. Nigeria" and "N Nigeria" give nothing, because the data has no such place. This also hides the country in "Model S Norway" and "Brown W. China's rise", and it makes "Group E Germany" East Germany. The letter of a numbered entry, as in "E. Egypt" after "D. Peru", does not count. After other abbreviations the name still links, as in "Rep. Moldova", but "Korea, Dem. Rep." does not give South Korea.
 

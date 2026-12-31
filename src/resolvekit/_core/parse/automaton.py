@@ -21,7 +21,9 @@ from bisect import bisect_left
 from collections import defaultdict
 from collections.abc import Callable, Iterator, Sequence
 from contextlib import suppress
-from itertools import chain, product
+from functools import cached_property
+from itertools import chain, pairwise, product
+from operator import attrgetter
 from typing import NamedTuple, cast
 
 from resolvekit._core.parse._store_cache import StoreCache, drop_entries, entries_for
@@ -33,6 +35,7 @@ from resolvekit._core.parse.denylist import (
 from resolvekit._core.parse.offsets import PUNCTUATION, normalize_aligned
 from resolvekit._core.parse.readings import Reading, SourceText, without_unseen
 from resolvekit._core.parse.spelling import load_word_lists
+from resolvekit._core.parse.written_forms import WrittenForms
 from resolvekit._core.store.interface import EntityStore
 from resolvekit._core.util.name_words import ABBREVIATIONS, are_initials
 from resolvekit._core.util.normalization import (
@@ -52,6 +55,9 @@ _SHORT_HEAD = 2
 
 _SPACED_AMPERSAND = re.compile(r"\s+&\s+")
 _AND = " and "
+_OF = re.compile(r"\bof\b", re.IGNORECASE)
+# What can stand between the items of a list.
+_ITEM_GAP = re.compile(r"[-\u2010-\u2015/,\n]")
 
 # "EE. UU.", which text also has without the space.
 _SPACED_INITIALS = re.compile(r"(?:\w{1,3}\. )+\w{1,3}\.")
@@ -835,6 +841,49 @@ class PackAutomaton:
             return hits
         return [hit for hit in leftmost_longest(hits) if not hit.is_phrase]
 
+    @cached_property
+    def _forms(self) -> WrittenForms:
+        return WrittenForms(self._names, self._first_phrase)
+
+    def find_forms(self, source: SourceText, hits: list[_RawHit]) -> list[_RawHit]:
+        """Find the stored names whose words the text has in another form or order.
+
+        "Korea (Republic of)" is found for "Republic of Korea". Such a hit is a
+        question for ``resolve()``, so it is ``folded``. Hits can overlap.
+
+        Args:
+            source: The text.
+            hits: What :meth:`find` returns for it, overlapping hits included.
+        """
+        known = {(hit.start, hit.end) for hit in hits}
+        found = []
+        for form in self._forms.find(source.plain):
+            span = source.plain.span(form.start, form.end)
+            if (
+                span is None
+                or span in known
+                or source.count_abbreviations(*span) < form.abbreviations
+                or _is_list(hits, *span, source.raw)
+            ):
+                continue
+            surface = source.raw[slice(*span)]
+            names = tuple(self._names.at(form.rows))
+            # As in find(), a comma does not stand for the "&" of "Johnson & Johnson".
+            if "," in surface and not self._ampersands.keys().isdisjoint(names):
+                continue
+            found.append(
+                _RawHit(
+                    *span,
+                    surface=surface,
+                    entity_ids=self._entity_ids(form.rows),
+                    pack_id=self._pack_id,
+                    stored_names=names,
+                    lookup_text=surface,
+                    word_in_capitals=is_word_in_capitals(source.raw, *span),
+                )
+            )
+        return found
+
     def _end_of_cut_name(
         self, text: str, start: int, end: int, owner_rows: list[int]
     ) -> int | None:
@@ -1048,6 +1097,29 @@ def _without_joined_items(hits: list[_RawHit]) -> list[_RawHit]:
                 joined.add(at)
                 break
     return [hit for at, hit in enumerate(hits) if at not in joined]
+
+
+def _is_list(hits: list[_RawHit], start: int, end: int, raw: str) -> bool:
+    """Tell whether the names in ``raw[start:end]`` are the items of a list.
+
+    "China, Taiwan" and "Taiwan - China" are. "Congo, Democratic Republic of" is one
+    name.
+    """
+    if _OF.search(raw, start, end) or not _ITEM_GAP.search(raw, start, end):
+        return False
+    first = bisect_left(hits, start, key=attrgetter("start"))
+    last = bisect_left(hits, end, key=attrgetter("start"))
+    names = [
+        hit
+        for hit in hits[first:last]
+        if hit.end <= end and not hit.is_phrase and not hit.code_shaped
+    ]
+    stored = [hit for hit in names if not hit.folded]
+    return any(
+        _ITEM_GAP.search(raw, one.end, other.start)
+        for items in (names, stored)
+        for one, other in pairwise(leftmost_longest(items))
+    )
 
 
 def _ends_in_next_row(hit: _RawHit, end: int, starts: set[int]) -> bool:

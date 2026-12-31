@@ -2,6 +2,7 @@
 
 import re
 from collections.abc import Iterator
+from functools import lru_cache
 from itertools import chain, product
 from typing import Final
 
@@ -10,7 +11,9 @@ from resolvekit._core.util.name_words import (
     SAINT_WORDS,
     SHORT_FORMS,
     in_other_numerals,
+    number_in_digits,
 )
+from resolvekit._core.util.normalization import without_accents
 
 # Characters that are not seen: control characters, marks of the direction of text, and
 # the byte order mark that a CSV file can begin with.
@@ -84,6 +87,27 @@ _MOST_ABBREVIATIONS: Final = 3
 _POINT_BEFORE_NAME: Final = re.compile(
     r"(?<![\w.'\u2019])([nsewNSEW])(?:\.\s*|\s+)(?=[^\W\d_]{2})"
 )
+
+# One word for all that stand for each other in :func:`other_forms`.
+_SAME_WORD: Final = {
+    **{
+        word: words[0]
+        for short, words in ABBREVIATIONS.items()
+        for word in (short, *words)
+    },
+    **SHORT_FORMS,
+    **{f"{point}ern": point for point in ("north", "south", "east", "west")},
+    # "S." stands for both.
+    **dict.fromkeys(SAINT_WORDS, "south"),
+    "&": "and",
+    "&amp;": "and",
+}
+_LEFT_OUT: Final = frozenset({"the", "of"})
+# A word, the initials of several, or an "&".
+_KEY_WORD: Final = re.compile(
+    r"(?:[^\W\d_]\.\s?)+[^\W\d_]\b\.?|[^\W_]+(?:['\u2019][^\W_]+)*|&(?:amp;)?"
+)
+_NO_LETTER: Final = re.compile(r"['.\s]")
 
 # "African Development Bank (AfDB)" and "AfDB - African Development Bank".
 _IN_BRACKETS: Final = re.compile(r"([^()]+?)\s*\(([^()]+)\)")
@@ -166,6 +190,26 @@ def other_forms(text: str) -> Iterator[tuple[str, ...]]:
                         yield new
 
 
+def words_of(text: str) -> Iterator[tuple[int, int, str]]:
+    """Yield the place of each word of a name, and what it says there.
+
+    Words that :func:`other_forms` puts for each other say the same: "N." and "Northern"
+    both say "north", and "S.", "Saint" and "Southern" say "south". "the" and "of" say
+    nothing, which is "". Two texts that say the same can be one name. Not all are, so
+    ask ``resolve()``.
+    """
+    for found in _KEY_WORD.finditer(text):
+        yield found.start(), found.end(), _says(found[0])
+
+
+@lru_cache(maxsize=4096)
+def _says(word: str) -> str:
+    word = _NO_LETTER.sub("", without_accents(word))
+    if word in _LEFT_OUT:
+        return ""
+    return _SAME_WORD.get(word) or number_in_digits(word) or word
+
+
 def _orders(text: str) -> Iterator[str]:
     yield text
     name = _ARTICLE_AT_END.sub("", text)
@@ -238,4 +282,5 @@ __all__ = [
     "without_closing_marks",
     "without_end_stop",
     "without_note_marks",
+    "words_of",
 ]
