@@ -9,15 +9,15 @@
   "org": {
     "wrong_missing": 0,
     "wrong_known": 4,
-    "correct_known": 475,
-    "correct_typo1": 92,
-    "correct_typo2": 75
+    "correct_known": 471,
+    "correct_typo1": 91,
+    "correct_typo2": 74
   },
   "both": {
     "wrong_missing": 2,
     "wrong_known": 4,
-    "correct_known": 1205,
-    "correct_typo1": 235,
-    "correct_typo2": 155
+    "correct_known": 1201,
+    "correct_typo1": 234,
+    "correct_typo2": 154
   }
 }

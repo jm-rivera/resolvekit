@@ -39,6 +39,7 @@ from resolvekit._packs.org._donor import (
     agency_donor,
     context_names_donor,
     donors_by_word,
+    home_country,
     is_country,
 )
 from resolvekit._packs.org._national_names import needs_country
@@ -179,22 +180,22 @@ class OrgDecisionPolicy(ThresholdDecisionPolicy):
         context: ResolutionContext,
         store: EntityStore,
     ) -> bool:
-        """Whether a national agency matches only by a name that needs its country.
+        """Whether an agency or party matches only by a name that needs its country.
 
-        "Ministry of Commerce" is such a name, in full or in part. A name in the
-        caller's own data is not.
+        "Ministry of Commerce" and "Green Party" are such names, in full or in part. A
+        name in the caller's own data is not.
         """
-        donor = agency_donor(entity.entity_id)
-        if donor is None or context_names_donor(donor, context):
+        country = home_country(entity)
+        if country is None or context_names_donor(country, context):
             return False
         if any(
             entity.entity_id in store.lookup_user_name_exact(text) for text in texts
         ):
             return False
-        if any(needs_country(donor, text) for text in texts):
+        if any(needs_country(country, text) for text in texts):
             return True
         names = {entity.canonical_name, *(name.value for name in entity.names)}
-        needing = {name for name in names if needs_country(donor, name)}
+        needing = {name for name in names if needs_country(country, name)}
         return any(
             identifies_owner(text, name) for text in texts for name in needing
         ) and not any(

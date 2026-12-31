@@ -464,6 +464,27 @@ def stage_enrich(context: BuildContext) -> None:
     context.state.set_meta("staging_enrich", report)
 
 
+def build_party_contributions(
+    databases: Mapping[str, Path],
+) -> dict[str, GraphContribution]:
+    """Give each political party its country (pure read).
+
+    All of them are from the list of the Federal Election Commission of the United
+    States, which has the code of each.
+    """
+    contributions = {domain: GraphContribution() for domain in databases}
+    if "org" in databases:
+        with connect_sqlite(databases["org"]) as conn:
+            parties = conn.execute(
+                "SELECT DISTINCT entity_id FROM codes WHERE system = 'fec:party'"
+            ).fetchall()
+        contributions["org"].entity_attrs = [
+            {"entity_id": party, "attrs": {"country_code": "US"}}
+            for (party,) in parties
+        ]
+    return contributions
+
+
 def enrich_organizations(
     databases: Mapping[str, Path],
 ) -> tuple[dict[str, dict[str, Any]], set[Path]]:
@@ -489,6 +510,7 @@ def enrich_organizations(
         "oecd_curation": curate,
         "institutions": lambda: build_institution_contributions(databases),
         "types": lambda: {"geo": build_type_contribution(), "org": GraphContribution()},
+        "parties": lambda: build_party_contributions(databases),
     }
     report: dict[str, dict[str, Any]] = {}
     renamed: set[Path] = set()

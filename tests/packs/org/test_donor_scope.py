@@ -58,6 +58,9 @@ def test_in_scope_ministry_still_matches(auto):
         # The data also has a shorter name of the agency, "JUSTICE".
         ("Department of Justice", "org/oecd:agency:USA:15", "US"),
         ("Federal Ministry of Health", "org/oecd:agency:DEU:66", "DE"),
+        # All the parties are of the United States.
+        ("Green Party", "politicalParty/GreenParty", "US"),
+        ("Labour Party", "politicalParty/LaborParty", "US"),
     ],
 )
 def test_a_name_that_many_countries_use_needs_the_country(
@@ -90,6 +93,7 @@ def test_another_country_does_not_give_the_agency_of_a_common_name(auto):
         ("USDA", "org/oecd:agency:USA:2"),
         ("Department of Agriculture (USDA)", "org/oecd:agency:USA:2"),
         ("Department of Defense (DOD)", "org/oecd:agency:USA:7"),
+        ("Socialist Party USA", "politicalParty/SocialistPartyUSA"),
     ],
 )
 def test_a_name_that_one_agency_has_needs_no_country(auto, org, name, agency):
@@ -111,6 +115,9 @@ def test_a_name_that_one_agency_has_needs_no_country(auto, org, name, agency):
         ("Members: Kenya, Thailand\nMinistry of Commerce", None),
         # The bank of that name belongs to no country.
         ("The Export Import Bank of Kenya said so.", None),
+        ("The U.S. Republican Party said so.", "politicalParty/RepublicanParty"),
+        ("The Green Party of Germany said so.", None),
+        ("The European Liberal, Democrat and Reform Party said so.", None),
     ],
 )
 def test_parse_reads_the_country_beside_a_name_that_needs_it(auto, text, agency):
