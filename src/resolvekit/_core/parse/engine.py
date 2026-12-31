@@ -298,7 +298,7 @@ def detect(
             small_or_full="small" if small_prefixes is not None else "full",
             small_prefixes=small_prefixes,
             data_version_summary=backend._summary_data_version() or "",
-            language_types=policy.language_types,
+            country_types=policy.country_types,
         )
         if call.expired(pack_id):
             break

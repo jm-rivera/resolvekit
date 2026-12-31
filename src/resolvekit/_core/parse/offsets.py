@@ -186,7 +186,7 @@ def _apply_markdown_strip(text: str, starts: list[int], ends: list[int]) -> _Sta
     return "".join(out), out_starts + starts[cursor:], out_ends + ends[cursor:]
 
 
-def _apply_nfc(text: str, starts: list[int], ends: list[int]) -> _State:
+def compose_aligned(text: str, starts: list[int], ends: list[int]) -> _State:
     """Apply NFC normalization while tracking raw provenance.
 
     Fast path: NFC doesn't change length, so the given (starts, ends) are
@@ -336,7 +336,7 @@ def normalize_aligned(
             text, s, e = _apply_markdown_strip(text, s, e)
 
     if profile.unicode_nfc:
-        text, s, e = _apply_nfc(text, s, e)
+        text, s, e = compose_aligned(text, s, e)
 
     # strip_diacritics and its second NFC pass are rejected above.
 

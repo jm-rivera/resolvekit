@@ -1,7 +1,7 @@
 """What ``parse()`` reads in a text besides its characters.
 
-A name can hold characters that are not seen, letters of full width, hyphens for its
-spaces, or a word that a hyphen breaks at the end of a line. ``SourceText`` has the
+A name can hold characters that are not seen, letters of full width, joined letters,
+accents that are characters of their own, hyphens for its spaces, or a word that a hyphen breaks at the end of a line. ``SourceText`` has the
 readings of the text without them, which keep the offsets of the original. It also has
 the places of abbreviations such as "N." and "Rep.", which can belong to the name beside
 them. One text serves all packs.
@@ -10,18 +10,23 @@ them. One text serves all packs.
 from __future__ import annotations
 
 import re
+import unicodedata
 from array import array
 from bisect import bisect_left
 from functools import cached_property
 from itertools import pairwise
 from typing import TYPE_CHECKING, NamedTuple
 
+from resolvekit._core.parse.offsets import compose_aligned
 from resolvekit._core.util.name_forms import NARROW, UNSEEN, words_of
 from resolvekit._core.util.name_words import ABBREVIATIONS, SHORT_FORMS
-from resolvekit._core.util.normalization import straighten_punctuation
+from resolvekit._core.util.normalization import (
+    fold_for_match,
+    straighten_punctuation,
+)
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable, Iterator, Sequence
+    from collections.abc import Iterable, Iterator, Mapping, Sequence
 
     from resolvekit._core.parse.automaton import _RawHit
 
@@ -70,11 +75,26 @@ SHORTENED = frozenset({*ABBREVIATIONS, *SHORT_FORMS})
 # What stands before the part of a name that is written first elsewhere.
 TURNING_MARK = re.compile(r"[,(\[]")
 
+# Joined Latin letters, and the shapes of Arabic and Hebrew letters within a word. PDF
+# files give them for the letters.
+_JOINED_LETTERS = "\ufb00-\ufdff\ufe70-\ufefc"
+_JOINED_LETTER = re.compile(f"[{_JOINED_LETTERS}]")
+
 # Full-width marks are left to ``SourceText.plain``, because Chinese text is full of
 # them and names have none.
 _SHAPED = re.compile(
-    f"[{re.escape(''.join(map(chr, UNSEEN)))}\uff10-\uff19\uff21-\uff3a\uff41-\uff5a]"
+    f"[{re.escape(''.join(map(chr, UNSEEN)))}\uff10-\uff19\uff21-\uff3a\uff41-\uff5a{_JOINED_LETTERS}]"
 )
+
+ARABIC = re.compile("[\u0600-\u06ff]")
+# The form of each Arabic letter that fold_for_match() gives, and nothing for a mark. The
+# ending "-an" stays, because it tells "a cup" (\u0643\u0648\u0628\u064b\u0627) from Cuba.
+_FOLDED_ARABIC = {
+    code: folded
+    for code in range(0x0600, 0x0700)
+    if code != ord("\N{ARABIC FATHATAN}")
+    and (folded := fold_for_match(chr(code))) != chr(code)
+}
 
 
 class Reading(NamedTuple):
@@ -113,15 +133,45 @@ class Reading(NamedTuple):
         )
 
     def without_unseen(self) -> Reading:
-        """Return the reading without unseen characters and full-width letters."""
-        if not _SHAPED.search(self.text):
-            return self
-        kept = [i for i, char in enumerate(self.text) if ord(char) not in UNSEEN]
-        return Reading(
-            "".join(self.text[i] for i in kept).translate(NARROW),
-            [self.starts[i] for i in kept],
-            [self.ends[i] for i in kept],
+        """Return the reading as it looks, with one character for each letter.
+
+        It has no unseen characters, full-width letters or joined letters, and an
+        accent is in the character of its letter.
+        """
+        reading = self
+        if _SHAPED.search(self.text):
+            reading = self._translated(
+                {
+                    **UNSEEN,
+                    **NARROW,
+                    **{
+                        ord(letter): unicodedata.normalize("NFKC", letter)
+                        for letter in _JOINED_LETTER.findall(self.text)
+                    },
+                }
+            )
+        if unicodedata.is_normalized("NFC", reading.text):
+            return reading
+        text, starts, ends = compose_aligned(
+            reading.text, [*reading.starts], [*reading.ends]
         )
+        return Reading(text, starts, ends)
+
+    def _translated(self, table: Mapping[int, str | None]) -> Reading:
+        """Return the reading with the text that *table* has for each character."""
+        written = [table.get(ord(char), char) or "" for char in self.text]
+        kept = [at for at, text in enumerate(written) for _ in text]
+        return Reading(
+            "".join(written),
+            [self.starts[at] for at in kept],
+            [self.ends[at] for at in kept],
+        )
+
+    def with_folded_arabic(self) -> Reading:
+        """Return the reading with one letter for those that Arabic writers mix up."""
+        if not ARABIC.search(self.text):
+            return self
+        return self._translated(_FOLDED_ARABIC)
 
     def span(self, start: int, end: int) -> tuple[int, int] | None:
         """Return the original offsets of ``[start, end)``, if it has them."""
@@ -219,6 +269,8 @@ class SourceText:
             yield self.with_and
         if self.seen is not None:
             yield self.seen
+        if self.folded_arabic is not None:
+            yield self.folded_arabic
         yield from self.without_line_breaks
         yield from self.without_hyphens
 
@@ -232,13 +284,21 @@ class SourceText:
 
     @cached_property
     def seen(self) -> Reading | None:
-        """The text without unseen characters and full-width letters, if it has any."""
-        text = self.straight
-        if text.isascii() and text.isprintable():
+        """The text as it looks, or None if its characters are as they look."""
+        if self.straight.isascii() and self.straight.isprintable():
             return None
-        if not _SHAPED.search(text):
+        whole = Reading.of(self.straight)
+        seen = whole.without_unseen()
+        return None if seen is whole else seen
+
+    @cached_property
+    def folded_arabic(self) -> Reading | None:
+        """The text without the hamza of its alefs, if it has Arabic to fold."""
+        if self.straight.isascii():
             return None
-        return Reading.of(text).without_unseen()
+        whole = self.seen or Reading.of(self.straight)
+        folded = whole.with_folded_arabic()
+        return None if folded.text == whole.text else folded
 
     @cached_property
     def _line_breaks(self) -> list[re.Match[str]]:
@@ -279,16 +339,15 @@ class SourceText:
 
     @property
     def _narrow(self) -> Reading:
-        """The text with ASCII apostrophes and without full-width characters."""
+        """The text as it looks, with ASCII apostrophes and its own dashes."""
         if self.raw.isascii() and self.seen is None:
             return Reading.of(self.raw)
-        whole = self.seen or Reading.of(self.raw)
-        typed = self.raw.translate(NARROW)
+        whole = self.seen or Reading.of(self.straight)
         chars = (
-            "'" if self.straight[place] == "'" else typed[place]
-            for place in whole.starts
+            self.raw[place] if char == "-" else char
+            for place, char in zip(whole.starts, whole.text, strict=True)
         )
-        return whole._replace(text="".join(chars))
+        return whole._replace(text="".join(chars).translate(NARROW))
 
     @cached_property
     def without_hyphens(self) -> list[Reading]:
@@ -423,6 +482,7 @@ def without_unseen(text: str) -> str:
 
 
 __all__ = [
+    "ARABIC",
     "SHORTENED",
     "TURNING_MARK",
     "Reading",

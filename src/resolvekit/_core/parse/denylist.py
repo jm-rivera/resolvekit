@@ -1,11 +1,13 @@
 """Deny-list gate for the parse() hot path.
 
-The curated ``deny_list.json`` has three lists:
+The curated ``deny_list.json`` has these lists:
 
 - ``terms``, words that never link unless they are in capitals: function words in
   several languages, such as "the", "de" and "et", and common nouns that equal a
   place alias in another language. "island" matches "Island", the Danish, German
   and Norwegian name of Iceland.
+- ``other_languages``, for such a noun, common words of the languages in which it is a
+  name. It links with a capital when one of these words is beside it.
 - ``capitals``, English words that are also codes or names in capitals, such as
   "AND" (Andorra). They and the ``terms`` do not link among other words in capitals.
 - ``phrases``, which hold a name without meaning it, such as "New Jersey". A phrase in
@@ -37,6 +39,7 @@ def _read_denylist() -> bytes:
 
 class _DenyList(NamedTuple):
     terms: frozenset[str]
+    other_languages: dict[str, frozenset[str]]
     capitals: frozenset[str]
     phrases: tuple[str, ...]
     digest: str
@@ -47,6 +50,9 @@ def _load_deny_list() -> _DenyList:
     lists = json.loads(payload)
     return _DenyList(
         terms=frozenset(term.casefold() for term in lists["terms"]),
+        other_languages={
+            term: frozenset(words) for term, words in lists["other_languages"].items()
+        },
         capitals=frozenset(word.upper() for word in lists["terms"] + lists["capitals"]),
         phrases=tuple(lists["phrases"]),
         digest=hashlib.sha256(payload).hexdigest(),
@@ -76,6 +82,11 @@ _WORD_BEFORE = re.compile(rf"{_WORD}{_GAP}(?:[AI]{_GAP})?$")
 # How far back to look for the start of the word before.
 _WORD_BEFORE_REACH = 40
 
+# How far around a word to look for the language of the text.
+_LANGUAGE_REACH = 80
+_LETTERS = re.compile(r"[^\W\d_]+")
+_LINE_END = re.compile(r"[\n\r]")
+
 
 def denylist_identity() -> str:
     """Verify the shipped rules against the bytes read at import."""
@@ -94,6 +105,39 @@ def is_denied(surface: str) -> bool:
         True when the casefolded surface is in the deny set.
     """
     return surface.casefold() in _DENY_LIST.terms
+
+
+def is_name_in_other_language(raw: str, start: int, end: int) -> bool:
+    """Whether ``raw[start:end]`` is a denied word that the text uses as a name.
+
+    "Island" is Iceland in "Die Regierung von Island", because "von" is German. It is
+    no name in small letters, after "the" and beside another word with a capital, as in
+    "Prince Edward Island har" and "Island Records".
+    """
+    surface = raw[start:end]
+    words = _DENY_LIST.other_languages.get(surface.casefold())
+    if (
+        words is None
+        or not surface.istitle()
+        or "-" in raw[max(0, start - 1) : end + 1]
+    ):
+        return False
+    before = _LINE_END.split(raw[max(0, start - _LANGUAGE_REACH) : start])[-1]
+    after = _LINE_END.split(raw[end : end + _LANGUAGE_REACH], maxsplit=1)[0]
+    for word in (_WORD_BEFORE.search(before), _WORD_AFTER.match(after)):
+        if (
+            word
+            and word[1][0].isupper()
+            and word[1].casefold() not in words
+            and not is_denied(word[1])
+        ):
+            return False
+    around = {
+        word.casefold()
+        for word in _LETTERS.findall(f"{before} {after}")
+        if word.islower() or word.istitle()
+    }
+    return "the" not in around and not words.isdisjoint(around)
 
 
 def is_word_in_capitals(raw: str, start: int, end: int) -> bool:

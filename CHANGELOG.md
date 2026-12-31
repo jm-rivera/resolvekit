@@ -22,6 +22,10 @@
 
 **Changed behaviour.** `snap()` gives the candidate that `resolve()` finds. It had rules of its own, and gave a candidate for words such as "united", "city" and "Bangkok". The list still decides between entities that `resolve()` cannot tell apart: "Virgin Islands" with one of the two in the list is that one, and "Embu" is the only record of yours in the list that has the word. A part of a name matches if a search finds it in no other loaded name, such as "Papua". A misspelling that `resolve()` does not correct, such as "Gbon" or "USSA", now gives `None`. Pass a `max_distance` above 0.5 for the closest candidate.
 
+**Fixed.** `parse()` finds an Arabic name written without its hamza, as `resolve()` does. "اسبانيا" and "المانيا" gave nothing. It also finds names in the joined letters of text from a PDF. The parts of a name with decomposed accents are no longer read as a name of their own: "Secrétariat des Nations Unies" gave the UN, and gives its secretariat.
+
+**Fixed.** `parse()` links "Island" as Iceland in German, Danish, Norwegian and Swedish text. It never did, unless the word was in capitals. In English text it is still the ordinary word.
+
 **Changed behaviour.** `parse()` links "réunion", "reunión", "reunião" and "riunione" only when they have a capital. In small letters they are the words for a meeting, and gave Réunion. "Niger Delta" no longer gives Niger.
 
 **Changed behaviour.** "Garden City" no longer gives Singapore, and "Silla" no longer gives South Korea. "French Sudan" gives Mali. `parse()` read Sudan in it. "GRN" gives Grenada, and no longer the Green Climate Fund. "SEDATU" gives the Mexican ministry of urban development, and no longer the ministry of agriculture too.

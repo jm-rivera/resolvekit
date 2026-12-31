@@ -328,6 +328,48 @@ def test_the_longer_form_of_a_name_wins(
 
 
 @pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        # An accent as a character of its own.
+        (
+            "le Secre\u0301tariat des Nations Unies",
+            {"Secre\u0301tariat des Nations Unies": "org/oecd:provider:1036"},
+        ),
+        ("en Guine\u0301e-\nBissau", {"Guine\u0301e-\nBissau": "country/GNB"}),
+        # Joined letters.
+        ("in \ufb01nland", {"\ufb01nland": "country/FIN"}),
+        (
+            "\u0627\u0644\u0648\ufefb\u064a\u0627\u062a \u0627\u0644\u0645\u062a\u062d\u062f\u0629",
+            "country/USA",
+        ),
+        # Arabic without hamza, with another one, and with vowel marks.
+        ("اسبانيا", "country/ESP"),
+        ("أسبانيا", "country/ESP"),
+        ("الولايات المتحده الامريكيه", "country/USA"),
+        ("الصّين", "country/CHN"),
+        # A cup is not Cuba, and Europe is not Aruba.
+        ("أشرب كوبًا من الحليب", {}),
+        ("اروبا", {}),
+    ],
+)
+def test_a_name_is_found_in_other_characters(
+    bundled: Resolver, text: str, expected: dict[str, str] | str
+) -> None:
+    result = bundled.parse(text)
+    names = {text: expected} if isinstance(expected, str) else expected
+    assert {m.surface: m.entity_id for m in result} == names
+    assert all(text[m.start : m.end] == m.surface for m in result)
+
+
+def test_one_arabic_word_with_other_letters_is_only_a_country() -> None:
+    """ "For" is no way to write the name of a town."""
+    rows = [{"name": "اجل"}, {"name": "الشارع"}, {"name": "مدينة الأمل"}]
+    with Resolver.from_records(rows, name="name", domain="geo", warm=False) as own:
+        found = own.parse("من أجل الشّارع في مدينه الامل")
+    assert [m.surface for m in found] == ["مدينه الامل"]
+
+
+@pytest.mark.parametrize(
     ("name", "entity_id"),
     [
         ("League of Arab States", "undata-geo/G00500050"),
