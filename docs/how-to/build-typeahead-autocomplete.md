@@ -90,6 +90,8 @@ Republic. A state comes first when its whole name is typed, as in
 
 ## Tolerate typos
 
+When no name begins with the text or holds it, `suggest()` looks for the text in the other forms in which [`resolve()` reads a name](../explanation/how-resolution-works.md#candidate-generation): "N Kor" gives North Korea, "St Luc" Saint Lucia, and "The Belize" Belize.
+
 With `fuzzy="auto"` (the default), `suggest()` runs fuzzy matching on the
 bundled tiers — countries, regions, continental unions, and orgs — where the
 name pool is small enough to stay fast. A misspelled prefix still surfaces the

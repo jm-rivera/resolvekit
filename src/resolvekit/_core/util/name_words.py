@@ -339,6 +339,11 @@ def _number(text: str) -> float:
     )
 
 
+def number_in_digits(word: str) -> str | None:
+    """Return a word that is a number in digits: "4" for "IV". Otherwise None."""
+    return f"{_number(word):g}" if _NUMBER.fullmatch(word) else None
+
+
 def _in_other_numeral(text: str) -> str:
     """Return a number in digits as a Roman numeral, and the other way round."""
     value = _number(text)
@@ -373,6 +378,11 @@ def in_other_numerals(text: str) -> list[str]:
         for other in [_in_other_numeral(number[0])]
     ]
     return ["".join((*parts, text[ends[-1] :])) for parts in product(*choices)][1:]
+
+
+def is_legal_form(word: str) -> bool:
+    """Tell whether *word* is the legal form of a company, such as "Inc."."""
+    return word.strip(" .").casefold() in _LEGAL_FORMS
 
 
 def _numbers(text: str) -> Counter[float]:
@@ -781,10 +791,12 @@ __all__ = [
     "identifies_owner",
     "identifying_words",
     "in_other_numerals",
+    "is_legal_form",
     "is_part_of_name",
     "is_shortened_name",
     "is_whole_name",
     "legal_forms",
+    "number_in_digits",
     "other_word",
     "replaced_part",
     "starts_name",

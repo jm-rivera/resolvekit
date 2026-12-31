@@ -314,6 +314,11 @@ def detect(
             )
         except (OSError, sqlite3.Error):
             call.failures.append((pack_id, (ReasonCode.STORE_ERROR,)))
+        forms = automaton.find_forms(source, hits)
+        if forms:
+            forms = outside_addresses(forms, document.addresses)
+            hits += source.without_cut_names(forms)
+            hits.sort(key=lambda hit: (hit.start, -hit.end))
         if not hits:
             continue
         if call.correct_spelling:

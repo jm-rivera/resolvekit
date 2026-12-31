@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 import unicodedata
 from functools import partial
+from itertools import chain
 from typing import TYPE_CHECKING, Literal
 
 if TYPE_CHECKING:
@@ -27,7 +28,7 @@ from resolvekit._core.model.result import (
     ReasonCode,
     SuggestionResult,
 )
-from resolvekit._core.util.name_forms import plain_text
+from resolvekit._core.util.name_forms import other_forms, plain_text
 from resolvekit._core.util.normalization import NormalizationError
 
 # A shorter normalized prefix returns [] without reading the store.
@@ -127,14 +128,21 @@ class SuggestFlow:
         )
         candidates = find(query_norm=query_norm, top_k=top_k)
         # A name can be stored in full-width letters, so the text as typed comes first.
+        # The other forms are those in which resolve() looks a name up.
         if all(c.match_class is MatchClass.FUZZY for c in candidates):
-            plain = self._normalized(plain_text(raw))
-            if plain and plain != query_norm:
-                found = find(query_norm=plain, top_k=top_k)
-                if not candidates or any(
-                    c.match_class is not MatchClass.FUZZY for c in found
-                ):
-                    query_norm, candidates = plain, found
+            plain = plain_text(raw)
+            forms = [(plain,), *other_forms(plain)]
+            for form in dict.fromkeys(chain.from_iterable(forms)):
+                text = self._normalized(form)
+                if not text or text == query_norm:
+                    continue
+                if found := find(query_norm=text, top_k=top_k, fuzzy="never"):
+                    query_norm, candidates = text, found
+                    break
+            else:
+                text = self._normalized(plain)
+                if not candidates and text and text != query_norm:
+                    query_norm, candidates = text, find(query_norm=text, top_k=top_k)
         capabilities = self.capabilities
         if candidates and capabilities is not None and capabilities.reranks(None):
             # The order depends on top_k, so the wider search only adds to the first.
