@@ -35,7 +35,7 @@ from resolvekit._core.util.name_words import (
     without_end_bracket,
 )
 from resolvekit._packs.org._acronym import is_acronym_like
-from resolvekit._packs.org._company import COMPANY_TYPES, names_for
+from resolvekit._packs.org._company import is_known_by_first_words, names_for
 from resolvekit._packs.org._donor import (
     agency_donor,
     context_names_donor,
@@ -153,11 +153,11 @@ class OrgDecisionPolicy(ThresholdDecisionPolicy):
                 return False
             if context.country or not is_named:
                 forms = [(form, False) for form, _ in forms]
-        is_company = entity.entity_type in COMPANY_TYPES
+        by_first_words = is_known_by_first_words(entity)
 
         def identifies(part: str) -> bool:
             return (
-                is_company and any(starts_name(part, name) for name in names)
+                by_first_words and any(starts_name(part, name) for name in names)
             ) or any(
                 identifies_owner(
                     part, form, in_full=not may_be_part, with_gaps=in_own_country

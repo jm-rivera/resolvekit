@@ -701,7 +701,7 @@ def test_a_preference_settles_a_tie_with_longer_names_for_a_misspelt_name(resolv
     assert strict.status is ResolutionStatus.NO_MATCH
 
 
-@pytest.mark.parametrize("text", ["Congo", "WIPRO"])
+@pytest.mark.parametrize("text", ["Congo", "SoftBank"])
 def test_a_preference_that_names_no_single_match_leaves_the_tie(resolver, text):
     assert resolver.resolve(text, prefer_types=["geo.country"]).is_ambiguous
 

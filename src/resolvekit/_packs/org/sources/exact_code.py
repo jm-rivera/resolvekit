@@ -3,6 +3,7 @@
 import re
 
 from resolvekit._core.engine import CandidateSource
+from resolvekit._core.engine.name_lookup import EXPLICIT_CODE_SYSTEMS
 from resolvekit._core.explain.helpers import emit_candidate_evidence
 from resolvekit._core.linking.record_links import shared_code_owners
 from resolvekit._core.model import (
@@ -11,7 +12,6 @@ from resolvekit._core.model import (
     MatchTier,
 )
 from resolvekit._shared.sources.code_helpers import (
-    EXPLICIT_CODE_SYSTEMS,
     evidence_from_code_hits,
     identifier_hits,
     retired_identifier_hits,

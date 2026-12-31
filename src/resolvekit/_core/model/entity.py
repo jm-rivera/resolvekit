@@ -160,8 +160,8 @@ class EntityRecord(_Record):
         prominence: Weight from 0 to 1 that ranks entities with the same name. Only
             resolvekit's own data sets it.
         country_code: ISO 3166-1 alpha-2 code of the country that the entity is in,
-            or a subdivision code that starts with it. Only resolvekit's own data
-            sets it.
+            or a subdivision code that starts with it. For a company, the country
+            that it is registered in. Only resolvekit's own data sets it.
     """
 
     entity_id: str = Field(..., min_length=1)

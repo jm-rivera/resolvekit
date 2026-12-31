@@ -31,11 +31,45 @@ _LEGAL_FORMS_BY_LANGUAGE: Final = {
     "EU": "se",
 }
 _LEGAL_FORMS: Final = frozenset(" ".join(_LEGAL_FORMS_BY_LANGUAGE.values()).split())
+# What companies of several of these languages have. "SE" is for the whole EU. In
+# English, Finnish companies call themselves "Corporation" or "Plc".
+_ALSO_IN: Final = {
+    "co": frozenset(_LEGAL_FORMS_BY_LANGUAGE),
+    "oyj": frozenset({"en"}),
+    "sa": frozenset({"es, pt"}),
+    "se": frozenset(_LEGAL_FORMS_BY_LANGUAGE) - {"en", "ms", "ru"},
+    "srl": frozenset({"es, pt"}),
+}
+_LANGUAGES_OF_FORM: Final = {
+    form: _ALSO_IN.get(form, frozenset()) | {language}
+    for language, forms in _LEGAL_FORMS_BY_LANGUAGE.items()
+    for form in forms.split()
+}
+# The forms that names have in full, and the abbreviation of each.
+_LEGAL_FORMS_IN_FULL: Final = {
+    "aktiebolag": "ab",
+    "aktiengesellschaft": "ag",
+    "besloten vennootschap": "bv",
+    "gesellschaft mit beschränkter haftung": "gmbh",
+    "kommanditgesellschaft auf aktien": "kgaa",
+    "limited liability company": "llc",
+    "naamloze vennootschap": "nv",
+    "public limited company": "plc",
+    "sociedad anónima": "sa",
+    "societas europaea": "se",
+    "società per azioni": "spa",
+    "société anonyme": "sa",
+}
+_FORMS_WITHOUT_ACCENTS: Final = {
+    without_accents(form): short for form, short in _LEGAL_FORMS_IN_FULL.items()
+}
 # One or more legal forms after a name, at the end or before a bracket. "AG" alone and
 # the "SAS" of "SAS Institute" are names.
 _LEGAL_SUFFIX: Final = re.compile(
     # The letters of an abbreviation may have full stops or a slash between them.
-    r"(?<=\S)(?:[\s,&/]+(?:(?:and|de|und)\s+)?(?:public limited company|"
+    r"(?<=\S)(?:[\s,&/]+(?:(?:and|de|und)\s+)?(?:"
+    + "|".join(_LEGAL_FORMS_IN_FULL | _FORMS_WITHOUT_ACCENTS)
+    + "|"
     + "|".join("[./]?".join(form) for form in sorted(_LEGAL_FORMS))
     + r")\.?)+(?=\s*(?:[()\[\]]|$))",
     re.IGNORECASE,
@@ -804,9 +838,43 @@ def adds_legal_form(text: str, name: str) -> bool:
 def legal_forms(name: str) -> set[str]:
     """Return the legal forms in *name*, at its end and beside a bracket.
 
-    "S.A." and "SA" both give "sa".
+    "S.A.", "SA" and "Société Anonyme" all give "sa".
     """
-    return {" ".join(_words(found[0])) for found in _LEGAL_SUFFIX.finditer(name)}
+    return {_abbreviated(found[0]) for found in _LEGAL_SUFFIX.finditer(name)}
+
+
+def _abbreviated(form: str) -> str:
+    text = " ".join(_words(form))
+    for in_full, short in _FORMS_WITHOUT_ACCENTS.items():
+        text = text.replace(in_full, short)
+    return text
+
+
+def may_share_legal_form(text: str, name: str) -> bool:
+    """Tell whether the legal form of *text* may stand for that of *name*.
+
+    "Ltd" may stand for "Inc", because both are of companies with an English name, and
+    "KGaA" may not, because that is another company. A text or name without a form may
+    have any.
+    """
+    typed, stored = map(_legal_languages, (text, name))
+    return not typed or not stored or not typed.isdisjoint(stored)
+
+
+def _legal_languages(name: str) -> frozenset[str]:
+    """Return the languages of the legal forms of *name*, or none without a form.
+
+    "AG & Co. KGaA" is German. Forms with no language in common have those of each.
+    """
+    languages = [
+        _LANGUAGES_OF_FORM[word]
+        for form in legal_forms(name)
+        for word in form.split()
+        if word in _LANGUAGES_OF_FORM
+    ]
+    if not languages:
+        return frozenset()
+    return frozenset.intersection(*languages) or frozenset.union(*languages)
 
 
 def without_legal_form(name: str) -> str:
@@ -843,6 +911,7 @@ __all__ = [
     "is_shortened_name",
     "is_whole_name",
     "legal_forms",
+    "may_share_legal_form",
     "names_only_the_owner",
     "number_in_digits",
     "other_word",

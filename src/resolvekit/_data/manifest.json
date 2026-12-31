@@ -162,7 +162,7 @@
       ],
       "size_mb": 1.09,
       "checksums": {
-        "sqlite": "abba216911f3477ecef205bb7fb29ef855102e50b677dcae253bac7c3c6d11c9"
+        "sqlite": "33255ce09e54c7b5a01adc3f7db83fe73bfdb9346cefc4fe40d6395e7dc0e2dd"
       }
     },
     {
@@ -224,7 +224,7 @@
       ],
       "size_mb": 0.54,
       "checksums": {
-        "sqlite": "45b1a46501e137ea6ab774ca58b5c844f0395d760afb8ed683f1fe764fa63a79"
+        "sqlite": "e2907daec1eee2227b566a79e3aa8903fdad9579602095ce24f477f36b7854d1"
       }
     },
     {
@@ -234,9 +234,9 @@
       "entity_types": [
         "org.government_organization"
       ],
-      "size_mb": 1.74,
+      "size_mb": 1.75,
       "checksums": {
-        "sqlite": "a474e646ef76a4044c104f54f9fd4fb4da42b0f3efd1425be985e1e274d3429f"
+        "sqlite": "b33365ad5df9559f34e1b6ed353ba4f8c9a779e75505bb035761cadd99211ca7"
       }
     },
     {

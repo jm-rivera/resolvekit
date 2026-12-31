@@ -64,7 +64,8 @@ for name, old in before.items():
 | "NATO" with `domain="org"`, when you load your own organizations with that domain beside the bundled `geo` data | Your record called NATO, or no match | `groups/NATO`, also if one of your records has the name. To search your records alone, load them with a domain of their own, such as `domain="suppliers"`, and pass that |
 | "MSF", "ICE", "WEF" and 43 other codes of accounts and units | A fund of the Inter-American Development Bank, or a unit | No match, or ambiguous. The full names match |
 | An OECD donor code, such as "1012" | The donor | No match, or a country with the same code. Pass `from_system="oecd:provider"` |
-| A company with another legal form, such as "Danone Ltd" | No match | Usually the company |
+| A company with another legal form of the same language, such as "Canon Ltd" for Canon Inc. | No match | Usually the company |
+| A company with a legal form of another language, such as "Siemens Ltd" for Siemens AG | No match | No match, with the company as a candidate |
 | A misspelt name | `match_tier` is `exact_name` or `fts` | `match_tier` is `fuzzy`, and the score is usually lower |
 | A text with another number or direction than the closest record, such as "Ward 4 Clinic" for "Ward 3 Clinic" or "East Virginia" for "West Virginia", also in `snap()` | The record | No match, with the record in `candidates` |
 | `to="name"` for seven countries, such as "Macedonia [FYROM]", "Congo [DRC]" and "Turkey" | That name | "North Macedonia", "Democratic Republic of the Congo", "Republic of the Congo", "Türkiye", "Czechia", "Cabo Verde" and "Timor-Leste". The old names still match. To join with files that hold them, use a code such as `to="iso3"` |
