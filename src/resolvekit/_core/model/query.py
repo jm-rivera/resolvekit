@@ -281,6 +281,10 @@ class ResolutionContext(BaseModel):
             ),
         )
 
+    def _detached(self) -> "ResolutionContext":
+        """Return a copy that the caller cannot change."""
+        return self.model_copy(deep=True)
+
     def _types_in(self, pack_id: str) -> frozenset[str] | None:
         """Return the types to search in one pack. None is every type."""
         if self._scopes is not None and pack_id in self._scopes.types:
@@ -328,6 +332,10 @@ class _SpanContext(ResolutionContext):
     # The types of the entities with the detected name. They show that short text is
     # a name, and do not filter the candidates as ``entity_types`` does.
     detected_types: frozenset[str] = Field(default=frozenset(), exclude=True)
+
+    def _detached(self) -> "ResolutionContext":
+        # parse() makes it, so no caller has it. A copy for each mention takes time.
+        return self
 
     def _cache_key(self) -> tuple:
         return (

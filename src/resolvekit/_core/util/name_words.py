@@ -169,6 +169,10 @@ _NUMBER: Final = re.compile(
 )
 _ROMAN_DIGITS: Final = {"i": 1, "v": 5, "x": 10}
 _ROMAN_ONES: Final = ("", "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX")
+# Those that ``_NUMBER`` reads, in small letters.
+ROMAN_NUMERALS: Final = frozenset(
+    ("X" * tens + ones).lower() for tens in range(4) for ones in _ROMAN_ONES
+)
 _HIGHEST_ROMAN: Final = 39
 _MOST_REWRITTEN: Final = 2
 
@@ -344,6 +348,8 @@ def _number(text: str) -> float:
 
 def number_in_digits(word: str) -> str | None:
     """Return a word that is a number in digits: "4" for "IV". Otherwise None."""
+    if word.isalpha() and word.strip("ivxIVX"):
+        return None
     return f"{_number(word):g}" if _NUMBER.fullmatch(word) else None
 
 

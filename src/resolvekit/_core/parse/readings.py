@@ -10,12 +10,14 @@ them. One text serves all packs.
 from __future__ import annotations
 
 import re
+from array import array
 from bisect import bisect_left
 from functools import cached_property
+from itertools import pairwise
 from typing import TYPE_CHECKING, NamedTuple
 
-from resolvekit._core.util.name_forms import NARROW, UNSEEN
-from resolvekit._core.util.name_words import ABBREVIATIONS
+from resolvekit._core.util.name_forms import NARROW, UNSEEN, words_of
+from resolvekit._core.util.name_words import ABBREVIATIONS, SHORT_FORMS
 from resolvekit._core.util.normalization import straighten_punctuation
 
 if TYPE_CHECKING:
@@ -60,6 +62,13 @@ _LINE_BREAK = re.compile(
 _REACH = 50
 _AMPERSAND = re.compile(r"\s*&(?:amp;)?\s*")
 _AND = " and "
+
+# What can stand between two words of one name.
+_GAP = re.compile(r"[-\u2010-\u2015/,.()\[\]*\s]*")
+_BLANK_LINE = re.compile(r"\n\s*\n")
+SHORTENED = frozenset({*ABBREVIATIONS, *SHORT_FORMS})
+# What stands before the part of a name that is written first elsewhere.
+TURNING_MARK = re.compile(r"[,(\[]")
 
 # Full-width marks are left to ``SourceText.plain``, because Chinese text is full of
 # them and names have none.
@@ -118,6 +127,78 @@ class Reading(NamedTuple):
         """Return the original offsets of ``[start, end)``, if it has them."""
         first, last = self.starts[start], self.ends[end - 1]
         return None if first < 0 or last < 0 else (first, last)
+
+
+class Words:
+    """The words of a text, and which of them can belong to one name.
+
+    Most texts have few words that a name has, so what only these need is found when it
+    is asked for.
+
+    Attributes:
+        text: The text.
+        starts: Where each word starts.
+        ends: Where each word ends.
+        says: What each word says. "the" and "of" say nothing.
+        pairs: What each two words say that only "the" and "of" stand between, after
+            the place of the first of them. A gap can keep them apart.
+    """
+
+    def __init__(self, text: str) -> None:
+        self.text = text
+        words, self.says = words_of(text)
+        # A match takes much more memory, and a text can have many words.
+        self.starts = array("I", map(re.Match.start, words))
+        self.ends = array("I", map(re.Match.end, words))
+        telling = [place for place, says in enumerate(self.says) if says]
+        self.pairs = [
+            (first, f"{self.says[first]} {self.says[second]}")
+            for first, second in pairwise(telling)
+        ]
+
+    def __len__(self) -> int:
+        return len(self.starts)
+
+    def gap(self, place: int) -> str:
+        """Return the text between the word at *place* and the one before it."""
+        return self.text[self.ends[place - 1] : self.starts[place]]
+
+    def is_joined(self, place: int) -> bool:
+        """Whether the word at *place* can be of the same name as the one before it.
+
+        A full stop ends the name, unless it is that of an abbreviation. Neither it nor
+        a comma can end the line, because the next one can begin another row. A tab
+        stands between two cells.
+        """
+        if not place:
+            return False
+        gap = self.gap(place)
+        if gap == " ":
+            return True
+        if not _GAP.fullmatch(gap) or "\t" in gap or _BLANK_LINE.search(gap):
+            return False
+        if "\n" in gap and ("," in gap or "." in gap):
+            return False
+        if "." not in gap:
+            return True
+        last = self.text[self.starts[place - 1] : self.ends[place - 1]].casefold()
+        return len(last) == 1 or last in SHORTENED
+
+    @cached_property
+    def turns(self) -> list[tuple[int, str]]:
+        """The place of each word after a bracket or comma in a name, and that mark."""
+        places = {
+            bisect_left(self.starts, mark.end())
+            for mark in TURNING_MARK.finditer(self.text)
+        }
+        return [
+            (place, mark)
+            for place in sorted(places)
+            if 0 < place < len(self)
+            and len(mark := self.gap(place).strip()) == 1
+            and TURNING_MARK.match(mark)
+            and self.is_joined(place)
+        ]
 
 
 class SourceText:
@@ -190,6 +271,11 @@ class SourceText:
             return plain
         lines = plain.text.replace("\r\n", " \n").replace("\r", "\n")
         return plain._replace(text=lines)
+
+    @cached_property
+    def words(self) -> Words:
+        """The words of ``plain``."""
+        return Words(self.plain.text)
 
     @property
     def _narrow(self) -> Reading:
@@ -336,4 +422,11 @@ def without_unseen(text: str) -> str:
     return text.translate(UNSEEN).translate(NARROW)
 
 
-__all__ = ["Reading", "SourceText", "without_unseen"]
+__all__ = [
+    "SHORTENED",
+    "TURNING_MARK",
+    "Reading",
+    "SourceText",
+    "Words",
+    "without_unseen",
+]

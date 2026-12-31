@@ -22,6 +22,7 @@ def resolver():
         ("Korea [North]", "country/PRK"),
         ("Virgin Islands (U.S.)", "country/VIR"),
         ("Congo, Democratic Republic of", "country/COD"),
+        ("Congo Republic of", "country/COG"),
         ("Tanzania, United Rep. of", "country/TZA"),
         ("Iran (Islamic Rep. of)", "country/IRN"),
         ("Intl Monetary Fund", "org/oecd:provider:907"),
@@ -33,6 +34,13 @@ def test_parse_finds_the_forms_that_resolve_reads(resolver, form, entity_id):
     text = f"Officials said that {form} was mentioned."
     [entity] = resolver.parse(text).entities
     assert (entity.surface, entity.entity_id) == (form, entity_id)
+
+
+def test_parse_reads_a_roman_numeral_of_a_stored_name_as_a_number():
+    records = [{"id": "a", "name": "Clinic Ward IV"}]
+    with Resolver.from_records(records, id="id", name="name") as own:
+        [entity] = own.parse("They met in Clinic Ward 4 today.").entities
+    assert entity.surface == "Clinic Ward 4"
 
 
 @pytest.mark.parametrize(

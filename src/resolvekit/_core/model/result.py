@@ -466,9 +466,7 @@ class ResolutionResult(BaseModel):  # noqa: PLW1641 - Pydantic adds the hash
     ) -> ResolutionResult:
         self._explainer = ref
         self._resolve_domain = tuple(sorted(domain)) if domain is not None else None
-        self._resolve_context = (
-            context.model_copy(deep=True) if context is not None else None
-        )
+        self._resolve_context = context._detached() if context is not None else None
         self._resolve_from_system = from_system
         self._explanation_source = source
         return self
