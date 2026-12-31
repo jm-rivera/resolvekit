@@ -74,7 +74,7 @@ exact.close()
 default.close()
 ```
 
-Use `min_tier="exact"` when a wrong match costs more than a gap. `ExactMatching()` gives the only entity that stores a name, also when longer names hold it.
+Use `min_tier="exact"` when a wrong match costs more than a gap. `ExactMatching()` gives the only entity that stores a name, also when longer names hold it. A name that [needs its country](refine-resolution-with-context.md#limit-aid-agencies-to-one-donor) stays ambiguous.
 
 ## See the threshold in effect
 

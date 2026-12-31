@@ -79,29 +79,8 @@ _NATIONAL_BODY = re.compile(
 )
 # The first letters of a country's name, which its adjective shares: "Aust", "Austrian".
 _STEM_LETTERS = 4
-# Words in the names of many countries.
-_GENERIC_WORDS = frozenset(
-    [
-        "republic",
-        "islands",
-        "island",
-        "south",
-        "north",
-        "northern",
-        "central",
-        "democratic",
-        "kingdom",
-        "states",
-        "united",
-        "union",
-        "people",
-        "state",
-        "stati",
-        "saint",
-        "federal",
-        "african",
-    ]
-)
+# Letters that begin a word in the names of more countries name none of them: "federal".
+_MOST_COUNTRIES = 5
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -297,14 +276,18 @@ def _verify_national_names(governments: Path, countries: Path) -> list[str]:
     be in the list: "Ministry of Commerce" is a name in many countries. Every listed
     name must be one that an agency of its country still has.
     """
+    owners: dict[str, set[str]] = {}
     with closing(sqlite3.connect(countries)) as db:
-        words: dict[str, set[str]] = {}
         for entity_id, name in db.execute("SELECT entity_id, value FROM names"):
-            words.setdefault(entity_id.removeprefix("country/"), set()).update(
-                word[:_STEM_LETTERS]
-                for word in text_key(name).split()
-                if len(word) >= _STEM_LETTERS and word not in _GENERIC_WORDS
-            )
+            for word in text_key(name).split():
+                if len(word) >= _STEM_LETTERS:
+                    country = entity_id.removeprefix("country/")
+                    owners.setdefault(word[:_STEM_LETTERS], set()).add(country)
+    named = {
+        stem: countries_of
+        for stem, countries_of in owners.items()
+        if len(countries_of) <= _MOST_COUNTRIES
+    }
     stored: dict[tuple[str, str], str] = {}
     with closing(sqlite3.connect(governments)) as db:
         for entity_id, name in db.execute("SELECT entity_id, value FROM names"):
@@ -329,9 +312,7 @@ def _verify_national_names(governments: Path, countries: Path) -> list[str]:
             if key not in listed
             and _NATIONAL_BODY.match(key[1])
             and not any(
-                word.startswith(stem)
-                for word in key[1].split()
-                for stem in words.get(key[0], ())
+                key[0] in named.get(word[:_STEM_LETTERS], ()) for word in key[1].split()
             )
         ),
         *(

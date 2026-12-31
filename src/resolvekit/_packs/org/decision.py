@@ -191,12 +191,12 @@ class OrgDecisionPolicy(ThresholdDecisionPolicy):
             entity.entity_id in store.lookup_user_name_exact(text) for text in texts
         ):
             return False
+        if any(needs_country(donor, text) for text in texts):
+            return True
         names = {entity.canonical_name, *(name.value for name in entity.names)}
         needing = {name for name in names if needs_country(donor, name)}
         return any(
-            needs_country(donor, text)
-            or any(identifies_owner(text, name) for name in needing)
-            for text in texts
+            identifies_owner(text, name) for text in texts for name in needing
         ) and not any(
             identifies_owner(text, name, in_full=True)
             for text in texts

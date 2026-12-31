@@ -17,6 +17,7 @@
       "Attorney-General"
     ],
     "AUT": [
+      "Administrations provinciales, communautés locales",
       "Autres agences publiques",
       "Federal Chancellery",
       "Federal Ministry of Education",
@@ -31,9 +32,11 @@
       "Ministère fédéral des finances",
       "Ministères divers",
       "Other Public Bodies",
+      "Provincial governments, local communities",
       "Various ministries"
     ],
     "AZE": [
+      "Comité d'état de la douane",
       "Ministry of Culture and Tourism",
       "Ministry of Defence",
       "Ministry of Ecology and Natural Resources",
@@ -50,8 +53,13 @@
       "Ministère des situations d'urgence",
       "State Customs Committee"
     ],
+    "BEL": [
+      "provinces/municipalities",
+      "provinces/municipalités"
+    ],
     "BRA": [
       "Central Bank",
+      "DEFESA",
       "ECONOMIA",
       "Ministry of Agriculture and Livestock",
       "Ministry of Cities",
@@ -78,7 +86,8 @@
       "National Institute of Cancer",
       "National School of Public Administration",
       "Others",
-      "Public Universities"
+      "Public Universities",
+      "SAUDE"
     ],
     "CAN": [
       "Department of National Defence",
@@ -101,6 +110,7 @@
       "Other"
     ],
     "CZE": [
+      "JUSTICE",
       "Ministry of Agriculture",
       "Ministry of Culture",
       "Ministry of Defence",
@@ -123,6 +133,25 @@
       "Police",
       "Regional Governments and Municipalities",
       "Universities"
+    ],
+    "DEU": [
+      "Federal Institutions",
+      "Federal Ministries",
+      "Federal Ministry of Defence",
+      "Federal Ministry of Finance",
+      "Federal Ministry of Health",
+      "Federal Ministry of Labour and Social Affairs",
+      "Federal Ministry of the Interior",
+      "Federal Ministry of Transport",
+      "Institutions fédérales",
+      "Ministère fédéral de l'intérieur",
+      "Ministère fédéral de la défense",
+      "Ministère fédéral de la santé",
+      "Ministère fédéral des affaires étrangères",
+      "Ministère fédéral des finances",
+      "Ministère fédéral des transports",
+      "Ministère fédéral du travail et des affaires sociales",
+      "Ministères fédéraux"
     ],
     "DNK": [
       "Autres ministères",
@@ -183,6 +212,7 @@
       "MPW",
       "Municipalities",
       "Municipalités",
+      "Others ministries",
       "Public Universities"
     ],
     "EST": [
@@ -223,6 +253,8 @@
       "Autres Ministère",
       "Gouvernement",
       "Government",
+      "Interdepartmental",
+      "Interministériel",
       "Ministry of Agriculture",
       "Ministry of Defence",
       "Ministry of Economy, Finance and Industry",
@@ -238,6 +270,7 @@
       "TRESOR"
     ],
     "GBR": [
+      "Administration fiscale et douanière",
       "Department for Education",
       "Département pour l'éducation",
       "Ministry of Defence",
@@ -269,6 +302,7 @@
       "Municipalités"
     ],
     "HRV": [
+      "JUSTICE",
       "Ministry of Agriculture, Forestry and Fisheries",
       "Ministry of Culture and Media",
       "Ministry of Defense",
@@ -293,7 +327,9 @@
       "Ministère du tourisme et sport"
     ],
     "HUN": [
+      "Bureau de l'immigration et de la nationalité",
       "Bureau du Premier ministre",
+      "JUSTICE",
       "Ministry for Innovation and Technology",
       "Ministry for National Economy",
       "Ministry of Agriculture",
@@ -350,6 +386,7 @@
       "Cabinet du Premier ministre",
       "Gouvernement local - Autorités municipales",
       "Health Funds",
+      "local government - Municipal authorities",
       "Ministry of Agriculture",
       "Ministry of Communication",
       "Ministry of Construction and Housing",
@@ -383,7 +420,13 @@
     ],
     "ITA": [
       "Administration centrale",
+      "Administration locale - Municipalités et cités métropolitaine",
+      "Administration locale - Non spécifié",
+      "Administration locale - Régions et provinces autonomes",
       "Central administration",
+      "Local administration - Municipalities and metropolitan cities",
+      "Local administration - Regions and autonomous provinces",
+      "Local administration - Unspecified",
       "Ministry of Economy and Finance",
       "Ministry of Foreign Affairs and International Cooperation",
       "Ministère de l'économie et des finances",
@@ -420,6 +463,8 @@
     "LTU": [
       "Autorités locales",
       "Autres institutions publiques",
+      "Governments and Agencies and Other public institutions and Agencies",
+      "JUSTICE",
       "Local Authorities",
       "Ministry of Agriculture",
       "Ministry of Culture",
@@ -571,9 +616,10 @@
       "MOFA"
     ],
     "ROU": [
-      "Autorité Permanente Electorale",
+      "Agence nationale des Fonctionnaires",
       "Chamber of Deputies",
       "Chambre des Députés",
+      "JUSTICE",
       "Ministry of Agriculture and Regional Development",
       "Ministry of Culture",
       "Ministry of Education and Scientific Research",
@@ -600,9 +646,7 @@
       "Ministère des Sports et de la Jeunesse",
       "Ministère du tourisme",
       "Ministère public",
-      "National Agency for Fiscal Administration",
       "National Agency of Civil Servants",
-      "Permanent Electoral Authority",
       "Public Ministry",
       "Youth and Sports Ministry"
     ],
@@ -619,9 +663,7 @@
     "SVK": [
       "Export-Import bank",
       "Local and Regional governments",
-      "Ministry of Education, Science, Rese (MSVVS)",
       "Ministry of Finance",
-      "Ministry of Foreign and European Affairs (MZVaEZ)",
       "Ministry of Interior",
       "Ministère de l'intérieur",
       "Ministère des finances",
@@ -701,7 +743,9 @@
       "Département de la défense",
       "Département du travail",
       "Département du trésor",
+      "Environmental Protection Agency",
       "Export Import Bank",
+      "JUSTICE",
       "LABOR",
       "PEACE",
       "PRIVATE",
@@ -712,7 +756,11 @@
     "ARG": [
       "Ministry of Foreign Affairs, International Trade and Worship"
     ],
+    "AUS": [
+      "Gouvernement australien"
+    ],
     "AUT": [
+      "Federal Government of Austria",
       "Federal Ministry for European and International Affairs",
       "Federal Ministry of Agriculture, Forestry, Climate and Environmental Protection, Regions and Water Management",
       "Federal Ministry of Agriculture, Regions and Tourism",
@@ -761,6 +809,30 @@
     "CZE": [
       "State Office for Nuclear Safety",
       "State Office for Nuclear Saftey"
+    ],
+    "DEU": [
+      "Federal Foreign Office",
+      "Federal Government Commissioner for Culture and the Media",
+      "Federal Ministry for Digital Transformation and Government Modernisation",
+      "Federal Ministry for Economic Affairs and Energy",
+      "Federal Ministry for Economic Cooperation and Development",
+      "Federal Ministry for Education, Family Affairs, Senior Citizens, Women and Youth",
+      "Federal Ministry for Housing, Urban Development and Building",
+      "Federal Ministry for the Enviroment, Climate Action, Nature Conservation and Nuclear Safety",
+      "Federal Ministry for the Environment, Climate Action, Nature Conservation and Nuclear Safety",
+      "Federal Ministry of Agriculture, Food and Regional Identity",
+      "Federal Ministry of Justice and Consumer Protection",
+      "Federal Ministry of Research, Technology and Space",
+      "Federal States and Local Governments",
+      "Ministère fédéral de l'agriculture, de l'alimentation et de l'identité régionale",
+      "Ministère fédéral de l'environnement, du climat, de la protection de la nature et de la sûreté nucléaire",
+      "Ministère fédéral de l'économie et de l'énergie",
+      "Ministère fédéral de l'éducation, la famille, des personnes âgées, de la femme et de la jeunesse",
+      "Ministère fédéral de la coopération économique et du développement",
+      "Ministère fédéral de la justice et de la protection des consommateurs",
+      "Ministère fédéral de la recherche, de la technologie et de l'espace",
+      "Ministère fédéral du logement, du développement urbain et de la construction",
+      "Ministère fédéral du numérique et de la modernisation de l'état"
     ],
     "DOM": [
       "Ministry of Industry, Commerce and MSMEs"
@@ -857,6 +929,10 @@
     "KWT": [
       "Government Grants administered by KFAED"
     ],
+    "LTU": [
+      "Ministry of Social Security and Labour",
+      "Ministère de la sécurité sociale et du travail"
+    ],
     "LUX": [
       "Ministry of family affairs, solidarity, living together and reception of refugees",
       "Ministry of the Environment, climate and biodiversity",
@@ -871,6 +947,9 @@
       "National Commission of the Retirement Savings System",
       "National Institute for the Development of Indigenous Peoples",
       "National Institute of Statistics and Geography"
+    ],
+    "NLD": [
+      "Ministry of Foreign Affairs of the Netherlands"
     ],
     "NOR": [
       "Ministry of Health and Care Services",
@@ -897,13 +976,20 @@
       "Ministère de l'Économie et de la Cohésion territoriale"
     ],
     "ROU": [
+      "Autorité Permanente Electorale",
       "Ministry of Labour, Family, Social Protection and Elderly",
       "Ministry of Regional Development and Public Administration",
       "Ministère du Développement régoinale et de l'Administration publique",
       "Ministère du Travail, la Famille, la Protection sociale et la Vieillesse",
+      "National Agency for Fiscal Administration",
       "National Agency for State Reserves and Special Problems",
       "National Anticorruption Directorate",
-      "National Integrity Agency"
+      "National Integrity Agency",
+      "Permanent Electoral Authority"
+    ],
+    "SVK": [
+      "Ministry of Education, Science, Rese (MSVVS)",
+      "Ministry of Foreign and European Affairs (MZVaEZ)"
     ],
     "SVN": [
       "Ministry of the Economy, Tourism and Sport",
@@ -915,7 +1001,8 @@
     "THA": [
       "Ministry of Digital Economy and Society",
       "Ministry of Higher Education, Science, Research and Innovation",
-      "Ministry of Social Development and Human Security"
+      "Ministry of Social Development and Human Security",
+      "The Office of the Royal Development Project Board"
     ],
     "USA": [
       "Agency for International Development",

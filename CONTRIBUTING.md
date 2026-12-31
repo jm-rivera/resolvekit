@@ -102,7 +102,7 @@ If nothing changed in those files, the commands change nothing. Run `sync_manife
 
 Names of organizations and groups are in English, French and Spanish. To add one, edit `organization_names.yaml` or `institutions.yaml` in the same folder, and run `scripts.build.build_organizations` in place of `refresh_country_names` and `build_optional_phrases`. A name that you change or delete there stays in the pack, because the build starts from the packs. To take out a name that your branch added, restore `src/resolvekit/_data/` from git and build again. List a wrong name of an OECD agency under `drop_names` in `oecd_curation.yaml`. The build also applies `retired_ids.json`, described in [data-releases.md](data-releases.md).
 
-`src/resolvekit/_packs/org/data/national_names.json` sorts the names of national agencies that hold no word of their country. Put a name that other countries give to a body of their own, such as "Ministry of Commerce", under `needs_country`, and any other under `identifies`. Edit the file by hand.
+`src/resolvekit/_packs/org/data/national_names.json` sorts names of national agencies that hold no word of their country. It must have each that begins like the name of a ministry or an office, and can have others. Put a name that other countries give to a body of their own, such as "Ministry of Commerce", under `needs_country`, and any other under `identifies`. Edit the file by hand.
 
 Each kind of mistake is found in one place:
 

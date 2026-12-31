@@ -4,7 +4,15 @@ from __future__ import annotations
 
 import re
 import time
-from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
+from collections.abc import (
+    Callable,
+    Collection,
+    Iterable,
+    Iterator,
+    Mapping,
+    Sequence,
+    Set,
+)
 from datetime import date
 from functools import cached_property, partial
 from itertools import chain, islice, zip_longest
@@ -1217,16 +1225,26 @@ class MultiPackRunner:
             _with_text(query, short), context, deadline=deadline
         ).owners
         both = named.intersection(owner.entity_id for owner in owners)
-        if result.is_ambiguous and len(both) == 1:
+        is_short = bool(both) or are_initials(short, name)
+
+        def limited_to(entities: Set[str], text: str) -> PipelineResult:
             return self._run(
-                _with_text(query, name),
+                _with_text(query, text),
                 context,
                 trace_sink=NullTraceSink(),
                 deadline=deadline,
-                _allowed=frozenset((None, entity_id) for entity_id in both),
+                _allowed=frozenset((None, entity_id) for entity_id in entities),
                 _as_typed=True,
             )
-        return found if both or are_initials(short, name) else None
+
+        if ReasonCode.AMBIGUOUS_WITHOUT_COUNTRY in result.reasons:
+            # The short name can be the agency's own, as in "Department of Agriculture
+            # (USDA)", although other countries have the long one.
+            by_short_name = limited_to(both or named, short) if is_short else found
+            return by_short_name if by_short_name.result.is_resolved else found
+        if result.is_ambiguous and len(both) == 1:
+            return limited_to(both, name)
+        return found if is_short else None
 
     def _query_for_pack(self, pack_id: str, query: Query) -> Query:
         """Normalize *query* the way *pack_id* stores its names."""

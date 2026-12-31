@@ -21,6 +21,7 @@ Overlap arbitration is a greedy sweep, ``O(m log m)``.
 
 from __future__ import annotations
 
+import re
 import sqlite3
 import time
 import warnings
@@ -34,6 +35,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from resolvekit._core.errors_base import ResolvekitWarning
+from resolvekit._core.linking.containment import COUNTRY_TYPE
 
 if TYPE_CHECKING:
     from collections.abc import Collection, Iterable, Iterator
@@ -50,6 +52,14 @@ if TYPE_CHECKING:
     from resolvekit._core.store import EntityStore
 
 _PACKAGE = str(Path(__file__).parents[2])
+
+# The text between a country and the name of its ministry: "Kenya's Ministry".
+_BEFORE_NAME = re.compile(r"(?:['\u2019]s?)?\s+")
+# The text between a ministry and its country: "Ministry of Health of the Gambia".
+_AFTER_NAME = re.compile(
+    r"\s*[,(]\s*|,?\s+(?:of|in|de|del|du|des)\s+(?:(?:the|la|el|los)\s+)?|\s+d['\u2019]",
+    re.IGNORECASE,
+)
 
 
 @dataclass(frozen=True)
@@ -596,6 +606,53 @@ def _link_found(documents: Sequence[Document], call: ParseCall) -> None:
     _link_unaccented(documents, call)
     for document in documents:
         document.unaccented.clear()
+        _link_beside_country(document, call)
+
+
+def _link_beside_country(document: Document, call: ParseCall) -> None:
+    """Link the names that need a country, where the text gives it beside them.
+
+    "Department of Commerce" is such a name, and "the U.S. Department of Commerce" and
+    "the Department of Commerce of the United States" give the country.
+    """
+    from resolvekit._core.model.result import ReasonCode
+
+    waiting = [
+        mention
+        for mention in document.mentions
+        if mention.result is not None
+        and ReasonCode.AMBIGUOUS_WITHOUT_COUNTRY in mention.result.reasons
+        and not mention.context.parent_ids
+    ]
+    if not waiting:
+        return
+    countries = [
+        span
+        for span in document.linked
+        if span.entity_id is not None and span.entity_type == COUNTRY_TYPE
+    ]
+    for mention in waiting:
+        hit = mention.hit
+        beside = {
+            span.entity_id
+            for span in countries
+            if _BEFORE_NAME.fullmatch(document.raw, span.end, hit.start)
+            or _AFTER_NAME.fullmatch(document.raw, hit.end, span.start)
+        }
+        if len(beside) != 1:
+            continue
+        if call.expired(hit.pack_id):
+            return
+        context = mention.context.model_copy(update={"parent_ids": tuple(beside)})
+        try:
+            result = call.backend._resolve_one(
+                hit.lookup_text or hit.surface, context=context, deadline=call.deadline
+            )
+        except TimeoutError:
+            call.timed_out()
+            return
+        if result.is_resolved:
+            _decide(mention, result, call, built_in=True)
 
 
 def _link(mentions: list[_Mention], call: ParseCall) -> None:
