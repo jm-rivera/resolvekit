@@ -879,18 +879,24 @@ _retained_inputs_only: ContextVar[bool] = ContextVar(
 )
 
 
-_composition_cache: ContextVar[Path | None] = ContextVar(
+# Where a retained open keeps the SQLite files that it derives. "memory" means that
+# it writes none, and reads its databases from memory where they fit.
+type CompositionCache = Path | Literal["memory"]
+
+_composition_cache: ContextVar[CompositionCache | None] = ContextVar(
     "resolvekit_retained_composition_cache", default=None
 )
 
 
-def retained_composition_cache() -> Path | None:
+def retained_composition_cache() -> CompositionCache | None:
     """Return the composed SQLite cache leased by a retained open, if any."""
     return _composition_cache.get()
 
 
 @contextmanager
-def retained_inputs_only(composition_cache: Path | None = None) -> Iterator[None]:
+def retained_inputs_only(
+    composition_cache: CompositionCache | None = None,
+) -> Iterator[None]:
     """Keep verified local metadata and derived SQLite within the retained open."""
     token = _retained_inputs_only.set(True)
     cache = _composition_cache.set(composition_cache)

@@ -34,7 +34,7 @@ if TYPE_CHECKING:
     from resolvekit._core.byod.prepare import AugmentPrep
     from resolvekit._core.byod.result import AugmentResult
     from resolvekit._core.catalogue import Snapshot
-    from resolvekit._core.model.bulk_result import BulkResult
+    from resolvekit._core.model.bulk_result import BulkColumn, BulkResult
     from resolvekit._core.model.capability_answers import RowAnswers
     from resolvekit._core.model.result import SuggestionResult
     from resolvekit._core.parse.result import ParseResult
@@ -1225,6 +1225,9 @@ class Resolver:
         capability_types: Sequence[type[Capability]] = (),
     ) -> "Resolver":
         """Open an exported, verified catalogue locally without discovery.
+
+        The bundle is read where it is, and must stay there while the resolver is
+        open. One larger than 64 MB is copied to the temporary directory.
 
         Args:
             path: Directory written by ``Snapshot.export()``.
@@ -2566,7 +2569,7 @@ class Resolver:
     @overload
     def bulk(
         self,
-        values: Any,
+        values: "BulkColumn",
         *,
         to: None = None,
         domain: str | list[str] | None = None,
@@ -2580,12 +2583,12 @@ class Resolver:
         min_tier: MinTier | None = None,
         prefer_types: TypePreference = UNSET,
         timeout: float | None = None,
-    ) -> "BulkResult": ...
+    ) -> "BulkResult[BulkColumn]": ...
 
     @overload
     def bulk(
         self,
-        values: Any,
+        values: "BulkColumn",
         *,
         to: object,
         domain: str | list[str] | None = None,
@@ -2599,7 +2602,7 @@ class Resolver:
         min_tier: MinTier | None = None,
         prefer_types: TypePreference = UNSET,
         timeout: float | None = None,
-    ) -> Any: ...
+    ) -> "BulkColumn": ...
 
     @refuse_arguments(**REMOVED_BULK_ARGUMENTS)
     def bulk(
@@ -2683,7 +2686,9 @@ class Resolver:
 
         Returns:
             :class:`BulkResult` without ``to``. With ``to``, a column of values in the
-            shape of the input. A Polars column of text has the type ``String``.
+            shape of the input. A Polars column of text has the type ``String``. A
+            pandas column of names or codes has the text dtype of the installed
+            pandas, with NaN or ``pandas.NA`` where other shapes have ``None``.
 
         Raises:
             ValueError: For an unknown policy, for ``fill_value`` or ``on_no_value``

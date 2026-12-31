@@ -32,7 +32,7 @@ from resolvekit._core.catalogue.retained import (
     METADATA_FILE,
     SQLITE_FILE,
 )
-from resolvekit._core.datapack import DataPackMetadata
+from resolvekit._core.datapack import ArtifactFile, DataPackMetadata
 from resolvekit._core.errors import DataPackError
 from resolvekit._core.errors_base import (
     BundleError,
@@ -40,6 +40,8 @@ from resolvekit._core.errors_base import (
     FingerprintError,
     ResolvekitWarning,
 )
+from resolvekit._core.store.composed_sqlite import temporary_space_error
+from resolvekit._core.store.memory_database import fits_in_memory, memory_available
 from resolvekit._core.store.sqlite import SQLiteTuning
 from resolvekit._core.util.normalization import NormalizationProfile, TextNormalizer
 from resolvekit._core.util.saved_format import check_format_version
@@ -55,6 +57,7 @@ from resolvekit.capabilities._saved import (
 
 if TYPE_CHECKING:
     from resolvekit._core.api.resolver import Resolver
+    from resolvekit._core.catalogue.selection import SharedDirectory
     from resolvekit._core.catalogue.snapshot import Snapshot
 
 _MANIFEST = "manifest.json"
@@ -198,27 +201,47 @@ def _digest(path: Path) -> str:
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
-def _copy_pack(
-    source: Path, destination: Path, entry: _BundlePack, *, defer_payloads: bool
-) -> DataPackMetadata:
-    _directory(source)
-    files = entry.files
-    _check_names(source, files, f"bundle module {source.name}")
+def _check_layout(directory: Path, entry: _BundlePack) -> None:
+    _directory(directory)
+    _check_names(directory, entry.files, f"bundle module {directory.name}")
+    for filename in entry.files:
+        _regular_file(directory / filename)
+
+
+def _copy_pack(source: Path, destination: Path, entry: _BundlePack) -> None:
+    _check_layout(source, entry)
     destination.mkdir()
-    for filename, digest in files.items():
-        _regular_file(source / filename)
-        target = destination / filename
-        shutil.copyfile(source / filename, target)
-        # On import, verify metadata here and require its checksums to match
-        # the manifest below. DataPackLoader then verifies every payload once
-        # on the very objects used to open stores, before any runtime starts.
-        if defer_payloads and filename != METADATA_FILE:
+    for filename in entry.files:
+        shutil.copyfile(source / filename, destination / filename)
+
+
+def _verify_pack(
+    directory: Path, entry: _BundlePack, *, defer_payloads: bool
+) -> tuple[DataPackMetadata, ArtifactFile]:
+    """Check a pack against the manifest.
+
+    Args:
+        directory: Holds the files of the pack.
+        entry: What the manifest records of them.
+        defer_payloads: Whether to check only the metadata, and that it has the
+            checksums of the manifest. DataPackLoader then verifies every payload
+            once on the very objects used to open stores, before any runtime starts.
+
+    Returns:
+        The metadata, and the observation of its file, for a later check.
+    """
+    _check_layout(directory, entry)
+    for filename, digest in entry.files.items():
+        if filename != METADATA_FILE and defer_payloads:
             continue
-        if _digest(target) != digest:
+        if _digest(directory / filename) != digest:
             raise BundleError(
-                f"Bundle digest mismatch for module {source.name}/{filename}"
+                f"Bundle digest mismatch for module {directory.name}/{filename}"
             )
-    metadata = DataPackMetadata.from_file(destination / METADATA_FILE)
+    observed = ArtifactFile.observe(directory / METADATA_FILE)
+    if observed.digest != entry.metadata:
+        raise BundleError(f"Bundle module {directory.name} changed while opening")
+    metadata = DataPackMetadata.from_file(directory / METADATA_FILE)
     if (
         metadata.distribution != "bundled"
         or metadata.remote_artifacts is not None
@@ -229,9 +252,9 @@ def _copy_pack(
         or metadata.checksums != {"sqlite": entry.sqlite, **entry.artifacts}
     ):
         raise BundleError(
-            f"Invalid local data declarations in bundle module {source.name}"
+            f"Invalid local data declarations in bundle module {directory.name}"
         )
-    return metadata
+    return metadata, observed
 
 
 def _changed(old: Mapping[str, str | None], new: Mapping[str, str | None]) -> list[str]:
@@ -303,12 +326,9 @@ def export_bundle(snapshot: Snapshot, path: str | Path) -> Path:
                         },
                     }
                 )
-                _copy_pack(
-                    pack.load_path,
-                    stage / pack.load_path.name,
-                    entry,
-                    defer_payloads=False,
-                )
+                copy = stage / pack.load_path.name
+                _copy_pack(pack.load_path, copy, entry)
+                _verify_pack(copy, entry, defer_payloads=False)
                 entries.append(entry)
             selection.assert_unchanged()
             manifest = _BundleManifest(
@@ -333,6 +353,32 @@ def export_bundle(snapshot: Snapshot, path: str | Path) -> Path:
     return target
 
 
+def _private_copy(
+    root: Path, manifest: _BundleManifest, cleanup: ExitStack
+) -> SharedDirectory:
+    """Copy the packs to a temporary directory that the resolver removes."""
+    from resolvekit._core.catalogue.selection import SharedDirectory
+
+    size = _payload_bytes(root, manifest)
+    try:
+        private = SharedDirectory(Path(tempfile.mkdtemp(prefix="resolvekit-bundle-")))
+        cleanup.callback(private.acquire())
+        for index, entry in enumerate(manifest.packs):
+            _copy_pack(root / str(index), private.path / str(index), entry)
+    except OSError as exc:
+        # Room for this copy, and for the composed databases and their sorting.
+        raise temporary_space_error(exc, 3 * size) from exc
+    return private
+
+
+def _payload_bytes(root: Path, manifest: _BundleManifest) -> int:
+    return sum(
+        (root / str(index) / filename).stat().st_size
+        for index, entry in enumerate(manifest.packs)
+        for filename in entry.files
+    )
+
+
 def open_bundle(
     cls: type[Resolver],
     path: str | Path,
@@ -340,11 +386,16 @@ def open_bundle(
     strict: bool = False,
     capability_types: Sequence[type[Capability]] = (),
 ) -> Resolver:
-    """Open verified local data."""
+    """Open verified local data.
+
+    A bundle that fits in memory is read where it is, and its databases are copied to
+    memory when it opens. The other files are checked again when they are read. A
+    larger one is copied to a private directory first, so that later changes to the
+    bundle cannot reach the resolver.
+    """
     from inspect import getattr_static
 
     from resolvekit._core.api.resolver import Resolver
-    from resolvekit._core.catalogue.selection import SharedDirectory
 
     # Only the standard loader guarantees that it checks these exact paths.
     # A custom constructor may redirect them, so verify before dispatch.
@@ -362,19 +413,22 @@ def open_bundle(
         module_names = [str(index) for index in range(len(manifest.packs))]
         _check_names(root, [_MANIFEST, *module_names], "bundle directory")
         with ExitStack() as cleanup:
-            private = SharedDirectory(
-                Path(tempfile.mkdtemp(prefix="resolvekit-bundle-"))
-            )
-            cleanup.callback(private.acquire())
-            paths = [private.path / name for name in module_names]
-            metadata = [
-                _copy_pack(
-                    root / name, destination, entry, defer_payloads=standard_loader
-                )
-                for name, destination, entry in zip(
-                    module_names, paths, manifest.packs, strict=True
-                )
+            for name, entry in zip(module_names, manifest.packs, strict=True):
+                _check_layout(root / name, entry)
+            private = None
+            if not (
+                standard_loader
+                and memory_available()
+                and fits_in_memory(_payload_bytes(root, manifest))
+            ):
+                private = _private_copy(root, manifest, cleanup)
+            directory = root if private is None else private.path
+            paths = [directory / name for name in module_names]
+            verified = [
+                _verify_pack(path, entry, defer_payloads=standard_loader)
+                for path, entry in zip(paths, manifest.packs, strict=True)
             ]
+            metadata = [item for item, _ in verified]
             domains = list(dict.fromkeys(item.domain_pack_id for item in metadata))
             verify_registered_pack_types(domains)
             differences = _runtime_differences(
@@ -390,18 +444,26 @@ def open_bundle(
                     ResolvekitWarning,
                     stacklevel=4,
                 )
-            return open_catalogue(
+            opened = open_catalogue(
                 cls,
                 options,
                 paths=paths,
                 domains=domains,
-                directories=(private,),
-                cache=private.path / "composed",
+                directories=() if private is None else (private,),
+                cache="memory" if private is None else private.path / "composed",
                 # The identity includes the runtime, so it can only match on the
                 # same one. The digests are checked on every runtime.
                 expected_id=None if differences else manifest.identity,
                 ids_follow_rows=manifest.ids_follow_rows,
             )
+            try:
+                # The loader read these files again after they were verified.
+                for _, observed in verified:
+                    observed.assert_unchanged()
+            except BaseException:
+                opened.close()
+                raise
+            return opened
     except CapabilityBindingError:
         # The caller's classes are at fault, and the bundle is valid.
         raise

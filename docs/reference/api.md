@@ -146,7 +146,7 @@ rk.bulk(
     min_tier: Literal["exact", "acronym", "fts"] | None = None,
     prefer_types: str | Collection[str] | None = UNSET,
     timeout: float | None = None,
-) -> Any
+) -> BulkResult | list | tuple | dict | np.ndarray | pd.Series | pl.Series
 ```
 
 Resolve a collection of values. Identical inputs are deduplicated automatically before the pipeline runs, so repeated values don't multiply the work.
@@ -163,7 +163,7 @@ See [how to clean a DataFrame column](../how-to/clean-a-dataframe-column.md) for
 | `to` | Pivot each resolved entity. `None` (default) returns a [`BulkResult`](#bulkresult). When set to a code system name, returns the native input shape (e.g. `pd.Series`) of pivot values; rows without a value become `None`. A list such as `["iso3", "name"]` is a fallback chain: each row gets the first value its entity has, in the same shape. A Polars column of text has the type `String`. |
 | `on_no_match`, `on_ambiguous`, `on_no_value`, `on_error` | What happens to a row without a value, by cause. See [Policies](#bulk-policies). `on_no_value` needs `to`. Any other value raises `ValueError`. |
 | `domain` | Domain filter, broadcast to every row. |
-| `context` | Resolution hints as a [`ResolutionContext`](#resolutioncontext) or a plain `dict`, broadcast to every row. A dict value that is a `pd.Series`, `pl.Series` or NumPy array has one value for each row, by position. If it is a `pd.Series` with another index than the values, it raises `ValueError`. A list is one value for every row, as in `resolve()`, and a list for a key that takes one value, such as `country`, raises `ValueError`. When `as_of` is a column, a row without a date gets no date filter, and a warning counts such rows. A date that cannot be read raises `ValueError` with the number of such rows and the position of the first, or follows `on_error`. A row before the first date of a group in `parent_ids` has no match and follows `on_no_match`. One `as_of` for the call raises [`GroupCoverageError`](#groupcoverageerror). A parent name that several groups share raises `AmbiguousGroupError` in any row, whatever `on_error` is. Dict shorthand keys: `country`, `entity_types`, `parent_ids`, `attributes`, `as_of`, `hints`. Unknown keys, and keys that none of the searched domains can apply, raise [`UnknownContextKeyError`](#unknowncontextkeyerror). |
+| `context` | Resolution hints as a [`ResolutionContext`](#resolutioncontext) or a plain `dict`, broadcast to every row. A dict value that is a `pd.Series`, `pl.Series` or NumPy array has one value for each row, by position. If it is a `pd.Series` with another index than the values, it raises `ValueError`. A list is one value for every row, as in `resolve()`, and a list for a key that takes one value, such as `country`, raises `ValueError`. A blank text or a missing value in such a column gives its row no value for that key. When `as_of` is a column, a row without a date gets no date filter, and a warning counts such rows. A date that cannot be read raises `ValueError` with the number of such rows and the position of the first, or follows `on_error`. A text in a `country` column that names no country, or several, raises `ValueError` with the position of the first such row, or follows `on_error`. A row before the first date of a group in `parent_ids` has no match and follows `on_no_match`. One `as_of` for the call raises [`GroupCoverageError`](#groupcoverageerror). A parent name that several groups share raises `AmbiguousGroupError` in any row, whatever `on_error` is. Dict shorthand keys: `country`, `entity_types`, `parent_ids`, `attributes`, `as_of`, `hints`. Unknown keys, and keys that none of the searched domains can apply, raise [`UnknownContextKeyError`](#unknowncontextkeyerror). |
 | `from_system` | Treat every value as a code in this system. |
 | `fill_value` | Text for every row that has an input and would give `None`, whatever the cause, such as `"UNKNOWN"`. Empty inputs, and texts that [`Corrections`](#corrections) ignores, stay `None`. A filled row is still counted in the warning. Needs `to`. |
 | `min_tier` | Weakest kind of match to accept in every row, as in [`resolve`](#resolve). A row below it follows `on_no_match`. |
@@ -172,7 +172,7 @@ See [how to clean a DataFrame column](../how-to/clean-a-dataframe-column.md) for
 
 **Returns**
 
-- When `to` is set: the native shape (e.g. `pd.Series`, or a same-keyed `dict` for dict input) of pivot values.
+- When `to` is set: the native shape (e.g. `pd.Series`, or a same-keyed `dict` for dict input) of pivot values. A pandas column of names, codes, or a fallback list has the text dtype of your pandas version, whatever its values: `str` from pandas 3, and `string` before. `None` in this page is then NaN or `pandas.NA`, which `isna()` finds. A column of an attribute has the dtype `object`, because an attribute can hold any type. So does a column in which `on_error="keep"` kept an input that is not text.
 - When `to=None`: a [`BulkResult`](#bulkresult).
 
 <a id="bulk-policies"></a>**Policies**
@@ -201,8 +201,8 @@ The warning also counts two kinds of rows that have a value and need a check: th
 0    USA
 1    BRA
 2    CIV
-3    None
-dtype: object
+3    NaN
+dtype: str
 ```
 
 **Example — list with a fill value**
@@ -411,7 +411,7 @@ Return the name of the group that holds each value, in one published list.
 | `as_of` | One date, or a column or tuple with one date for each value, matched by position. Takes dates, datetimes, `numpy.datetime64` and ISO strings, and pandas columns with Arrow types. Default: today. World Bank income groups are the ones in force on the date, see [data years](../how-to/resolve-group-membership.md#world-bank-income-groups-by-data-year). |
 | `from_system` | Code system of the values. Needed for codes that are numbers. |
 
-**Returns** a name or `None` for one value. A column gives the same shape, with the index and name kept.
+**Returns** a name or `None` for one value. A column gives the same shape, with the index and name kept. In pandas it has the text dtype that [`bulk`](#bulk) gives.
 
 One `ResolvekitWarning` counts the rows that have no group because of their value or their date, or because the publisher puts the country in no group. A list with one group gives `None` for other countries without a warning. The warning also names the values that were read by correcting their spelling, and the publisher's codes that are codes of another member too, such as the World Bank's `"CHI"`. A name that several places share gets a group if all of them are in the same one. A list whose source does not allow every use gives a [`GroupTermsWarning`](#grouptermswarning).
 
@@ -1140,7 +1140,7 @@ Frozen dataclass. Returned by `bulk()` when `to=None`.
 |---|---|---|
 | `.summary()` | `ResolutionSummary` | Counts of the rows. `total` is the sum of `resolved`, `ambiguous`, `no_match`, `error`, `blank` (rows without text) and `ignored` (texts that [`Corrections`](#corrections), or a [`Capability`](#capability) with `overrides_stored`, settled as naming no entity). `corrected` counts the resolved rows whose spelling was corrected, and is part of `resolved`. |
 | `.failures` | `BulkResult` | Sub-result with the rows that were not resolved. Rows that `summary()` counts as `blank` or `ignored` are left out. A pandas column keeps its index. |
-| `.unnest()` | `pd.DataFrame | pl.DataFrame | list[dict]` | Flatten `source` into columns: `status`, `entity_id`, `score`, `pack_id`, `query_text`, `match_tier`, `is_spelling_correction`. The last two are `None` and `False` for a row that was not resolved. A pandas result keeps the index of `values`. |
+| `.unnest()` | `pd.DataFrame | pl.DataFrame | list[dict]` | Flatten `source` into columns: `status`, `entity_id`, `score`, `pack_id`, `query_text`, `match_tier`, `is_spelling_correction`. The last two are `None` and `False` for a row that was not resolved. A row that `summary()` counts as `blank` has the status `no_match` and no `query_text`. A pandas result keeps the index of `values`. |
 | `.to(target, *, on_no_value="warn", fill_value=None)` | native shape | The column that `bulk(to=target)` gives, without resolving again. `target` is a name or a fallback list. The policies given to `bulk()` hold, so a row that `on_ambiguous="best"` settled gives its value. The warning counts only matches without a value. Raises [`ResolverClosedError`](#resolverclosederror) when the resolver is closed or gone, as after unpickling. |
 | `.to_list()` | `list` | Convert `values` to a plain Python list. |
 | `.to_pandas()` | `pd.Series` | Convert to pandas. Raises `ImportError` if pandas isn't installed. |

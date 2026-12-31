@@ -19,6 +19,7 @@ from typing import Any
 from unittest.mock import MagicMock
 
 import pandas as pd
+import polars as pl
 import pytest
 
 from resolvekit import Resolver, override
@@ -337,12 +338,10 @@ class TestPandasAccessorPerRowContext:
         with override(countries):
             values = pd.Series(["France", "Italy"])
             ctx = ResolutionContext(entity_types={"geo.city"})
-            assert values.resolvekit.resolve(
+            found = values.resolvekit.resolve(
                 to="iso3", context=ctx, on_no_match="null"
-            ).tolist() == [
-                None,
-                None,
-            ]
+            )
+            assert found.isna().all()
 
 
 def test_a_context_column_with_another_index_is_refused(countries: Resolver) -> None:
@@ -354,13 +353,37 @@ def test_a_context_column_with_another_index_is_refused(countries: Resolver) -> 
         found = countries.bulk(
             values, to="iso3", context={"entity_types": kinds}, on_no_match="null"
         )
-        return found.tolist()
+        return [None if pd.isna(code) else code for code in found]
 
     with pytest.raises(ValueError, match="entity_types"):
         codes(turned)
     assert codes(kinds) == ["FRA", None]
     assert codes(turned.to_numpy()) == [None, "FRA"]
     assert codes(turned.sort_index()) == ["FRA", None]
+
+
+@pytest.mark.parametrize("blank", [None, "", "  "])
+def test_a_blank_context_cell_is_no_context(countries: Resolver, blank: Any) -> None:
+    values = pd.Series(["France", "France", "Kenya"])
+    for column in (
+        pd.Series([blank, "FR", "Kenya"], dtype=object),
+        pl.Series([blank, "FR", "Kenya"]),
+    ):
+        found = countries.bulk(values, to="iso3", context={"country": column})
+        assert found.tolist() == ["FRA", "FRA", "KEN"]
+    types = {"entity_types": pd.Series([blank, ["geo.country"], ["geo.country"]])}
+    assert countries.bulk(values, to="iso3", context=types).notna().all()
+
+
+def test_a_context_cell_that_names_no_country_is_an_error_of_its_row(
+    countries: Resolver,
+) -> None:
+    values = pd.Series(["France", "France", "Kenya"])
+    context = {"country": pd.Series(["FR", "Multilateral", "KE"])}
+    with pytest.raises(ValueError, match=r"position 1 .*'Multilateral'"):
+        countries.bulk(values, to="iso3", context=context)
+    found = countries.bulk(values, to="iso3", context=context, on_error="null")
+    assert found.isna().tolist() == [False, True, False]
 
 
 class TestPolarsAccessorPerRowContext:

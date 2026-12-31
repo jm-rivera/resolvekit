@@ -4,18 +4,20 @@ import hashlib
 import json
 import os
 import shutil
+import tempfile
 import warnings
 
 import pytest
 
 from resolvekit import Resolver, ResolverSpec, SentinelBlocklist
+from resolvekit._core.store import memory_database
 from resolvekit.capabilities import (
     DefaultMatching,
     ExactMatching,
     ForDomain,
     PreferTypes,
 )
-from resolvekit.errors import BundleError
+from resolvekit.errors import BundleError, FingerprintError
 from resolvekit.specs import Overlay, RecordSource
 
 
@@ -73,14 +75,52 @@ def test_relocated_bundle_replays_offline(tmp_path, monkeypatch):
     relocated = tmp_path / "relocated"
     shutil.move(source, relocated)
     monkeypatch.setenv("RESOLVEKIT_OFFLINE", "1")
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path / "missing"))
     with (
         warnings.catch_warnings(action="error", category=UserWarning),
         Resolver.from_bundle(relocated, strict=True) as replay,
     ):
-        shutil.rmtree(relocated)
         assert replay.fingerprint() == expected
+        # A change after the bundle was verified does not reach the answers.
+        for database in relocated.glob("*/entities.sqlite"):
+            database.write_bytes(bytes(database.stat().st_size))
         assert replay.resolve("Sunbird", to="sku") == "C17"
         assert replay.resolve("mystery").entity_id is None
+        with pytest.raises(FingerprintError):
+            replay.fingerprint()
+
+
+def test_a_large_bundle_is_copied_to_a_temporary_directory(tmp_path, monkeypatch):
+    source, expected = _export(tmp_path)
+    monkeypatch.setattr(memory_database, "_MEMORY_MAX_BYTES", 0)
+    temporary = tmp_path / "temporary"
+    monkeypatch.setattr(tempfile, "tempdir", str(temporary))
+    with pytest.raises(BundleError, match="1 MB in a writable temporary directory"):
+        Resolver.from_bundle(source)
+    temporary.mkdir()
+    with Resolver.from_bundle(source) as replay:
+        shutil.rmtree(source)
+        assert replay.fingerprint() == expected
+        assert replay.resolve("Sunbird", to="sku") == "C17"
+    assert list(temporary.iterdir()) == []
+
+
+@pytest.mark.parametrize("file", ["metadata.json", "entities.sqlite"])
+def test_a_bundle_that_changes_while_it_opens_is_refused(tmp_path, monkeypatch, file):
+    from resolvekit._core.catalogue import bundle
+
+    source, _ = _export(tmp_path)
+    verify = bundle._verify_pack
+
+    def change_after(directory, *args, **kwargs):
+        verified = verify(directory, *args, **kwargs)
+        path = directory / file
+        path.write_bytes(path.read_bytes().replace(b"Copper", b"Silver") + b" ")
+        return verified
+
+    monkeypatch.setattr(bundle, "_verify_pack", change_after)
+    with pytest.raises(BundleError):
+        Resolver.from_bundle(source)
 
 
 def test_replays_of_the_bundled_data_give_its_answers(tmp_path, monkeypatch):

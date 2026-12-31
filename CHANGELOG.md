@@ -8,6 +8,22 @@
 
 **Geography and groups** now include 86 World Bank high-income economies and 43 least developed countries after Lao PDR's graduation. Czechoslovakia, East Germany and Yugoslavia have dated regional and UN memberships. M49 searches ignore political links between countries to avoid counting overseas territories in two regions. The OECD DAC source lists, government names, geographic regions and data sources have been refreshed.
 
+**Fixed.** The bundled data opens without a writable directory, as in a read-only container. If the cache directory cannot hold the database that combines the modules, the database is built in memory. It used to need the temporary directory, and `resolve()` raised `FileNotFoundError` without one. Modules larger than 64 MB together still need the cache or the temporary directory, as does every combination of modules with SQLite before 3.36.
+
+**Changed behaviour.** `Resolver.from_bundle()` reads a bundle of up to 64 MB where it is and writes nothing. It used to copy the bundle to the temporary directory, and a worker that was terminated left the copy there, about 14 MB each. The checks are the same, and a file that changes while the bundle opens raises `BundleError`. The databases are read from memory, so a later change to them does not reach the answers. The bundle must stay in place while the resolver is open, because `fingerprint()`, `snapshot()`, `augment()` and the first spelling correction read its files. If a spelling dictionary has changed by then, the resolver logs a warning and finds fewer misspelt names. A larger bundle is copied as before.
+
+**Fixed.** `Resolver.from_bundle()` raises `BundleError` when the temporary directory is missing or full, and the message says how much space the bundle needs. It could raise `sqlite3.OperationalError`.
+
+**Changed behaviour.** In pandas, a column of text has the same dtype whatever its values: `str` from pandas 3, and `string` before. This holds for names, codes and fallback lists in `bulk(to=)`, `BulkResult.to()`, `add_columns()` and `Resolver.to()`, for `unnest()` and for `group_of()`. The dtype was `object`, so a chunk without a resolved row had no type, and writing the chunks to one Parquet file failed. A missing value is now NaN or `pandas.NA`, where it was `None`: use `isna()`. The `score` column of `unnest()` is always `float64`. Columns of attributes keep the dtype `object`, as does a column in which `on_error="keep"` kept an input that is not text. Lists, tuples, dicts, NumPy arrays and Polars columns have not changed.
+
+**Fixed.** A blank text in a context column of `bulk()` gives its row no value for that key, as `None` does. An empty cell in a column of countries used to stop the call, or, with `on_error="null"`, to remove the answer of its row.
+
+**Changed.** The error for a context that cannot be used in one row, such as a text that names no country, gives the position of the row. The other rows are resolved if `on_error` is not `"raise"`, as before.
+
+**Changed.** `BulkResult.unnest()` gives no `query_text` for a blank row, so the rows that `summary()` counts as `blank` are those with the status `no_match` and no `query_text`. An empty text or spaces used to stay there.
+
+**Added.** Type checkers know the shape that `bulk(to=)`, `BulkResult.to()`, `BulkResult.unnest()` and `Resolver.to(...).bulk()` return: a pandas Series for a pandas Series, a list for a list, and so on. They were typed as `Any`. `BulkResult` takes the shape as an optional type parameter.
+
 **Changed behaviour.** `resolve(to=)`, `resolve_id()`, `require_id()`, `snap()` and the same calls of `Resolver.to()` issue a `ResolvekitWarning` when the text was read by correcting its spelling: "'Germny' was read as Germany by correcting the spelling." Their output did not show it. `resolve()` without `to=` still says so in `is_spelling_correction`, without a warning, and `bulk(to=)` already warned once for all rows.
 
 **Changed behaviour.** `suggest()` no longer fills the list with names that do not resemble the text. "sao t" gave Angola, Samoa and the United States after São Tomé and Príncipe, and "germny" gave Greece and Guernsey. A fuzzy match is now a misspelt name, or the misspelt start of a name or of a word in it. One typo needs at least four letters or digits, two need eight, or six in a whole name, and three need sixteen. If no such name is found, the list is empty. Misspelt formal and former names that match only as a whole, such as "Trasnjordan" for Jordan, are found too.

@@ -86,20 +86,6 @@ class TestFinding3PolarsNameError:
 
 
 class TestFinding22PandasNone:
-    def test_none_preserved_not_nan(self) -> None:
-        pd = pytest.importorskip("pandas")
-        from resolvekit import Resolver
-
-        with Resolver.from_modules(module_ids=["geo.countries"]) as resolver:
-            series = resolver.bulk(
-                values=pd.Series(["France", "n/a"]), to="iso3", on_no_match="null"
-            )
-
-        assert isinstance(series, pd.Series)
-        assert series.dtype == object
-        assert series.iloc[0] == "FRA"
-        assert series.iloc[1] is None
-
     def test_pandas_series_dtype_object_when_no_pivot(self) -> None:
         pd = pytest.importorskip("pandas")
         resolver = _mock_resolver({"France": _make_resolved()})

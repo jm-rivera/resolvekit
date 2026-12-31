@@ -172,6 +172,8 @@ except ValueError as e:
     # pass an ISO code
 ```
 
+In a column of context for `bulk()`, such a name is [an error of its row](clean-a-dataframe-column.md#per-row-context), and a blank cell is no context.
+
 !!! note
     City-level disambiguation with `country=` requires the remote geo data packs. Call `rk.download("geo.cities")` once and use `Resolver.from_modules(module_ids=["geo.countries", "geo.cities"])`. Country-level resolution and org resolution work with the bundled packs.
 
