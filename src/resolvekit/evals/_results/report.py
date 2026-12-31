@@ -53,6 +53,10 @@ class QualityError(EvaluationError):
     code = "quality_failure"
 
 
+# The most issues that a printed report lists.
+_SHOWN_ISSUES = 5
+
+
 class Status(StrEnum):
     RESOLVED = "resolved"
     AMBIGUOUS = "ambiguous"
@@ -498,9 +502,29 @@ class Report(_Evidence):
 
         return to_polars(self._records())
 
+    def _issue_lines(self) -> list[str]:
+        """Return the first issues that the counts do not show.
+
+        A case without a verdict counts as an error or as indeterminate, and its issue
+        can hold the text of an exception.
+        """
+        issues = [
+            f"{row.case_id!r}: {issue}"
+            for row in self.rows
+            if row.passed is not None
+            for issue in row.issues
+        ]
+        if (left := len(issues) - _SHOWN_ISSUES) > 0:
+            return [*issues[:_SHOWN_ISSUES], f"and {left} more"]
+        return issues
+
     def __repr__(self) -> str:
         metrics = self.metrics
-        return f"Report(correct={metrics.correct}/{metrics.cases}, errors={metrics.errors}, indeterminate={metrics.indeterminate})"
+        text = f"Report(correct={metrics.correct}/{metrics.cases}, errors={metrics.errors}, indeterminate={metrics.indeterminate})"
+        if issues := self._issue_lines():
+            text += "\nThe gates refuse this report:"
+            text += "".join(f"\n  {issue}" for issue in issues)
+        return text
 
     __str__ = __repr__
 

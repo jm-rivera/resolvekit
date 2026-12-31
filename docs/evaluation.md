@@ -72,6 +72,8 @@ passing case. A separate assertion requires all candidate cases to pass. If ever
 case of the baseline or of the candidate failed with an error, `print(comparison)`
 gives the first error. The exceptions of both assertions give the error of each
 case that failed.
+`print(report)` and `print(comparison)` list the expected IDs that the data lacks.
+Both gates refuse such a report.
 Both gates require verified provenance and complete observations.
 `matched_quality` is the share of resolved cases whose entity is the expected
 one. A wrong projection or a failed evaluator does not change it. `summary()` and

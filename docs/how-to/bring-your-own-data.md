@@ -372,11 +372,11 @@ to the same entity.
 
 `AugmentResult` fields: `resolver`, `linked`, `minted`, `skipped`, `ambiguous`, `errors`.
 
-`errors` has one message for each skipped and ambiguous row. It gives the position of the row, counted from 0, and the reason:
+`errors` has one message for each skipped and ambiguous row. It gives the position of the row, counted from 0, the first value that `link_on` looks up, and the reason:
 
 ```
-record 1: No match for any link key
-record 2: Multiple entities match: country/COD, country/COG
+record 1 ('Atlantis'): No match for any link key
+record 2 ('Congo'): Multiple entities match: country/COD, country/COG
 ```
 
 ```python

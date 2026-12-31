@@ -82,6 +82,8 @@ class Corrections(Capability):
     # Where the rows were read, for errors. A recipe does not keep it.
     _numbers: tuple[int, ...] = field(default=(), init=False, compare=False)
     _file: str = field(default="", init=False, compare=False)
+    # The answered rows with every column of that file, for to_csv().
+    _written: tuple[dict[str, str], ...] = field(default=(), init=False, compare=False)
 
     def __init__(
         self, answers: Mapping[str, str | Reject], *, strict: bool = True
@@ -116,8 +118,10 @@ class Corrections(Capability):
         strict: bool,
         numbers: tuple[int, ...] = (),
         file: str = "",
+        written: tuple[dict[str, str], ...] = (),
     ) -> None:
         object.__setattr__(self, "_file", file)
+        object.__setattr__(self, "_written", written)
         object.__setattr__(self, "rows", tuple(rows))
         object.__setattr__(self, "strict", strict)
         object.__setattr__(self, "_numbers", numbers)
@@ -127,6 +131,7 @@ class Corrections(Capability):
         numbers = getattr(self, "_numbers", ())
         object.__setattr__(self, "_numbers", numbers)
         object.__setattr__(self, "_file", getattr(self, "_file", ""))
+        object.__setattr__(self, "_written", getattr(self, "_written", ()))
         rows = tuple(map(_kept, self.rows))
         object.__setattr__(self, "rows", rows)
         _index(_read(rows, numbers))
@@ -135,7 +140,8 @@ class Corrections(Capability):
     def from_csv(cls, path: str | Path, *, strict: bool = True) -> Corrections:
         """Read a review file that a person has filled in.
 
-        ``BulkResult.to_review()`` writes such a file. Only these columns are read:
+        ``BulkResult.to_review()`` writes such a file. Only these columns are read, and
+        :meth:`to_csv` writes the others back:
 
         - ``value``: the text.
         - ``chosen``: the entity ID, or ``IGNORE`` for a text that names no entity. A
@@ -180,21 +186,35 @@ class Corrections(Capability):
                 "entity ID or IGNORE in 'chosen' is an answer"
             )
         found = cls.__new__(cls)
-        found._fill(rows, strict=strict, numbers=tuple(numbers), file=path.name)
+        found._fill(
+            rows,
+            strict=strict,
+            numbers=tuple(numbers),
+            file=path.name,
+            written=tuple(rows),
+        )
         return found
 
     def to_csv(self, path: str | Path) -> None:
         """Write the answers to a file that :meth:`from_csv` reads back.
 
+        Answers from :meth:`from_csv` keep every column of their file, such as one
+        for the name of the reviewer. A row without a choice is not an answer, so it is
+        not written. A recipe or bundle does not keep the columns that ``from_csv``
+        does not read.
+
         Args:
             path: File to create or overwrite, as UTF-8 with a byte order mark.
         """
-        used = {name for row in self.rows for name in row}
-        columns = ["value", *sorted(used - {"value", "chosen", "note"})]
-        write_csv_table(
-            Path(path),
-            as_text_cells(CsvTable([*columns, "chosen", "note"], list(self.rows), ",")),
-        )
+        if self._written:
+            rows = list(self._written)
+            columns = list(rows[0])
+        else:
+            rows = list(self.rows)
+            used = {name for row in rows for name in row}
+            columns = ["value", *sorted(used - {"value", "chosen", "note"})]
+            columns += ["chosen", "note"]
+        write_csv_table(Path(path), as_text_cells(CsvTable(columns, rows, ",")))
 
     def __len__(self) -> int:
         """Return the number of answers."""

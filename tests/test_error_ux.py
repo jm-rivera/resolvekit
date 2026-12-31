@@ -54,20 +54,27 @@ def test_unknown_domain_error_close_match_in_hint() -> None:
 @pytest.mark.parametrize(
     ("name", "suggested"),
     [
-        ("iso_3", ["iso3", "iso2"]),
-        ("ISO3", ["iso3", "iso2"]),
+        ("iso_3", ["iso3"]),
+        ("ISO3", ["iso3"]),
+        ("iso33", ["iso3", "iso2"]),
         ("wbregion", ["WBREGION"]),
+        # Words that people use for the codes of a country.
+        ("alpha3", ["iso3"]),
+        ("ISO 3166-1 alpha-2", ["iso2"]),
+        ("country_code", ["iso3", "iso2"]),
+        # Nothing is close, so all are listed.
+        ("ticker", ["iso3", "iso2", "flag", "WBREGION"]),
     ],
 )
-def test_unknown_name_hint_suggests_close_matches(
+def test_unknown_name_error_gives_the_names_it_could_stand_for(
     error_type: type[UnknownCodeSystemError | UnknownOutputError],
     name: str,
     suggested: list[str],
 ) -> None:
-    """The closest names come first in .hint, whatever their letter case."""
-    err = error_type(name, available=["iso3", "iso2", "flag", "WBREGION"])
-    assert err.hint is not None
-    assert err.hint.startswith(f"did you mean: {suggested}")
+    """They are in the text of the error, which callers log without its notes."""
+    available = ["iso3", "iso2", "flag", "WBREGION"]
+    message = str(error_type(name, available=available)).replace(repr(name), "")
+    assert [one for one in available if one in message] == suggested
 
 
 def test_unknown_code_system_error_message_style() -> None:

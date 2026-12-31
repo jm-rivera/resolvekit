@@ -28,6 +28,18 @@
 
 **Fixed.** `parse()` finds an Arabic name written without its hamza, as `resolve()` does. "اسبانيا" and "المانيا" gave nothing. It also finds names in the joined letters of text from a PDF. The parts of a name with decomposed accents are no longer read as a name of their own: "Secrétariat des Nations Unies" gave the UN, and gives its secretariat.
 
+**Fixed.** `parse()` links Africa, Asia, Europe and the other continents when `entity_types` in the context names `geo.continent`. It never did. Without that it still leaves them out, and the guide now says so.
+
+**Fixed.** `Corrections.to_csv()` keeps every column of the file that `from_csv()` read, such as the name of the reviewer. It wrote only the columns that `from_csv()` reads, so writing over the review file lost the others.
+
+**Changed behaviour.** The text of `UnknownCodeSystemError` and `UnknownOutputError` names what was probably meant, so that a log line shows it: "ISO3" and "alpha3" suggest `iso3`, and "country_code" suggests `iso3` and `iso2`. The names were only in `.hint`, or missing.
+
+**Changed behaviour.** The errors of `augment()` give the value that was looked up beside the position of its row, as in `record 1 ('Siemens Ltd'): No match for any link key`.
+
+**Fixed.** A result with the status `error` prints its reason, such as `timeout`, and `Resolver.profile` can be pickled. The warning of `bulk(to=, on_error="warn")` counts the rows that ran out of time apart from other errors. The guide to cleaning a column recommends that setting for `timeout=`. It recommended `"null"`, which gives no warning.
+
+**Fixed.** `print()` of an evaluation report or comparison lists the expected IDs that the data lacks, for which `assert_passed()` and `assert_no_regressions()` refuse it. The error for reports with different contracts names the arguments and a case, such as `min_tier`, in place of "options".
+
 **Fixed.** `parse()` links "Island" as Iceland where common words around it are German, Danish, Norwegian or Swedish. It never did, unless the word was in capitals. Beside common English words it is still the ordinary word.
 
 **Changed behaviour.** `parse()` links "réunion", "reunión", "reunião" and "riunione" only when they have a capital. In small letters they are the words for a meeting, and gave Réunion. "Niger Delta" no longer gives Niger.

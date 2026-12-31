@@ -410,7 +410,10 @@ def test_places_follow_the_same_rules_in_every_domain(domain):
     ) as resolver:
         parsed = resolver.parse(text)
         countries = resolver.parse(text, context={"entity_types": ["geo.country"]})
+        [continent] = resolver.parse(text, context={"entity_types": ["geo.continent"]})
     assert [entity.surface for entity in parsed] == ["Kenya Works", "Kenya"]
+    # A continent is a mention only for a caller who names the type.
+    assert continent.surface == "Africa"
     # Only the names of places are detected, so the longer one hides nothing.
     assert [entity.surface for entity in countries] == ["Kenya", "Kenya"]
 

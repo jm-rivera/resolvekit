@@ -987,12 +987,14 @@ def _decide(
     from resolvekit._core.parse.link import dropped_span, finish_span, is_common_name
     from resolvekit._core.parse.result import DroppedSpan
 
+    context = mention.scope.context
     outcome = finish_span(
         mention.hit,
         result,
         backend=call.backend,
         min_score=mention.scope.min_score,
         include_nil=call.include_nil and mention.corrected_to is None,
+        asked_types=(context.entity_types or ()) if context else (),
         failures=call.failures if record else None,
     )
     overridden = mention.answers is not None and mention.answers.overriding

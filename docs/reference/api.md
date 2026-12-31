@@ -1318,7 +1318,7 @@ Returned by [`Resolver.augment(..., return_report=True)`](resolver.md#resolverau
 | `minted` | `int` | Rows that matched no entity and were created as new entities (`on_miss="mint"`). |
 | `skipped` | `int` | Rows that matched no entity and were dropped (`on_miss="skip"`). |
 | `ambiguous` | `int` | Rows where the link key matched more than one entity. |
-| `errors` | `list[str]` | One message for each skipped and ambiguous row, such as `"record 2: No match for any link key"`. Rows are counted from 0. |
+| `errors` | `list[str]` | One message for each skipped and ambiguous row, such as `"record 2 ('Atlantis'): No match for any link key"`. Rows are counted from 0. |
 
 !!! warning "Heads up"
     `augment` requires a single-domain base. `link_on` accepts **code systems** (`iso3`, `dcid`,
@@ -1406,7 +1406,7 @@ A [`Capability`](#capability) that holds the answers a person has checked. Its a
 |---|---|
 | `Corrections(answers, *, strict=True)` | Takes a dictionary from each text to an entity ID, or to [`Reject(reason)`](#reject) for a text that names no entity. |
 | `Corrections.from_csv(path, *, strict=True)` | Reads a file that [`BulkResult.to_review()`](#bulkresult) wrote and a person filled in. Raises `ValueError` for a file that it cannot follow, and names the row or the column. Warns with the number of rows that have a note or text in an added column but no choice. Files that `Crosswalk.to_csv()` wrote in earlier versions can be read too. |
-| `.to_csv(path)` | Writes the answers to a file that `from_csv` reads. |
+| `.to_csv(path)` | Writes the answers to a file that `from_csv` reads. Answers from `from_csv` keep every column of their file, such as one for the reviewer. Rows without a choice are not written. A recipe or bundle does not keep the columns that `from_csv` ignores. |
 | `.rows` | The answers, as dictionaries with the columns of the file. |
 | `len(corrections)` | The number of answers. |
 
@@ -1948,7 +1948,7 @@ from resolvekit import UnknownOutputError  # or: from resolvekit.errors import U
 | `.token` | `str` | The unrecognised token. |
 | `.available` | `list[str]` | All the names that `to=` accepts, or an empty list when the name is known but does not fit. |
 
-Carries `.hint` with the nearest names, which ignores letter case: `"ISO3"` suggests `iso3`. The hint lists every name when none is near. For a locale such as `"name:fr-FR"` it gives the token to use, `name:fr`, and for a language it lists those of the loaded names.
+The message gives the names that the unknown one could stand for: `"ISO3"` and `"alpha3"` suggest `iso3`. Without one, it lists all names. For a locale such as `"name:fr-FR"`, `.hint` gives the token to use, `name:fr`, and for a language it lists those of the loaded names.
 
 ### `UnknownCodeSystemError(ValueError, ResolverError)` { #unknowncodesystemerror }
 
@@ -1963,7 +1963,7 @@ from resolvekit import UnknownCodeSystemError  # or: from resolvekit.errors impo
 | `.system` | `str` | The requested code system name. |
 | `.available` | `list[str]` | Code system, attribute and pivot names available in the relevant scope. |
 
-Carries `.hint` with the nearest names, which ignores letter case: `"ISO3"` suggests `iso3`. If a bundled module that is not loaded has the system, the hint names the module, such as `org.channels` for `from_system="oecd:channel"`.
+The message gives the names that the unknown one could stand for, or lists all code systems. If a bundled module that is not loaded has the system, `.hint` names the module, such as `org.channels` for `from_system="oecd:channel"`.
 
 ### `OutputMissingError(ResolverError)` { #outputmissingerror }
 
