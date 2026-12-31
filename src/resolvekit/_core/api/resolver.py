@@ -3083,7 +3083,7 @@ class Resolver:
             query: The query string to match.
             candidates: Entity IDs or free-text labels to match against. One that
                 equals the query, letter case and spaces aside, is the answer, even if
-                it names no entity.
+                it names no entity. "3.0" equals "3".
             max_distance: How loose the match may be, from 0 to 1. A match needs a
                 score of at least ``1 - max_distance``. Up to the default, the
                 match must also be the answer of :meth:`resolve`, or the only

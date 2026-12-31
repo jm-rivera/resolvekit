@@ -73,7 +73,8 @@ class Capability:
         batch_size: The most questions to send to a ``_bulk`` method in one call.
         candidate_limit: The most candidates that :meth:`rerank` receives for one
             question. Exact matches do not count towards it and are never cut. The
-            candidates after the limit stay behind the others.
+            candidates after the limit stay behind the others, or are taken out
+            if :meth:`rerank` takes any out.
         hint_keys: The keys of ``context={"hints": {...}}`` that the capability
             reads. A call with any other hint raises. Several capabilities can read
             one key, and all of them get the same value.

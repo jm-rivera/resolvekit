@@ -240,7 +240,7 @@ Return the closest matching candidate from a caller-supplied list, as written th
 
 `snap` is for constrained matching: you already know the valid options and want to map a messy input onto one of them. It differs from `resolve`, which searches the full installed catalog.
 
-A candidate that equals the query is the answer, without a look-up. Letter case, spaces, quotation marks around the text, full-width letters and the form of an apostrophe or dash do not count. This holds for labels that name nothing, such as "Other", and for `"Congo"` in `["Congo", "DR Congo"]`. Of several equal candidates, an identical one is returned, or else the first. `max_distance` does not apply. A filter in `domain` or `context` still does: a candidate gives `None` if it is the ID, a code or a name only of entities outside it. With `to=`, the answer is `None` when the candidate names no entity or several.
+A candidate that equals the query is the answer, without a look-up. Letter case, spaces, quotation marks around the text, full-width letters and the form of an apostrophe or dash do not count, and "3.0" equals "3". This holds for labels that name nothing, such as "Other", and for `"Congo"` in `["Congo", "DR Congo"]`. Of several equal candidates, an identical one is returned, or else the first. `max_distance` does not apply. A filter in `domain` or `context` still does: a candidate gives `None` if it is the ID, a code or a name only of entities outside it. With `to=`, the answer is `None` when the candidate names no entity or several.
 
 **Parameters**
 

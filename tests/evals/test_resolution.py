@@ -82,6 +82,21 @@ def test_same_accuracy_still_contains_a_regression():
     with pytest.raises(QualityError, match="typo"):
         loaded.assert_no_regressions()
 
+    # So does an answer that was missing and becomes a wrong one.
+    ferns = [Case("Fern Tools", expected="company/A17", id="known miss")]
+    ferns += [Case("Aster Boats", expected="company/A17", id="alias")]
+    with (
+        companies(capabilities=[ExactMatching()]) as baseline,
+        companies() as candidate,
+    ):
+        worse = Dataset(pack_id="custom", cases=ferns).compare(
+            baseline=baseline, candidate=candidate
+        )
+    assert worse.baseline.metrics.false_assignments == 0
+    assert worse.candidate.metrics.false_assignments == 1
+    with pytest.raises(QualityError, match="known miss"):
+        worse.assert_no_regressions()
+
     # A comparison that holds all the rows again in its changes still loads.
     paired["changes"] = [c.model_dump(mode="json") for c in comparison.changes]
     assert Comparison.model_validate_json(json.dumps(paired)) == comparison
