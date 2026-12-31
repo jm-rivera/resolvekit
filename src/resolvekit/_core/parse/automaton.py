@@ -56,6 +56,8 @@ _SHORT_HEAD = 2
 _SPACED_AMPERSAND = re.compile(r"\s+&\s+")
 _AND = " and "
 _OF = re.compile(r"\bof\b", re.IGNORECASE)
+# What can stand between the items of a list.
+_ITEM_GAP = re.compile(r"[-\u2010-\u2015/,\n]")
 
 # "EE. UU.", which text also has without the space.
 _SPACED_INITIALS = re.compile(r"(?:\w{1,3}\. )+\w{1,3}\.")
@@ -1100,10 +1102,11 @@ def _without_joined_items(hits: list[_RawHit]) -> list[_RawHit]:
 def _is_list(hits: list[_RawHit], start: int, end: int, raw: str) -> bool:
     """Tell whether the names in ``raw[start:end]`` are the items of a list.
 
-    "China, Taiwan" is. "Congo, Democratic Republic of" is one name.
+    "China, Taiwan" and "Taiwan - China" are. "Congo, Democratic Republic of" is one
+    name.
     """
     surface = raw[start:end]
-    if "," not in surface or _OF.search(surface):
+    if not _ITEM_GAP.search(surface) or _OF.search(surface):
         return False
     first = bisect_left(hits, start, key=attrgetter("start"))
     last = bisect_left(hits, end, key=attrgetter("start"))

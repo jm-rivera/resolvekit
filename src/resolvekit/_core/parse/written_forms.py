@@ -116,6 +116,7 @@ class WrittenForms:
                 row
                 for row in self._rows_of(said)
                 if _keeps_marks(text, start, end, self._names[row])
+                and _places_of(text[start:end]) <= _places_of(self._names[row])
             ]
             if any(_ENDS_IN_OF.search(self._names[row]) for row in rows):
                 for last in range(at + 1, min(at + 3, len(words))):
@@ -134,6 +135,7 @@ class WrittenForms:
         have to end in "of", or the form is a whole line or cell: "Sudan, South".
         """
         opening: list[str] = []
+        word_start = words[first].start
         for at in range(first, min(first + _MOST_PLACES, len(words))):
             if at > first and not joined[at]:
                 return
@@ -147,10 +149,10 @@ class WrittenForms:
                 if text[end : end + 1] != _CLOSED_BY[mark]:
                     continue
                 end += 1
-            elif _ENDS_IN_OF.search(text[words[first].start : end]):
+            elif _ENDS_IN_OF.search(text[word_start:end]):
                 if _NAME_FOLLOWS.match(text, end):
                     continue
-            elif _EDGE.match(text, end):
+            elif _EDGE.match(text, end) and "\n" not in text[word_start:end]:
                 in_line = True
             else:
                 continue
@@ -174,12 +176,20 @@ class WrittenForms:
         With *in_line*, the form has to begin the line or cell.
         """
         said = opening
+        places = _places_of(text[words[first].start : end])
         for at in range(first - 1, max(-1, first - 1 - _MOST_PLACES), -1):
             word = words[at]
             if word.says:
                 said = [*opening, word.says, *said[len(opening) :]]
                 if not in_line or _begins_line(text, word.start):
-                    yield from _form(text, word.start, end, self._rows_of(said))
+                    rest = text[word.start : words[first - 1].end]
+                    used = places | {len(opening) + at for at in _places_of(rest)}
+                    rows = [
+                        row
+                        for row in self._rows_of(said)
+                        if used <= _places_of(self._names[row])
+                    ]
+                    yield from _form(text, word.start, end, rows)
             if not joined[at] or len(said) == _MOST_WORDS:
                 return
 
@@ -195,7 +205,8 @@ def _keeps_marks(text: str, start: int, end: int, name: str) -> bool:
     not have can do so too, if a single word follows it: "Samoa, American", as in "In
     Samoa American tourists". A whole line or cell is a name with or without it.
     """
-    if _begins_line(text, start) and _EDGE.match(text, end):
+    is_line = _begins_line(text, start) and _EDGE.match(text, end)
+    if is_line and "\n" not in text[start:end]:
         return True
     marks = [mark.end() for mark in _MARK.finditer(name)]
     missing = len(marks) - len(_MARK.findall(text, start, end))
@@ -206,6 +217,20 @@ def _keeps_marks(text: str, start: int, end: int, name: str) -> bool:
         or len(name[marks[-1] :].split()) > 1
         or (is_legal_form(name[marks[-1] :]) or _missing_mark(text, start, end) == 1)
     )
+
+
+def _places_of(name: str) -> set[int]:
+    """Return after how many words of *name* it has an "of".
+
+    A text may leave it out, but the "South of Sudan" is not South Sudan.
+    """
+    places = set()
+    count = 0
+    for start, end, says in words_of(name):
+        count += bool(says)
+        if name[start:end].casefold() == "of":
+            places.add(count)
+    return places
 
 
 def _form(text: str, start: int, end: int, rows: list[int]) -> Iterator[Form]:

@@ -56,6 +56,11 @@ def test_parse_finds_the_forms_that_resolve_reads(resolver, form, entity_id):
         ("Fiji\nSudan, South\nKenya", "Fiji|Sudan, South|Kenya"),
         # The names of variables and files.
         ("DATA_COMMONS and UN_Children_Fund", ""),
+        ("Japan\nTaiwan\nChina", "Japan|Taiwan|China"),
+        ("Korea\nNorth\nSouth", "Korea"),
+        ("Hong Kong - China", "Hong Kong|China"),
+        ("Kenya|Hong Kong/China|Mali", "Kenya|Hong Kong|China|Mali"),
+        ("Talks opened in the South of Sudan.", "Sudan"),
     ],
 )
 def test_parse_joins_no_other_words_to_a_name(resolver, text, surfaces):
