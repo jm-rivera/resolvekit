@@ -70,6 +70,8 @@
 
 **Removed.** `python -m resolvekit.evals check` has no `--baseline`. It required that every case passes, as `check` does without it, so it failed a report against itself. `compare baseline.json candidate.json` allows cases that failed before.
 
+**Fixed.** Threads that share a resolver slow `suggest()` down much less. For a mix of texts on the bundled data, it stays at about 300 calls a second on 1, 4 and 16 threads. It fell from 275 to 81 and 47. The guide to deploying a resolver says which texts still lose speed, and when to use worker processes.
+
 **Fixed.** `print()` of an evaluation report or comparison lists the expected IDs that the data lacks, for which `assert_passed()` and `assert_no_regressions()` refuse it. The error for reports with different contracts names the arguments and a case, such as `min_tier`, in place of "options".
 
 **Fixed.** `parse()` links "Island" as Iceland where common words around it are German, Danish, Norwegian or Swedish. It never did, unless the word was in capitals. Beside common English words it is still the ordinary word.
