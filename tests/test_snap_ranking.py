@@ -295,6 +295,19 @@ def test_snap_reads_the_beginning_of_a_word_as_that_word():
             assert own.snap(query=query, candidates=names) == expected, query
 
 
+def test_snap_chooses_the_name_with_the_fewest_wrong_letters():
+    names = ["Garissa Clinic", "Garissa Clinic 4", "Port Clinic", "Portal Clinic"]
+    names += ["Porter Clinic", "Kisumu Clinic", "Kisumu Clinic II", "Nakuru Clinic"]
+    with Resolver.from_records(
+        [{"name": name} for name in names], name="name", cache=False
+    ) as own:
+        # A missing space is no wrong letter.
+        assert own.snap(query="Garissa Clinic4", candidates=names) == names[1]
+        # "Port" begins the word, which does not make it the closest.
+        assert own.snap(query="Portel Clinic", candidates=names) is None
+        assert own.snap(query="Kisumu Cli", candidates=["Kisumu Clinic"]) == names[5]
+
+
 def test_snap_does_not_choose_by_the_order_of_the_catalogue():
     names = ["Kawempe Clinic North", "Kawempe Clinic South"]
     for stored in (names, names[::-1]):

@@ -685,16 +685,14 @@ def is_part_of_name(text: str, name: str) -> bool:
 
 
 def is_shortened_name(text: str, name: str) -> bool:
-    """Tell whether *text* is *name* but for words that one of them cuts short.
+    """Tell whether *text* is *name* but for words of which it has the beginning.
 
     "Univ of Nairobi" is "University of Nairobi". At least three letters are left.
     """
     typed, stored = _words(text), _words(name)
     return len(typed) == len(stored) and all(
         word == whole or (len(word) >= _CUT_WORD_LETTERS and whole.startswith(word))
-        for word, whole in (
-            sorted(pair, key=len) for pair in zip(typed, stored, strict=True)
-        )
+        for word, whole in zip(typed, stored, strict=True)
     )
 
 

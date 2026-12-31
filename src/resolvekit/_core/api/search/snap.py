@@ -523,17 +523,21 @@ def _is_part(resolver: Resolver, query: str, hit: CandidateSummary) -> bool:
 
 
 def _edits(query: str, hit: CandidateSummary) -> int:
-    """Return how many letters of *query* are wrong for the name that found the hit."""
+    """Return how many letters of *query* are wrong for the name that found the hit.
+
+    A missing space is no wrong letter: "Clinic4" is Clinic 4, and not Clinic.
+    """
     from rapidfuzz.distance import OSA
 
-    text = _as_text(query)
+    text = _as_text(query).replace(" ", "")
     names = [item.matched_value for item in hit.top_evidence if item.matched_value]
     if not hit.is_spelling_correction or any(
         is_shortened_name(query, name) for name in names
     ):
         return 0
     return min(
-        (OSA.distance(text, _as_text(name)) for name in names), default=len(text)
+        (OSA.distance(text, _as_text(name).replace(" ", "")) for name in names),
+        default=len(text),
     )
 
 
@@ -558,7 +562,14 @@ def _only_listed(
         holders: Searches all the data for names that hold the text.
     """
     rivals, hits = list(result.candidates), list(among.candidates)
-    if result.is_ambiguous:
+    abbreviated = [hit for hit in hits if _is_abbreviated(resolver, query, hit)]
+    if ReasonCode.FILTERED_BY_CONSTRAINT in result.reasons and not result.is_ambiguous:
+        return None  # The text names a record that is out of date.
+    if result.is_ambiguous and (
+        cut := [hit for hit in abbreviated if _edits(query, hit) == 0]
+    ):
+        hits = cut
+    elif result.is_ambiguous:
         rivals = [h for h in rivals if h.entity_id not in result._rejected_ids]
         hits = [h for h in hits if h.entity_id not in among._rejected_ids]
         # "Homa" is part of several names, and is not read as a misspelt "Mombasa".
@@ -566,9 +577,7 @@ def _only_listed(
         hits = [hit for hit in hits if hit.match_tier in tiers]
         fewest = min((_edits(query, hit) for hit in (*rivals, *hits)), default=0)
         hits = [hit for hit in hits if _edits(query, hit) == fewest]
-    elif ReasonCode.FILTERED_BY_CONSTRAINT in result.reasons:
-        return None  # The text names a record that is out of date.
-    elif abbreviated := [h for h in hits if _is_abbreviated(resolver, query, h)]:
+    elif abbreviated:
         hits = abbreviated
     elif ReasonCode.PARTIAL_NAME in result.reasons:
         held = {h.entity_id for h in holders() if _is_part(resolver, query, h)}
