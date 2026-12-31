@@ -821,7 +821,9 @@ def test_types_that_are_not_loaded_give_the_same_warning(countries):
         call = lambda t=text, s=timeout: countries.suggest(  # noqa: E731 - one call
             t, entity_type="x", timeout=s
         )
-        assert _context_warnings(call) == []
+        # Too short a time has a warning of its own.
+        messages = _context_warnings(call)
+        assert not [m for m in messages if m.startswith("entity_type")]
     with Resolver.from_records([], name="name", domain="fund", cache=False) as empty:
         for call in (
             lambda: empty.suggest("fra", entity_type="fund"),

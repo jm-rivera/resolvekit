@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 from collections import defaultdict
 from collections.abc import Callable, Iterable, Sequence
+from contextlib import AbstractContextManager
 from dataclasses import dataclass, field, replace
 from datetime import date
 from typing import TYPE_CHECKING, Any, NamedTuple, overload, override
@@ -101,7 +102,7 @@ class Group:
     _added: frozenset[str]
     _definition: GroupDefinition = field(compare=False)
     _index: GroupIndex = field(compare=False)
-    _resolver: Callable[[], Resolver] = field(compare=False)
+    _resolver: Callable[[], AbstractContextManager[Resolver]] = field(compare=False)
     # The name that the group was asked for by. None if it was asked for otherwise.
     _asked: str | None = field(default=None, compare=False)
 
@@ -276,8 +277,8 @@ class Group:
                 break
         return f"<Group {' | '.join(parts)}>"
 
-    def _bound(self, resolver: Callable[[], Resolver]) -> Group:
-        """Return the group with another way to get the resolver that ``to`` reads."""
+    def _bound(self, resolver: Callable[[], AbstractContextManager[Resolver]]) -> Group:
+        """Return the group with another way to open the resolver that ``to`` reads."""
         return replace(self, _resolver=resolver)
 
     @property
@@ -327,8 +328,7 @@ class Group:
         self, members: tuple[Member, ...], to: str
     ) -> tuple[list[str], list[Member]]:
         """Return the values of the members, and the members that have none."""
-        resolver = self._resolver()
-        with Operation(resolver):
+        with self._resolver() as resolver, Operation(resolver):
             runner = resolver._runner
             target = resolver._scalar_target(to)
             ids = {member.entity_id for member in members if member.entity_id}
@@ -352,7 +352,7 @@ class Group:
 
     def _without(self, missing: list[Member], to: str, noun: str, *, count: int) -> str:
         """Say how many members have no such value, and name the first ones."""
-        with Operation(resolver := self._resolver()):
+        with self._resolver() as resolver, Operation(resolver):
             names = resolver._runner.canonical_names_by_id(
                 {member.key for member in missing if member.label is None}
             )
@@ -453,7 +453,9 @@ class GroupList(Sequence[Group]):
             css_class="rk-groups",
         )
 
-    def _bound(self, resolver: Callable[[], Resolver]) -> GroupList:
+    def _bound(
+        self, resolver: Callable[[], AbstractContextManager[Resolver]]
+    ) -> GroupList:
         return GroupList(group._bound(resolver) for group in self._groups)
 
     def _table(self) -> tuple[str, list[list[str]]]:

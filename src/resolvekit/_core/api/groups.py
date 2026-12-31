@@ -14,6 +14,7 @@ import sqlite3
 import weakref
 from collections import defaultdict
 from collections.abc import Iterable, Set
+from contextlib import nullcontext
 from datetime import date
 from functools import cached_property
 from itertools import combinations
@@ -468,7 +469,7 @@ class GroupFinder:
                     _added=added,
                     _definition=definition,
                     _index=self._index,
-                    _resolver=lambda: resolver,
+                    _resolver=lambda: nullcontext(resolver),
                     _asked=asked,
                 )
             )

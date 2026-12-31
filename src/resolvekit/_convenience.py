@@ -12,10 +12,12 @@ import atexit
 import logging
 import os
 import threading
+from collections import Counter
 from contextlib import contextmanager
 from contextvars import ContextVar
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal, overload
+from weakref import WeakSet
 
 from resolvekit._core.arguments import (
     REMOVED_BULK_ARGUMENTS,
@@ -56,7 +58,12 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 _lock = threading.Lock()
+# Opening the default can take seconds under the first lock. Calls need only this one.
+_calls_lock = threading.Lock()
 _default: Resolver | None = None
+# The calls in progress on each process default, and the ones that reset() discarded.
+_calls: Counter[Resolver] = Counter()
+_discarded: WeakSet[Resolver] = WeakSet()
 _override: ContextVar[tuple[int, Resolver] | None] = ContextVar(
     "resolvekit_override", default=None
 )
@@ -73,13 +80,30 @@ def _reset_default_after_fork() -> None:
     resolver at once. Its connection pools then leave the connections of the
     parent open, and the parent closes them.
     """
-    global _default, _lock
+    global _default, _lock, _calls_lock
     _lock = threading.Lock()
+    _calls_lock = threading.Lock()
+    _calls.clear()
     _default = None
 
 
 if hasattr(os, "register_at_fork"):
     os.register_at_fork(after_in_child=_reset_default_after_fork)
+
+
+def _get_override() -> Resolver | None:
+    """Return the scoped resolver, if there is one."""
+    scoped = _override.get()
+    if scoped is None:
+        return None
+    pid, resolver = scoped
+    # A token reset or a copied context can restore a pre-fork binding.
+    if pid != os.getpid():
+        raise RuntimeError(
+            "The active resolver override was inherited across a fork. "
+            "Use override() with a resolver constructed in the child."
+        )
+    return resolver
 
 
 def _get_default() -> Resolver:
@@ -89,16 +113,8 @@ def _get_default() -> Resolver:
     inherited resolver so the child constructs its own.
     """
     global _default
-    scoped = _override.get()
-    if scoped is not None:
-        pid, resolver = scoped
-        # A token reset or a copied context can restore a pre-fork binding.
-        if pid != os.getpid():
-            raise RuntimeError(
-                "The active resolver override was inherited across a fork. "
-                "Use override() with a resolver constructed in the child."
-            )
-        return resolver
+    if (scoped := _get_override()) is not None:
+        return scoped
     if _default is not None:
         return _default
     with _lock:
@@ -109,6 +125,51 @@ def _get_default() -> Resolver:
         _default = Resolver.auto()
         logger.debug("Resolver initialized for pid %d", os.getpid())
         return _default
+
+
+class _ActiveResolver:
+    """The resolver for one call. :func:`reset` does not close a default under it.
+
+    A resolver that the caller names or passed to :func:`override` is the caller's to
+    close, so only calls on the process default are counted.
+
+    Args:
+        chosen: The resolver that the caller names. None means the active one.
+    """
+
+    __slots__ = ("_chosen", "_counted")
+
+    def __init__(self, chosen: Resolver | None = None) -> None:
+        self._chosen = chosen
+        self._counted: Resolver | None = None
+
+    def __enter__(self) -> Resolver:
+        owned = _get_override() if self._chosen is None else self._chosen
+        if owned is not None:
+            return owned
+        while True:
+            resolver = _get_default()
+            with _calls_lock:
+                # Another thread can call reset() before this one is counted.
+                if resolver not in _discarded:
+                    _calls[resolver] += 1
+                    self._counted = resolver
+                    return resolver
+
+    def __exit__(self, *_: object) -> None:
+        resolver = self._counted
+        if resolver is None:
+            return
+        with _calls_lock:
+            if resolver not in _calls:
+                return  # The process forked during the call.
+            _calls[resolver] -= 1
+            if _calls[resolver]:
+                return
+            del _calls[resolver]
+            is_discarded = resolver in _discarded
+        if is_discarded:
+            resolver.close()
 
 
 @contextmanager
@@ -190,21 +251,28 @@ def configure(
         auto_download=auto_download,  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
         cache_dir=cache_dir,  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
     )
-    _take_default()
-
-
-def _take_default() -> Resolver | None:
-    """Discard the process default without closing it, and return it."""
     global _default
     with _lock:
-        taken, _default = _default, None
-    return taken
+        _default = None
 
 
 def reset() -> None:
-    """Close and discard the process default. Scoped bindings stay in place."""
-    if (resolver := _take_default()) is not None:
-        resolver.close()
+    """Close and discard the process default. Scoped bindings stay in place.
+
+    Module-level calls that other threads have in progress finish, and the last one
+    closes the resolver. A resolver, view or Polars expression obtained before does not
+    work afterwards.
+    """
+    global _default
+    with _lock:
+        resolver, _default = _default, None
+    if resolver is None:
+        return
+    with _calls_lock:
+        _discarded.add(resolver)
+        if resolver in _calls:
+            return
+    resolver.close()
 
 
 atexit.register(reset)
@@ -294,17 +362,18 @@ def resolve(
     Warns:
         ResolvekitWarning: When ``to`` is given and the text was read by correcting its spelling.
     """
-    return _get_default().resolve(
-        text,
-        to=to,
-        domain=domain,
-        context=context,
-        from_system=from_system,
-        include_entity=include_entity,
-        timeout=timeout,
-        min_tier=min_tier,
-        prefer_types=prefer_types,
-    )
+    with _ActiveResolver() as resolver:
+        return resolver.resolve(
+            text,
+            to=to,
+            domain=domain,
+            context=context,
+            from_system=from_system,
+            include_entity=include_entity,
+            timeout=timeout,
+            min_tier=min_tier,
+            prefer_types=prefer_types,
+        )
 
 
 def resolve_id(
@@ -360,16 +429,17 @@ def resolve_id(
             resolution is ambiguous, or if ``"best"`` meets an explicit code
             collision or incomplete exact-match evidence.
     """
-    return _get_default().resolve_id(
-        text,
-        on_ambiguous=on_ambiguous,
-        from_system=from_system,
-        domain=domain,
-        context=context,
-        timeout=timeout,
-        min_tier=min_tier,
-        prefer_types=prefer_types,
-    )
+    with _ActiveResolver() as resolver:
+        return resolver.resolve_id(
+            text,
+            on_ambiguous=on_ambiguous,
+            from_system=from_system,
+            domain=domain,
+            context=context,
+            timeout=timeout,
+            min_tier=min_tier,
+            prefer_types=prefer_types,
+        )
 
 
 @overload
@@ -460,21 +530,22 @@ def bulk(
         :class:`~resolvekit.BulkResult`, or with ``to`` a column of values in the
         shape of the input.
     """
-    return _get_default().bulk(
-        values=values,
-        to=to,
-        domain=domain,
-        context=context,
-        from_system=from_system,
-        on_no_match=on_no_match,
-        on_ambiguous=on_ambiguous,
-        on_no_value=on_no_value,
-        on_error=on_error,
-        fill_value=fill_value,
-        min_tier=min_tier,
-        prefer_types=prefer_types,
-        timeout=timeout,
-    )
+    with _ActiveResolver() as resolver:
+        return resolver.bulk(
+            values=values,
+            to=to,
+            domain=domain,
+            context=context,
+            from_system=from_system,
+            on_no_match=on_no_match,
+            on_ambiguous=on_ambiguous,
+            on_no_value=on_no_value,
+            on_error=on_error,
+            fill_value=fill_value,
+            min_tier=min_tier,
+            prefer_types=prefer_types,
+            timeout=timeout,
+        )
 
 
 def snap(
@@ -526,15 +597,16 @@ def snap(
         ResolutionTimeoutError: If ``timeout`` runs out.
         ResolutionError: If the lookup of a candidate label fails.
     """
-    return _get_default().snap(
-        query=query,
-        candidates=candidates,
-        max_distance=max_distance,
-        to=to,
-        domain=domain,
-        context=context,
-        timeout=timeout,
-    )
+    with _ActiveResolver() as resolver:
+        return resolver.snap(
+            query=query,
+            candidates=candidates,
+            max_distance=max_distance,
+            to=to,
+            domain=domain,
+            context=context,
+            timeout=timeout,
+        )
 
 
 @refuse_code_arguments
@@ -559,7 +631,8 @@ def entity(
     Raises:
         UnknownCodeSystemError: If no loaded pack has ``from_system``.
     """
-    return _get_default().entity(text_or_id, domain=domain, from_system=from_system)
+    with _ActiveResolver() as resolver:
+        return resolver.entity(text_or_id, domain=domain, from_system=from_system)
 
 
 def group(
@@ -579,8 +652,9 @@ def group(
     The group keeps working after :func:`reset`, because it looks up the active
     resolver when it needs one.
     """
-    found = _get_default().group(name, source=source, as_of=as_of)
-    return found._bound(_get_default)
+    with _ActiveResolver() as resolver:
+        found = resolver.group(name, source=source, as_of=as_of)
+    return found._bound(_ActiveResolver)
 
 
 def groups(
@@ -600,10 +674,11 @@ def groups(
     any use, with credit at most. This call gives no ``GroupTermsWarning``.
     See :meth:`Resolver.groups` for the arguments and errors.
     """
-    found = _get_default().groups(
-        name, source=source, member=member, as_of=as_of, reuse=reuse
-    )
-    return found._bound(_get_default)
+    with _ActiveResolver() as resolver:
+        found = resolver.groups(
+            name, source=source, member=member, as_of=as_of, reuse=reuse
+        )
+    return found._bound(_ActiveResolver)
 
 
 @overload
@@ -647,9 +722,10 @@ def group_of(
     the list had on the date. See :meth:`Resolver.group_of` for the arguments and
     errors.
     """
-    return _get_default().group_of(
-        values, source=source, as_of=as_of, from_system=from_system
-    )
+    with _ActiveResolver() as resolver:
+        return resolver.group_of(
+            values, source=source, as_of=as_of, from_system=from_system
+        )
 
 
 def modules() -> list[ModuleInfo]:
@@ -785,16 +861,17 @@ def parse(
         :class:`~resolvekit.ParseResult` with entities
         sorted by start offset and a ``dropped_spans`` debug channel.
     """
-    return _get_default().parse(
-        text,
-        domain=domain,
-        context=context,
-        to=to,
-        min_score=min_score,
-        include_nil=include_nil,
-        correct_spelling=correct_spelling,
-        timeout=timeout,
-    )
+    with _ActiveResolver() as resolver:
+        return resolver.parse(
+            text,
+            domain=domain,
+            context=context,
+            to=to,
+            min_score=min_score,
+            include_nil=include_nil,
+            correct_spelling=correct_spelling,
+            timeout=timeout,
+        )
 
 
 def suggest(
@@ -832,16 +909,17 @@ def suggest(
         ``list[SuggestionResult]``, sorted by match quality (best first),
         length at most ``top_k``.
     """
-    return _get_default().suggest(
-        prefix,
-        top_k=top_k,
-        domain=domain,
-        entity_type=entity_type,
-        to=to,
-        fuzzy=fuzzy,
-        context=context,
-        timeout=timeout,
-    )
+    with _ActiveResolver() as resolver:
+        return resolver.suggest(
+            prefix,
+            top_k=top_k,
+            domain=domain,
+            entity_type=entity_type,
+            to=to,
+            fuzzy=fuzzy,
+            context=context,
+            timeout=timeout,
+        )
 
 
 def warm() -> None:
@@ -854,7 +932,8 @@ def warm() -> None:
     warm-up (``warm=True`` is the default); call this function when you
     need to block until that warm-up is complete.
     """
-    _get_default().warm()
+    with _ActiveResolver() as resolver:
+        resolver.warm()
 
 
 @refuse_arguments(confidence_threshold="use min_score=")
@@ -914,13 +993,14 @@ def parse_bulk(
     Raises:
         TypeError: If ``values`` is an unsupported type.
     """
-    return _get_default().parse_bulk(
-        values=values,
-        domain=domain,
-        context=context,
-        to=to,
-        min_score=min_score,
-        include_nil=include_nil,
-        correct_spelling=correct_spelling,
-        timeout=timeout,
-    )
+    with _ActiveResolver() as resolver:
+        return resolver.parse_bulk(
+            values=values,
+            domain=domain,
+            context=context,
+            to=to,
+            min_score=min_score,
+            include_nil=include_nil,
+            correct_spelling=correct_spelling,
+            timeout=timeout,
+        )
