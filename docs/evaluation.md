@@ -177,8 +177,12 @@ A row can also set the other keyword arguments of `Case`, `ParseCase` or
 ```bash
 python -m resolvekit.evals run labels.json --bundle ./candidate --output candidate.json
 python -m resolvekit.evals compare baseline.json candidate.json
-python -m resolvekit.evals check candidate.json --baseline baseline.json
+python -m resolvekit.evals check candidate.json
 ```
+
+`compare` fails if a case that passed in the baseline fails in the candidate. It
+allows cases that failed before, so use it to gate a release with known failures.
+`check` fails if any case fails.
 
 Use `--spec resolver.json` in place of `--bundle` to open a ResolverSpec.
 If the recipe names input tables, bind each one to a CSV, JSON or JSONL file

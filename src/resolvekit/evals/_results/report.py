@@ -409,10 +409,6 @@ class Report(_Evidence):
         """Require complete evidence and successful checks on every row."""
         if blockers := self._blockers():
             raise IncompleteEvidenceError("\n".join(blockers))
-        self._assert_quality()
-
-    def _assert_quality(self) -> None:
-        """Check outcomes after the report or comparison has verified evidence."""
         if failures := [
             f"{row.case_id!r}: {row.reason}" for row in self.rows if row.passed is False
         ]:
