@@ -26,6 +26,7 @@ import sqlite3
 import time
 import warnings
 from bisect import bisect_left, bisect_right
+from collections import defaultdict
 from collections.abc import Sequence
 from dataclasses import dataclass, field, replace
 from datetime import date
@@ -643,19 +644,24 @@ def _link_beside_country(document: Document, call: ParseCall) -> None:
     ]
     if not waiting:
         return
-    countries = [
-        span
-        for span in document.linked
-        if span.entity_id is not None and span.entity_type == COUNTRY_TYPE
-    ]
+    raw = document.raw
+    # The countries by where the name of a ministry can start after them, and by where
+    # they start.
+    before: defaultdict[int, set[str]] = defaultdict(set)
+    after: defaultdict[int, set[str]] = defaultdict(set)
+    for span in document.linked:
+        if span.entity_id is not None and span.entity_type == COUNTRY_TYPE:
+            after[span.start].add(span.entity_id)
+            if gap := _BEFORE_NAME.match(raw, span.end):
+                before[gap.end()].add(span.entity_id)
     for mention in waiting:
         hit = mention.hit
-        beside = {
-            span.entity_id
-            for span in countries
-            if _BEFORE_NAME.fullmatch(document.raw, span.end, hit.start)
-            or _AFTER_NAME.fullmatch(document.raw, hit.end, span.start)
-        }
+        beside = set(before.get(hit.start, ()))
+        if gap := _AFTER_NAME.match(raw, hit.end):
+            # The gap can hold the start of "the Gambia".
+            for start in after.keys() & range(hit.end, gap.end() + 1):
+                if _AFTER_NAME.fullmatch(raw, hit.end, start):
+                    beside |= after[start]
         if len(beside) != 1:
             continue
         if call.expired(hit.pack_id):

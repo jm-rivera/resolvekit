@@ -326,8 +326,10 @@ def _respelled(name: str) -> str | None:
     because "A-Mark" would match the text "a mark". Two capitals can come first, as
     in "UN-Habitat".
     """
-    if _SPACED_INITIALS.fullmatch(name):
+    if ". " in name and _SPACED_INITIALS.fullmatch(name):
         return name.replace(" ", "")
+    if "-" not in name:
+        return None
     first, _, rest = name.partition("-")
     last = rest.rpartition("-")[2]
     if (
@@ -475,7 +477,11 @@ class PackAutomaton:
                     self._joined.setdefault(written, []).append(
                         (value, len(row_owners))
                     )
-                if (parts := _END_ACRONYM.fullmatch(value)) and parts[2].isupper():
+                if (
+                    value.endswith(")")
+                    and (parts := _END_ACRONYM.fullmatch(value))
+                    and parts[2].isupper()
+                ):
                     before_acronym.append((parts[1], parts[2], len(row_owners)))
                 if not value_norm.isascii():
                     accented_rows.append(len(row_owners))
@@ -639,6 +645,8 @@ class PackAutomaton:
             other = _SPACED_AMPERSAND.sub(_AND, name)
         else:
             other = _respelled(name)
+            if other is None and not _LONG_WORD.search(name):
+                return set()
         keys = set() if other is None else {key(other)}
         for shortened, count in chain(_shortened(name), _shortened(other or "")):
             # "N. Korea", "N Korea" and "N.Korea".
@@ -869,7 +877,7 @@ class PackAutomaton:
         """
         known = {(hit.start, hit.end) for hit in hits}
         found = []
-        for form in self._forms.find(source.plain):
+        for form in self._forms.find(source, known):
             span = source.plain.span(form.start, form.end)
             if (
                 span is None

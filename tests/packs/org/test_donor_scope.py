@@ -102,6 +102,10 @@ def test_a_name_that_one_agency_has_needs_no_country(auto, org, name, agency):
     ("text", "agency"),
     [
         ("The U.S. Department of Commerce said so.", "org/oecd:agency:USA:16"),
+        (
+            "The Department of Commerce of the United States said so.",
+            "org/oecd:agency:USA:16",
+        ),
         ("Thailand's Ministry of Commerce said so.", "org/oecd:agency:THA:5"),
         ("The Ministry of Commerce of Thailand said so.", "org/oecd:agency:THA:5"),
         ("The Ministry of Commerce (Thailand)", "org/oecd:agency:THA:5"),
