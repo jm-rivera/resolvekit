@@ -104,7 +104,7 @@ Names of organizations and groups are in English, French and Spanish. To add one
 
 `src/resolvekit/_packs/org/data/national_names.json` sorts names of national agencies that hold no word of their country. It must have each that begins like the name of a ministry or an office, and can have others. Put a name that other countries give to a body of their own, such as "Ministry of Commerce", under `needs_country`, and any other under `identifies`. Edit the file by hand.
 
-Each kind of mistake is found in one place:
+These checks find mistakes:
 
 | Check | Finds |
 | --- | --- |
@@ -112,7 +112,7 @@ Each kind of mistake is found in one place:
 | `verify_bundled_data` | packs that do not match the manifest or that resolvekit cannot read, group files that are out of date, names and codes that two records have and `shared_names.yaml` does not list, and names of ministries and offices that `national_names.json` does not sort. It does not check that a name is right. |
 | `uv run pytest -n auto --benchmark-disable` | names that change the answers to other queries. Run the full suite after a change to the data. |
 
-Languages are ISO 639 codes, such as `fr`. If several records have one name or code, list it in `src/resolvekit/builder/data/shared_names.yaml`. Any other name or code that two records of the default modules have is a mistake, also if only the accents differ. Agencies of different donors can have one name, such as "Ministry of Finance". `refresh_country_names` and `build_organizations` print the names that they added and removed. Copy those to the pull request.
+Languages are ISO 639 codes, such as `fr`. If several records have one name or code, list it in `src/resolvekit/builder/data/shared_names.yaml`. Any other name or code that two records of the default modules have is a mistake, also if only the accents or the punctuation differ. Agencies of different donors can have one name, such as "Ministry of Finance". `refresh_country_names` and `build_organizations` print the names that they added and removed. Copy those to the pull request.
 
 Country groups are in `src/resolvekit/builder/data/groups/`, one file per published list. `uv run python -m scripts.data_maintenance.refresh_groups` reads the official sources again, and with `--check` it prints the lists that are due for a check. Edit a list kept by hand in its file, then run `scripts.build.compile_groups`, which also writes `docs/reference/country-groups.md`. The [guide to the list files](src/resolvekit/builder/data/groups/README.md) has the fields and the steps.
 

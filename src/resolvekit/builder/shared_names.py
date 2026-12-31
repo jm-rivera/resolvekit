@@ -12,26 +12,45 @@ from collections.abc import Collection, Iterable, Iterator, Mapping
 from contextlib import closing
 from itertools import combinations
 from pathlib import Path
+from typing import Annotated, Any
 
-from resolvekit._core.util.normalization import TextNormalizer, fold_for_match
+from pydantic import AfterValidator
+
 from resolvekit._packs.org._donor import agency_donor
 from resolvekit.builder.source_files import (
     Name,
     Sharers,
     SourceModel,
+    name_key,
     read_source,
 )
 
 SHARED_NAMES_YAML = Path(__file__).parent / "data" / "shared_names.yaml"
 
-_normalize = TextNormalizer().normalize
+
+def _check_names_once(names: dict[str, Any]) -> dict[str, Any]:
+    first: dict[str, str] = {}
+    for name in names:
+        other = first.setdefault(name_key(name), name)
+        if other != name:
+            raise ValueError(f"{name!r} is the same name as {other!r}. Keep one")
+    return names
+
+
+def _check_codes_once(codes: dict[str, Any]) -> dict[str, Any]:
+    first: dict[str, str] = {}
+    for code in codes:
+        other = first.setdefault(code.casefold(), code)
+        if other != code:
+            raise ValueError(f"{code!r} is the same code as {other!r}. Keep one")
+    return codes
 
 
 class SharedNames(SourceModel):
     """``shared_names.yaml``: entity IDs by name, and by code system and code."""
 
-    names: dict[Name, Sharers]
-    codes: dict[str, dict[str, Sharers]]
+    names: Annotated[dict[Name, Sharers], AfterValidator(_check_names_once)]
+    codes: dict[str, Annotated[dict[str, Sharers], AfterValidator(_check_codes_once)]]
 
 
 def load_shared_names() -> SharedNames:
@@ -53,15 +72,15 @@ def shared_in_packs_problems(databases: Collection[Path]) -> list[str]:
     labels: dict[str, str] = {}
     names: defaultdict[str, set[str]] = defaultdict(set)
     codes: defaultdict[str, set[str]] = defaultdict(set)
+    written: dict[str, str] = {}  # A name of each key.
     for database in databases:
         # Any other mode can write to the file, whose checksum is in the manifest.
         uri = database.resolve().as_uri() + "?mode=ro&immutable=1"
         with closing(sqlite3.connect(uri, uri=True)) as db:
             labels.update(db.execute("SELECT entity_id, canonical_name FROM entities"))
-            for entity_id, name in db.execute(
-                "SELECT entity_id, value_norm FROM names"
-            ):
-                names[fold_for_match(name)].add(entity_id)
+            for entity_id, name in db.execute("SELECT entity_id, value FROM names"):
+                names[name_key(name)].add(entity_id)
+                written.setdefault(name_key(name), name)
             for entity_id, system, code in db.execute(
                 "SELECT entity_id, system, value_norm FROM codes"
             ):
@@ -71,11 +90,9 @@ def shared_in_packs_problems(databases: Collection[Path]) -> list[str]:
         *_problems(
             "names",
             names,
-            {
-                fold_for_match(_normalize(name)): (name, ids)
-                for name, ids in listed.names.items()
-            },
+            {name_key(name): (name, ids) for name, ids in listed.names.items()},
             labels,
+            written,
         ),
         *_problems(
             "codes",
@@ -86,6 +103,7 @@ def shared_in_packs_problems(databases: Collection[Path]) -> list[str]:
                 for code, ids in by_code.items()
             },
             labels,
+            {},
         ),
     ]
 
@@ -95,6 +113,7 @@ def _problems(
     stored: Mapping[str, Collection[str]],
     listed: Mapping[str, tuple[str, Collection[str]]],
     labels: Mapping[str, str],
+    spelling: Mapping[str, str],
 ) -> Iterator[str]:
     """Yield what is shared and not listed, and what is listed and not shared."""
     file = SHARED_NAMES_YAML.name
@@ -108,8 +127,8 @@ def _problems(
         }
         if clash:
             yield (
-                f"{key!r} belongs to {_described(clash, labels)}. Take it from the wrong "
-                f"record, or list it under {section} in {file}"
+                f"{spelling.get(key, key)!r} belongs to {_described(clash, labels)}. "
+                f"Take it from the wrong record, or list it under {section} in {file}"
             )
     for key, (written, ids) in listed.items():
         for entity_id in ids:

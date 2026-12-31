@@ -1,8 +1,9 @@
-# Names and codes that several records of the default modules have on purpose. A query
-# for one of them finds more than one record, or the one that a rule puts first.
+# Names and codes that several records of the default modules have. A query for one of
+# them finds more than one record, or the one that a rule puts first.
 # verify_bundled_data fails for any other name or code that two records share, so that a
-# name listed under the wrong record is found. It also fails for an entry that the packs
-# no longer need. Two names that differ in capitals or accents are one name.
+# name listed under the wrong record is found. It also fails for a listed record that
+# does not have the name. Names that differ only in capitals, accents, spaces or
+# punctuation are one name.
 #
 # Not listed here:
 # - names of agencies of different donors, such as "Ministry of Finance"
@@ -27,16 +28,10 @@ names:
   Saint Martin:
   - country/MAF
   - country/SXM  # Sint Maarten
-  Saint-Martin:
-  - country/MAF  # Saint Martin
-  - country/SXM  # Sint Maarten
   San Martín:
   - country/MAF  # Saint Martin
   - country/SXM  # Sint Maarten
   St Martin:
-  - country/MAF  # Saint Martin
-  - country/SXM  # Sint Maarten
-  St. Martin:
   - country/MAF  # Saint Martin
   - country/SXM  # Sint Maarten
   the Congo:
@@ -74,6 +69,9 @@ names:
   Federal Republic of Germany:
   - country/DEU  # Germany
   - undata-geo/G00001020
+  EU:
+  - EuropeanUnion
+  - country/USA  # États-Unis
   G7:
   - GroupOf7  # Group of 7
   - groups/G7  # Group of Seven
@@ -104,6 +102,9 @@ names:
   Middle East:
   - m49/145  # Western Asia
   - undata-geo/G00151000
+  Morocco (Ifni):
+  - undata-geo/G00002030
+  - undata-geo/G00800520
   Northern Africa:
   - m49/015
   - undata-geo/G01100210  # MDG Region: Northern Africa
@@ -194,9 +195,6 @@ names:
   Other Support to UNEP POW:
   - org/oecd:agency:807:8
   - org/oecd:agency:807:9
-  SEDATU:
-  - org/oecd:agency:MEX:15  # Ministry of Agrarian, Territorial and Urban Development
-  - org/oecd:agency:MEX:9  # Ministry of Agriculture and Rural Development
   Specialized Financial Intermediary Development Fund:
   - org/oecd:agency:909:83
   - org/oecd:agency:909:84
@@ -204,6 +202,9 @@ names:
   ADF:
   - org/oecd:agency:USA:13  # African Development Foundation
   - org/oecd:provider:914  # African Development Fund
+  B&H:
+  - country/BHR  # Bahrain, as BH
+  - country/BIH  # Bosnia and Herzegovina
   BF:
   - country/BFA  # Burkina Faso
   - org/oecd:agency:PRT:22  # Banco Português de Fomento - Development Bank
@@ -213,9 +214,6 @@ names:
   CEB:
   - org/oecd:agency:CZE:17  # Czech Export Bank
   - org/oecd:provider:1013  # Council of Europe Development Bank
-  GRN:
-  - country/GRD  # Grenada
-  - org/oecd:provider:1016  # Green Climate Fund
   ICO:
   - International_Coffee_Organization  # International Coffee Organization
   - org/oecd:agency:ESP:1  # Instituto de Credito Oficial
@@ -254,6 +252,14 @@ names:
   - country/SGP  # Singapore
   - org/oecd:agency:GBR:21  # Scottish Government
   - org/oecd:agency:SWE:3
+  # Mistakes in the OECD's list. SEDATU is the acronym of MEX:15, and GRN an account
+  # code of the Inter-American Development Bank.
+  GRN:
+  - country/GRD  # Grenada
+  - org/oecd:provider:1016  # Green Climate Fund
+  SEDATU:
+  - org/oecd:agency:MEX:15  # Ministry of Agrarian, Territorial and Urban Development
+  - org/oecd:agency:MEX:9  # Ministry of Agriculture and Rural Development
 codes:
   # One range of barcode numbers for neighbouring countries.
   gs1countrycode:

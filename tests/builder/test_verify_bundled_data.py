@@ -182,6 +182,9 @@ def test_run_fails_for_a_name_or_code_of_two_records(
             [
                 ("a", "Middle East", "middle east"),
                 ("b", "Middle Éast", "middle éast"),
+                # Geo packs store a name with its punctuation, and org packs without.
+                ("a", "Iran, Islamic Republic", "iran, islamic republic"),
+                ("b", "Iran, Islamic Republic", "iran islamic republic"),
                 *((one, "Treasury", "treasury") for one in ministries),
             ],
         )
@@ -198,8 +201,9 @@ def test_run_fails_for_a_name_or_code_of_two_records(
     # Agencies of two donors may have one name.
     lines = capsys.readouterr().err.splitlines()
     expected = [
-        ("middle east", "a (A)", "b (A)"),
-        ("treasury", "FRA:1", "FRA:2"),
+        ("Iran, Islamic Republic", "a (A)", "b (A)"),
+        ("Middle East", "a (A)", "b (A)"),
+        ("Treasury", "FRA:1", "FRA:2"),
         ("iso2: fr", "a (A)", "b (A)"),
     ]
     assert len(lines) == len(expected)
@@ -207,7 +211,11 @@ def test_run_fails_for_a_name_or_code_of_two_records(
         assert all(part in line for part in parts)
         assert "DEU" not in line
 
-    names = {"Middle East": ["a", "b"], "Treasury": ministries}
+    names = {
+        "Iran, Islamic Republic": ["a", "b"],
+        "Middle East": ["a", "b"],
+        "Treasury": ministries,
+    }
     _write_shared(names=names, codes={"iso2": {"FR": ["a", "b"]}})
     write_manifest()
     run(settings=VerifySettings(strict=False))
@@ -220,6 +228,15 @@ def test_run_fails_for_a_name_or_code_of_two_records(
     write_manifest()
     assert _exit_code() == 1
     assert len(capsys.readouterr().err.splitlines()) == 4
+
+    # Of two entries for one name, one could hide the mistakes of the other.
+    _write_shared(
+        names={"MIDDLE EAST": ["c", "d"], **names},
+        codes={"iso2": {"fr": ["c", "d"], "FR": ["a", "b"]}},
+    )
+    write_manifest()
+    assert _exit_code() == 1
+    assert len(capsys.readouterr().err.splitlines()) == 2
 
 
 @pytest.mark.parametrize(

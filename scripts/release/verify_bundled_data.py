@@ -400,7 +400,7 @@ def run(*, settings: VerifySettings) -> None:
             all_errors.append(f"[{module_id}] unknown distribution '{distribution}'")
 
     all_errors.extend(_verify_groups())
-    if not all_errors:  # Every pack is there and can be read.
+    if not all_errors:  # It needs packs that are there and can be read.
         all_errors.extend(_verify_shared_names(modules))
     if {"org.governments", "geo.countries"} <= {m.get("module_id") for m in modules}:
         all_errors.extend(

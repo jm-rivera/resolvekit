@@ -30,6 +30,7 @@ from resolvekit._core.util.normalization import (
     TextNormalizer,
     fold_for_match,
 )
+from resolvekit._shared.sources.other_meanings import text_key
 from resolvekit.builder.sqlite.context import connect_sqlite
 
 _normalize = TextNormalizer().normalize
@@ -345,8 +346,7 @@ def shared_name_problems(
     problems: dict[str, None] = {}
     allowed: defaultdict[str, set[str]] = defaultdict(set)
     for value, sharers in shared.items():
-        for key in _match_keys(value, normalizers):
-            allowed[key].update(sharers)
+        allowed[name_key(value)].update(sharers)
 
     reported: set[tuple[str, str, str]] = set()
     for name in listed:
@@ -354,7 +354,7 @@ def shared_name_problems(
             for other in sorted(stored(key) | given[key].keys()):
                 if (
                     other == name.entity_id
-                    or {name.entity_id, other} <= allowed[key]
+                    or {name.entity_id, other} <= allowed[name_key(name.value)]
                     or (other, name.entity_id, key) in reported
                     or not is_rival(name.entity_id, other)
                 ):
@@ -373,6 +373,14 @@ def shared_name_problems(
                     f"to {file}"
                 ] = None
     return [*problems]
+
+
+def name_key(name: str) -> str:
+    """Return the letters and digits of *name*, or the name if it has none.
+
+    The packs of one domain store names with punctuation, and those of another without.
+    """
+    return text_key(name).replace(" ", "") or name
 
 
 def _match_keys(value: str, normalizers: Iterable[Callable[[str], str]]) -> set[str]:
