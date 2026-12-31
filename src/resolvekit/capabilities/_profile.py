@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, fields
 from types import MappingProxyType
 from typing import TYPE_CHECKING, Literal
 
@@ -24,6 +24,15 @@ class Feature:
     enabled: bool | None
     reason: str | None = None
     declaration: str | None = None
+
+
+def _pickled(profile: CapabilityProfile | ResolverProfile) -> tuple[type, tuple]:
+    """Return a profile in parts that pickle, because a read-only mapping does not."""
+    values = (getattr(profile, field.name) for field in fields(profile))
+    return type(profile), tuple(
+        dict(value) if isinstance(value, MappingProxyType) else value
+        for value in values
+    )
 
 
 @dataclass(frozen=True, slots=True)
@@ -52,6 +61,11 @@ class CapabilityProfile:
     hint_keys: frozenset[str]
     settings: Mapping[str, object]
     declaration: str
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "settings", MappingProxyType(dict(self.settings)))
+
+    __reduce__ = _pickled
 
 
 @dataclass(frozen=True, slots=True)
@@ -111,6 +125,8 @@ class ResolverProfile:
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "domains", MappingProxyType(dict(self.domains)))
+
+    __reduce__ = _pickled
 
     def for_domain(self, domain: str) -> DomainProfile:
         """Return the profile for an active domain."""

@@ -13,6 +13,8 @@ from typing import TYPE_CHECKING, Any, Literal, Self
 from pydantic import TypeAdapter, ValidationError, model_validator
 from pydantic.functional_validators import ModelWrapValidatorHandler
 
+from resolvekit._core.util.row_notes import counted
+from resolvekit.evals._inputs.resolution import CaseId, request_parts
 from resolvekit.evals._inputs.values import Scalar, capture, restore
 from resolvekit.evals._results.report import (
     IncompleteEvidenceError,
@@ -224,6 +226,7 @@ class Comparison(_Evidence):
         except ValidationError as error:
             # Keep raw evaluation inputs out of the public gate error.
             message = error.errors(include_input=False)[0]["msg"]
+            message = message.removeprefix("Value error, ")
             raise IncompleteEvidenceError(message) from None
 
     def _aligned_rows(self) -> Iterator[tuple[Row, Row]]:
@@ -245,10 +248,31 @@ class Comparison(_Evidence):
                 for name in type(baseline.contract).model_fields
                 if getattr(baseline.contract, name) != getattr(candidate.contract, name)
             ]
+            if "options" in fields:
+                fields[fields.index("options")] = self._other_options(proposed)
             raise IncompleteEvidenceError(
-                f"evaluation contract differs: {', '.join(fields)}"
+                f"evaluation contract differs: {', '.join(fields)}. The cases of both "
+                "reports must be the same and set the same rules"
             )
         return ((row, proposed[row.case_id]) for row in baseline.rows)
+
+    def _other_options(self, proposed: Mapping[CaseId, Row]) -> str:
+        """Name the arguments that a case sets to another value in the two reports."""
+        found: dict[str, list[CaseId]] = defaultdict(list)
+        for row in self.baseline.rows:
+            before = request_parts(row.request_evidence)
+            after = request_parts(proposed[row.case_id].request_evidence)
+            for name in {**before, **after}:
+                if before.get(name) != after.get(name):
+                    found[name].append(row.case_id)
+        return (
+            "options ("
+            + ", ".join(
+                f"{name} in {counted(len(ids), 'case')}, first {ids[0]!r}"
+                for name, ids in found.items()
+            )
+            + ")"
+        )
 
     @property
     def changes(self) -> tuple[Change, ...]:
@@ -362,9 +386,13 @@ class Comparison(_Evidence):
         metrics = self.metrics
         text = f"Comparison(cases={metrics.cases}, regressions={metrics.regressions}, improvements={metrics.improvements})"
         for arm in ("baseline", "candidate"):
-            rows = getattr(self, arm).rows
+            report = getattr(self, arm)
+            rows = report.rows
             if rows and all(row.observed.status is Status.ERROR for row in rows):
                 text += f"\nEvery {arm} case failed. The first: {rows[0].reason}"
+            elif issues := report._absent_lines():
+                text += f"\nThe gates refuse the {arm}:"
+                text += "".join(f"\n  {issue}" for issue in issues)
         return text
 
     __str__ = __repr__

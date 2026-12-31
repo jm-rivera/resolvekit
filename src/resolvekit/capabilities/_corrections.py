@@ -82,6 +82,8 @@ class Corrections(Capability):
     # Where the rows were read, for errors. A recipe does not keep it.
     _numbers: tuple[int, ...] = field(default=(), init=False, compare=False)
     _file: str = field(default="", init=False, compare=False)
+    # The answered rows of that file, with every column, for to_csv().
+    _table: CsvTable | None = field(default=None, init=False, compare=False)
 
     def __init__(
         self, answers: Mapping[str, str | Reject], *, strict: bool = True
@@ -116,8 +118,10 @@ class Corrections(Capability):
         strict: bool,
         numbers: tuple[int, ...] = (),
         file: str = "",
+        table: CsvTable | None = None,
     ) -> None:
         object.__setattr__(self, "_file", file)
+        object.__setattr__(self, "_table", table)
         object.__setattr__(self, "rows", tuple(rows))
         object.__setattr__(self, "strict", strict)
         object.__setattr__(self, "_numbers", numbers)
@@ -127,6 +131,7 @@ class Corrections(Capability):
         numbers = getattr(self, "_numbers", ())
         object.__setattr__(self, "_numbers", numbers)
         object.__setattr__(self, "_file", getattr(self, "_file", ""))
+        object.__setattr__(self, "_table", getattr(self, "_table", None))
         rows = tuple(map(_kept, self.rows))
         object.__setattr__(self, "rows", rows)
         _index(_read(rows, numbers))
@@ -135,7 +140,8 @@ class Corrections(Capability):
     def from_csv(cls, path: str | Path, *, strict: bool = True) -> Corrections:
         """Read a review file that a person has filled in.
 
-        ``BulkResult.to_review()`` writes such a file. Only these columns are read:
+        ``BulkResult.to_review()`` writes such a file. Only these columns are read, and
+        :meth:`to_csv` writes the others back:
 
         - ``value``: the text.
         - ``chosen``: the entity ID, or ``IGNORE`` for a text that names no entity. A
@@ -164,7 +170,8 @@ class Corrections(Capability):
         """
         path = Path(path)
         rows, numbers, open_rows = [], [], []
-        for number, row in _answers(path):
+        table = _answers(path)
+        for number, row in zip(table.numbers, table.rows, strict=True):
             if row["chosen"].strip():
                 rows.append(row)
                 numbers.append(number)
@@ -180,21 +187,33 @@ class Corrections(Capability):
                 "entity ID or IGNORE in 'chosen' is an answer"
             )
         found = cls.__new__(cls)
-        found._fill(rows, strict=strict, numbers=tuple(numbers), file=path.name)
+        found._fill(
+            rows,
+            strict=strict,
+            numbers=tuple(numbers),
+            file=path.name,
+            table=table._replace(rows=rows, numbers=()),
+        )
         return found
 
     def to_csv(self, path: str | Path) -> None:
         """Write the answers to a file that :meth:`from_csv` reads back.
 
+        Answers from :meth:`from_csv` keep every column of their file, such as one
+        for the name of the reviewer. A row without a choice is not an answer, so it is
+        not written. A recipe or bundle does not keep the columns that ``from_csv``
+        does not read.
+
         Args:
             path: File to create or overwrite, as UTF-8 with a byte order mark.
         """
-        used = {name for row in self.rows for name in row}
-        columns = ["value", *sorted(used - {"value", "chosen", "note"})]
-        write_csv_table(
-            Path(path),
-            as_text_cells(CsvTable([*columns, "chosen", "note"], list(self.rows), ",")),
-        )
+        table = self._table
+        if table is None:
+            rows = list(self.rows)
+            used = {name for row in rows for name in row}
+            columns = ["value", *sorted(used - {"value", "chosen", "note"})]
+            table = CsvTable([*columns, "chosen", "note"], rows, ",")
+        write_csv_table(Path(path), as_text_cells(table))
 
     def __len__(self) -> int:
         """Return the number of answers."""
@@ -293,8 +312,8 @@ def _without_article(text: str) -> str:
     return folded(plain_text(text) or text).removeprefix("the ")
 
 
-def _answers(path: Path) -> Iterator[tuple[int, dict[str, str]]]:
-    """Yield the rows of a review file, or of a file that a crosswalk wrote.
+def _answers(path: Path) -> CsvTable:
+    """Read a review file, or a file that a crosswalk wrote as one.
 
     Raises:
         ValueError: If the file has the columns of neither, or cannot be read.
@@ -308,17 +327,20 @@ def _answers(path: Path) -> Iterator[tuple[int, dict[str, str]]]:
         )
     )
     if "chosen" in table.columns:
-        yield from zip(table.numbers, table.rows, strict=True)
-    elif "entity_id" in table.columns:
-        for number, row in zip(table.numbers, table.rows, strict=True):
-            if row["value"].strip():  # A crosswalk could hold a blank text.
-                chosen = row["entity_id"].strip() or IGNORE
-                yield number, {"value": row["value"], "chosen": chosen}
-    else:
+        return table
+    if "entity_id" not in table.columns:
         raise ValueError(
             f"corrections CSV must have the columns 'value' and 'chosen'; "
             f"got {table.columns}"
         )
+    columns = ["chosen" if name == "entity_id" else name for name in table.columns]
+    rows, numbers = [], []
+    for number, row in zip(table.numbers, table.rows, strict=True):
+        if row["value"].strip():  # A crosswalk could hold a blank text.
+            cells = dict(zip(columns, row.values(), strict=True))
+            rows.append(cells | {"chosen": cells["chosen"].strip() or IGNORE})
+            numbers.append(number)
+    return table._replace(columns=columns, rows=rows, numbers=numbers)
 
 
 def _kept(row: Mapping[str, str]) -> dict[str, str]:

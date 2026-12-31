@@ -819,16 +819,13 @@ class ResolutionResult(BaseModel):  # noqa: PLW1641 - Pydantic adds the hash
                         NEXT_STEP,
                     ]
                 )
-        elif self.status == ResolutionStatus.NO_MATCH:
-            if self.candidates:
-                return "\n".join(
-                    [
-                        "NO_MATCH — closest candidates:",
-                        *(f"  {line}" for line in self._candidate_lines()),
-                    ]
-                )
-        else:
-            return f"ResolutionResult(status='{s}')"
+        elif self.status == ResolutionStatus.NO_MATCH and self.candidates:
+            return "\n".join(
+                [
+                    "NO_MATCH — closest candidates:",
+                    *(f"  {line}" for line in self._candidate_lines()),
+                ]
+            )
         return (
             f"ResolutionResult(status='{s}', reasons={[r.value for r in self.reasons]})"
         )

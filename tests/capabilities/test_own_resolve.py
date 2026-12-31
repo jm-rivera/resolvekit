@@ -763,8 +763,13 @@ def test_references_report_how_they_matched(world):
 
     result = ask(world.base, UNKNOWN, exact(Match(name=world.typo)))
     assert result.reasons == (ReasonCode.CAPABILITY_UNKNOWN_ENTITY,)
-    result = ask(world.base, UNKNOWN, exact(Match(code=("nope", "1"))))
-    assert result.reasons == (ReasonCode.CAPABILITY_FAILED,)
+    with world.base.variant(
+        capabilities=[exact(Match(code=(system.upper() + "_", value)))]
+    ) as resolver:
+        result = resolver.resolve(UNKNOWN)
+        assert result.reasons == (ReasonCode.CAPABILITY_FAILED,)
+        # The failure names the code system that was probably meant.
+        assert repr(system) in str(result.explain())
 
 
 def test_names_follow_the_built_in_rules(world):

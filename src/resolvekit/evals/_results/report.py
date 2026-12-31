@@ -53,6 +53,10 @@ class QualityError(EvaluationError):
     code = "quality_failure"
 
 
+# The most issues that a printed report lists.
+_SHOWN_ISSUES = 5
+
+
 class Status(StrEnum):
     RESOLVED = "resolved"
     AMBIGUOUS = "ambiguous"
@@ -405,10 +409,6 @@ class Report(_Evidence):
         """Require complete evidence and successful checks on every row."""
         if blockers := self._blockers():
             raise IncompleteEvidenceError("\n".join(blockers))
-        self._assert_quality()
-
-    def _assert_quality(self) -> None:
-        """Check outcomes after the report or comparison has verified evidence."""
         if failures := [
             f"{row.case_id!r}: {row.reason}" for row in self.rows if row.passed is False
         ]:
@@ -498,9 +498,30 @@ class Report(_Evidence):
 
         return to_polars(self._records())
 
+    def _absent_lines(self) -> list[str]:
+        """Return the first cases that expect an entity which the data lacks.
+
+        The counts do not show them. Other issues can hold the text of an exception.
+        """
+        from resolvekit.evals._execution.collections import absent_issue, gold_entities
+
+        issues = [
+            f"{row.case_id!r}: {issue}"
+            for row in self.rows
+            for issue in map(absent_issue, gold_entities(row.expected))
+            if issue in row.issues
+        ]
+        if (left := len(issues) - _SHOWN_ISSUES) > 0:
+            return [*issues[:_SHOWN_ISSUES], f"and {left} more"]
+        return issues
+
     def __repr__(self) -> str:
         metrics = self.metrics
-        return f"Report(correct={metrics.correct}/{metrics.cases}, errors={metrics.errors}, indeterminate={metrics.indeterminate})"
+        text = f"Report(correct={metrics.correct}/{metrics.cases}, errors={metrics.errors}, indeterminate={metrics.indeterminate})"
+        if issues := self._absent_lines():
+            text += "\nThe gates refuse this report:"
+            text += "".join(f"\n  {issue}" for issue in issues)
+        return text
 
     __str__ = __repr__
 

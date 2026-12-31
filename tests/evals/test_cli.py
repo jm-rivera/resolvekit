@@ -19,7 +19,7 @@ from resolvekit.specs import Modules, Overlay, RecordSource
 from tests.evals.conftest import companies
 
 
-def test_cli_gates_full_reports_and_rejects_redacted_summaries(tmp_path):
+def test_cli_gates_full_reports_and_rejects_redacted_summaries(tmp_path, capsys):
     dataset = Dataset(
         pack_id="custom",
         cases=[
@@ -46,7 +46,10 @@ def test_cli_gates_full_reports_and_rejects_redacted_summaries(tmp_path):
     assert main(["compare", str(candidate), str(summary)]) == 2
     assert main(["compare", str(baseline), str(baseline)]) == 0
     # A stable failure clears the regression gate but fails the quality gate.
-    assert main(["check", str(baseline), "--baseline", str(baseline)]) == 1
+    assert main(["check", str(baseline)]) == 1
+    with pytest.raises(SystemExit, match="2"):
+        main(["check", str(baseline), "--baseline", str(baseline)])
+    assert "compare" in capsys.readouterr().err
     corrupted = first.model_copy(update={"rows": first.rows[:1]})
     summary.write_text(corrupted.to_json(full=True))
     assert main(["check", str(summary)]) == 2

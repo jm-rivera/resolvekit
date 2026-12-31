@@ -832,8 +832,36 @@ class UnknownContextKeyError(ValueError, ResolverError):
         )
 
 
+# What people call the country codes, without punctuation and in small letters.
+_OTHER_NAMES = {
+    "alpha2": ("iso2",),
+    "alpha3": ("iso3",),
+    "isoalpha2": ("iso2",),
+    "isoalpha3": ("iso3",),
+    "iso31661alpha2": ("iso2",),
+    "iso31661alpha3": ("iso3",),
+    "iso31661numeric": ("iso_numeric",),
+    "isocode": ("iso3", "iso2"),
+    "country": ("iso3", "iso2"),
+    "countrycode": ("iso3", "iso2"),
+}
+
+
+def _plain_name(name: str) -> str:
+    return "".join(filter(str.isalnum, name.casefold()))
+
+
 def _close_names(name: str, available: Sequence[str]) -> list[str]:
-    """Return the names closest to *name*, in any letter case."""
+    """Return the names that *name* could stand for.
+
+    These are the names that differ only in capitals or punctuation, or the codes
+    that the name is another word for. Without any, they are the most similar names.
+    """
+    plain = _plain_name(name)
+    same = [one for one in available if plain and _plain_name(one) == plain]
+    known = [one for one in _OTHER_NAMES.get(plain, ()) if one in available]
+    if same or known:
+        return same or known
     by_folded: dict[str, list[str]] = {}
     for candidate in available:
         by_folded.setdefault(candidate.casefold(), []).append(candidate)
@@ -841,11 +869,17 @@ def _close_names(name: str, available: Sequence[str]) -> list[str]:
     return [candidate for folded in close for candidate in by_folded[folded]]
 
 
-def _available_hint(name: str, available: Sequence[str]) -> str:
-    """Give the names closest to *name* in any letter case, or all without one."""
+def _unknown_name(
+    what: str, name: str, available: Sequence[str], *, listing: str
+) -> str:
+    """Say in one line that a name is unknown, with the names it could stand for.
+
+    The line is part of the message, because callers that log or return ``str(error)``
+    leave out the notes.
+    """
     if names := _close_names(name, available):
-        return f"did you mean: {names}? All names are in .available"
-    return f"available: {available}"
+        return f"{what}; did you mean {' or '.join(map(repr, names))}?"
+    return f"{what}; {listing} {', '.join(available) or 'none'}"
 
 
 class UnknownCodeSystemError(ValueError, ResolverError):
@@ -870,13 +904,12 @@ class UnknownCodeSystemError(ValueError, ResolverError):
     ) -> None:
         self.system = system
         self.available = available or []
+        message = f"code system {system!r} not available"
         if hint is None and available:
-            hint = _available_hint(system, available)
-        ResolverError.__init__(
-            self,
-            f"code system {system!r} not available",
-            hint=hint,
-        )
+            message = _unknown_name(
+                message, system, available, listing="the code systems are"
+            )
+        ResolverError.__init__(self, message, hint=hint)
 
 
 class UnknownOutputError(ValueError, ResolverError):
@@ -899,11 +932,11 @@ class UnknownOutputError(ValueError, ResolverError):
         self.token = token
         self.available = available
         message = f"unknown output token {token!r}"
-        if hint is None and (names := _close_names(token, available)):
-            hint = f"did you mean: {names}? All names are in .available"
-        elif hint is None:
-            message += f"; the outputs are {', '.join(available) or 'none'}"
-            hint = "these names are in .available. name:<language> gives a name"
+        if hint is None:
+            message = _unknown_name(
+                message, token, available, listing="the outputs are"
+            )
+            hint = "name:<language> gives a name"
         ResolverError.__init__(self, message, hint=hint)
 
 

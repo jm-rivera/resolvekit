@@ -98,13 +98,7 @@ def _compare(args: argparse.Namespace) -> None:
 
 def _check(args: argparse.Namespace) -> None:
     report = _report(args.report)
-    if args.baseline is not None:
-        Comparison.from_reports(
-            baseline=_report(args.baseline), candidate=report
-        ).assert_no_regressions()
-        report._assert_quality()
-    else:
-        report.assert_passed()
+    report.assert_passed()
     print(report.to_json())
 
 
@@ -131,19 +125,26 @@ def main(argv: list[str] | None = None) -> int:
     run.add_argument("--output", type=Path, help="new file for full local row evidence")
     run.set_defaults(execute=_run)
 
-    compare = commands.add_parser("compare", help="compare two full reports")
+    compare = commands.add_parser(
+        "compare", help="require that no case got worse than in a baseline"
+    )
     compare.add_argument("baseline", type=Path)
     compare.add_argument("candidate", type=Path)
     compare.set_defaults(execute=_compare)
 
-    check = commands.add_parser("check", help="require a complete passing report")
-    check.add_argument("report", type=Path)
-    check.add_argument(
-        "--baseline", type=Path, help="also check for regressions against this report"
+    check = commands.add_parser(
+        "check", help="require that every case of a report passes"
     )
+    check.add_argument("report", type=Path)
+    check.add_argument("--baseline", help=argparse.SUPPRESS)
     check.set_defaults(execute=_check)
 
     args = parser.parse_args(argv)
+    if args.command == "check" and args.baseline is not None:
+        check.error(
+            "--baseline was removed. Use 'compare BASELINE CANDIDATE', which fails if "
+            "a case got worse and allows those that failed before"
+        )
     if args.command == "run" and args.input:
         if args.spec is None:
             run.error("--input requires --spec")

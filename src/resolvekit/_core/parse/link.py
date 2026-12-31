@@ -11,8 +11,8 @@
    A RESOLVED result below the caller's score threshold counts as NO_MATCH.
    A NO_MATCH result becomes a NIL ``_LinkedSpan`` when ``include_nil`` is True
    and a ``DroppedSpan`` otherwise. Failed lookups, links to a type in
-   ``ParsePolicy.excluded_types`` and mentions that a custom capability rejects are
-   dropped.
+   ``ParsePolicy.excluded_types`` that the caller does not name, and mentions that a
+   custom capability rejects are dropped.
 
 A name typed without its accents carries the stored names it stands for. The pack
 links their owners under the caller's scope, whatever else the text as typed would
@@ -30,7 +30,7 @@ from resolvekit._core.parse.automaton import _SHORT_ALPHA_MAX_LEN
 from resolvekit._core.parse.offsets import normalize_aligned
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator, Sequence
+    from collections.abc import Collection, Iterator, Sequence
 
     from resolvekit._core.engine.interfaces import ResolverBackend
     from resolvekit._core.model.capability_answers import MentionScope, RowAnswers
@@ -216,6 +216,7 @@ def finish_span(
     backend: ParseBackend,
     min_score: float | None,
     include_nil: bool,
+    asked_types: Collection[str] = (),
     failures: list[tuple[str, tuple[ReasonCode, ...]]] | None = None,
 ) -> _LinkedSpan | DroppedSpan:
     """Turn the decision for a mention into a link, a NIL or a dropped span.
@@ -229,6 +230,8 @@ def finish_span(
         include_nil: When False, below-threshold spans return ``DroppedSpan``
             with ``reason="below_threshold"``; when True, they return a
             ``_LinkedSpan`` with ``status=NO_MATCH``.
+        asked_types: The types that the caller names. A mention of one of them is
+            linked even if the pack leaves the type out.
         failures: Collects lookup failures, including those of a span that is
             dropped after its lookup.
     """
@@ -311,7 +314,7 @@ def finish_span(
     # Without the domain that detected it, a mention can link to another one.
     pack_id = result.pack_id or hit.pack_id
     policy = backend._parse_policy_for(pack_id)
-    if entity_type in policy.excluded_types:
+    if entity_type in policy.excluded_types and entity_type not in asked_types:
         return _dropped("continent_excluded")
 
     return _LinkedSpan(

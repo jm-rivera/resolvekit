@@ -285,6 +285,15 @@ def test_unnest_says_how_each_row_was_matched(birds: Resolver) -> None:
     assert frame["is_spelling_correction"].to_list() == corrected
     records = birds.bulk(rows).unnest()
     assert [row["is_spelling_correction"] for row in records] == corrected
+    # An answer of a person has the tier of a code, and a reason of its own.
+    chosen = Corrections({"Twin": records[0]["entity_id"]})
+    with birds.variant(capabilities=[*birds.capabilities, chosen]) as reviewed:
+        detail = reviewed.bulk(["Twin", "CF", "zzqq"]).unnest()
+    assert [(row["match_tier"], row["match_reason"]) for row in detail] == [
+        ("exact_code", "capability_match"),
+        ("exact_code", "exact_code_match"),
+        (None, "no_candidates"),
+    ]
     labelled = birds.bulk(pd.Series(rows)).unnest()
     assert labelled["match_tier"].isna().tolist() == [tier is None for tier in tiers]
     assert labelled[labelled["is_spelling_correction"]].index.tolist() == [1]

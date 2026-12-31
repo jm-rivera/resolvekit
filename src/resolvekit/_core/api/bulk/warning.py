@@ -10,7 +10,7 @@ from typing import Any
 from resolvekit._core.api.output_spec import OutputSpec, OutputTarget
 from resolvekit._core.api.query.match_policy import warn_caller
 from resolvekit._core.errors import GroupCoverageError
-from resolvekit._core.model import ResolutionResult
+from resolvekit._core.model import ReasonCode, ResolutionResult
 from resolvekit._core.model.row_outcome import MatchOutput
 from resolvekit._core.util.row_notes import (
     LISTED,
@@ -137,7 +137,16 @@ def _warn_rows(
     if lacking := causes.get("on_no_value"):
         found = listed(read_as(lacking), lambda one: f"{one[0]!r} ({name(one[1])})")
         notes.append(f"{count(lacking)} matched, but without {label}: {found}.")
-    if failed := causes.get("on_error"):
+    failed = causes.get("on_error", [])
+    if late := [
+        position
+        for position in failed
+        if ReasonCode.TIMEOUT in decisions[position].reasons
+    ]:
+        texts = dict.fromkeys(map(text, late))
+        notes.append(f"{count(late)} that ran out of time: {listed(texts, repr)}.")
+        failed = sorted({*failed} - {*late})
+    if failed:
         reasons = dict.fromkeys(
             (decisions[position].query_text, *decisions[position].reasons[:1])
             for position in failed
