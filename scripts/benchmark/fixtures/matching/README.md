@@ -28,7 +28,8 @@
 | two countries in one text | pairs of countries that share a word | nothing |
 | ministries | ministries in Wikidata, by the country they belong to | that country or one of its agencies |
 | `snap.csv` | bundled names and invented clinics, changed at random, with similar and random candidates | the candidate that the text was made from, if it is listed |
-| `parse.csv` | stored names in other written forms | the owner of the name, for forms that `resolve()` reads |
+| `parse.csv`: two countries | the short names of two countries, chosen at random | both countries |
+| `parse.csv`: the other sets | stored names in other written forms | the owner of the name, for forms that `resolve()` reads |
 
 Words, places and people that also name a record of the catalogue, such as "Trinidad", were taken out by hand. The words, places and people come from the sources behind `other_meanings.json`, so ResolveKit does better on them than on new texts.
 

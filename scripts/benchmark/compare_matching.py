@@ -111,7 +111,7 @@ def _parsed(resolver: Resolver, rows: list[Row]) -> Iterator[Answer]:
             if start < entity.end and entity.start < start + len(name)
         ]
         inside = {
-            at - start for e in entities for at in range(e.start, e.end) if at >= start
+            at - start for e in entities if e.entity_id for at in range(e.start, e.end)
         }
         for found in _AROUND_NAME.finditer(name):
             inside.update(range(*found.span()))

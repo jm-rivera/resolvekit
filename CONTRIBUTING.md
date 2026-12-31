@@ -143,7 +143,7 @@ uv run python -m scripts.benchmark.check_autocomplete_eval_gate
 uv run python -m scripts.release.verify_bundled_data
 ```
 
-The first command answers about 61,000 labelled texts with your branch and with the commit where it left `origin/main`. It takes about a minute and prints what changed. Read the answers that got worse, and name them in the pull request. The [README of the texts](scripts/benchmark/fixtures/matching/README.md) says where the labels come from. Correct a label that is wrong, and add texts for a kind of name that the files lack.
+The first command answers about 60,000 labelled texts with your branch and with the commit where it left `origin/main`. It takes about a minute and prints what changed. Read the answers that got worse, and name them in the pull request. The [README of the texts](scripts/benchmark/fixtures/matching/README.md) says where the labels come from. Correct a label that is wrong, and add texts for a kind of name that the files lack.
 
 A pull request needs:
 
