@@ -685,6 +685,14 @@ def test_a_composition_without_a_cache_is_in_memory_unless_it_is_large(
         with pytest.raises(OSError, match="1 MB in a writable temporary directory"):
             compose_base_module_store(domain="geo", loaded_packs=packs)
         temporary.mkdir()
+        with closing(sqlite3.connect(pack_b.db_path)) as database:
+            database.execute("ALTER TABLE relations RENAME TO other")
+        broken = [pack_a, loader.load(tmp_path / "b")]
+        with pytest.raises(sqlite3.OperationalError, match="relations"):
+            compose_base_module_store(domain="geo", loaded_packs=broken)
+        with closing(sqlite3.connect(pack_b.db_path)) as database:
+            database.execute("ALTER TABLE other RENAME TO relations")
+        packs = [pack_a, loader.load(tmp_path / "b")]
     with closing(compose_base_module_store(domain="geo", loaded_packs=packs)) as store:
         assert store.all_entity_ids() == {"e/A", "e/B"}
         assert store.lookup_name_exact("beta") == ["e/B"]

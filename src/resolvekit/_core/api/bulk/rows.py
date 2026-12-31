@@ -316,6 +316,8 @@ def _ask_ahead(
             text = coerce_lookup_input(item)
             if text is None:
                 continue
+            if not text.strip():
+                continue
             if row_context is None:
                 rows.setdefault(text, (text, fixed_context, domains))
             else:
@@ -480,10 +482,11 @@ def _resolve_rows(
             if text is None:
                 indexer.append(0)
                 continue
+            blank = not text.strip()  # Such a row has no use for its context.
             row_context = fixed_context
             context_key = None
             key = text
-            if columns is not None:
+            if columns is not None and not blank:
                 row_context, context_key, uncovered = typed_context(row_index, deadline)
                 key = (text, context_key)
             prior = seen.get(key) if not fixed or type(original) is not str else None
@@ -507,7 +510,7 @@ def _resolve_rows(
                 result._cause = Cause(uncovered)
                 result._applied_rules = (f"{uncovered}.",)
             else:
-                if country_name is not None:
+                if country_name is not None and not blank:
                     assert fixed_context is not None
                     resolving_fixed_country = True
                     fixed_context = _with_resolved_country(
@@ -516,8 +519,10 @@ def _resolve_rows(
                     resolving_fixed_country = False
                     country_name = None
                     row_context = fixed_context
-                if context_key not in checked_contexts and flow.uses_context(
-                    text, from_system
+                if (
+                    not blank
+                    and context_key not in checked_contexts
+                    and flow.uses_context(text, from_system)
                 ):
                     checking_context = True
                     checked = resolver._context_checks.warn_unmatchable(

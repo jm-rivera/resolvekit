@@ -362,7 +362,7 @@ def test_a_context_column_with_another_index_is_refused(countries: Resolver) -> 
     assert codes(turned.sort_index()) == ["FRA", None]
 
 
-@pytest.mark.parametrize("blank", [None, "", "  "])
+@pytest.mark.parametrize("blank", ["", "  "])
 def test_a_blank_context_cell_is_no_context(countries: Resolver, blank: Any) -> None:
     values = pd.Series(["France", "France", "Kenya"])
     for column in (
@@ -384,6 +384,10 @@ def test_a_context_cell_that_names_no_country_is_an_error_of_its_row(
         countries.bulk(values, to="iso3", context=context)
     found = countries.bulk(values, to="iso3", context=context, on_error="null")
     assert found.isna().tolist() == [False, True, False]
+    for blank in (None, "", "  "):
+        values[1] = blank
+        found = countries.bulk(values, to="iso3", context=context)
+        assert found.isna().tolist() == [False, True, False]
 
 
 class TestPolarsAccessorPerRowContext:

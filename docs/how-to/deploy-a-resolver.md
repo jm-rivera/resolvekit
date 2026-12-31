@@ -69,7 +69,7 @@ A fingerprint covers the same runtime and code, so it equals the exported ID onl
 
 ## Know what a resolver reads and writes
 
-`Resolver.from_bundle()` reads the bundle where it is and writes nothing. It checks every file, then copies the databases to memory, which takes about as much memory as the bundle has on disk. A later change to them does not reach the answers. Spelling dictionaries are read when they are first needed, and one that has changed by then is not read: the resolver logs a warning and finds fewer misspelt names. Keep the bundle in place while a resolver uses it: `fingerprint()`, `snapshot()` and `augment()` read its files again.
+`Resolver.from_bundle()` reads the bundle where it is and writes nothing. It checks every file, then copies the databases and the spelling dictionaries to memory, which takes about as much memory as the bundle has on disk. A later change to the bundle, or its removal, does not reach the answers. `fingerprint()`, `snapshot()`, `augment()` and `variant()` read its files again and raise an error if they changed, so keep the bundle in place if you call these.
 
 A bundle larger than 64 MB, such as one with `geo.cities`, is copied to the temporary directory instead, and needs about three times its size there. A resolver removes its copy when it closes. A worker that is terminated leaves it, and `multiprocessing.Pool` terminates its workers at the end of a `with` block. Call `close()` and `join()` on the pool instead.
 

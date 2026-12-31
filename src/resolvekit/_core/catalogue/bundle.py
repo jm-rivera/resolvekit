@@ -40,7 +40,7 @@ from resolvekit._core.errors_base import (
     FingerprintError,
     ResolvekitWarning,
 )
-from resolvekit._core.store.composed_sqlite import temporary_space_error
+from resolvekit._core.store.composed_sqlite import TemporarySpaceError, is_write_failure
 from resolvekit._core.store.memory_database import fits_in_memory, memory_available
 from resolvekit._core.store.sqlite import SQLiteTuning
 from resolvekit._core.util.normalization import NormalizationProfile, TextNormalizer
@@ -354,20 +354,27 @@ def export_bundle(snapshot: Snapshot, path: str | Path) -> Path:
 
 
 def _private_copy(
-    root: Path, manifest: _BundleManifest, cleanup: ExitStack
+    root: Path, manifest: _BundleManifest, cleanup: ExitStack, *, needed: int
 ) -> SharedDirectory:
-    """Copy the packs to a temporary directory that the resolver removes."""
+    """Copy the packs to a temporary directory that the resolver removes.
+
+    Raises:
+        TemporarySpaceError: The directory is missing, read-only or full.
+    """
     from resolvekit._core.catalogue.selection import SharedDirectory
 
-    size = _payload_bytes(root, manifest)
     try:
         private = SharedDirectory(Path(tempfile.mkdtemp(prefix="resolvekit-bundle-")))
-        cleanup.callback(private.acquire())
+    except OSError as exc:
+        raise TemporarySpaceError(exc, needed) from exc
+    cleanup.callback(private.acquire())
+    try:
         for index, entry in enumerate(manifest.packs):
             _copy_pack(root / str(index), private.path / str(index), entry)
     except OSError as exc:
-        # Room for this copy, and for the composed databases and their sorting.
-        raise temporary_space_error(exc, 3 * size) from exc
+        if not is_write_failure(exc):
+            raise
+        raise TemporarySpaceError(exc, needed) from exc
     return private
 
 
@@ -388,10 +395,9 @@ def open_bundle(
 ) -> Resolver:
     """Open verified local data.
 
-    A bundle that fits in memory is read where it is, and its databases are copied to
-    memory when it opens. The other files are checked again when they are read. A
-    larger one is copied to a private directory first, so that later changes to the
-    bundle cannot reach the resolver.
+    A bundle that fits in memory is read where it is, and its databases and spelling
+    dictionaries are copied to memory when it opens. A larger one is copied to a
+    private directory first. So later changes to the bundle cannot reach the answers.
     """
     from inspect import getattr_static
 
@@ -416,12 +422,11 @@ def open_bundle(
             for name, entry in zip(module_names, manifest.packs, strict=True):
                 _check_layout(root / name, entry)
             private = None
-            if not (
-                standard_loader
-                and memory_available()
-                and fits_in_memory(_payload_bytes(root, manifest))
-            ):
-                private = _private_copy(root, manifest, cleanup)
+            size = _payload_bytes(root, manifest)
+            # Room for a private copy, the composed databases and their sorting.
+            needed = 3 * size
+            if not (standard_loader and memory_available() and fits_in_memory(size)):
+                private = _private_copy(root, manifest, cleanup, needed=needed)
             directory = root if private is None else private.path
             paths = [directory / name for name in module_names]
             verified = [
@@ -444,18 +449,22 @@ def open_bundle(
                     ResolvekitWarning,
                     stacklevel=4,
                 )
-            opened = open_catalogue(
-                cls,
-                options,
-                paths=paths,
-                domains=domains,
-                directories=() if private is None else (private,),
-                cache="memory" if private is None else private.path / "composed",
-                # The identity includes the runtime, so it can only match on the
-                # same one. The digests are checked on every runtime.
-                expected_id=None if differences else manifest.identity,
-                ids_follow_rows=manifest.ids_follow_rows,
-            )
+            try:
+                opened = open_catalogue(
+                    cls,
+                    options,
+                    paths=paths,
+                    domains=domains,
+                    directories=() if private is None else (private,),
+                    cache="memory" if private is None else private.path / "composed",
+                    # The identity includes the runtime, so it can only match on the
+                    # same one. The digests are checked on every runtime.
+                    expected_id=None if differences else manifest.identity,
+                    ids_follow_rows=manifest.ids_follow_rows,
+                )
+            except TemporarySpaceError as exc:
+                # It states the room for one domain.
+                raise TemporarySpaceError(exc.error, needed) from exc
             try:
                 # The loader read these files again after they were verified.
                 for _, observed in verified:

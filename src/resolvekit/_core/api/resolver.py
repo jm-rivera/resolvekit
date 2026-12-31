@@ -1090,12 +1090,13 @@ class Resolver:
 
         Returns:
             A name or None for one value. For a column, the same shape, with the index
-            and name kept.
+            and name kept. A pandas column has NaN, or ``pandas.NA`` before pandas 3,
+            where other shapes have None.
 
         Raises:
             UnknownGroupSourceError: If no publisher or list has the source's name.
             GroupCoverageError: If one date is given and the list starts after it. In
-                a column, such rows are None, with a warning.
+                a column, such rows have no group, with a warning.
             ValueError: If the source has several lists, or a list that has a country
                 in two groups. If a value is a number and ``from_system`` is not
                 given. If ``as_of`` is a year, a month, a week, no date, or a column of
@@ -1226,8 +1227,9 @@ class Resolver:
     ) -> "Resolver":
         """Open an exported, verified catalogue locally without discovery.
 
-        The bundle is read where it is, and must stay there while the resolver is
-        open. One larger than 64 MB is copied to the temporary directory.
+        The bundle is read where it is, and a later change to it does not reach the
+        answers. ``fingerprint``, ``snapshot``, ``augment`` and ``variant`` read its
+        files again. One larger than 64 MB is copied to the temporary directory.
 
         Args:
             path: Directory written by ``Snapshot.export()``.

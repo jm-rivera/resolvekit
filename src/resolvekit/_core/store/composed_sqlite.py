@@ -15,6 +15,7 @@ A cache-format version keeps older entries available for rollback.
 
 from __future__ import annotations
 
+import errno
 import hashlib
 import json
 import logging
@@ -535,13 +536,45 @@ def _compose_in_memory(
         raise
 
 
-def temporary_space_error(error: Exception, needed_bytes: int) -> OSError:
-    """Say how much space a failed write to the temporary directory needs."""
-    megabytes = max(1, math.ceil(needed_bytes / 1_000_000))
-    return OSError(
-        f"Opening this data needs about {megabytes} MB in a writable temporary"
-        f" directory. Set TMPDIR to one with that space: {error}"
-    )
+class TemporarySpaceError(OSError):
+    """The temporary directory is missing, read-only or full."""
+
+    def __init__(self, error: Exception, needed_bytes: int) -> None:
+        megabytes = max(1, math.ceil(needed_bytes / 1_000_000))
+        super().__init__(
+            f"Opening this data needs about {megabytes} MB in a writable temporary"
+            f" directory. Set TMPDIR to one with that space: {error}"
+        )
+        self.error = error
+
+
+_NO_ROOM = frozenset({errno.ENOSPC, errno.EDQUOT, errno.EROFS})
+_NO_ROOM_SQLITE = frozenset(
+    {
+        sqlite3.SQLITE_FULL,
+        sqlite3.SQLITE_CANTOPEN,
+        sqlite3.SQLITE_READONLY,
+        sqlite3.SQLITE_IOERR,
+    }
+)
+
+
+def is_write_failure(error: OSError | sqlite3.OperationalError) -> bool:
+    """Whether the directory written to is at fault, given that all input can be read."""
+    if isinstance(error, OSError):
+        return error.errno in _NO_ROOM
+    # The low byte is the primary code. An error of the sqlite3 module has none.
+    return getattr(error, "sqlite_errorcode", 0) & 0xFF in _NO_ROOM_SQLITE
+
+
+def _can_read(loaded_packs: list[LoadedDataPack]) -> bool:
+    try:
+        for pack in loaded_packs:
+            with pack.sqlite_snapshot.path.open("rb"):
+                pass
+    except OSError:
+        return False
+    return True
 
 
 def _compose_in_temporary_directory(
@@ -555,7 +588,7 @@ def _compose_in_temporary_directory(
     try:
         directory = Path(tempfile.mkdtemp(prefix=f"resolvekit-{domain}-")).absolute()
     except OSError as exc:
-        raise temporary_space_error(exc, needed) from exc
+        raise TemporarySpaceError(exc, needed) from exc
     try:
         db_path, _ = _build_composed_db(
             directory, domain=domain, loaded_packs=loaded_packs
@@ -563,7 +596,9 @@ def _compose_in_temporary_directory(
         return _open_temporary(db_path, loaded_packs, tuning=tuning)
     except (OSError, sqlite3.OperationalError) as exc:
         _discard(directory, None)
-        raise temporary_space_error(exc, needed) from exc
+        if not is_write_failure(exc) or not _can_read(loaded_packs):
+            raise
+        raise TemporarySpaceError(exc, needed) from exc
     except BaseException:
         _discard(directory, None)
         raise
@@ -678,7 +713,7 @@ def compose_base_module_store(
         ValueError: if ``loaded_packs`` is empty or repeats a module ID.
         ModuleConflictError: if two modules share an ``entity_id`` (only on
             a cache miss; a hit implies the build previously succeeded).
-        OSError: if neither the cache nor the temporary directory can hold a DB
+        TemporarySpaceError: if neither the cache nor the temporary directory can hold a DB
             that is too large for memory.
     """
     if not loaded_packs:
