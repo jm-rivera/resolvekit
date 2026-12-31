@@ -85,6 +85,7 @@ from resolvekit._core.util.name_words import (
     has_number_or_direction,
     other_word,
     replaced_part,
+    with_capital_letters,
 )
 from resolvekit._core.util.normalization import fold_for_match, match_text
 
@@ -1113,7 +1114,8 @@ class PipelineRunner:
         only be in a match by similarity or in a correction. A correction that puts a
         word in the place of another one is a weak one, which still competes.
         """
-        typed = query.normalized.normalized
+        normalized = query.normalized.normalized
+        typed = with_capital_letters(normalized, query.raw_text)
         inexact = [
             c for c in candidates if candidate_reported_tier(c) not in LITERAL_TIERS
         ]
@@ -1128,14 +1130,14 @@ class PipelineRunner:
             if candidate_reported_tier(c) is MatchTier.FUZZY
             and not is_spelling_correction(c)
         }
-        has_part = has_number_or_direction(typed)
+        has_part = has_number_or_direction(normalized)
         judged = [c.entity_id for c in inexact] if has_part else [*similar]
         if not judged:
             return found
         entities = self._require_store().bulk_get_entities(judged)
         for entity_id, entity in entities.items():
             names = (entity.canonical_name_norm, *(n.value_norm for n in entity.names))
-            if has_part and (part := replaced_part(typed, names)):
+            if has_part and (part := replaced_part(normalized, names)):
                 found[entity_id] = _REPLACED[part]
             elif entity_id in similar and all(
                 other_word(typed, name) for name in names
@@ -1181,7 +1183,7 @@ class PipelineRunner:
         )
         if result.is_resolved and candidate_reported_tier(leader) in LITERAL_TIERS:
             return result  # No caller can prefer a weaker match to it.
-        typed = query.normalized.normalized
+        typed = with_capital_letters(query.normalized.normalized, query.raw_text)
         weak = {c.entity_id for c in candidates if is_weak_correction(typed, c)}
         partial = self._partial_names(
             query, context, [c for c in candidates if c.entity_id not in weak]

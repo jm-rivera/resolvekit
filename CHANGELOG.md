@@ -163,6 +163,22 @@ An agreement, such as GATT or NAFTA, is still a `geo.region`. 30 lists of countr
 
 **Fixed.** `parse()` reads "Am. Samoa" and "Amer. Samoa" as American Samoa, and "Equat. Guinea" as Equatorial Guinea. It gave Samoa and Guinea. `resolve()` finds them too.
 
+**Changed behaviour.** An answer of your own capability with a code system that is not loaded fails its own text with `capability_failed`, and the hint names the code system and the module that has it. This holds for `match()` and `search()`, in `resolve()`, `bulk()`, `parse()` and evaluations. It used to raise `UnknownCodeSystemError` and stop the whole call. A code system that you pass yourself, as in `from_system="nope"`, still raises.
+
+**Changed behaviour.** An ordinary word, first name or place that is only part of the name of an organization gives no match. "first" gave First Abu Dhabi Bank, "Philip" gave Philip Morris International, "best" gave Best Buy and "write" gave the party Write In. The organization is still among the candidates, with the reason `partial_name`. The rule covers a list of words, which now also holds some that are used as short names, such as "Boston" and "Fidelity", and places, such as "Ningbo" and "Huntington". "Carrier", "Delta" and "Southwest" keep their answer. "Apple" and "Target" still match, because they are the whole name without the legal form, and so do names in your own records.
+
+**Fixed.** Names of countries with another language's word for "and" match again as spelling corrections: "Bosnia dan Herzegovina" and "Antigua ja Barbuda". The words are those of up to three letters that CLDR 49 has for languages in the Latin script. Longer ones, such as the Irish "agus", still give no match, and so do most names whose other words are spelt differently too.
+
+**Changed behaviour.** A one-letter word typed as a capital no longer stands for "and", in `resolve()`, `bulk()` and `snap()`. "Vitamin E Mineral Fund" gave a record of your own called Vitamin and Mineral Fund, and gives no match. "Trinidad e Tobago" still gives Trinidad and Tobago. "Y" is left out of the rule, because title case writes the Spanish "y" so. In a text that is all in capitals, only "A", "D" and "U" do not stand for "and". In a text that is all in lower case the letters cannot be told apart, so "vitamin e mineral fund" still matches.
+
+**Fixed.** `parse()` reads the name of a country directly before 语 or 語 as the name of a language, so "法国语", "中国语" and "英国英语" no longer give the country. Where 语 begins another word, the country still links, as in "泰国语言" (the languages of Thailand), "中国语境" (a Chinese context) and "美国语气" (the tone of the United States).
+
+**Fixed.** `parse()` no longer gives Guinea for "Guinea-Bis.". A name followed by a hyphen and an abbreviated word gives nothing if the longer name of another entity goes on with that word. "Bosnia-Herz." still gives Bosnia and Herzegovina, and "Kenya-Uganda." both countries.
+
+**Fixed.** The error for a recipe that needs several capability classes names all the missing ones. It used to name the first only.
+
+**Changed.** The [API reference](docs/reference/api.md) lists the fields of `Report` and `Row` from `resolvekit.evals`.
+
 **Changed behaviour.** FIPS 10-4 codes match a country only with `from_system="fips104"`. "WA" used to be Namibia, "BP" the Solomon Islands and "SW" Sweden, and 72 more two-letter texts gave a country in this way. "UK" still matches, as a name. "CE" matches only with `from_system="fips104"`. "KS" and "FG" were ambiguous and now give the owner of the code in another list, Kyrgyzstan and Afghanistan. `to="fips104"` does not change.
 
 **Changed.** `print()` of a result, a candidate or an `EntityRecord` gives a short text, as `repr()` of an `EntityRecord` now does. A result with its entity used to print about 7,000 characters. `model_dump()` still gives every field.

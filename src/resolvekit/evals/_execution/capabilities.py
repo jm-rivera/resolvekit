@@ -175,6 +175,7 @@ def ask_capabilities(
                 for method, ask in zip(methods, asks, strict=True)
             ],
             is_blocked=resolver._resolve_flow.is_blocked,
+            check_system=resolver._code_lookup.validate_system,
         )
 
     call = start([meter.ask for meter in meters])

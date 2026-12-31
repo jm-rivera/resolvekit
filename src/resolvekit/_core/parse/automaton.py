@@ -79,6 +79,22 @@ _POINT_STOP = re.compile(r"(?<=\b[NSEW])\.(?= )")
 # What stands between the names of two rows, or of two cells of a pasted table: any
 # white space but a single space.
 _ROW_GAP = re.compile(r"(?=[. ]*(?:[^\S \xa0]|\s\s))[.\s]*")
+# "-Bis." in "Guinea-Bis.".
+_CUT_LAST_PART = re.compile(r"(-\w+)\.")
+# The Chinese and Japanese word for language after a country, which then is part of the
+# name of a language: "中国语" and "英国英语". It can also begin another word, such as
+# "语言" (language), "语境" (context) and "语气" (tone). The words are those of jieba and
+# IPADIC that can follow a country. The inner lookaheads keep "日本語音声" (Japanese
+# audio) and "日本語出来る" (can speak Japanese) as languages. "语文" is a word only after
+# "国", because "意大利语文学" is literature in Italian.
+_LANGUAGE = re.compile(
+    r"(?:(?<=(\w)国)\1)?[语語](?!"
+    r"[言境气氣気锋鋒带帶りる]"
+    r"|音(?![声聲乐樂译譯])|[调調](?![查研整])|[录録錄](?![音像取])"
+    r"|出(?![来來版现現力身])|速(?!成)|声(?!明)|委(?![员員])|聊(?!天)"
+    r"|塞|重心|焉不|无伦|無倫|不惊人|不驚人|惊四|驚四"
+    r"|(?<=[国國]语)文(?![学法字献]))"
+)
 # An invisible hyphen inside a word.
 _SOFT_HYPHEN = "\u00ad"
 
@@ -212,6 +228,7 @@ def build_or_get_automaton(
     small_or_full: str,
     small_prefixes: frozenset[str] | None,
     data_version_summary: str,
+    language_types: frozenset[str] = frozenset(),
 ) -> PackAutomaton:
     """Return a cached ``PackAutomaton`` or build and cache a new one.
 
@@ -232,6 +249,7 @@ def build_or_get_automaton(
             ``None`` for the full build.
         data_version_summary: Opaque version string from the caller (e.g.
             ``Resolver._summary_data_version()``); keyed as-is.
+        language_types: Passed to :class:`PackAutomaton`.
 
     Returns:
         A built (and cached) :class:`PackAutomaton`.
@@ -247,6 +265,7 @@ def build_or_get_automaton(
         small_or_full,
         small_prefixes,
         profile_flags,
+        language_types,
     )
     cache = entries_for(_AUTOMATON_CACHE, store)
     cached = cache.get(key)
@@ -262,6 +281,7 @@ def build_or_get_automaton(
             profile=profile,
             pack_id=pack_id,
             small_prefixes=small_prefixes,
+            language_types=language_types,
         ),
     )
     if small_prefixes is not None:
@@ -357,6 +377,8 @@ class PackAutomaton:
         small_prefixes: When provided, only entity types starting with one
             of these prefixes are enumerated (SMALL tier).  ``None``
             enumerates all (full build).
+        language_types: Entity types whose name before the Chinese or Japanese word for
+            language is the name of a language.
     """
 
     def __init__(
@@ -366,6 +388,7 @@ class PackAutomaton:
         profile: NormalizationProfile,
         pack_id: str,
         small_prefixes: frozenset[str] | None,
+        language_types: frozenset[str] = frozenset(),
     ) -> None:
         self._profile = profile
         self._pack_id = pack_id
@@ -375,9 +398,14 @@ class PackAutomaton:
         self._ampersands: dict[str, int] = {}
         # Same normalization, but capitals still differ.
         self._cased_profile = profile.model_copy(update={"casefold": False})
-        self._build(store, small_prefixes)
+        self._build(store, small_prefixes, language_types)
 
-    def _build(self, store: EntityStore, small_prefixes: frozenset[str] | None) -> None:
+    def _build(
+        self,
+        store: EntityStore,
+        small_prefixes: frozenset[str] | None,
+        language_types: frozenset[str],
+    ) -> None:
         """Enumerate names and build the table of names and side-tables.
 
         No string of a row is kept. Many small objects take far more memory than
@@ -464,9 +492,23 @@ class PackAutomaton:
                 if not known >> size & 1:
                     known |= 1 << size
                     lengths_of[head] = shared.setdefault(known, known)
+                if "-" in value:
+                    hyphenated.append(len(row_owners) - 1)
                 yield value_norm
 
+        hyphenated = array("I")
         self._names = names = StringTable(read_names())
+        # The entities whose name before "语" is the name of a language.
+        self._have_languages = (
+            {
+                entity_id
+                for _, entity_id, *_ in store.iter_names(
+                    entity_type_prefixes=language_types, with_name_meta=True
+                )
+            }
+            if language_types
+            else set()
+        )
         # A stored name that is spelled in the same way keeps its own owners.
         self._joined = {
             name: stored for name, stored in self._joined.items() if name not in names
@@ -543,6 +585,16 @@ class PackAutomaton:
 
         names.extend(list(typed()))
 
+        # The rows of the names with a hyphen, and of the same names without their
+        # accents, sorted by name.
+        with_hyphen = set(hyphenated)
+        hyphenated.extend(
+            number
+            for number, row in enumerate(self._accented, self._first_unaccented)
+            if row in with_hyphen
+        )
+        self._hyphenated = array("I", sorted(hyphenated, key=names.__getitem__))
+
         # The length of the longest name. Bit n of a bit set stands for length n.
         self._longest = max(map(int.bit_length, self._lengths.values()), default=1) - 1
 
@@ -586,6 +638,14 @@ class PackAutomaton:
         """Return the names that the other spelling in *rows* stands for."""
         first = self._first_unaccented
         return tuple(self._names.at([self._accented[row - first] for row in rows]))
+
+    def _owner_rows(self, rows: list[int]) -> list[int]:
+        """Return the rows that have the owners of the name in *rows*."""
+        if rows[0] < self._first_unaccented:
+            return rows
+        return [
+            row for name in self._accented_names(rows) for row in self._names.find(name)
+        ]
 
     def _entity_ids(self, rows: list[int]) -> list[str]:
         owners = self._row_owners
@@ -663,15 +723,23 @@ class PackAutomaton:
                 continue
             surface = raw[start:end]
             if self._first_phrase <= rows[0] < self._first_unaccented:
-                # "泰国语" is the Thai language, and "泰国语言" the languages of Thailand.
-                if reads_as_phrase(surface) and not (
-                    surface[-1] in "\u8bed\u8a9e" and raw[end : end + 1] == "\u8a00"
-                ):
+                if reads_as_phrase(surface):
                     hits.append(_RawHit(start, end, surface, [], self._pack_id))
+                continue
+            owner_rows = self._owner_rows(rows)
+            if (language := _LANGUAGE.match(raw, end)) and (
+                self._have_languages.intersection(self._entity_ids(owner_rows))
+            ):
+                end = language.end()
+                hits.append(_RawHit(start, end, raw[start:end], [], self._pack_id))
+                continue
+            if cut_end := self._end_of_cut_name(straight, start, end, owner_rows):
+                hits.append(
+                    _RawHit(start, cut_end, raw[start:cut_end], [], self._pack_id)
+                )
                 continue
             stored_names: tuple[str, ...] = ()
             stands_for: tuple[tuple[str, str], ...] = ()
-            owner_rows = rows
             if (shortened := self._shortened.get(name)) is not None:
                 lookup_text, count = shortened
                 if source.count_abbreviations(start, end) < count:
@@ -708,9 +776,6 @@ class PackAutomaton:
                     straighten_punctuation(n) for n in stored_names
                 ]:
                     lookup_text = stored_names[0]
-                owner_rows = [
-                    row for stored in stored_names for row in self._names.find(stored)
-                ]
             if (
                 self._ampersands
                 and PUNCTUATION.search(surface)
@@ -743,6 +808,34 @@ class PackAutomaton:
         if overlapping:
             return hits
         return [hit for hit in leftmost_longest(hits) if not hit.is_phrase]
+
+    def _end_of_cut_name(
+        self, text: str, start: int, end: int, owner_rows: list[int]
+    ) -> int | None:
+        """Return where the name of another entity ends that is cut short after *end*.
+
+        "Guinea" in "Guinea-Bis." is part of "Guinea-Bissau", so the end is that of
+        "Guinea-Bis". None for "Bosnia-Herz.", because "Bosnia" and
+        "Bosnia-Herzegovina" have the same owner. None for "Kenya-Uganda." too, because
+        "Uganda" is a name.
+        """
+        cut = _CUT_LAST_PART.match(text, end)
+        if cut is None:
+            return None
+        key = self._key(text[start:end] + cut[1])
+        if key in self._names or self._key(cut[1][1:]) in self._names:
+            return None
+        rows = self._hyphenated
+        owners = set(self._entity_ids(owner_rows))
+        for at in range(bisect_left(rows, key, key=self._names.__getitem__), len(rows)):
+            name = self._names[rows[at]]
+            if not name.startswith(key):
+                return None
+            if name[len(key)].isalpha() and owners.isdisjoint(
+                self._entity_ids(self._owner_rows([rows[at]]))
+            ):
+                return cut.end(1)
+        return None
 
     def _matches_in(
         self, reading: Reading, raw: str, expired: Callable[[], bool]

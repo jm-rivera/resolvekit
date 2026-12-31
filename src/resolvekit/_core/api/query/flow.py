@@ -23,7 +23,6 @@ from resolvekit._core.catalogue.options import check_timeout
 from resolvekit._core.engine.interfaces import _TIMEOUT_RESULT, PipelineResult
 from resolvekit._core.engine.multi_runner import MultiPackRunner
 from resolvekit._core.engine.settle import settle_reranking
-from resolvekit._core.errors import UnknownCodeSystemError
 from resolvekit._core.errors_base import ResolverClosedError
 from resolvekit._core.explain.helpers import emit_pipeline_error
 from resolvekit._core.linking.exact_code import check_deadline
@@ -615,7 +614,7 @@ class ResolveFlow:
                 result = details.result
         except TimeoutError:
             result = _TIMEOUT_RESULT
-        except (ResolverClosedError, UnknownCodeSystemError):
+        except ResolverClosedError:
             raise
         except Exception as error:
             # A failing store is an error result here, as in the runner.

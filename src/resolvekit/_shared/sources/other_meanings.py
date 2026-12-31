@@ -44,6 +44,11 @@ def _load_texts() -> frozenset[str]:
     return listed_texts(data["texts"])
 
 
+def has_other_meaning(text: str) -> bool:
+    """Tell whether the shipped list has *text*, however it is written."""
+    return text_key(text) in _load_texts()
+
+
 def without_other_meanings(
     ctx: GenerationContext,
     evidence: list[CandidateEvidence],
@@ -58,7 +63,7 @@ def without_other_meanings(
     the rest, a text that is part of a name as typed stays, except for the entity types
     in *never*.
     """
-    if not evidence or text_key(ctx.text_norm) not in _load_texts():
+    if not evidence or not has_other_meaning(ctx.text_norm):
         return evidence
     types = ctx.store.entity_types_by_id({item.entity_id for item in evidence})
     kept = [

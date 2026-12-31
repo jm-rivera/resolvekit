@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import is_dataclass
 
 from pydantic import TypeAdapter, ValidationError
@@ -30,19 +30,35 @@ def restore_capabilities(
         by_name: What :func:`capability_classes` returns.
 
     Raises:
-        CapabilityBindingError: If a class is missing, or what a class builds differs
+        CapabilityBindingError: If classes are missing, or what a class builds differs
             from what was saved.
     """
+    if selection is None:
+        return None
+    if missing := [name for name in _saved_names(selection) if name not in by_name]:
+        names = ", ".join(map(repr, dict.fromkeys(missing)))
+        raise CapabilityBindingError(
+            f"No class is given for {names}. A spec keeps the settings of a capability, "
+            "and never its code. Pass each class in capability_types=[...]"
+        )
 
     def restore(declaration: Capability) -> Capability:
         if isinstance(declaration, ForDomain):
             scoped = [restore(inner) for inner in declaration.capabilities]
             return ForDomain(declaration.domain, scoped)
         if isinstance(declaration, SavedCapability):
-            return _restored(declaration, by_name)
+            return _restored(declaration, by_name[declaration.name])
         return declaration
 
-    return None if selection is None else tuple(map(restore, selection))
+    return tuple(map(restore, selection))
+
+
+def _saved_names(selection: Iterable[Capability]) -> Iterator[str]:
+    for declaration in selection:
+        if isinstance(declaration, ForDomain):
+            yield from _saved_names(declaration.capabilities)
+        elif isinstance(declaration, SavedCapability):
+            yield declaration.name
 
 
 def capability_classes(
@@ -72,16 +88,7 @@ def capability_classes(
     return by_name
 
 
-def _restored(
-    saved: SavedCapability, by_name: Mapping[str, type[Capability]]
-) -> Capability:
-    kind = by_name.get(saved.name)
-    if kind is None:
-        raise CapabilityBindingError(
-            f"No class is given for the capability {saved.name!r}. A spec keeps the "
-            "settings of a capability, and never its code. Pass the class in "
-            "capability_types=[...]"
-        )
+def _restored(saved: SavedCapability, kind: type[Capability]) -> Capability:
     if is_dataclass(kind):
         try:
             restored = TypeAdapter(kind).validate_python(saved.settings)

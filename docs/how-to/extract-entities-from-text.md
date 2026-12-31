@@ -207,7 +207,7 @@ An abbreviation with several meanings gives an ambiguous mention. A country goes
 
 ## Phrases that hold a country's name
 
-"New Jersey" does not count as Jersey, nor "Guinea pig" as Guinea. resolvekit ships a list of such phrases: states and provinces whose English name holds the name of another country, a few regions and animals, the East African Development Bank, which is not the African Development Bank, and Chinese and Japanese words such as "马里兰" (Maryland), which begins with the name of Mali, and "日本語" (the Japanese language). Hyphens count as spaces, as in "Port-of-Spain". If a loaded record has the phrase as its name, the phrase links to that record. "a new Mexico policy", with a small "n", still gives Mexico.
+"New Jersey" does not count as Jersey, nor "Guinea pig" as Guinea. resolvekit ships a list of such phrases: states and provinces whose English name holds the name of another country, a few regions and animals, the East African Development Bank, which is not the African Development Bank, and Chinese and Japanese words such as "马里兰" (Maryland), which begins with the name of Mali. The name of a country directly before 语 or 語 is a language, as in "日本語" (Japanese) and "英国英语" (British English). In "中国语言" (the languages of China), "中国语境" (a Chinese context) and "中国语气" (the tone of China), 语 begins another word, so the text gives China. Hyphens count as spaces, as in "Port-of-Spain". If a loaded record has the phrase as its name, the phrase links to that record. "a new Mexico policy", with a small "n", still gives Mexico.
 
 Other uses of a name still link: "Mexico City", "Gulf of Mexico" and "墨西哥湾" give Mexico, and "turkey" and "china" in lower case give the countries.
 

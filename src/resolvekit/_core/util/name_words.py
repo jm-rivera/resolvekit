@@ -6,7 +6,7 @@ import re
 import unicodedata
 from collections import Counter
 from collections.abc import Collection, Iterable, Mapping
-from functools import lru_cache
+from functools import lru_cache, partial
 from itertools import dropwhile, groupby, product
 from typing import Final, Literal
 
@@ -51,14 +51,52 @@ _FUNCTION_WORDS: Final = {
     "sv": "av for och",
 }
 _ALL_FUNCTION_WORDS: Final = frozenset(" ".join(_FUNCTION_WORDS.values()).split())
+_GROUP_WORDS: Final = frozenset(
+    {"companies", "countries", "group", "groupe", "holding", "holdings"}
+)
 _BEFORE_NAME: Final = _ALL_FUNCTION_WORDS | {"ab"}
-_COMMON_WORDS: Final = _ALL_FUNCTION_WORDS | {
-    *("companies", "countries", "group", "groupe", "holding", "holdings")
-}
+_COMMON_WORDS: Final = _ALL_FUNCTION_WORDS | _GROUP_WORDS
 _NEVER_IDENTIFY: Final = _COMMON_WORDS | _LEGAL_FORMS
 
-# "And" in the languages above, and in Italian, Portuguese and Slavic ones.
-_CONJUNCTIONS: Final = frozenset({"and", "e", "et", "i", "och", "und", "y"})
+# "And" in the languages above, and in Italian, Portuguese, Swahili and Slavic ones.
+_CONJUNCTIONS: Final = frozenset({"and", "e", "et", "i", "na", "och", "und", "y"})
+# "And" in other languages that use the Latin script, without accents, from the list
+# patterns of CLDR 49. Longer words, such as the Irish "agus", would do nothing, because
+# the search for corrections does not find a name with so many wrong letters. "Be"
+# (Prussian) and "we" (Turkmen) are left out, because they are English words that can
+# tell names apart.
+_FOREIGN_CONJUNCTIONS_BY_LANGUAGE: Final = {
+    "ak": "ne",
+    "az, tr": "ve",
+    "br": "ha",
+    "ceb": "ug",
+    "da, fo, is, nb, nn": "og",
+    "dsb, hsb, sk": "a",
+    "eo": "kaj",
+    "et, fi, se": "ja",
+    "eu": "eta",
+    "hu": "es",
+    "id, ms": "dan",
+    "jv": "lan",
+    "kab, rif": "d",
+    "kek": "ut",
+    "kgp": "kar",
+    "ku, mt, rm": "u",
+    "kxv": "ade",
+    "ln": "mpe",
+    "lt": "ir",
+    "lv": "un",
+    "ro": "si",
+    "so": "iyo",
+    "sq": "dhe",
+    "to": "mo",
+    "uz, vi": "va",
+    "yo": "ati",
+}
+_FOREIGN_CONJUNCTIONS: Final = frozenset(_FOREIGN_CONJUNCTIONS_BY_LANGUAGE.values())
+# The one-letter words that are labels in a text that is all in capitals: "VITAMIN D".
+# "E", "I" and "Y" are more often "and" there, as in "BOSNIA E HERZEGOVINA".
+_LABELS_IN_CAPITALS: Final = frozenset({"a", "d", "u"})
 _AND_SIGN: Final = re.compile(r"(?<=\s)&(?=\s)")
 # What each abbreviation can stand for in the name of a place or organization.
 ABBREVIATIONS: Final = {
@@ -326,6 +364,29 @@ def replaced_part(
     return None
 
 
+def with_capital_letters(normalized: str, raw: str) -> str:
+    """Return *normalized* with capitals for the one-letter words that are labels.
+
+    "vitamin D fund" for "Vitamin D Fund". :func:`other_word` and
+    :func:`as_written_in` do not read a capital letter as "and".
+    """
+    if raw == raw.upper():
+        labels = _LABELS_IN_CAPITALS
+    else:
+        labels = {word.casefold() for word in _WORD.findall(raw) if _is_capital(word)}
+        # str.title() writes the Spanish "and" as "Y".
+        labels.discard("y")
+    if not labels:
+        return normalized
+    return _WORD.sub(
+        lambda word: word[0].upper() if word[0] in labels else word[0], normalized
+    )
+
+
+def _is_capital(word: str) -> bool:
+    return len(word) == 1 and word.isupper()
+
+
 # Several checks of one correction ask about the same pairs.
 @lru_cache(maxsize=1024)
 def other_word(
@@ -340,27 +401,35 @@ def other_word(
     Each word of *name* counts once. A misspelt word is the same word, and so are two
     words written as one and the first letters of a word at the end of *text*. A
     single letter is misspelt only if it stands for a function word. "Y", "e" and "i"
-    stand for a longer "and" in *name*, and a first "s" for a first "saint". A known
+    stand for a longer "and" in *name*, and a first "s" for a first "saint". Between two
+    words, "and" in many other languages does too, as in "Bosnia dan Herzegovina". A known
     abbreviation is the same word, and so is the beginning of a word with a full stop, on
     either side: "Gen." and "General". With *may_cut*, the first three or more letters
     of a word in *name* are that word without a full stop too. Words that identify
     nothing do not count, and numbers are left to :func:`replaced_part`.
     """
+    labels = {word.casefold() for word in _WORD.findall(text) if _is_capital(word)}
     typed, stored = (
         _AND_SIGN.sub("and", without_accents(value)) for value in (text, name)
     )
     typed = _ELISION.sub("", typed)
     elided = {found[0][0] for found in _ELISION.finditer(stored)}
-    found = _other_word(typed, stored, elided, may_cut=may_cut)
+    find = partial(_other_word, labels=labels, elided=elided, may_cut=may_cut)
+    found = find(typed, stored)
     if found is None or not (_HYPHEN.search(typed) or _HYPHEN.search(stored)):
         return found
     # "Ko-operation" is one misspelt word.
     typed, stored = _HYPHEN.sub("", typed), _HYPHEN.sub("", stored)
-    return found if _other_word(typed, stored, elided, may_cut=may_cut) else None
+    return found if find(typed, stored) else None
 
 
 def _other_word(
-    text: str, name: str, elided: Collection[str], *, may_cut: bool
+    text: str,
+    name: str,
+    *,
+    labels: Collection[str],
+    elided: Collection[str],
+    may_cut: bool,
 ) -> Literal["added", "replaced"] | None:
     typed, stored = _spelled_words(text), _spelled_words(name)
     if "".join(typed) == "".join(stored):
@@ -384,7 +453,10 @@ def _other_word(
                 del rest[place], rest[place + 1]
     others = letters_or_numerals = 0
     for place, word in rest.items():
-        if word in _CONJUNCTIONS:
+        if word not in labels and (
+            word in _CONJUNCTIONS
+            or (word in _FOREIGN_CONJUNCTIONS and 0 < place < len(typed) - 1)
+        ):
             # "I" and "E" can both be labels, as in "Block I".
             conjunction = next(
                 (
@@ -443,14 +515,25 @@ def _other_word(
     return "added" if others > unused else "replaced"
 
 
-def as_abbreviated_in(text: str, name: str) -> str:
-    """Return *text* with the known abbreviations written as *name* has them.
+def as_written_in(text: str, name: str) -> str:
+    """Return *text* with the abbreviations and the "and" that *name* has.
 
-    "Saint Mary" is "St Mary" for the name "St Mary Hospital", and the reverse.
+    "Saint Mary" is "St Mary" for the name "St Mary Hospital", and the reverse. "Dan"
+    is "and" for "Bosnia and Herzegovina".
     """
     stored = _spelled_words(without_accents(name))
+    conjunction = next((word for word in stored if word in _CONJUNCTIONS), None)
+    conjunctions = _CONJUNCTIONS | _FOREIGN_CONJUNCTIONS
 
     def written(word: re.Match[str]) -> str:
+        if (
+            conjunction is not None
+            and not _is_capital(word[0])
+            and without_accents(word[0]) in conjunctions
+            and word.start() > 0
+            and _WORD.search(text, word.end())
+        ):
+            return conjunction
         return next(
             (other for other in stored if _is_known_short(word[0], other)), word[0]
         )
@@ -537,6 +620,18 @@ def has_every_word(text: str, name: str) -> bool:
     return bool(needed) and _held(_words(text), needed) == needed
 
 
+def is_whole_name(text: str, name: str) -> bool:
+    """Tell whether *text* is *name* but for its "The", legal form and "Group".
+
+    "Apple" is the whole name of Apple Inc., and "Write" is not that of "Write In".
+    """
+    typed, stored = (
+        [w for w in _words(value) if w != "the" and w not in _GROUP_WORDS]
+        for value in (text, _LEGAL_SUFFIX.sub("", name))
+    )
+    return typed == stored
+
+
 def starts_name(text: str, name: str) -> bool:
     """Tell whether *name* begins with the words of *text*, as "Samsung" does.
 
@@ -597,17 +692,19 @@ __all__ = [
     "SHORT_FORMS",
     "adds_legal_form",
     "are_initials",
-    "as_abbreviated_in",
+    "as_written_in",
     "ends_in_name",
     "has_every_word",
     "has_number_or_direction",
     "identifies_owner",
     "identifying_words",
     "in_other_numerals",
+    "is_whole_name",
     "legal_forms",
     "other_word",
     "replaced_part",
     "starts_name",
+    "with_capital_letters",
     "without_end_bracket",
     "without_legal_form",
 ]

@@ -48,7 +48,6 @@ from resolvekit._core.errors import (
     GroupCoverageError,
     ResolutionError,
     ResolverError,
-    UnknownCodeSystemError,
     UnknownOutputError,
     _capability_hint,
     _resolution_error,
@@ -533,8 +532,6 @@ def _resolve_rows(
         except (GroupCoverageError, ResolverClosedError):
             raise  # No row is at fault.
         except Exception as exc:
-            if ask_capabilities is not None and isinstance(exc, UnknownCodeSystemError):
-                raise  # The capability names a code system that no domain has.
             if (
                 resolving_fixed_country
                 # A parent that cannot be read is an error of the call.

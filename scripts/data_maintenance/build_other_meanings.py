@@ -2,7 +2,9 @@
 
 The file it writes, ``_shared/data/other_meanings.json``, holds texts that the bundled
 data would give another country, region or organization by a spelling correction, or
-another country or region as part of a name:
+another country or region as part of a name. Words, first names and places are also
+there if they are only part of the name of an organization, as "first" is of First Abu
+Dhabi Bank:
 
 - ``country_names``: the names of countries in the CLDR locales with moderate or modern
   coverage.
@@ -21,14 +23,18 @@ other text with its key: the countries that CLDR, GeoNames or ``geo.admin1`` giv
 a name, and the country of a language that CLDR calls so. It is left out when any of
 these texts is corrected to one of the meanings, or to an organization that has the name
 of one. So is every text in ``MISSPELT_NAMES`` whose expected answer is the one that it
-gets. The review also has the texts that keep their answer, such as nationalities, under
-``kept``.
+gets. The review also has the texts that keep their answer, such as nationalities and the
+short names of companies, under ``kept``.
 
 ``uv run python -m scripts.data_maintenance.build_other_meanings`` reads the pinned
 files and the snapshots, and writes the same bytes each time until the bundled names or
-the matching change. It prints the words that the review does not decide, and the
-accepted words that are also a name of what they get. Downloads go to the pooch cache of
-the user, or to ``--cache``.
+the matching change. It prints the words that the review does not decide, the other
+listed texts that are part of the name of an organization and that it does not decide,
+and the accepted words that are also a name of what they get. Downloads go to the pooch
+cache of the user, or to ``--cache``.
+
+If ``manifest.json`` does not match the packs, the script stops and writes nothing. The
+resolver then takes the bundled names for a user's own, which the list does not cover.
 
 GeoNames and Tatoeba change daily and keep no old versions. ``--refresh`` downloads them
 again and rewrites ``snapshots/other_meanings_sources.json.gz`` before the build.
@@ -74,6 +80,7 @@ from resolvekit.calibration.adapters._cldr_source import (
     download_cldr_zip,
     read_cldr_territories,
 )
+from scripts.release import sync_manifest
 
 _REPO_ROOT = Path(__file__).parents[2]
 _SNAPSHOTS = Path(__file__).parent / "snapshots"
@@ -186,11 +193,11 @@ def _corrected(
         for text, result in zip(texts, results, strict=True):
             if result.match_tier not in _INEXACT:
                 continue
-            answers = _answers(result)
-            # A company is found by the first word of its name.
+            # Only words and first names count as part of the name of an organization.
+            # parts_of_names() finds them.
             if modules == _ORG and not result.is_spelling_correction:
                 continue
-            if answers:
+            if answers := _answers(result):
                 found[text] = answers
     return found
 
@@ -210,6 +217,32 @@ def corrected(texts: Iterable[str], listed: frozenset[str]) -> Meanings:
             for text, entities in answers.items():
                 found[text] |= entities
     return found
+
+
+def parts_of_names(texts: Iterable[str]) -> Meanings:
+    """Return the organization that each text gives as part of its name.
+
+    "Apple" is left out, because it is Apple Inc. also when it is listed. So is a text
+    that is part of several names, because it gives none of them.
+    """
+
+    def answers(texts: list[str], listed: frozenset[str]) -> Meanings:
+        with (
+            patch.object(other_meanings, "_load_texts", lambda: listed),
+            Resolver.from_modules(module_ids=_ORG) as resolver,
+        ):
+            return {
+                text: {result.entity_id}
+                for text, result in zip(texts, resolver.bulk(texts), strict=True)
+                if result.entity_id is not None
+                and result.match_tier in _INEXACT
+                and not result.is_spelling_correction
+            }
+
+    long_enough = sorted(t for t in texts if sum(map(str.isalpha, t)) >= MIN_LETTERS)
+    found = answers(long_enough, frozenset())
+    kept = answers([*found], frozenset(map(text_key, found)))
+    return {text: entities for text, entities in found.items() if text not in kept}
 
 
 def first_level_areas(cache: Path | None, bundled: Bundled) -> Meanings:
@@ -423,22 +456,22 @@ def tatoeba_words(path: Path, min_sentences: int) -> list[str]:
     )
 
 
-def personal_names(cache: Path | None) -> set[str]:
+def personal_names(cache: Path | None) -> tuple[set[str], set[str]]:
     """Read the first names and the most common surnames of the census."""
     path = pooch.retrieve(CENSUS_URL, known_hash=_CENSUS_SHA256, path=cache)
-    names = set()
+    first_names, surnames = set(), set()
     with tarfile.open(path) as archive:
-        for kind, limit in (
-            ("male.first", None),
-            ("female.first", None),
-            ("all.last", MAX_SURNAMES),
+        for kind, names, limit in (
+            ("male.first", first_names, None),
+            ("female.first", first_names, None),
+            ("all.last", surnames, MAX_SURNAMES),
         ):
             stream = archive.extractfile(f"names-0.3.0/names/dist.{kind}")
             if stream is None:
                 raise ValueError(f"No list of {kind} names in {CENSUS_URL}")
             lines = stream.read().decode("ascii").splitlines()
             names |= {line.split()[0].capitalize() for line in lines[:limit]}
-    return names
+    return first_names, surnames
 
 
 def misspelt_names() -> Meanings:
@@ -525,11 +558,12 @@ def build(cache: Path | None) -> dict[str, Any]:
         languages = language_names(archive, locales, bundled)
     words = {word for found in snapshot["words"].values() for word in found}
     accepted = set(review["words"])
+    first_names, surnames = personal_names(cache)
     kinds: dict[str, set[str]] = {
         "country_names": set(countries),
         "places": set().union(*of_places),
         "words": words | accepted,
-        "personal_names": personal_names(cache),
+        "personal_names": first_names | surnames,
     }
 
     known: defaultdict[str, set[str]] = defaultdict(set)
@@ -552,6 +586,9 @@ def build(cache: Path | None) -> dict[str, Any]:
     for text, plain in without_apostrophe.items():
         if plain in answers:
             answers[text] = answers.get(text, set()) | answers[plain]
+    parts = parts_of_names(kinds["words"] | kinds["places"] | first_names)
+    for text, found in parts.items():
+        answers[text] = answers.get(text, set()) | found
     kept = set(map(text_key, review["kept"]))
     own_names = {
         text_key(text)
@@ -585,6 +622,15 @@ def build(cache: Path | None) -> dict[str, Any]:
     # list, so listing it changes nothing.
     shipped = [text for found in texts.values() for text in found.values()]
     remaining = corrected(shipped, frozenset(listed))
+    decided = kept | set(map(text_key, accepted))
+    if unreviewed := [
+        f"{text}: {', '.join(sorted(found))}"
+        for text, found in sorted(parts_of_names(shipped).items())
+        if text_key(text) not in decided
+    ]:
+        print(
+            "Parts of names that the review does not decide:", *unreviewed, sep="\n  "
+        )
     if remaining:
         print("Left out, because they keep their answer:", ", ".join(sorted(remaining)))
     return {
@@ -619,6 +665,17 @@ def build(cache: Path | None) -> dict[str, Any]:
     }
 
 
+def require_current_manifest() -> None:
+    """Stop unless the manifest lists the packs as they are on disk."""
+    current, _ = sync_manifest.build_manifest()
+    path = sync_manifest.MANIFEST_PATH
+    if not path.exists() or json.loads(path.read_text("utf-8")) != current:
+        raise SystemExit(
+            f"{path} does not match the packs, so nothing was written. Run "
+            "`uv run python -m scripts.release.sync_manifest`, then this script again."
+        )
+
+
 def main() -> None:
     """Write the list, after a new download of the snapshot if asked."""
     parser = argparse.ArgumentParser(description=__doc__)
@@ -627,6 +684,7 @@ def main() -> None:
         "--refresh", action="store_true", help="download GeoNames and Tatoeba again"
     )
     arguments = parser.parse_args()
+    require_current_manifest()
     if arguments.refresh:
         refresh(arguments.cache)
     payload = build(arguments.cache)

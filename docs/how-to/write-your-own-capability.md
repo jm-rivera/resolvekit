@@ -303,7 +303,7 @@ If the filters of the row exclude the entity that `match()` names, the answer do
 
 ## When a method fails
 
-An exception in `match()`, `search()` or `rerank()` fails that text. In a `_bulk` method it fails every text of the call. To fail one of them, return `Fail(reason)` for it. ResolveKit does not retry, and a failed text does not fall back to built-in matching:
+An exception in `match()`, `search()` or `rerank()` fails that text. In a `_bulk` method it fails every text of the call. To fail one of them, return `Fail(reason)` for it. An answer with a code system that is not loaded also fails its text, for example `Match(code=("iso2", "KE"))` in a resolver with your own records only. ResolveKit does not retry, and a failed text does not fall back to built-in matching:
 
 - `resolve()` returns a result with the status `error` and the reason `capability_failed`. It raises `ResolutionError` if you asked for an output such as `to="iso3"`, and so does `resolve_id()`. If your code raised an exception, it is the `__cause__` of the `ResolutionError`.
 - `bulk()` treats the rows as errors, and [`on_error=`](../reference/api.md#bulk) decides what happens next.

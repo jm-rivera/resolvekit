@@ -277,14 +277,17 @@ languages and the trade bloc in capitals.
 
 `build_other_meanings.py` writes `src/resolvekit/_shared/data/other_meanings.json`,
 the texts that `resolve()` does not correct to another entity. Run it again when the
-bundled names or the matching change, after `scripts.release.sync_manifest`. It takes a few minutes and prints the words that
-the review does not decide. Add each of them to the review and run it again. It reads
-two snapshots.
+bundled names or the matching change, after `scripts.release.sync_manifest`. It takes a
+few minutes and prints the words that the review does not decide, and every other listed
+text that would be part of the name of an organization. Add each of them to the review
+and run it again. It reads two snapshots.
 
 `other_meanings_sources.json.gz` has the names of the capitals and large cities in
 GeoNames (CC BY 4.0) and the common words of six languages in Tatoeba (CC BY 2.0 FR),
 with the download date and SHA-256 of each source. `--refresh` rewrites it.
 
-`other_meanings_review.json` decides the words that the bundled data corrects. `words`
-go on the list. `kept` texts keep their answer, such as nationalities, languages and
-"Columbia". A language model decided them on 30 December 2026 and no person has checked them yet.
+`other_meanings_review.json` decides the words that the bundled data corrects. It also
+decides every word, first name and place that is only part of the name of one
+organization. `words` go on the list. `kept` texts keep their answer, such as
+nationalities, languages, "Columbia", and short names of companies such as "Samsung"
+and "Delta". A language model decided them on 30 December 2026 and no person has checked them yet.

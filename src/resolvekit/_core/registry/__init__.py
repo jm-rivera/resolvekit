@@ -74,6 +74,9 @@ class ParsePolicy:
     # "Northern Irelnd" is a region, so its last word is not Ireland. An abbreviation
     # that stands for names of both kinds means the first: "S. Africa".
     spelling_rivals: frozenset[str] = frozenset()
+    # Entity types whose name before the Chinese or Japanese word for language is the
+    # name of a language: "中国语" is Chinese.
+    language_types: frozenset[str] = frozenset()
     # Entity types whose links are dropped from the output.
     excluded_types: frozenset[str] = frozenset()
     # The code systems whose codes are found where a text shows a code: "France (FR)".
