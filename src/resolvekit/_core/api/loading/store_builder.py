@@ -12,6 +12,7 @@ from resolvekit._core.store import (
     EntityStore,
     SQLiteEntityStore,
     compose_base_module_store,
+    open_pack_store,
 )
 from resolvekit._core.store.merging import (
     MergingCompositeStore,
@@ -49,13 +50,7 @@ class _DomainStores:
     def append_overlay(
         self, loaded: LoadedDataPack, sqlite_tuning: SQLiteTuning | None
     ) -> None:
-        loaded.assert_unchanged()
-        overlay = SQLiteEntityStore(
-            loaded.db_path,
-            shipped=loaded.is_shipped,
-            tuning=sqlite_tuning,
-            snapshot=loaded.sqlite_snapshot,
-        )
+        overlay = open_pack_store(loaded, sqlite_tuning)
         self.cleanup.callback(overlay.close)
         policy = OverlayPolicy(
             allow_new_entities=loaded.metadata.allow_new_entities,

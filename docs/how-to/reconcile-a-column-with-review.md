@@ -18,7 +18,7 @@ The column holds an exact name (`France`), a name shared by two countries (`Cong
 | 1 | Congo    | COG  |
 | 2 | Congo    | COG  |
 | 3 | Frnace   | FRA  |
-| 4 | Atlantis | None |
+| 4 | Atlantis | NaN  |
 | 5 | France   | FRA  |
 
 A reviewer chose the Republic of the Congo for `Congo`, accepted France for `Frnace`, and marked `Atlantis` as no entity.

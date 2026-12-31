@@ -25,6 +25,7 @@ from resolvekit._core.api.bulk.native import (
 )
 from resolvekit._core.util.dates import check_day_unit, coerce_as_of
 from resolvekit._core.util.lookup_input import coerce_lookup_input
+from resolvekit._core.util.pandas_text import text_dtype
 from resolvekit._core.util.row_notes import counted
 
 # Rows that an array operation reads at a time. The buffers of NumPy and pandas grow
@@ -147,6 +148,13 @@ class Column(NamedTuple):
             return found.gather(codes)
         import numpy as np
 
+        if self.batch.kind == "pandas" and item is str:
+            import pandas as pd
+
+            found = pd.array(table, dtype=text_dtype()).take(codes)
+            return pd.Series(
+                found, index=self.batch.index, name=self.batch.name, copy=False
+            )
         dtype = bool if item is bool else object
         entries = np.empty(len(table), dtype=dtype)
         entries[:] = table

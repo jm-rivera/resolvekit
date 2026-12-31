@@ -10,6 +10,7 @@ from typing import Any, Literal
 from resolvekit._core.model import EntityRecord
 from resolvekit._core.util.dates import check_day_unit
 from resolvekit._core.util.lookup_input import is_missing
+from resolvekit._core.util.pandas_text import text_dtype
 
 _InputKind = Literal["pandas", "polars", "numpy", "list", "tuple", "dict"]
 _BUILTIN_KINDS: tuple[tuple[type, _InputKind], ...] = (
@@ -274,17 +275,25 @@ def _validate_numpy_column(values: Any) -> None:
         )
 
 
-def _build_output(values: list[Any], batch: _BulkInput, *, kept: bool) -> Any:
+def _build_output(
+    values: list[Any], batch: _BulkInput, *, text: bool, kept: bool
+) -> Any:
     """Assemble the column of values that ``to=`` gives.
 
     Args:
         values: One value for each row.
         batch: The input.
+        text: Whether the output is text for every entity.
         kept: Whether a row has its input as the value.
     """
-    if batch.kind != "polars":
+    if batch.kind not in ("pandas", "polars"):
         return _build_native(values, batch)
     kinds = {*map(type, values)} - {type(None)}
+    if batch.kind == "pandas":
+        # A kept input can be anything.
+        return _build_native(
+            values, batch, item=str if text and kinds <= {str} else None
+        )
     if kinds <= {str}:
         return _build_native(values, batch, item=str)
     if not kept and len(kinds) == 1 and kinds != {EntityRecord}:
@@ -311,7 +320,7 @@ def _build_typed(values: list[Any], batch: _BulkInput, item: type) -> Any:
         return pl.Series(name=batch.name or "", values=values, dtype=dtype)
     import pandas as pd
 
-    dtype = {float: "float64", bool: "boolean"}.get(item, "object")
+    dtype = {float: "float64", bool: "boolean"}.get(item) or text_dtype()
     return pd.Series(values, index=batch.index, name=batch.name, dtype=dtype)
 
 
@@ -324,13 +333,13 @@ def _build_native(
         values: One value for each row.
         batch: The input.
         item: Type of every value, for a column with that dtype. A text column can
-            also hold None, so pandas and NumPy keep it as objects. None makes a
-            column of objects.
+            also hold None, so NumPy keeps it as objects. None makes a column of
+            objects.
     """
     if batch.kind == "pandas":
         import pandas as pd
 
-        dtype = bool if item is bool else object
+        dtype = text_dtype() if item is str else item or object
         return pd.Series(values, index=batch.index, name=batch.name, dtype=dtype)
     if batch.kind == "polars":
         import polars as pl

@@ -107,7 +107,7 @@ Olympic codes such as "GER" and "SUI" match without `from_system`. Two of them a
 ## Converting a whole column
 
 `rk.bulk()` takes a list, pandas Series, or polars Series and returns the same
-shape. Unresolved values come back as `None`.
+shape. Unresolved values come back as `None`, and as NaN or `pandas.NA` in pandas.
 
 ```python
 import pandas as pd
@@ -120,7 +120,7 @@ rk.bulk(country_names, to="iso3")
 # 2    CIV
 # 3    BRA
 # 4    KOR
-# dtype: object
+# dtype: str
 ```
 
 Converting a column of ISO 2-letter codes:
@@ -133,7 +133,7 @@ rk.bulk(iso2_codes, from_system="iso2", to="iso3")
 # 2    FRA
 # 3    JPN
 # 4    GBR
-# dtype: object
+# dtype: str
 ```
 
 ### Handling unresolved rows
@@ -144,16 +144,16 @@ them by cause. Use `fill_value` to write a string in these rows. Empty rows keep
 
 ```python
 rk.bulk(pd.Series(["Germany", "zzznotacountry", "France"]), to="iso3")
-# 0     DEU
-# 1    None
-# 2     FRA
-# dtype: object
+# 0    DEU
+# 1    NaN
+# 2    FRA
+# dtype: str
 
 rk.bulk(pd.Series(["Germany", "zzznotacountry", "France"]), to="iso3", fill_value="UNKNOWN")
 # 0        DEU
 # 1    UNKNOWN
 # 2        FRA
-# dtype: object
+# dtype: str
 ```
 
 ## Joining against Data Commons
@@ -325,7 +325,7 @@ iso3.bulk(names)
 # 0    ESP
 # 1    FRA
 # 2    DEU
-# dtype: object
+# dtype: str
 ```
 
 On a custom `Resolver`, use `resolver.to(...)` directly:

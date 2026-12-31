@@ -47,12 +47,12 @@ rk.resolve("Germany", to="iso3")
 **Clean a DataFrame column in one call:**
 
 ```
-0     USA
-1     BRA
-2     CIV
-3     KOR
-4    None
-dtype: object
+0    USA
+1    BRA
+2    CIV
+3    KOR
+4    NaN
+dtype: str
 ```
 
 ```python

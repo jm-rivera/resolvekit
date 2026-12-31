@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import pytest
 
+from resolvekit._core.util.pandas_text import text_dtype
+
 pd = pytest.importorskip("pandas")
 
 
@@ -73,7 +75,7 @@ def test_resolve_on_error_null_returns_none_rows():
 
     s = pd.Series(["France", True], dtype=object)
     result = s.resolvekit.resolve(to="iso3", on_error="null")
-    assert result.tolist() == ["FRA", None]
+    assert result.isna().tolist() == [False, True]
     with pytest.raises(UnknownCodeSystemError, match="bad_sys"):
         s.resolvekit.resolve(to="iso3", from_system="bad_sys", on_error="null")
 
@@ -102,7 +104,7 @@ def test_resolve_uses_the_resolver_that_is_passed():
     ) as offices:
         result = column.resolvekit.resolve("ref", resolver=offices)
         pd.testing.assert_series_equal(
-            result, pd.Series(["R1"], index=[7], name="country", dtype=object)
+            result, pd.Series(["R1"], index=[7], name="country", dtype=text_dtype())
         )
 
 
@@ -118,14 +120,10 @@ def test_resolve_uses_scoped_resolver():
         ) as continents,
         rk.override(continents),
     ):
-        assert series.resolvekit.resolve(to="name", on_no_match="null").tolist() == [
-            None
-        ]
+        assert series.resolvekit.resolve(to="name", on_no_match="null").isna().all()
         with rk.override(countries):
             assert series.resolvekit.resolve(to="name").tolist() == ["France"]
-        assert series.resolvekit.resolve(to="name", on_no_match="null").tolist() == [
-            None
-        ]
+        assert series.resolvekit.resolve(to="name", on_no_match="null").isna().all()
 
 
 def test_accessor_admits_the_whole_batch_before_close(monkeypatch):
@@ -177,9 +175,8 @@ def test_resolver_preference_yields_to_the_call(rule, expected):
         rk.override(resolver),
     ):
         accessor = pd.Series(["Twin"]).resolvekit
-        assert accessor.resolve(to="ref", **rule, on_ambiguous="null").tolist() == [
-            expected
-        ]
+        [found] = accessor.resolve(to="ref", **rule, on_ambiguous="null")
+        assert pd.isna(found) if expected is None else found == expected
 
 
 def test_the_terms_warning_points_at_the_callers_line():

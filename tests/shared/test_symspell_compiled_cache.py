@@ -86,7 +86,7 @@ class TestCompiledCacheLoad:
 
         # A text load fails the test.
         monkeypatch.setattr(
-            "resolvekit._shared.sources.symspell_base.SymSpellSource._load_dictionary_from_path",
+            "resolvekit._shared.sources.symspell_base.SymSpellSource._load_dictionary",
             lambda *args, **kwargs: (_ for _ in ()).throw(
                 AssertionError("text load was invoked; should have loaded from cache")
             ),
@@ -293,13 +293,13 @@ class TestCompiledCacheIdempotent:
         first_instance = source._sym_spell
 
         load_calls: list[int] = []
-        orig_load = source._load_dictionary_from_path
+        orig_load = source._load_dictionary
 
         def tracked_load(path):
             load_calls.append(1)
             return orig_load(path)
 
-        source._load_dictionary_from_path = tracked_load  # type: ignore[method-assign]
+        source._load_dictionary = tracked_load  # type: ignore[method-assign]
 
         source.warm()
 
@@ -329,7 +329,7 @@ def test_compiled_cache_uses_content_not_file_location_or_timestamps(
         def fail_if_text_loaded(*_args):
             raise AssertionError("identical bytes should reuse the existing cache")
 
-        patch.setattr(peer, "_load_dictionary_from_path", fail_if_text_loaded)
+        patch.setattr(peer, "_load_dictionary", fail_if_text_loaded)
         peer.warm()
 
     stamp = original.stat()
@@ -370,7 +370,7 @@ def test_verified_dictionary_ignores_cache_without_trusted_derivation(
     def fail_if_text_loaded(*_args):
         raise AssertionError("the attested cache should be reused")
 
-    monkeypatch.setattr(peer, "_load_dictionary_from_path", fail_if_text_loaded)
+    monkeypatch.setattr(peer, "_load_dictionary", fail_if_text_loaded)
     peer.warm()
     assert "france" in peer._sym_spell.words
 
@@ -402,7 +402,7 @@ source._observed_dicts[str(dictionary)] = ArtifactFile.observe(dictionary)
 def fail_if_text_loaded(*_args):
     raise AssertionError("fresh process unexpectedly rebuilt the dictionary")
 
-source._load_dictionary_from_path = fail_if_text_loaded
+source._load_dictionary = fail_if_text_loaded
 assert source.spelling_suggestions("frannce")[0].term == "france"
 """
     subprocess.run(
@@ -460,7 +460,7 @@ def test_verified_cache_mismatch_never_reaches_the_loader(
         path.write_bytes(cache.read_bytes())
 
     events = []
-    load_text, load_bytes = peer._load_dictionary_from_path, SymSpellIndex.load_bytes
+    load_text, load_bytes = peer._load_dictionary, SymSpellIndex.load_bytes
 
     def record_text(path, words):
         events.append("text")
@@ -470,7 +470,7 @@ def test_verified_cache_mismatch_never_reaches_the_loader(
         events.append("bytes")
         load_bytes(index, payload)
 
-    monkeypatch.setattr(peer, "_load_dictionary_from_path", record_text)
+    monkeypatch.setattr(peer, "_load_dictionary", record_text)
     monkeypatch.setattr(SymSpellIndex, "load_bytes", record_bytes)
     peer.warm()
     assert events[0] == "text"
@@ -493,7 +493,7 @@ def test_verified_dictionary_preserves_failed_lazy_build_evidence(
     def fail_build(*_args):
         raise ValueError("could not read dictionary")
 
-    monkeypatch.setattr(source, "_load_dictionary_from_path", fail_build)
+    monkeypatch.setattr(source, "_load_dictionary", fail_build)
     source.warm()
     file.assert_unchanged()
     with pytest.raises(ValueError, match="use could not be verified"):

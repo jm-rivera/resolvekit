@@ -82,12 +82,12 @@ panel
 
 ```
   country  year               income
-0   Kenya  1980                 None
+0   Kenya  1980                  NaN
 1   Kenya  2010           Low income
 2   Kenya  2020  Lower middle income
 ```
 
-A year on its own raises `ValueError`, because groups change during a year. A country that the publisher puts in no group gives None, and a warning counts these rows.
+A year on its own raises `ValueError`, because groups change during a year. A country that the publisher puts in no group gives a missing value, and a warning counts these rows.
 
 ### World Bank income groups by data year
 

@@ -201,7 +201,7 @@ When the query is a name of several candidates, `snap` chooses among them as `re
 
 ## Handling ambiguity in bulk
 
-`rk.bulk` defaults to `on_ambiguous="warn"`. Ambiguous rows become `None`, and one warning counts them and names a few:
+`rk.bulk` defaults to `on_ambiguous="warn"`. Ambiguous rows have no value, and one warning counts them and names a few:
 
 ```python
 import pandas as pd
@@ -211,10 +211,10 @@ countries = pd.Series(["United States", "Congo", "Germany"])
 iso3s = rk.bulk(countries, to="iso3")
 # ResolvekitWarning: to='iso3' gives no value for these:
 #   1 row ambiguous: 'Congo' (country/COD or country/COG).
-# 0     USA
-# 1    None
-# 2     DEU
-# dtype: object
+# 0    USA
+# 1    NaN
+# 2    DEU
+# dtype: str
 
 # Find the rows that need attention
 detail = rk.bulk(countries).unnest()
