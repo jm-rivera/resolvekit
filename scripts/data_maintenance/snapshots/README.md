@@ -57,7 +57,7 @@ that this one was merged into. 6,049 places have neither ID nor code. Theirs com
 the item with the same FIPS code (P774, P882) or NUTS code (P605), and for Prague,
 Innsbruck and Klagenfurt from the item of the city. Two records of
 one item and one name, such as `geoId/0613077` and `wikidataId/Q2050926` for
-Chilcoot-Vinton, are the same place. 3,036 of them have the count 0, so that the record
+Chilcoot-Vinton, are the same place. About 3,000 of them have the count 0, so that the record
 with the official code ranks above its double, or for merged items the record of the
 item that remains.
 
