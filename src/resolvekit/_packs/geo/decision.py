@@ -4,7 +4,7 @@ from typing import override
 
 from resolvekit._core.engine.decision import ThresholdDecisionPolicy
 from resolvekit._core.engine.name_lookup import corrects_chinese, names_with_parts
-from resolvekit._core.engine.tier_utils import is_literal_exact
+from resolvekit._core.engine.tier_utils import is_literal_exact, spelling_correction
 from resolvekit._core.explain import TraceSink
 from resolvekit._core.explain.helpers import emit_constraint_applied, emit_decision
 from resolvekit._core.model import (
@@ -24,6 +24,7 @@ from resolvekit._core.util.name_words import (
     identifies_each_time,
     identifies_owner,
 )
+from resolvekit._core.util.normalization import without_accents
 from resolvekit._packs._places import GROUP_TYPES
 from resolvekit._packs.geo.extractor import GEO_HIERARCHY_RANK
 from resolvekit._packs.geo.scoring import is_acronym_shaped
@@ -95,6 +96,9 @@ _CITY_RANK = GEO_HIERARCHY_RANK["geo.city"]
 # (gap about 0.004) stay AMBIGUOUS.
 CITY_ADMIN_MIN_GAP = 0.03
 
+# Prominence of a well-known place. About 700 cities and 700 provinces have it.
+_WELL_KNOWN = 0.2
+
 
 # Kinds of administrative area, without accents. People leave them out, as in
 # "Chernihiv" for Chernihiv Oblast. "City" and "island" are not here, because "Kansas"
@@ -115,6 +119,12 @@ _AREA_KINDS_BY_LANGUAGE = {
 }
 _AREA_KINDS = frozenset(" ".join(_AREA_KINDS_BY_LANGUAGE.values()).split())
 _WHOLE_NAME_TYPES = GROUP_TYPES | {"geo.country"}
+
+
+def _first_letter(text: str) -> str:
+    """Return the first letter or digit, in small letters and without its accent."""
+    plain = without_accents(text).casefold()
+    return next((char for char in plain if char.isalnum()), "")
 
 
 def _exact_code_hit(candidate: Candidate) -> bool:
@@ -279,6 +289,26 @@ class GeoDecisionPolicy(ThresholdDecisionPolicy):
                 for name in names
             ),
             is_shared=is_shared,
+        )
+
+    @override
+    def _doubts_correction(self, typed: str, candidate: Candidate) -> bool:
+        """Doubt a small place with two wrong letters, one of them the first.
+
+        No list has every town, and few people mistype the first letter. So
+        "Karlsfeld", which the data lack, is not corrected to Alsfeld. A well-known
+        place is more likely to be meant: "Kapetown" is Cape Town.
+        """
+        rank = _hierarchy_rank(candidate)
+        correction = spelling_correction(candidate)
+        if correction is None or rank is None or rank > _CITY_RANK:
+            return False
+        prominence = getattr(candidate.features, "candidate_prominence", None) or 0.0
+        if prominence >= _WELL_KNOWN:
+            return False
+        first = _first_letter(typed)
+        return correction.edits > 1 and all(
+            _first_letter(text) != first for text in correction.texts
         )
 
     def _ambiguous(self, ranked: list[Candidate], trace: TraceSink) -> ResolutionResult:

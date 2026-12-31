@@ -86,7 +86,7 @@ print(result.reasons)  # (<ReasonCode.BELOW_THRESHOLD: 'below_threshold'>,)
 
 The closest candidate is in `result.candidates`. A score of `None` on a `no_match` means that no candidate was scored. `result.candidates` can still hold spelling suggestions.
 
-A spelling correction of text that is too short is also a near miss. It keeps its score and its candidate, with the reason `weak_spelling_correction`:
+A spelling correction with too many wrong letters for the length of the text is also a near miss. It keeps its score and its candidate, with the reason `weak_spelling_correction`:
 
 ```python
 result = rk.resolve("Germnyy")        # two wrong letters in seven

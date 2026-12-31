@@ -8,6 +8,8 @@
 
 **Geography and groups** now include 86 World Bank high-income economies and 43 least developed countries after Lao PDR's graduation. Czechoslovakia, East Germany and Yugoslavia have dated regional and UN memberships. M49 searches ignore political links between countries to avoid counting overseas territories in two regions. The OECD DAC source lists, government names, geographic regions and data sources have been refreshed.
 
+**Fixed.** With provinces or cities loaded, a text is not corrected to a little-known place when two letters differ and one of them is the first. "Karlsfeld", which the data lack, gave Alsfeld. A missing town can still be read as another one with a name that is one letter away. `is_spelling_correction` is then true.
+
 **Fixed.** `resolve()` and `bulk()` find a stored name behind an asterisk, a dagger or a raised digit at its end when the text as typed has no exact match. With organizations loaded, "Egypt*", "Peru*", "Mexico*", "South Korea*" and "Indonesia*" were ambiguous between the country and an agency. A code does not count, so "KEN¹" and "CO²" still give no match. `Corrections` for the text as typed come first, and then those for the text without the marks. "Congo (the) *" gave DR Congo and is now ambiguous, as "Congo (the)" is.
 
 **Fixed.** `resolve()` no longer takes part of a longer name for the name of another record. "Middle East, North Africa, Afghanistan & Pakistan" gave the World Bank's group without high-income countries, and "East Asia and Pacific" gave the like. "European Molecular Biology Laboratory" gave its bioinformatics institute.

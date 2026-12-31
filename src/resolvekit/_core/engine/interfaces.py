@@ -745,6 +745,18 @@ class DecisionPolicy(ABC):
         """
         return True
 
+    def _doubts_correction(self, typed: str, candidate: Candidate) -> bool:
+        """Whether a spelling correction may hide a name that the data lack.
+
+        Args:
+            typed: The normalized query.
+            candidate: A scored candidate, which may rest on a correction or not.
+
+        Returns:
+            False by default. If true, the correction is refused as a weak one.
+        """
+        return False
+
     def _is_elsewhere(self, entity_id: str, context: ResolutionContext) -> bool:
         """Whether an entity belongs to another country than *context* names.
 

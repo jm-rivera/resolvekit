@@ -1283,7 +1283,12 @@ class PipelineRunner:
         if result.is_resolved and candidate_reported_tier(leader) in LITERAL_TIERS:
             return result  # No caller can prefer a weaker match to it.
         typed = with_capital_letters(query.normalized.normalized, query.raw_text)
-        weak = {c.entity_id for c in candidates if is_weak_correction(typed, c)}
+        weak = {
+            c.entity_id
+            for c in candidates
+            if is_weak_correction(typed, c)
+            or self._decision_policy._doubts_correction(typed, c)
+        }
         partial = self._partial_names(
             query, context, [c for c in candidates if c.entity_id not in weak]
         )
