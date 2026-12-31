@@ -174,7 +174,7 @@ def ask_capabilities(
                 replace(method, ask=ask)
                 for method, ask in zip(methods, asks, strict=True)
             ],
-            is_blocked=resolver._resolve_flow.is_blocked,
+            is_blocked=resolver._resolve_flow.names_nothing,
             check_system=resolver._code_lookup.validate_system,
         )
 

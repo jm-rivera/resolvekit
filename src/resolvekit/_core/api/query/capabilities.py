@@ -23,7 +23,7 @@ from contextlib import suppress
 from dataclasses import dataclass, replace
 from functools import cached_property, partial
 from itertools import batched, islice
-from typing import TYPE_CHECKING, Literal, NamedTuple, cast
+from typing import TYPE_CHECKING, Any, Literal, NamedTuple, cast
 
 from resolvekit._core.api.query.match_policy import MatchPolicy
 from resolvekit._core.api.query.rerank import Ranking, match_levels
@@ -331,8 +331,9 @@ class CapabilityCall:
 
     Args:
         methods: What to ask.
-        is_blocked: Whether a text is blocklisted. As for a code given with its system,
-            only the overriding methods are asked about it.
+        is_blocked: Whether a text is blocklisted and names no record of the caller. As
+            for a code given with its system, only the overriding methods are asked
+            about it.
         check_system: Raises for a code system that no loaded domain has.
     """
 
@@ -373,6 +374,7 @@ class CapabilityCall:
         *,
         exact: bool,
         deadline: float | None = None,
+        is_blocked: Callable[[str], bool] | None = None,
     ) -> Iterator[RowAnswers]:
         """Ask match() or search(), and yield the answers in order.
 
@@ -385,21 +387,31 @@ class CapabilityCall:
                 and is not asked if there are none.
             exact: Whether to ask match(). If not, search() is asked.
             deadline: Checked before each call. A running method is not stopped.
+            is_blocked: Replaces the function of the call, for mentions in a text.
 
         Raises:
             TimeoutError: If a call has to start after *deadline*.
         """
-        asked = self._ask("match" if exact else "search", questions, deadline)
+        asked = self._ask(
+            "match" if exact else "search",
+            questions,
+            deadline,
+            is_blocked or self._is_blocked,
+        )
         for answers in asked:
             yield replace(answers, exact=exact and answers.answered)
 
     def _ask(
-        self, kind: MethodName, questions: Sequence[Question], deadline: float | None
+        self,
+        kind: MethodName,
+        questions: Sequence[Question],
+        deadline: float | None,
+        is_blocked: Callable[[str], bool],
     ) -> Iterator[RowAnswers]:
         asked: Iterator[_Asked] = ((question, RowAnswers()) for question in questions)
         for method in self._methods:
             if method.kind == kind:
-                asked = self._add_answers(method, asked, deadline)
+                asked = self._add_answers(method, asked, deadline, is_blocked)
         for _, answers in asked:
             yield answers
 
@@ -457,7 +469,11 @@ class CapabilityCall:
         ]
 
     def _add_answers(
-        self, method: BoundMethod, questions: Iterator[_Asked], deadline: float | None
+        self,
+        method: BoundMethod,
+        questions: Iterator[_Asked],
+        deadline: float | None,
+        is_blocked: Callable[[str], bool],
     ) -> Iterator[_Asked]:
         """Add the answers of one method to the questions, a batch at a time."""
         replies = self._replies.setdefault((method.name, method.kind), {})
@@ -491,7 +507,7 @@ class CapabilityCall:
             domains = question.domains & method.declared.domains
             if method.overrides:
                 pass
-            elif self.asks_only_overriding(question):
+            elif question.from_system is not None or is_blocked(question.text):
                 domains = frozenset()
             else:
                 domains -= question.domains if known.overriding else known.overruled
@@ -570,7 +586,8 @@ class CapabilityStep:
         code_lookup: Looks up codes.
         query_preparer: Normalizes the names that capabilities return.
         prefer_group: The built-in preference for groups between tied names.
-        is_blocked: Whether a text is blocklisted.
+        is_blocked: Whether a text is blocklisted and names no record of the caller.
+        matching_options: Returns the options of the runner for a text in some domains.
         overrides: Whether a declared capability wins over stored names, the blocklist
             and codes. It is known without opening the capabilities.
     """
@@ -584,11 +601,13 @@ class CapabilityStep:
         query_preparer: QueryPreparer,
         prefer_group: Callable[[ResolutionResult], ResolutionResult],
         is_blocked: Callable[[str], bool],
+        matching_options: Callable[[str, frozenset[str] | None], dict[str, Any]],
         overrides: bool,
     ) -> None:
         self.overrides = overrides
         self._methods = methods
         self._is_blocked = is_blocked
+        self._matching_options = matching_options
         self._runner = runner
         self._code_lookup = code_lookup
         self._query_preparer = query_preparer
@@ -1052,7 +1071,7 @@ class CapabilityStep:
             context,
             deadline=deadline,
             trace_sink=trace_sink,
-            _is_blocked=self._is_blocked,
+            **self._matching_options(query.raw_text, domains),
         )
         details.result = self._prefer_group(details.result)
         return details

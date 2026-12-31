@@ -117,7 +117,7 @@ Numbers, legal forms such as "Ltd", and words such as "the" and "group" do not c
 | `id` | Column to use as the entity-ID seed; sequential ints if omitted. Give it if you save IDs, because a new or moved row changes the numbers | No |
 | `codes` | List of column names to expose as code systems, or a `{"system": "column"}` dict | No |
 | `aliases` | Column or list of columns holding extra resolvable aliases | No |
-| `attrs` | Columns to attach as attributes; `"rest"` keeps all unlisted columns (default drops them) | No |
+| `attrs` | Columns to attach as attributes; `"rest"` keeps all unlisted columns (default drops them). [Filter by them](refine-resolution-with-context.md#filter-by-attributes) with `context={"attributes": {column: value}}`, also for a column of countries | No |
 | `entity_type` | Column name to read the type from each row, or a literal string to stamp on every entity. Defaults to `domain`, also for a row with a blank cell in the column. A blank string raises `ValueError` | No |
 | `valid_from` | Column of the first day on which a record is valid. See [Records with dates](#records-with-dates) | No |
 | `valid_until` | Column of the first day on which a record is no longer valid | No |

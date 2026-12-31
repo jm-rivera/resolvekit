@@ -181,7 +181,7 @@ r.resolve("Gadget", to="sku")   # "xyz"
 | `resolver.variant(capabilities=...)` | Independently open the same catalogue with a replacement capability selection. |
 | `resolver.fingerprint()` | Verify and identify the effective catalogue and plan. A capability of your own needs a `version`. |
 | `resolver.snapshot()` | Retain verified data and options for independent opens or export. |
-| `Resolver.from_bundle(path, *, strict=False, capability_types=())` | Open an exported snapshot bundle. `strict=True` refuses a different runtime. `capability_types` supplies the classes of your own capabilities. |
+| `Resolver.from_bundle(path, *, strict=False, capability_types=())` | Open an exported snapshot bundle, which must stay in place for later calls of `fingerprint()`, `snapshot()`, `augment()` and `variant()`. `strict=True` refuses a different runtime. `capability_types` supplies the classes of your own capabilities. |
 
 See [Configure matching](../how-to/configure-matching.md) and [Deploy a verified resolver](../how-to/deploy-a-resolver.md).
 
@@ -208,7 +208,7 @@ The four data-loading constructors accept these keyword arguments. With `from_sp
 
 **Threshold** — `resolver.profile` shows the score from which each pack accepts a match. A `NO_MATCH` result caused by a score below the threshold still carries `result.score` equal to the top candidate's calibrated score. This lets you distinguish a near-miss (`score=0.66`) from a true no-candidate (`score=None`).
 
-**`sentinel_blocklist`** — Inputs like `"unknown"`, `"n/a"`, and `"null"` return `NO_MATCH` without running the pipeline. Only a [`Capability`](api.md#capability) with `overrides_stored` can answer for them. Extend the defaults:
+**`sentinel_blocklist`** — Inputs like `"unknown"`, `"n/a"`, and `"null"` return `NO_MATCH` without running the pipeline. Only a record of your own with one of the default texts as its name, or a [`Capability`](api.md#capability) with `overrides_stored`, can answer for them. Extend the defaults:
 
 ```python
 from resolvekit import SentinelBlocklist
@@ -372,14 +372,14 @@ Use this when a missing match should be treated as a pipeline error rather than 
 
 ### `bulk(values, *, to=None, domain=None, context=None, from_system=None, on_no_match="warn", on_ambiguous="warn", on_no_value="warn", on_error="raise", fill_value=None, min_tier=None, prefer_types=UNSET, timeout=None)`
 
-Resolves a collection of values. With `to=`, one `ResolvekitWarning` counts the rows without a value by cause, and names the texts that were read by correcting the spelling. In each policy, `"warn"` gives `None` and counts the row, and `"null"` gives `None` without counting it. Empty inputs, and texts that [`Corrections`](api.md#corrections) ignores, are never counted.
+Resolves a collection of values. With `to=`, one `ResolvekitWarning` counts the rows without a value by cause, and names the texts that were read by correcting the spelling. In each policy, `"warn"` gives `None` and counts the row, and `"null"` gives `None` without counting it. In a pandas column of text, `None` is NaN, or `pandas.NA` before pandas 3. Empty inputs, and texts that [`Corrections`](api.md#corrections) ignores, are never counted.
 
 **Parameters**
 
 - **`values`** — Input collection: `pd.Series`, `pl.Series`, `numpy.ndarray`, `list`, or `tuple`. Required.
 - **`to`** — Output of each row. `None` (default) returns a `BulkResult`. A scalar code or attribute name returns the native shape directly, and so does a list of names, which is a fallback chain.
 - **`domain`** — Optional domain filter.
-- **`context`** (`ResolutionContext | dict | None`) — Resolution hints, broadcast to every row. Dict shorthand keys: `country` (ISO alpha-2/alpha-3 or a country name), `entity_types`, `parent_ids`, `attributes`, `as_of`, `hints`. A dict value that is a `pd.Series`, `pl.Series` or NumPy array has one value for each row, by position. If it is a `pd.Series` with another index than the values, it raises `ValueError`. A list is one value for every row, and raises `ValueError` for a key that takes one value. Each distinct parent and entity type is checked once for a call. A parent name that several groups share raises `AmbiguousGroupError` in any row, whatever `on_error` is, and a parent or type that nothing loaded has gives a `ResolvekitWarning`. Unknown keys, and keys that none of the searched domains can apply, raise `UnknownContextKeyError`, whatever `on_error` is.
+- **`context`** (`ResolutionContext | dict | None`) — Resolution hints, broadcast to every row. Dict shorthand keys: `country` (ISO alpha-2/alpha-3 or a country name), `entity_types`, `parent_ids`, `attributes`, `as_of`, `hints`. A dict value that is a `pd.Series`, `pl.Series` or NumPy array has one value for each row, by position. If it is a `pd.Series` with another index than the values, it raises `ValueError`. A column can also be a value inside `attributes` or `hints`. A list is one value for every row, and raises `ValueError` for a key that takes one value. A blank text or a missing value in a column gives its row no value for that key. The context of a row whose own text is blank is not read. A text in a `country` column that names no country, or several, raises `ValueError` with the position of the first such row, or follows `on_error`. Each distinct parent and entity type is checked once for a call. A parent name that several groups share raises `AmbiguousGroupError` in any row, whatever `on_error` is, and a parent or type that nothing loaded has gives a `ResolvekitWarning`. Unknown keys, and keys that none of the searched domains can apply, raise `UnknownContextKeyError`, whatever `on_error` is.
 - **`from_system`** — Force code-system interpretation for all inputs.
 - **`on_no_match`** (`"warn" | "null" | "raise"`, default: `"warn"`) — A row without a match. `"raise"` raises `ResolutionError`.
 - **`on_ambiguous`** (`"warn" | "null" | "raise" | "best"`, default: `"warn"`) — A row that could mean several entities. `"raise"` raises `AmbiguousResolutionError`. `"best"` requires a ranked candidate and raises for an unranked exact-code tie. `BulkResult.source` retains the raw ambiguity for review.
@@ -389,7 +389,7 @@ Resolves a collection of values. With `to=`, one `ResolvekitWarning` counts the 
 - **`min_tier`**, **`prefer_types`** — Same as `resolve()`, applied to every row before `on_ambiguous`. A row below `min_tier` follows `on_no_match`.
 - **`timeout`** (`float | None`, default: `None`) — Soft time budget in seconds, shared by all rows. Must be positive if set. Rows not reached in time are errors with the reason `timeout` and follow `on_error`, so the default raises `ResolutionTimeoutError`. Rows finished in time, and repeats of them, are kept. Your own capabilities can be asked about all rows first, so if the budget ends during those calls no row is matched. `None` gives each row the resolver's `default_timeout`, if set.
 
-**Returns** — Native shape (e.g. `pd.Series`) when `to=` is given; `BulkResult` otherwise.
+**Returns** — Native shape (e.g. `pd.Series`) when `to=` is given; `BulkResult` otherwise. A pandas column of text has the [text dtype](api.md#bulk) of your pandas version, whatever its values.
 
 Identical inputs are deduplicated automatically — each unique value is resolved once.
 
@@ -398,7 +398,7 @@ Identical inputs are deduplicated automatically — each unique value is resolve
 ```python
 import pandas as pd
 
-# pd.Series(["DEU", "FRA", "NGA", None])
+# pd.Series(["DEU", "FRA", "NGA", nan])
 r.bulk(
     pd.Series(["Germany", "France", "Nigeria", "zzznotacountry"]),
     to="iso3",

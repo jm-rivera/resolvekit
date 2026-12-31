@@ -33,6 +33,7 @@ from resolvekit._core.store.interface import (
     EntityStore,
     SuggestEntity,
 )
+from resolvekit._core.store.memory_database import MemoryDatabase
 from resolvekit._core.store.name_index import WHOLE_NAME
 from resolvekit._core.store.sqlite_helpers import (
     escape_fts5_query,
@@ -425,20 +426,22 @@ class SQLiteEntityStore(EntityStore):
         *,
         shipped: bool = False,
         tuning: SQLiteTuning | None = None,
-        snapshot: SQLiteSnapshot | None = None,
+        snapshot: SQLiteSnapshot | MemoryDatabase | None = None,
     ) -> None:
         """Open the database at *db_path*.
 
         Args:
-            db_path: The database.
+            db_path: The database, or the file that a database in memory copies.
             shipped: Whether it holds rows of resolvekit's own modules. Without
                 this, every row is user data.
             tuning: Connection settings.
             snapshot: The file generation to read. The store then opens the file
-                read-only.
+                read-only. For a database in memory, the store reads no file, and
+                closes the database after its last reader.
         """
         self._db_path = Path(db_path)
-        if not self._db_path.exists():
+        in_memory = isinstance(snapshot, MemoryDatabase)
+        if not in_memory and not self._db_path.exists():
             raise FileNotFoundError(f"Database not found: {db_path}")
 
         self._tuning = tuning if tuning is not None else SQLiteTuning()
@@ -457,6 +460,8 @@ class SQLiteEntityStore(EntityStore):
         self._pool = SQLitePool(self._pool_size, self._create_connection)
         # Keep the cleanup independent of the store and its bound-method cache.
         weakref.finalize(self, self._pool.close)
+        if isinstance(snapshot, MemoryDatabase):
+            self.on_drained(snapshot.close)
         try:
             if snapshot is not None:
                 with self._connection() as conn:

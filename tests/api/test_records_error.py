@@ -209,27 +209,43 @@ def test_a_file_that_is_not_utf_8_is_named(
 
 
 @pytest.mark.parametrize(
-    ("text", "said"),
+    ("name", "text", "said"),
     [
         pytest.param(
+            "firms.csv",
             'label,city\nAster,Bonn\n"Birch,Lyon\nCedar,Kyiv\n',
             "line 3",
             id="open quote",
         ),
         pytest.param(
+            "firms.csv",
             'label,city\nAster,Bonn\n\n"Birch" Ltd,Lyon\n',
             "line 4",
             id="quote inside a value",
         ),
-        pytest.param("label,label\nAster,Birch\n", "label", id="repeated column"),
+        pytest.param(
+            "firms.csv", "label,label\nAster,Birch\n", "label", id="repeated column"
+        ),
+        pytest.param(
+            "firms.json",
+            '{"a": {"label": "Aster"}, "a": {"label": "Birch"}}',
+            "'a'",
+            id="repeated record",
+        ),
+        pytest.param(
+            "firms.jsonl",
+            '{"label": "Aster"}\n{"label": "Birch", "label": "Cedar"}\n',
+            "line 2.*'label'",
+            id="repeated field",
+        ),
     ],
 )
-def test_a_csv_file_that_can_be_misread_is_refused(
-    tmp_path: Path, text: str, said: str
+def test_a_file_that_can_be_misread_is_refused(
+    tmp_path: Path, name: str, text: str, said: str
 ) -> None:
-    path = tmp_path / "firms.csv"
+    path = tmp_path / name
     path.write_text(text)
-    with pytest.raises(ValueError, match=rf"firms\.csv.*{said}"):
+    with pytest.raises(ValueError, match=rf"{name}.*{said}"):
         Resolver.from_records(path, name="label", cache=False)
 
 

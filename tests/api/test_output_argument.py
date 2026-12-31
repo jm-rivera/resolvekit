@@ -125,6 +125,10 @@ def test_bulk_returns_results_or_values(r: Resolver) -> None:
     assert r.bulk(values=values, to="iso3") == ["FRA", "DEU"]
     with pytest.raises(UnknownOutputError):
         r.bulk(values=values, to="iso33")
+    # No output has a similar name, so the message lists them.
+    with pytest.raises(UnknownOutputError) as caught:
+        r.bulk(values=values, to="zzqxw")
+    assert "iso3" in str(caught.value)
 
 
 def test_snap_returns_the_entity_id_or_a_value(r: Resolver) -> None:

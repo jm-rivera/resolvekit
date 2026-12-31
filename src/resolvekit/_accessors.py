@@ -49,8 +49,10 @@ class SeriesAccessor:
     ) -> Any:
         """Resolve each row, as :meth:`Resolver.bulk` does for the column.
 
-        A row without a value gives ``None`` and is counted in one warning, where
-        :func:`resolvekit.resolve` raises an error for an ambiguous text.
+        A row without a value gives a missing value and is counted in one warning,
+        where :func:`resolvekit.resolve` raises an error for an ambiguous text. The
+        missing value is ``None`` in Polars. A pandas column of text has NaN, or
+        ``pandas.NA`` before pandas 3.
 
         Args:
             to: Output of each row, such as ``"iso3"``, ``"flag"`` or ``"name"``, or a

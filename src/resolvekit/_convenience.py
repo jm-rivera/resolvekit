@@ -48,7 +48,7 @@ if TYPE_CHECKING:
         _ResolveValue,
     )
     from resolvekit._core.model import EntityRecord, ResolutionContext
-    from resolvekit._core.model.bulk_result import BulkResult
+    from resolvekit._core.model.bulk_result import BulkColumn, BulkResult
     from resolvekit._core.model.result import SuggestionResult
     from resolvekit._core.parse.result import ParseResult
     from resolvekit._core.util.lookup_input import _LookupText
@@ -374,7 +374,7 @@ def resolve_id(
 
 @overload
 def bulk(
-    values: Any,
+    values: BulkColumn,
     *,
     to: None = None,
     domain: str | list[str] | None = None,
@@ -388,12 +388,12 @@ def bulk(
     min_tier: MinTier | None = None,
     prefer_types: TypePreference = UNSET,
     timeout: float | None = None,
-) -> BulkResult: ...
+) -> BulkResult[BulkColumn]: ...
 
 
 @overload
 def bulk(
-    values: Any,
+    values: BulkColumn,
     *,
     to: object,
     domain: str | list[str] | None = None,
@@ -407,7 +407,7 @@ def bulk(
     min_tier: MinTier | None = None,
     prefer_types: TypePreference = UNSET,
     timeout: float | None = None,
-) -> Any: ...
+) -> BulkColumn: ...
 
 
 @refuse_arguments(**REMOVED_BULK_ARGUMENTS)

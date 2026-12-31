@@ -290,8 +290,13 @@ def test_groups_of_a_publishers_own_line(geo, member, group_id):
 
 
 def test_a_line_code_that_is_also_a_country_code_is_ambiguous(geo):
-    with pytest.raises(AmbiguousResolutionError) as caught:
-        geo.groups(member="CHI")
+    assert any(group.publisher == "World Bank" for group in geo.groups(member="CHI"))
+    rows = [{"iso3": "CHL", "alias": "CHI"}]
+    with (
+        geo.augment(rows, link_on=["iso3"], add_aliases="alias") as own,
+        pytest.raises(AmbiguousResolutionError) as caught,
+    ):
+        own.groups(member="CHI")
     assert [one.entity_id for one in caught.value.candidates] == ["country/CHL", "CHI"]
     assert "'Channel Islands'" in (caught.value.hint or "")
 
