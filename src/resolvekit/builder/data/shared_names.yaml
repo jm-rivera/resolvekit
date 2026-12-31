@@ -120,9 +120,6 @@ names:
   Sub-Saharan Africa:
   - m49/202
   - undata-geo/G01100220  # MDG Region: Sub-Saharan Africa
-  Western Europe:
-  - m49/155
-  - undata-geo/G00130000  # Northern, Southern and Western Europe
   Антарктида:
   - country/ATA  # Antarctica
   - wikidataId/Q51  # Antarctica

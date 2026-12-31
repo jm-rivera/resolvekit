@@ -26,7 +26,9 @@ names:
     fr: ["Organisation du Traité de l'Atlantique Nord", OTAN]
   # Latin America and the Caribbean, Q72829598, so that its name is not read as part of
   # the name of ECLAC. As in the UN's M49 list, https://unstats.un.org/unsd/methodology/m49/.
+  # The World Bank writes its region without "the".
   m49/419:
+    en: [Latin America & Caribbean, Latin America and Caribbean]
     es: [América Latina y el Caribe]
     fr: [Amérique latine et Caraïbes, Amérique latine et les Caraïbes]
   EuropeanUnion:  # European Union, Q458

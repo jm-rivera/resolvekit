@@ -2608,7 +2608,7 @@ multilingual_overrides:
   # label in Data Commons (nameWithLanguage), and those with [MFA] are in the country
   # list of China's foreign ministry, https://www.mfa.gov.cn/web/gjhdq_676201/. The
   # others are short forms in general use. A language model wrote those of MKD, SCG, TKM, YUG
-  # and CSK, the Japanese name of MMR, and the Arabic names of LKA and STP. Nobody has
+  # and CSK, the Japanese names of ALA, MKD and MMR, and the Arabic names of LKA and STP. Nobody has
   # compared them with a source.
   SCG:
     ar: [صربيا والجبل الأسود, جمهورية يوغوسلافيا الاتحادية]
@@ -2621,6 +2621,11 @@ multilingual_overrides:
     ru: [Сербия и Черногория, Союзная Республика Югославия]
     sw: [Serbia na Montenegro]
     zh: [塞尔维亚和黑山, 塞爾維亞和黑山, 南斯拉夫联盟共和国, 南斯拉夫聯盟共和國]
+  ALA:
+    ja: [オーランド]
+  CZE:
+    # In the table of translations of the Czech foreign ministry, https://mzv.gov.cz/
+    ar: [تشيكيا]
   SUN:
     ar: [الاتحاد السوفيتي, الاتحاد السوفياتي]
     de: [Sowjetunion, UdSSR]
@@ -2699,6 +2704,7 @@ multilingual_overrides:
     ar: [سان تومي وبرينسيبي]
   MKD:
     ar: [مقدونيا]
+    ja: [マケドニア]
     ru: [Македония]
     sw: [Masedonia]
     zh: [马其顿]

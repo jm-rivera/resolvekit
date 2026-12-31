@@ -30,6 +30,7 @@ from resolvekit._core.util.name_words import (
     identifies_owner,
     identifying_words,
     is_whole_name,
+    names_only_the_owner,
     starts_name,
     without_end_bracket,
 )
@@ -105,7 +106,10 @@ class OrgDecisionPolicy(ThresholdDecisionPolicy):
 
         A company is known by the first words of its name. "Canon Ltd" may be Canon,
         but "World Bank Ltd" is not the World Bank. A bracket at the end of a name
-        holds an acronym or a remark, and may be left out.
+        holds an acronym or a remark, and may be left out. The name of a body that
+        follows its owner's may not, except in the caller's own data. The names of
+        national agencies have a description there: "Caixa Geral de Depósitos -
+        Portuguese Public Bank".
 
         A national agency needs a word that no agency of another donor country has, as
         in "Croatian Civil Aviation", or its whole name. "National Development Bank"
@@ -124,13 +128,16 @@ class OrgDecisionPolicy(ThresholdDecisionPolicy):
             for name in names
         ):
             return False
+        donor = agency_donor(entity.entity_id)
+        is_national = donor is not None and donor.isalpha()
         forms = [
             (form, stored[name])
             for name in names
+            if is_national
+            or not names_only_the_owner(text, name)
+            or entity.entity_id in store.lookup_user_name_exact(name)
             for form in (name, without_end_bracket(name))
         ]
-        donor = agency_donor(entity.entity_id)
-        is_national = donor is not None and donor.isalpha()
         in_own_country = is_national and context_names_donor(donor, context)
         if is_national and not in_own_country:
             words = identifying_words(text)
