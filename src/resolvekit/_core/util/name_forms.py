@@ -296,6 +296,8 @@ def _written_out(text: str) -> Iterator[tuple[str, ...]]:
     ]
     if not parts[0] and parts[1].casefold() == "s":
         choices[1] += _SAINT
+    if parts[-2] in ("Is", "IS"):
+        choices[-2] += (parts[-2],)  # A name can end in the word: "N. Tech IS".
     yield tuple(map("".join, product(*choices)))
     points = [at for at in range(1, len(parts), 2) if parts[at].casefold() in "nsew"]
     for at in points:
