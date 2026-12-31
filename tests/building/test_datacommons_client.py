@@ -284,6 +284,8 @@ def test_client_or_raise_uses_url_when_fully_qualified_base_is_given(
         "_load_datacommons_client_class",
         lambda: _CapturingClient,
     )
+    for key in ("DATACOMMONS_API_KEY", "DATA_COMMONS_API_KEY"):
+        monkeypatch.delenv(key, raising=False)
     runtime = DataCommons(dc_instance="https://datacommons.one.org")
 
     runtime.client_or_raise()
