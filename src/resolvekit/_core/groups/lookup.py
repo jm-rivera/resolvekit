@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import difflib
 import json
+import re
 from collections import Counter, defaultdict
 from collections.abc import Iterable, Iterator, Mapping
 from datetime import date
@@ -33,6 +34,14 @@ _SUGGESTIONS = 3
 # A longer name gives way to a shorter one in the call that opens a group.
 _LONG_NAME = 30
 
+_MEMBERS = (
+    "members|member states|member countries|member economies|countries|states|economies"
+)
+_MEMBERS_OF = re.compile(rf"^(?:the )?(?:{_MEMBERS}) (?:of|in) (?=\S)", re.IGNORECASE)
+_ARTICLE = re.compile(r"^the (?=\S)", re.IGNORECASE)
+_MEMBERS_AFTER = re.compile(rf"(?<=\S) (?:{_MEMBERS})$", re.IGNORECASE)
+_SPACED_INITIALS = re.compile(r"^([a-z]{1,2}) (?=\d+$)", re.IGNORECASE)
+
 _normalizer = TextNormalizer()
 
 
@@ -42,6 +51,22 @@ def name_key(text: str) -> str:
         return _normalizer.normalize(text)
     except NormalizationError:
         return ""
+
+
+def with_shorter_names(name: str) -> Iterator[str]:
+    """Yield the name, and then without "the" and words for members, longest first.
+
+    "the EU countries" gives itself, "EU countries", "the EU" and "EU", and "G 7" gives
+    "G7" too. The name as given can be that of a group, such as "Small states".
+    """
+    yield name
+    text = " ".join(name.split())
+    inner = _MEMBERS_OF.sub("", text)
+    plain = _ARTICLE.sub("", inner)
+    bare = _MEMBERS_AFTER.sub("", plain)
+    joined = _SPACED_INITIALS.sub(r"\1", bare)
+    forms = dict.fromkeys((inner, plain, _MEMBERS_AFTER.sub("", inner), bare, joined))
+    yield from (form for form in forms if form != text)
 
 
 def positions_by_name(
@@ -344,8 +369,15 @@ def _publishers(groups: Iterable[GroupDefinition]) -> tuple[str, ...]:
 def _nearest(name: str, groups: Iterable[GroupDefinition]) -> tuple[str, ...]:
     """Return the names of the groups closest to a name that none of them has."""
     names = {name_key(text): group.name for group in groups for text in group.all_names}
-    close = difflib.get_close_matches(name_key(name), names, n=_SUGGESTIONS)
-    return tuple(dict.fromkeys(names[text] for text in close))
+    ratios: dict[str, float] = {}
+    # The text as given counts too: "Smal states" is close to "Small states".
+    for form in with_shorter_names(name):
+        key = name_key(form)
+        for close in difflib.get_close_matches(key, names, n=_SUGGESTIONS):
+            ratio = difflib.SequenceMatcher(None, close, key).ratio()
+            ratios[close] = max(ratio, ratios.get(close, 0))
+    best = sorted(ratios, key=ratios.__getitem__, reverse=True)[:_SUGGESTIONS]
+    return tuple(dict.fromkeys(names[close] for close in best))
 
 
 @cache

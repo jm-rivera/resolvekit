@@ -335,7 +335,7 @@ Return one group, such as the EU or the UN's "Africa".
 
 | Name | Meaning |
 |---|---|
-| `name` | A name, abbreviation or entity ID, in any case. Spelling is not corrected. The entity ID of a region, such as the one that `resolve_id("Africa")` returns, opens the group of that region. |
+| `name` | A name, abbreviation or entity ID, in any case. "the" and words for members can stand around it, as in "the EU" and "members of ASEAN", and "G 7" is read as "G7". Spelling is not corrected. The entity ID of a region, such as the one that `resolve_id("Africa")` returns, opens the group of that region. |
 | `source` | A publisher (`"OECD"`), a published list (`"World Bank income groups"`) or a list ID. |
 | `as_of` | The date to read the members on, as a `date`, a `numpy.datetime64` or an ISO string. Default: today. A year, a month or a week raises `ValueError`, also as a `numpy.datetime64`. A group with fixed members ignores it with a `ResolvekitWarning`. |
 

@@ -10,6 +10,8 @@
 
 **Fixed.** `resolve()` and `bulk()` find a stored name behind an asterisk, a dagger or a raised digit at its end when the text as typed has no exact match. With organizations loaded, "Egypt*", "Peru*", "Mexico*", "South Korea*" and "Indonesia*" were ambiguous between the country and an agency. A code does not count, so "KEN¹" and "CO²" still give no match. `Corrections` for the text as typed come first, and then those for the text without the marks. "Congo (the) *" gave DR Congo and is now ambiguous, as "Congo (the)" is.
 
+**Fixed.** `group()`, `groups()` and `within()` ignore "the", words for members and a space in an abbreviation. "the EU", "ASEAN members", "members of ASEAN", "OECD countries" and "G 7" gave an error, while "NATO members" worked. The names that `GroupNotFoundError` suggests are now found with and without these words.
+
 **Fixed.** The context keys `country` and `parent_ids` both apply when a call has both. With `country="KE"` and the parent Western Europe, "France" matched, because one of the two was enough.
 
 **Fixed.** A `country` code that no loaded country has, such as "ZZ", matches no place. It switched the filter off, so "France" matched. The warning stays. "UK", "EL" and "UAE" now stand for the United Kingdom, Greece and the United Arab Emirates, and withdrawn codes such as "YU" for the country that had them.
