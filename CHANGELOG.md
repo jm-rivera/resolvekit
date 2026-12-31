@@ -8,6 +8,14 @@
 
 **Geography and groups** now include 86 World Bank high-income economies and 43 least developed countries after Lao PDR's graduation. Czechoslovakia, East Germany and Yugoslavia have dated regional and UN memberships. M49 searches ignore political links between countries to avoid counting overseas territories in two regions. The OECD DAC source lists, government names, geographic regions and data sources have been refreshed.
 
+**Fixed.** `parse()` finds a name that a hyphen breaks at the end of a line, as in text from a PDF. "Niger-" before a line with "ia" gave Niger, and gives Nigeria. "Guinea-" before "Bissau" gave Guinea, and gives Guinea-Bissau. The hyphen can be part of the name or added by the layout, and the longer stored name wins. `surface`, `start` and `end` describe the text as written. At least two letters have to stand on each side of the hyphen.
+
+**Fixed.** `parse()` finds a name whose stored form ends in an acronym in brackets when the text leaves the bracket out. "League of Arab States" and "Cooperation Council for the Arab States of the Gulf" gave the region Arab States, and "Arab Maghreb Union" gave nothing. The answer is the one that `resolve()` gives. The bracket has to hold the initials of the name or another name of the same entity.
+
+**Changed behaviour.** `parse()` links all codes in a row of at least three different codes with only spaces between them. "KEN TZA UGA RWA BDI" gave Uganda alone. A row that holds a code of two letters has to fill a line or a bracket, or follow a colon. In any other place its codes link as they did before. As in a list with commas, a code in a row of countries is read as a country: "CAF" in "UGA CAF RWA" gave the Development Bank of Latin America, and gives the Central African Republic. Words such as "CAN", "IT", "DE" and "NOR" do not count in a row and do not link in it, so "FR DE IT ES" gives nothing. Every code that does not link in a row of at least three different codes is in `dropped_spans`.
+
+**Fixed.** `parse()` no longer reads the letters of a currency sign as a name. "US$3 billion" and "$US 3 billion" gave the United States, though "A$" and "C$" gave nothing. "US $3 billion", with a space before the sign, still gives the country.
+
 **Added.** More names of countries as published tables write them: "Afghanistan, I.R. of", "Iran, I.R. of", "St. Vincent & Grens.", "Venezuela, Rep. Bolivariana de", "Occupied Palestinian Territories", "Territoires palestiniens occupés", "Territoire palestinien occupé", "Sahrawi Arab Democratic Republic", "Kosovo (UNSCR 1244)", "Kosovo (under UNSC res. 1244)" and "Kosovo (in accordance with UN Security Council resolution 1244 (1999))".
 
 **Added.** Kosovo has the ISO2 code `XK`, which ISO leaves to users. `to="iso2"` and `to="flag"` used to give no value for it. Puerto Rico has its FIPS 10-4 code `RQ`, with `from_system="fips104"`.

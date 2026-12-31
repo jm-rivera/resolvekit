@@ -296,6 +296,20 @@ _U_S_AND_NORTH_KOREA = {"U.S.": "USA", "N. Korea": "PRK", "S. Sudan": "SSD"}
         ("in Bang\u00adladesh", {"Bang\u00adladesh": "BGD"}),
         ("\uff2a\uff41\uff50\uff41\uff4e", {"\uff2a\uff41\uff50\uff41\uff4e": "JPN"}),
         ("Mali\u00adbu", {}),
+        # A hyphen at the end of a line is part of the name, or layout added it.
+        ("exports of Niger-\nia", {"Niger-\nia": "NGA"}),
+        ("in Niger\u00ad\r\n ia", {"Niger\u00ad\r\n ia": "NGA"}),
+        ("in Guinea-\nBissau", {"Guinea-\nBissau": "GNB"}),
+        ("in South-\nSudan", {"South-\nSudan": "SSD"}),
+        ("the Domini-\ncan Republic", {"the Domini-\ncan Republic": "DOM"}),
+        ("the Kenya-\nUganda line", {"Kenya": "KEN", "Uganda": "UGA"}),
+        ("in Mali\u2014\nthe country", _MALI),
+        ("grade A-\nU.S. exports", {"U.S.": "USA"}),
+        # The letters of a currency sign name no country.
+        ("$US.example.org/Kenya", {}),
+        ("TZ US$ 40", {"TZ": "TZA"}),
+        ("Mali got US$3 billion, U.S.$ 5 or $US 5", _MALI),
+        ("the US, $3bn", {"the US": "USA"}),
         ("high income families", {}),
         ("That is how it is.", {}),
         ("日本語とフランス語、越南语、大日本印刷", {}),
@@ -311,6 +325,29 @@ def test_the_longer_form_of_a_name_wins(
     }
     assert all(text[m.start : m.end] == m.surface for m in result)
     assert not any(m.is_spelling_correction for m in result)
+
+
+@pytest.mark.parametrize(
+    ("name", "entity_id"),
+    [
+        ("League of Arab States", "undata-geo/G00500050"),
+        ("Cooperation Council for the Arab States of the Gulf", "undata-geo/G00500180"),
+        ("Common Market for Eastern and Southern Africa", "undata-geo/G00500159"),
+        ("Arab Maghreb Union", "undata-geo/G00500060"),
+    ],
+)
+def test_a_name_is_found_without_the_acronym_it_is_stored_with(
+    bundled: Resolver, name: str, entity_id: str
+) -> None:
+    found = [(m.surface, m.entity_id) for m in bundled.parse(f"The {name} met.")]
+    assert found == [(name, entity_id)]
+
+
+def test_only_an_acronym_can_be_left_out_of_a_name() -> None:
+    rows = [{"name": "Lake Clinic (OH)"}, {"name": "River Health Trust (RHT)"}]
+    with Resolver.from_records(rows, name="name", warm=False, cache=False) as own:
+        found = own.parse("Lake Clinic and River Health Trust")
+        assert [m.surface for m in found] == ["River Health Trust"]
 
 
 def test_only_a_country_before_the_word_for_language_is_a_language() -> None:

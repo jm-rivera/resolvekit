@@ -6,6 +6,8 @@
 - beside a name of the same entity, with a bracket or another mark between them
 - in a list of at least three codes. If any of them has two letters, the list has to
   fill a line, a bracket, or what follows a colon. "HR, IT and PR" are departments too.
+- in a row of at least three codes with only white space between them, in the same
+  places. An ordinary word in capitals does not count, so "US AND EU" is no row.
 
 A pack also says which short names of its entities are codes. Apart from these places,
 they link only in a text without words, or alone in a cell of a table with tabs or
@@ -18,7 +20,7 @@ import re
 from typing import TYPE_CHECKING, NamedTuple
 
 from resolvekit._core.model.query import ResolutionContext
-from resolvekit._core.parse.addresses import outside_addresses
+from resolvekit._core.parse.addresses import outside_addresses, without_currency
 from resolvekit._core.parse.automaton import _RawHit
 from resolvekit._core.parse.denylist import is_word_in_capitals
 from resolvekit._core.parse.readings import without_unseen
@@ -34,6 +36,9 @@ if TYPE_CHECKING:
 _CODE = re.compile(r"(?<![\w&.-])(?<!\w')[A-Z]{2,3}(?![\w&-])(?!'\w)")
 _MOST_LETTERS = 3
 _SHORTEST_LIST = 3
+# Codes that are English words too, in "NEITHER USA NOR CHN". A list with commas has
+# no such words.
+_ROW_WORDS = frozenset({"ARE", "NOR"})
 # How far from a code to look for what is beside it, and the longest HTML tag.
 _REACH = 40
 _LONGEST_TAG = 60
@@ -191,8 +196,9 @@ def read_codes(
         )
     tokens = outside_addresses(found, addresses)
     beside = _beside_names(plain, tokens, hits)
-    shown = _in_lists(plain.text, tokens, codes) | beside
-    words_left = sum(map(str.isalpha, plain.text)) - sum(
+    rows = _in_rows(raw, plain.text, tokens, codes)
+    shown = rows | _in_lists(plain.text, tokens, codes) | beside
+    words_left = sum(map(str.isalpha, without_currency(plain.text))) - sum(
         token.last - token.first for token in tokens
     )
     alone = {
@@ -211,10 +217,11 @@ def read_codes(
                 token.start,
                 token.end,
                 surface,
-                [*entity_ids],
+                [*(entity_ids or token.entity_ids)],
                 codes.pack_id,
                 code_shaped=True,
                 word_in_capitals=is_word_in_capitals(raw, token.start, token.end),
+                is_word=not entity_ids,
                 lookup_text=None if surface == code else code,
             )
         )
@@ -312,32 +319,84 @@ def _in_lists(
             lists[-1].append(token)
         else:
             lists.append([token])
-    shown = {}
+    shown: dict[tuple[int, int], tuple[str, ...]] = {}
     for listed in lists:
         if len({token.text for token in listed}) < _SHORTEST_LIST or not all(
             token.entity_ids for token in listed
         ):
             continue
-        if any(len(token.text) == 2 for token in listed) and not (
-            _LIST_START.search(_before(text, listed[0].first))
-            and _LIST_END.match(_after(text, listed[-1].last))
-        ):
-            continue
-        if _has_quantities(text, listed):
-            continue
-        # A stored name comes first, unless every entry is a country: "AU" is Australia
-        # in "AU, NZ, UK", and the African Union in "AU, EU, UN".
-        only_codes = all(
-            token.owners or codes.have_code(token.entity_ids) for token in listed
-        )
-        for token in listed:
-            if token.hit is None or (only_codes and token.owners):
-                # The caller's own records come before the codes.
-                if token.hit is None or not codes.is_added(token.text):
-                    shown[token[:2]] = token.owners
-            else:
-                shown[token[:2]] = tuple(token.hit.entity_ids)
+        if _is_in_place(text, listed) and not _has_quantities(text, listed):
+            shown |= _meanings(listed, codes)
     return shown
+
+
+def _in_rows(
+    raw: str, text: str, tokens: list[_Token], codes: PackCodes
+) -> dict[tuple[int, int], tuple[str, ...]]:
+    """Return the codes that are in a row, with their entities.
+
+    In a row that is not in the place of a list, or that has too many ordinary words, the
+    stored names are read as in a sentence. The other codes have no entities here, and
+    do not link.
+    """
+    rows: list[list[_Token]] = [[]]
+    for token in tokens:
+        if rows[-1] and not text[rows[-1][-1].last : token.first].isspace():
+            rows.append([])
+        if token.entity_ids:
+            rows[-1].append(token)
+        else:
+            rows.append([])
+    found: dict[tuple[int, int], tuple[str, ...]] = {}
+    for row in rows:
+        if len({token.text for token in row}) < _SHORTEST_LIST:
+            continue
+        no_words = {
+            token.text
+            for token in row
+            if token.text not in _ROW_WORDS
+            and not is_word_in_capitals(raw, token.start, token.end)
+        }
+        if len(no_words) >= _SHORTEST_LIST and _is_in_place(text, row):
+            found |= _meanings(row, codes)
+            found |= {
+                token[:2]: ()
+                for token in row
+                if token.text in _ROW_WORDS and token.hit is None
+            }
+        else:
+            found |= {token[:2]: () for token in row if token.hit is None}
+    return found
+
+
+def _is_in_place(text: str, listed: list[_Token]) -> bool:
+    """Whether the text can have these codes where it has them."""
+    return all(len(token.text) > 2 for token in listed) or bool(
+        _LIST_START.search(_before(text, listed[0].first))
+        and _LIST_END.match(_after(text, listed[-1].last))
+    )
+
+
+def _meanings(
+    listed: list[_Token], codes: PackCodes
+) -> dict[tuple[int, int], tuple[str, ...]]:
+    """Return the entities that the codes of one list stand for.
+
+    A stored name comes first, unless every entry is a country: "AU" is Australia in
+    "AU, NZ, UK", and the African Union in "AU, EU, UN".
+    """
+    only_codes = all(
+        token.owners or codes.have_code(token.entity_ids) for token in listed
+    )
+    meanings = {}
+    for token in listed:
+        if token.hit is None or (only_codes and token.owners):
+            # The caller's own records come before the codes.
+            if token.hit is None or not codes.is_added(token.text):
+                meanings[token[:2]] = token.owners
+        else:
+            meanings[token[:2]] = tuple(token.hit.entity_ids)
+    return meanings
 
 
 def _has_quantities(text: str, listed: list[_Token]) -> bool:
