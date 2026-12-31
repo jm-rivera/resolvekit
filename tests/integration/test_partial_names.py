@@ -98,6 +98,7 @@ def test_table_labels_do_not_resolve(resolvers: dict[str, Resolver]) -> None:
         ("geo", "Sudan, South Sudan", "country/SSD"),
         ("geo", "Guinea; Equatorial Guinea", "country/GNQ"),
         ("geo", "DR Congo; Congo", "country/COD"),
+        ("geo", "Congo, Rep.; Congo, Dem. Rep.", "country/COD"),
         (
             "geo",
             "Republic of the Congo: Democratic Republic of the Congo",
@@ -171,6 +172,7 @@ def test_a_partial_name_is_listed_and_does_not_match(
         # The text gives one owner twice.
         ("geo", "Luxembourg, Luxembourg, Luxembourg", "country/LUX"),
         ("geo", "Gambia, The Gambia", "country/GMB"),
+        ("geo", "Sudán del Sur, Sudán del Sur", "country/SSD"),
         ("geo", "Germany, Federal Republic of Germany", "country/DEU"),
         ("org", "Samsung Electronics (Samsung)", "figi/BBG001S6K037"),
         # The missing "sur" is the French "on".

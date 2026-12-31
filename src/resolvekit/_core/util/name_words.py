@@ -190,6 +190,8 @@ _DIRECTIONS: Final = {
 _POINT_LETTERS: Final = {point[0]: point for point in _DIRECTION_WORDS}
 _POINT_LETTER: Final = re.compile(r"(?<![\w.'\u2019])[nsewNSEW](?=\s+[^\W\d_]{2})")
 
+_AROUND_NAME: Final = " ,;:/|()[]-\N{EN DASH}\N{EM DASH}"
+
 # Fewest letters of a word cut short, and fewest identifying words in part of a name.
 _CUT_WORD_LETTERS: Final = 3
 _PART_OF_NAME_WORDS: Final = 3
@@ -303,27 +305,16 @@ def identifies_each_time(
         return True
     if len({*_words(text)}) == len(_words(text)):
         return False
-    words = [word for word in map(_without_punctuation, text.split()) if word]
+    words = text.split()
     ends = {0}  # The places up to which the words are such texts.
     for end in range(1, len(words) + 1):
         for start in ends:
-            part = words[start:end]
-            name = " ".join(_without_function_words(part))
-            if name and identifies(" ".join(part)) and not is_shared(name):
+            part = " ".join(words[start:end]).strip(_AROUND_NAME)
+            name = " ".join(dropwhile(_ALL_FUNCTION_WORDS.__contains__, part.split()))
+            if name and identifies(part) and not is_shared(name):
                 ends.add(end)
                 break
     return len(words) in ends
-
-
-def _without_punctuation(word: str) -> str:
-    return word.strip(" ,;:/|()[]-\N{EN DASH}\N{EM DASH}")
-
-
-def _without_function_words(words: list[str]) -> list[str]:
-    """Return *words* without the function words at the start and end."""
-    is_function_word = _ALL_FUNCTION_WORDS.__contains__
-    kept = list(dropwhile(is_function_word, words))
-    return [*dropwhile(is_function_word, reversed(kept))][::-1]
 
 
 def _are_neighbours(held: set[str], stored: list[str]) -> bool:
