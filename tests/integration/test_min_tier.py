@@ -530,7 +530,12 @@ def test_bulk_shapes_and_repeated_values(resolver, values):
             on_ambiguous=policy,
             on_no_match="null",
         )
-        assert list(out) == ["FRA", None, None, None]
+        assert [None if pd.isna(code) else code for code in out] == [
+            "FRA",
+            None,
+            None,
+            None,
+        ]
 
 
 def test_bulk_results_report_the_abstention(resolver):
@@ -577,12 +582,11 @@ def test_module_functions_and_accessors(resolver):
             values=[TYPO], to="iso3", min_tier="exact", on_no_match="null"
         ) == [None]
         column = pd.Series(["France", TYPO])
-        assert column.resolvekit.resolve(
+        codes = column.resolvekit.resolve(
             to="iso3", min_tier="exact", on_no_match="null"
-        ).tolist() == [
-            "FRA",
-            None,
-        ]
+        )
+        assert codes[0] == "FRA"
+        assert codes.isna().tolist() == [False, True]
         frame = pl.DataFrame({"c": ["France", TYPO]})
         out = frame.select(
             pl.col("c").resolvekit.resolve(

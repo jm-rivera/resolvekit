@@ -111,6 +111,28 @@ def test_resolve_checks_attributes_and_context_keys_against_the_loaded_data():
                 resolve(to="fleet", context=context)
 
 
+def test_an_expression_can_filter_on_an_attribute_of_each_row():
+    import resolvekit as rk
+    import resolvekit.polars
+
+    rows = [
+        {"id": "f", "name": "Enrolment", "sex": "Female"},
+        {"id": "m", "name": "Enrolment", "sex": "Male"},
+    ]
+    frame = pl.DataFrame({"q": ["Enrolment"] * 2, "sex": ["Male", "Female"]})
+    with rk.Resolver.from_records(
+        rows, name="name", id="id", attrs=["sex"], cache=False, warm=False
+    ) as own:
+        found = frame.select(
+            pl.col("q").resolvekit.resolve(
+                to="sex",
+                resolver=own,
+                context={"attributes": {"sex": pl.col("sex")}},
+            )
+        )
+    assert found["q"].to_list() == ["Male", "Female"]
+
+
 def test_an_expression_without_an_output_points_to_bulk():
     with pytest.raises(TypeError, match=r"bulk\(") as raised:
         pl.col("country").resolvekit.resolve()

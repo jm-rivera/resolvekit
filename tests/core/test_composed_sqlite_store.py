@@ -5,10 +5,12 @@ from __future__ import annotations
 import errno
 import json
 import os
+import pickle
 import shutil
 import sqlite3
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 from contextlib import closing
@@ -23,6 +25,7 @@ from resolvekit._core.datapack import (
     LoadedDataPack,
 )
 from resolvekit._core.errors import ModuleConflictError
+from resolvekit._core.store import memory_database
 from resolvekit._core.store.composed_sqlite import (
     PersistentSQLiteEntityStore,
     TemporarySQLiteEntityStore,
@@ -649,9 +652,9 @@ def test_concurrent_builds_do_not_corrupt_cache(
         assert len(list(cache_path.parent.parent.glob("*.invalid-*"))) == 1
 
 
-def test_compose_falls_back_to_temp_store_when_cache_unwritable(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
+@pytest.mark.parametrize("large", [False, True])
+def test_a_composition_without_a_cache_is_in_memory_unless_it_is_large(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, large: bool
 ) -> None:
     # No user can write below a file, and root can write to a read-only folder.
     cache_dir = tmp_path / "file" / "cache"
@@ -675,14 +678,40 @@ def test_compose_falls_back_to_temp_store_when_cache_unwritable(
         )
     )
 
-    store = compose_base_module_store(domain="geo", loaded_packs=[pack_a, pack_b])
-    assert isinstance(store, TemporarySQLiteEntityStore), (
-        "Should fall back to TemporarySQLiteEntityStore when cache is unwritable"
-    )
-    assert store.all_entity_ids() == {"e/A", "e/B"}
-    db_path = store._db_path
-    store.close()
-    assert not db_path.exists()
+    temporary = tmp_path / "temporary"
+    monkeypatch.setattr(tempfile, "tempdir", str(temporary))
+    packs = [pack_a, pack_b]
+    if large:
+        monkeypatch.setattr(memory_database, "_MEMORY_MAX_BYTES", 0)
+        with pytest.raises(
+            OSError, match="1 MB in a writable temporary directory"
+        ) as refused:
+            compose_base_module_store(domain="geo", loaded_packs=packs)
+        # A worker process sends the error to its parent.
+        received = pickle.loads(pickle.dumps(refused.value))
+        assert type(received) is type(refused.value)
+        assert "1 MB in a writable temporary directory" in str(received)
+        temporary.mkdir()
+        with closing(sqlite3.connect(pack_b.db_path)) as database:
+            database.execute("ALTER TABLE relations RENAME TO other")
+        broken = [pack_a, loader.load(tmp_path / "b")]
+        with pytest.raises(sqlite3.OperationalError, match="relations"):
+            compose_base_module_store(domain="geo", loaded_packs=broken)
+        with closing(sqlite3.connect(pack_b.db_path)) as database:
+            database.execute("ALTER TABLE other RENAME TO relations")
+        packs = [pack_a, loader.load(tmp_path / "b")]
+    with closing(compose_base_module_store(domain="geo", loaded_packs=packs)) as store:
+        assert store.all_entity_ids() == {"e/A", "e/B"}
+        assert store.lookup_name_exact("beta") == ["e/B"]
+        assert temporary.exists() == large
+        digest = store._snapshot.digest
+    if large:
+        assert list(temporary.iterdir()) == []
+    # Fingerprints compare the digests, so each place must give the same database.
+    monkeypatch.setenv("RESOLVEKIT_CACHE_DIR", str(tmp_path / "cache"))
+    with closing(compose_base_module_store(domain="geo", loaded_packs=packs)) as store:
+        assert isinstance(store, PersistentSQLiteEntityStore)
+        assert store._snapshot.digest == digest
 
 
 from resolvekit._core.store.sqlite import SQLiteEntityStore  # noqa: E402
@@ -893,6 +922,7 @@ def test_a_build_moves_to_the_temporary_directory_only_when_the_cache_is_at_faul
 
     cache_dir = tmp_path / "cache"
     monkeypatch.setenv("RESOLVEKIT_CACHE_DIR", str(cache_dir))
+    monkeypatch.setattr(memory_database, "_MEMORY_MAX_BYTES", 0)
     packs = _load_pair(tmp_path)
     if failure == "directory":
         cache_dir.write_bytes(b"a file where the directory belongs")

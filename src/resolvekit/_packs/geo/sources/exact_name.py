@@ -21,7 +21,10 @@ from resolvekit._packs._places import BODY_TYPES
 from resolvekit._packs.geo._specificity import geo_candidate_ordering_key
 from resolvekit._packs.geo.constraints.redirects import name_redirects, prefer_active
 from resolvekit._packs.geo.constraints.type_constraint import GeoTypeConstraint
-from resolvekit._packs.geo.sources._short_input import stops_source
+from resolvekit._packs.geo.sources._short_input import (
+    names_owner_by_olympic_code,
+    stops_exact_source,
+)
 from resolvekit._shared.sources.exact_name import owners_of_names
 from resolvekit._shared.sources.short_input import is_degenerate_token
 
@@ -51,7 +54,7 @@ class GeoExactNameSource(CandidateSource):
     def generate(self, ctx: GenerationContext) -> list[CandidateEvidence]:
         # Gating canonical names and aliases together prevents canonical
         # matches from hiding alias matches.
-        if not names_short_place(ctx) and stops_source(ctx, self.name):
+        if not names_short_place(ctx) and stops_exact_source(ctx, self.name):
             return []
         return evidence_for_names(ctx, [ctx.text_norm], source_name=self.name)
 
@@ -86,7 +89,11 @@ def evidence_for_names(
     difference.
     """
     # 1. Merge canonical + alias by entity_id; canonical wins on collision.
-    merged = owners_of_names(ctx.store, names)
+    merged = {
+        entity_id: match
+        for entity_id, match in owners_of_names(ctx.store, names).items()
+        if not names_owner_by_olympic_code(entity_id, match[2], ctx.store)
+    }
 
     # 2. Give the name to the successor of a closed state, such as "Yugoslavia" in 1998.
     merged = _follow_successors(ctx, merged)

@@ -245,7 +245,7 @@ resolvekit changes what it reads: it matches members to its own entity IDs, adds
 
 [Creative Commons Attribution 4.0 International](https://creativecommons.org/licenses/by/4.0/).
 
-- European Union: member states, euro area and Schengen Area (`EU`, `Eurozone`, `Schengen`).
+- European Union: member states, euro area, its past compositions, and Schengen Area (`EU`, `Eurozone`, `EU.EuroArea`, `Schengen`).
 - New Zealand Ministry of Foreign Affairs and Trade: parties to the CPTPP, and signatories of RCEP (`CPTPP`, `RCEP`).
 - OECD: all OECD lists (`OECD`, `OECD.*`). The [OECD terms](https://www.oecd.org/en/about/terms-conditions.html) put most written content under this licence and allow any use of data with attribution.
 - World Bank: all World Bank lists (`WB.*`).

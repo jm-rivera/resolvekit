@@ -34,7 +34,7 @@ if TYPE_CHECKING:
     from resolvekit._core.byod.prepare import AugmentPrep
     from resolvekit._core.byod.result import AugmentResult
     from resolvekit._core.catalogue import Snapshot
-    from resolvekit._core.model.bulk_result import BulkResult
+    from resolvekit._core.model.bulk_result import BulkColumn, BulkResult
     from resolvekit._core.model.capability_answers import RowAnswers
     from resolvekit._core.model.result import SuggestionResult
     from resolvekit._core.parse.result import ParseResult
@@ -493,7 +493,8 @@ class Resolver:
             code_lookup=self._code_lookup,
             query_preparer=self._query_preparer,
             prefer_group=apply_group_preference_tiebreak,
-            is_blocked=self._resolve_flow.is_blocked,
+            is_blocked=self._resolve_flow.names_nothing,
+            matching_options=self._resolve_flow.matching_options,
             overrides=any(bound.capability.overrides_stored for bound in declared),
         )
         self._suggest_flow.capabilities = self._resolve_flow.capabilities
@@ -1067,8 +1068,8 @@ class Resolver:
 
         Values are read as in ``Group.contains``, and a warning names those read by
         correcting their spelling. It also names a publisher's code that another
-        member of the list has too, such as the World Bank's "CHI". In the World Bank's
-        lists, "YUG" and "SUN" mean the country that the list had on the date.
+        member of the list has too in your own data. In the World Bank's lists, "YUG"
+        and "SUN" mean the country that the list had on the date.
 
         One ``ResolvekitWarning`` counts the rows that have no group because the value was
         not recognized, could mean several places or is a line for no single country,
@@ -1090,12 +1091,13 @@ class Resolver:
 
         Returns:
             A name or None for one value. For a column, the same shape, with the index
-            and name kept.
+            and name kept. A pandas column has NaN, or ``pandas.NA`` before pandas 3,
+            where other shapes have None.
 
         Raises:
             UnknownGroupSourceError: If no publisher or list has the source's name.
             GroupCoverageError: If one date is given and the list starts after it. In
-                a column, such rows are None, with a warning.
+                a column, such rows have no group, with a warning.
             ValueError: If the source has several lists, or a list that has a country
                 in two groups. If a value is a number and ``from_system`` is not
                 given. If ``as_of`` is a year, a month, a week, no date, or a column of
@@ -1225,6 +1227,10 @@ class Resolver:
         capability_types: Sequence[type[Capability]] = (),
     ) -> "Resolver":
         """Open an exported, verified catalogue locally without discovery.
+
+        The bundle is read where it is, and a later change to it does not reach the
+        answers. ``fingerprint``, ``snapshot``, ``augment`` and ``variant`` read its
+        files again. One larger than 64 MB is copied to the temporary directory.
 
         Args:
             path: Directory written by ``Snapshot.export()``.
@@ -2566,7 +2572,7 @@ class Resolver:
     @overload
     def bulk(
         self,
-        values: Any,
+        values: "BulkColumn",
         *,
         to: None = None,
         domain: str | list[str] | None = None,
@@ -2580,12 +2586,12 @@ class Resolver:
         min_tier: MinTier | None = None,
         prefer_types: TypePreference = UNSET,
         timeout: float | None = None,
-    ) -> "BulkResult": ...
+    ) -> "BulkResult[BulkColumn]": ...
 
     @overload
     def bulk(
         self,
-        values: Any,
+        values: "BulkColumn",
         *,
         to: object,
         domain: str | list[str] | None = None,
@@ -2599,7 +2605,7 @@ class Resolver:
         min_tier: MinTier | None = None,
         prefer_types: TypePreference = UNSET,
         timeout: float | None = None,
-    ) -> Any: ...
+    ) -> "BulkColumn": ...
 
     @refuse_arguments(**REMOVED_BULK_ARGUMENTS)
     def bulk(
@@ -2683,7 +2689,9 @@ class Resolver:
 
         Returns:
             :class:`BulkResult` without ``to``. With ``to``, a column of values in the
-            shape of the input. A Polars column of text has the type ``String``.
+            shape of the input. A Polars column of text has the type ``String``. A
+            pandas column of names or codes has the text dtype of the installed
+            pandas, with NaN or ``pandas.NA`` where other shapes have ``None``.
 
         Raises:
             ValueError: For an unknown policy, for ``fill_value`` or ``on_no_value``
@@ -3066,13 +3074,13 @@ class Resolver:
             candidates: Entity IDs or free-text labels to match against. One that
                 equals the query, letter case and spaces aside, is the answer, even if
                 it names no entity.
-            max_distance: Score floor; below this threshold returns ``None``.
-                Up to the default, an inexact match faces a further check. It passes
-                when the query equals one of the candidate's names. Any other query
-                must resemble one of those names or lead to the candidate in an
-                unrestricted search. It must not exactly name an entity outside
-                *candidates*, or be closer to the name of one when it is misspelt. A
-                larger value accepts looser matches.
+            max_distance: How loose the match may be, from 0 to 1. A match needs a
+                score of at least ``1 - max_distance``. Up to the default, an inexact
+                match faces a further check. It passes when the query equals one of
+                the candidate's names. Any other query must resemble one of those
+                names or lead to the candidate in an unrestricted search. It must not
+                exactly name an entity outside *candidates*, or be closer to the name
+                of one when it is misspelt. A larger value accepts looser matches.
             to: Output of the match, a string, a fallback list or ``EntityRecord``.
                 ``None`` (default) returns the candidate. For the entity ID, pass
                 ``EntityRecord`` and read ``entity_id``.
@@ -3397,8 +3405,9 @@ class Resolver:
                 a dict, or a CSV row has more filled cells than the header.
             ValueError: If *domain* or *namespace* contains disallowed
                 characters (path-traversal guard), or *entity_type* is blank.
-            ValueError: If *name* is missing or a *codes*, *attrs*, *valid_from* or
-                *valid_until* column does not exist in the records.
+            ValueError: If *name* is missing, or a column named in *name*, *id*,
+                *aliases*, *codes*, *attrs*, *valid_from* or *valid_until* does not
+                exist in the records.
             ValueError: If a listed code system or attribute has a name for which
                 ``to=`` returns a built-in output, such as ``"name"``, or an
                 attribute has the name of a code read from another column.

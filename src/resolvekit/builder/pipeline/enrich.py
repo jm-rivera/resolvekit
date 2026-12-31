@@ -99,6 +99,9 @@ COUNTRY_CODES: dict[str, dict[str, str]] = {
     "country/BES": {"iso2": "BQ"},
     "country/CUW": {"iso2": "CW"},
     "country/SSD": {"iso2": "SS"},
+    # Assigned by users, as XKX is. GeoNames, CLDR and Wikidata (Q1246) have it.
+    # https://download.geonames.org/export/dump/countryInfo.txt
+    "country/XKS": {"iso2": "XK"},
     # Former codes, recorded in ISO 3166-3.
     "country/CSK": {"iso3": "CSK"},
     "country/DDR": {"iso3": "DDR"},
@@ -120,7 +123,8 @@ COUNTRY_CODES: dict[str, dict[str, str]] = {
     # LIB for Lebanon, and none for Puerto Rico.
     # https://www.olympics.com/ioc/national-olympic-committees
     "country/LBN": {"ioccountrycode": "LBN"},
-    "country/PRI": {"ioccountrycode": "PUR"},
+    # FIPS 10-4 code: https://download.geonames.org/export/dump/countryInfo.txt
+    "country/PRI": {"fips104": "RQ", "ioccountrycode": "PUR"},
     "country/TWN": {"ioccountrycode": "TPE"},
 }
 

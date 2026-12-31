@@ -529,6 +529,7 @@ def test_regions_of_our_world_in_data_belong_to_who_defines_them(packs):
         OWID_AFR=["OWID_SDN", "SDN"],
         X_ilo_1=["X_ilo_2"],
         X_maddison=["OWID_SDN"],
+        X_ihme_gbd_1=["FRA", "SDN"],
     )
     lists = {
         one.id: one for one in our_world_in_data.parse_regions([file], packs, TODAY)
@@ -543,6 +544,13 @@ def test_regions_of_our_world_in_data_belong_to_who_defines_them(packs):
     assert (ilo.publisher, ilo.via, ilo.edition) == ("ILO", "Our World in Data", None)
     assert lists["OWID.Continent"].via is None
     assert lists["IHME.Region"].edition == "GBD 2023"
+    # A super-region that no region divides is a region too.
+    undivided = lists["IHME.SuperRegion"].groups[0]
+    assert _keys(lists["IHME.Region"].groups[-1]) == _keys(undivided) == ["FRA", "SDN"]
+    divided = _owid_regions(X_ihme_gbd_1=["X_ihme_gbd_2"])
+    parsed = our_world_in_data.parse_regions([divided], packs, TODAY)
+    (regions,) = (one for one in parsed if one.id == "IHME.Region")
+    assert len(regions.groups) == 1
     # The licence of the file covers the regions of its own only.
     mit = [one.id for one in lists.values() if one.licence == "MIT"]
     assert mit == ["OWID.Continent"]

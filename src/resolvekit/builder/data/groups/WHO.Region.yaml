@@ -1,20 +1,20 @@
 id: WHO.Region
 publisher: WHO
 name: Regions
-read: 2026-12-24
+read: 2026-12-31
 url: https://raw.githubusercontent.com/owid/etl/master/etl/steps/data/garden/regions/2023-01-01/regions.yml
 via: Our World in Data
 licence: WHO terms, no commercial use without permission
 reuse: restricted
 history_from: 2026-12-24
-check_after: 2027-12-24
+check_after: 2027-12-28
 partition: true
-note: Saint Vincent and the Grenadines is added to the Americas, where the file lacks it.
+note: 'Saint Vincent and the Grenadines is added to the Americas, where the file lacks it. Names such as ''WHO African Region'' are those in WHO''s reports: https://github.com/WorldHealthOrganization/who-iris. Names such as ''AFRO'' are the codes of WHO''s regional offices: http://smart.who.int/trust/CodeSystem/WHORegionalOffices.'
 groups:
 - id: groups/WHO.Region.AMR
   code: AMR
   name: Americas
-  names: [Region of the Americas]
+  names: [Region of the Americas, WHO Region of the Americas, AMRO]
   members:
   - {iso3: ABW}
   - {iso3: AIA}
@@ -67,6 +67,7 @@ groups:
 - id: groups/WHO.Region.AFR
   code: AFR
   name: Africa
+  names: [African Region, WHO African Region, AFRO]
   members:
   - {iso3: AGO}
   - {iso3: BDI}
@@ -118,6 +119,7 @@ groups:
 - id: groups/WHO.Region.EMR
   code: EMR
   name: Eastern Mediterranean
+  names: [Eastern Mediterranean Region, WHO Eastern Mediterranean Region, EMRO]
   entities: [undata-geo/G00121000]
   members:
   - {iso3: AFG}
@@ -145,6 +147,7 @@ groups:
 - id: groups/WHO.Region.EUR
   code: EUR
   name: Europe
+  names: [European Region, WHO European Region]
   members:
   - {iso3: ALB}
   - {iso3: AND}
@@ -202,6 +205,7 @@ groups:
 - id: groups/WHO.Region.SEAR
   code: SEAR
   name: South-East Asia
+  names: [South-East Asia Region, WHO South-East Asia Region, SEARO]
   members:
   - {iso3: BGD}
   - {iso3: BTN}
@@ -216,6 +220,7 @@ groups:
 - id: groups/WHO.Region.WPAC
   code: WPR
   name: Western Pacific
+  names: [Western Pacific Region, WHO Western Pacific Region, WPRO]
   entities: [undata-geo/G00160000]
   members:
   - {iso3: ASM}

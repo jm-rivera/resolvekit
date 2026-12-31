@@ -16,6 +16,58 @@
 
 **Fixed.** `parse()` no longer reads the letters of a currency sign as a name. "US$3 billion" and "$US 3 billion" gave the United States, though "A$" and "C$" gave nothing. "US $3 billion", with a space before the sign, still gives the country.
 
+**Added.** More names of countries as published tables write them: "Afghanistan, I.R. of", "Iran, I.R. of", "St. Vincent & Grens.", "Venezuela, Rep. Bolivariana de", "Occupied Palestinian Territories", "Territoires palestiniens occupés", "Territoire palestinien occupé", "Sahrawi Arab Democratic Republic", "Kosovo (UNSCR 1244)", "Kosovo (under UNSC res. 1244)" and "Kosovo (in accordance with UN Security Council resolution 1244 (1999))".
+
+**Added.** Kosovo has the ISO2 code `XK`, which ISO leaves to users. `to="iso2"` and `to="flag"` used to give no value for it. Puerto Rico has its FIPS 10-4 code `RQ`, with `from_system="fips104"`.
+
+**Added.** The euro area of 19 and of 20 countries, as `group("EA19")` and `group("EA20")`. `group()` also finds "OECD members", and the regions of the WHO by names such as "WHO African Region" and "AFRO".
+
+**Changed behaviour.** The IHME GBD regions include "South Asia" and "North Africa and Middle East", which are regions and super-regions. `group_of()` gave no region for 26 countries, such as India and Egypt. Two lists of the IHME now have these names, so some calls that gave the super-region raise `AmbiguousGroupError`: `group("North Africa and Middle East")`, with and without `source="IHME"`, `group("South Asia", source="IHME")`, `within("North Africa and Middle East")`, and "North Africa and Middle East" in `parent_ids` of `context=`. In `group()`, pass `source="IHME GBD regions"` or `source="IHME GBD super-regions"`, which have the same members. In `within()` and `parent_ids`, pass the ID `groups/IHME.SuperRegion.NAFME`.
+
+**Changed behaviour.** `from_records()` raises `ValueError` when the records lack the column that `id=` or `aliases=` names, as it does for the other columns. It used to warn and leave the column out. A row with a blank ID still gives a warning.
+
+**Fixed.** The documentation of `snap()` said that `max_distance` is the lowest score to accept. A match needs a score of at least `1 - max_distance`.
+
+**Documentation.** The `Resolver` reference has `from_records()`, `augment()`, `parse()` and `parse_bulk()`. The guide to cleaning a column shows how to read cells such as "DRC (Goma)", and what "Micronesia" gives in a table of regions. The guide to codes lists codes of the UN, Eurostat and humanitarian data that match no country.
+
+**Changed behaviour.** The Olympic codes "BUR" and "CHI" need `from_system="ioccountrycode"`. "BUR" was the ISO code of Burma and gave Burkina Faso, and "CHI" is the World Bank's code for the Channel Islands and gave Chile. `resolve()`, `bulk()`, `entity()` and `snap()` give no match, `parse()` no longer links "CHI", and `explain()` names the code system to pass. The rule is that an Olympic code does not match by itself if ISO 3166-3 or the publisher of a bundled list uses it for another place. Other Olympic codes, such as "GER" and "SUI", still match. `groups(member="CHI")` gives the groups of the Channel Islands. It raised `AmbiguousResolutionError`. `groups(member="BUR")` raises `EntityNotFoundError`. `group_of()` and `contains()` read "CHI" as the Channel Islands in the lists of the World Bank, without a warning about Chile. In other lists, "CHI" and "BUR" are not recognized, and the warning names the code system to pass. A name or code in your own data still counts.
+
+**Fixed.** A pandas or Polars Series or a NumPy array inside `context={"attributes": {...}}` gives `bulk()` one value for each row, as it does for the other keys of the context. Every row accepted any value of the column, so a row could get the record of another country. An empty cell gives its row no filter on the attribute. A Polars expression can name a column there too. `resolve()` raises `ValueError` for a Series or an array. To accept any of several values, pass a list.
+
+**Fixed.** `resolve()` and `bulk()` find your own records named "None", "Other", "Unknown" or "Not applicable". The blocklist refused these texts without a word about the record. Capitals and outer spaces do not count. Bundled agencies called "Other" are still left out, an alias such as "n/a" stays blocked, and so does a text that you add to the blocklist yourself, unless it is one of the default texts. `parse()` and `snap()` still give no record for these words.
+
+**Fixed.** With `domain="org"`, `resolve()` and `bulk()` match the codes of your own records that hold punctuation, such as "KE/NGO/10007" and "SP.POP.TOTL". They gave no match without `from_system`.
+
+**Fixed.** The error for a context key that your own records cannot use, such as `country`, names `attributes`, which filters them by a column of `attrs=`.
+
+**Fixed.** `explain()` says why "BiH" and "usa" give no match: a code or short name is read as one only in capitals. The line is in `Scorecard.applied_rules`.
+
+**Changed behaviour.** Outer spaces do not make another question in a review file or in `Corrections`. `to_review()` wrote one row for "NWDA" and one for "NWDA ". A file that gives the two different answers raises `ValueError`.
+
+**Fixed.** `UnknownOutputError` lists the outputs in its message when none has a similar name, as for `to="region"`. The message named only the unknown output.
+
+**Fixed.** The warning of `add_columns()` names the outputs "status" and "match_tier", which describe each row. It gave advice about `bulk()`.
+
+**Fixed.** `Corrections.from_csv()` and `to_review()` raise `ValueError` for a file with a quotation mark that is never closed or is out of place, and name the line. The rest of the file was read as one cell, so the answers after it were lost.
+
+**Changed behaviour.** `from_records()` and `augment()` raise `ValueError` for a JSON or JSONL file in which an object has a key twice, and name the key. They kept the last record or field and dropped the others. Recipes already refused such a file.
+
+**Fixed.** The bundled data opens without a writable directory, as in a read-only container. If the cache directory cannot hold the database that combines the modules, the database is built in memory. It used to need the temporary directory, and `resolve()` raised `FileNotFoundError` without one. Modules larger than 64 MB together still need the cache or the temporary directory, as does every combination of modules with SQLite before 3.36.
+
+**Changed behaviour.** `Resolver.from_bundle()` reads a bundle of up to 64 MB where it is and writes nothing. It used to copy the bundle to the temporary directory, and a worker that was terminated left the copy there, about 14 MB each. The checks are the same, and a file that changes while the bundle opens raises `BundleError`. The databases and the spelling dictionaries are read into memory, so a later change to the bundle, or its removal, does not reach the answers. `fingerprint()`, `snapshot()`, `augment()` and `variant()` read its files again and raise an error if they changed. A larger bundle is copied as before.
+
+**Fixed.** `Resolver.from_bundle()` raises `BundleError` when the temporary directory is missing or full, and the message says how much space the bundle needs. It could raise `sqlite3.OperationalError`.
+
+**Changed behaviour.** In pandas, a column of text has the same dtype whatever its values: `str` from pandas 3, and `string` before. This holds for names, codes and fallback lists in `bulk(to=)`, `BulkResult.to()`, `add_columns()` and `Resolver.to()`, for `unnest()` and for `group_of()`. The dtype was `object`, so a chunk without a resolved row had no type, and writing the chunks to one Parquet file failed. A missing value is now NaN or `pandas.NA`, where it was `None`: use `isna()`. The `score` column of `unnest()` is always `float64`. Columns of attributes keep the dtype `object`, as does a column in which `on_error="keep"` kept an input that is not text. Lists, tuples, dicts, NumPy arrays and Polars columns have not changed.
+
+**Fixed.** `bulk()` does not read the context of a row whose text is blank, as for `None`. A blank text in a context column gives its row no value for that key. An empty cell in a column of countries used to stop the call, or, with `on_error="null"`, to remove the answer of its row.
+
+**Changed.** The error for a context that cannot be used in one row, such as a text that names no country, gives the position of the row. The other rows are resolved if `on_error` is not `"raise"`, as before.
+
+**Changed.** `BulkResult.unnest()` gives no `query_text` for a blank row, so the rows that `summary()` counts as `blank` are those with the status `no_match` and no `query_text`. An empty text or spaces used to stay there.
+
+**Added.** Type checkers know the shape that `bulk(to=)`, `BulkResult.to()`, `BulkResult.unnest()` and `Resolver.to(...).bulk()` return: a pandas Series for a pandas Series, a list for a list, and so on. They were typed as `Any`. `BulkResult` takes the shape as an optional type parameter.
+
 **Changed behaviour.** `resolve(to=)`, `resolve_id()`, `require_id()`, `snap()` and the same calls of `Resolver.to()` issue a `ResolvekitWarning` when the text was read by correcting its spelling: "'Germny' was read as Germany by correcting the spelling." Their output did not show it. `resolve()` without `to=` still says so in `is_spelling_correction`, without a warning, and `bulk(to=)` already warned once for all rows.
 
 **Changed behaviour.** `suggest()` no longer fills the list with names that do not resemble the text. "sao t" gave Angola, Samoa and the United States after São Tomé and Príncipe, and "germny" gave Greece and Guernsey. A fuzzy match is now a misspelt name, or the misspelt start of a name or of a word in it. One typo needs at least four letters or digits, two need eight, or six in a whole name, and three need sixteen. If no such name is found, the list is empty. Misspelt formal and former names that match only as a whole, such as "Trasnjordan" for Jordan, are found too.

@@ -197,7 +197,7 @@ def test_runtime_multi_domain_rejects_before_reading_rows(
         ("polars", "0017", "sku", "aliass", "missing column 'aliass'"),
     ],
 )
-def test_strict_frame_inputs_and_legacy_results(
+def test_frame_inputs_need_their_columns_and_ids(
     backend: str, key: str | None, configured_key: str, alias_column: str, error: str
 ) -> None:
     frame_type = pytest.importorskip(backend).DataFrame
@@ -218,8 +218,8 @@ def test_strict_frame_inputs_and_legacy_results(
     with pytest.raises(ValueError, match=f"(?s)nput 'companies'.*{error}"):
         Resolver.from_spec(spec, inputs={"companies": frame})
 
-    with pytest.warns(ResolvekitWarning, match=f"({configured_key}|{alias_column})"):
-        resolver = Resolver.from_records(
+    def from_records() -> Resolver:
+        return Resolver.from_records(
             frame,
             name="name",
             id=configured_key,
@@ -228,11 +228,14 @@ def test_strict_frame_inputs_and_legacy_results(
             cache=False,
             warm=False,
         )
-    with resolver:
-        expected = (
-            "company/0" if key is None or configured_key != "sku" else "company/0017"
-        )
-        assert resolver.resolve_id("Lunar Supply") == expected
+
+    if key is not None:
+        with pytest.raises(ValueError, match=r"column 'skuu'|column 'aliass'"):
+            from_records()
+        return
+    # Without a recipe, a record with no ID gets one from its position.
+    with pytest.warns(ResolvekitWarning, match=error), from_records() as resolver:
+        assert resolver.resolve_id("Lunar Supply") == "company/0"
 
 
 def test_names_and_declared_ids_are_checked_in_each_row() -> None:

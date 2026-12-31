@@ -27,7 +27,7 @@ Given this input:
 | 1 | Cote dIvoire   | CIV  |
 | 2 | Brasil         | BRA  |
 | 3 | Germany        | DEU  |
-| 4 | n/a            | None |
+| 4 | n/a            | NaN  |
 
 `n/a` hits the sentinel blocklist and returns `None` without touching the resolution pipeline. `Brasil` is a stored Portuguese name, so it matches exactly. `Cote dIvoire` lacks its accent and apostrophe, and resolves through fuzzy matching.
 
@@ -44,7 +44,7 @@ df = pd.DataFrame({
 df["iso3"] = rk.bulk(df["country"], to="iso3")
 ```
 
-`to="iso3"` returns a `pd.Series` in the same order as the input, with `None` for any row that didn't resolve. Other valid pivots: `"iso2"`, `"name"`, `"flag"`, `"dcid"`, `"aliases"`.
+`to="iso3"` returns a `pd.Series` in the same order as the input, with a missing value for any row that didn't resolve. The column has the text dtype of your pandas version, `str` from pandas 3 and `string` before, also when no row resolved. The missing values are NaN or `pandas.NA`, so test them with `isna()`. For lists and other shapes they are `None`. Other valid pivots: `"iso2"`, `"name"`, `"flag"`, `"dcid"`, `"aliases"`.
 
 ## Call it on the column
 
@@ -99,7 +99,7 @@ to_check = df[df["status"] == "ambiguous"]
 | `"match_tier"` | the kind of match, such as `"exact_name"` or `"fuzzy"` |
 | `"is_spelling_correction"` | whether the spelling was corrected |
 
-All but `"status"` are missing in a row that gives no entity, and `fill_value` does not fill them. A code found with `from_system=` has no `"score"`, unless [`Corrections`](reconcile-a-column-with-review.md) or a capability with `overrides_stored` gave the answer. With `on_ambiguous="best"` they describe the first candidate, and the status stays `"ambiguous"`. If the loaded data has a code or attribute with one of these names, you get that. They cannot be part of a fallback list, and `rk.bulk(to=)` does not take them. For a list of entity IDs, use `[row.entity_id for row in rk.bulk(values)]`.
+All but `"status"` are missing in a row that gives no entity, and `fill_value` does not fill them. A code found with `from_system=` has no `"score"`, unless [`Corrections`](reconcile-a-column-with-review.md) or a capability with `overrides_stored` gave the answer. With `on_ambiguous="best"` they describe the first candidate, and the status stays `"ambiguous"`. A row without text has the status `"no_match"`. To leave such rows out, filter on the column that you resolved. If the loaded data has a code or attribute with one of these names, you get that. They cannot be part of a fallback list, and `rk.bulk(to=)` does not take them. For a list of entity IDs, use `[row.entity_id for row in rk.bulk(values)]`.
 
 It takes the policies, `context=` and `resolver=` too. A `LazyFrame` has no `add_columns()`, so use the expression there.
 
@@ -170,6 +170,25 @@ df["iso3"] = rk.bulk(df["country"], to="iso3", on_ambiguous="best")
 
 Use `"raise"` to surface them as `AmbiguousResolutionError` during a data-quality pass.
 
+## Regions in the column
+
+A region matches, but has no country code. With `to="iso3"`, "Melanesia" and "Polynesia" give `None`, and the warning counts them as rows that matched without `iso3`.
+
+"Micronesia" is the exception. It is a common name of the country and also the name of a UN M.49 region, and it always gives the country, FSM. In a table of regions, that code is wrong. Limit the column to regions with `context=`:
+
+```python
+regions = ["Melanesia", "Micronesia", "Polynesia"]
+
+rk.bulk(regions, to="iso3", on_no_value="null")
+# [None, 'FSM', None]
+
+rows = rk.bulk(regions, context={"entity_types": ["geo.subregion"]})
+[row.entity_id for row in rows]
+# ['m49/054', 'm49/057', 'm49/061']
+```
+
+In a column that has both countries and regions, check the rows with "Micronesia" yourself.
+
 ## Accept only exact matches
 
 By default a column also accepts full-text matches and corrected typos. When a wrong code costs more than a gap, set `min_tier="exact"` to accept only codes and names, including aliases:
@@ -188,6 +207,36 @@ rk.bulk(names, to="iso3", min_tier="exact")
 
 With `min_tier="exact"`, an abbreviation of a national agency of up to three letters, such as `"KFW"`, gives `None` unless the context names the donor country, for example `context={"country": "DE"}`. Without `min_tier`, `"KFW"` gives KfW by full-text search.
 
+## Cells that hold more than a country
+
+A cell such as "DRC (Goma)" is not a name, so it gives no match. `parse_bulk()` finds the names inside a cell. This recipe reads the rows without a match, and accepts a row only if it mentions exactly one country:
+
+```python
+import pandas as pd
+import resolvekit as rk
+
+df = pd.DataFrame(
+    {"area": ["Kenya", "DRC (Goma)", "Syria - NW", "Kenya / Uganda", "Congo / Niger", "Goma"]}
+)
+df = df.resolvekit.add_columns("area", {"iso3": "iso3", "status": "status"})
+
+rest = df.loc[df["status"] == "no_match", "area"]
+found = {}
+for mention in rk.parse_bulk(rest, to="iso3"):
+    if mention.entity_type == "geo.country" or mention.status == "ambiguous":
+        found.setdefault(mention.row_idx, set()).add(mention.output)
+for position, codes in found.items():
+    if len(codes) == 1:
+        df.loc[rest.index[position], "iso3"] = codes.pop()
+
+df["iso3"].tolist()
+# ['KEN', 'COD', 'SYR', None, None, None]
+```
+
+"Kenya / Uganda" has two countries. "Congo / Niger" has an ambiguous name, whose output is `None`, so the row also counts as two. `row_idx` is the position of the row in `rest`, counted from 0. The index of `df` must have no repeated labels.
+
+Check the accepted rows, which are `df.loc[rest.index].dropna(subset=["iso3"])`. The recipe also accepts a longer name that holds the name of a country: "Niger Delta" gives Niger, and "Bank of Kenya" gives Kenya. A second country that is misspelt is not found, so "Mali; Nigr" gives Mali.
+
 ## Inspect failures
 
 `to="iso3"` gives you codes directly but hides per-row detail. Pass `to=None` to get a `BulkResult` with full diagnostics:
@@ -204,7 +253,14 @@ detail = result.unnest()
 # status, entity_id, score, pack_id, query_text, match_tier, is_spelling_correction
 ```
 
-`blank` counts the rows without text, and `ignored` the texts that [`Corrections`](reconcile-a-column-with-review.md) ignores. They are not part of `no_match`. `corrected` counts the resolved rows whose spelling was corrected, which are part of `resolved`.
+`blank` counts the rows without text, and `ignored` the texts that [`Corrections`](reconcile-a-column-with-review.md) ignores. They are not part of `no_match`. In the frame of `unnest()`, a blank row has the status `no_match` and no `query_text`, so this counts the other rows without a match:
+
+```python
+asked = detail[detail["query_text"].notna()]
+print((asked["status"] == "no_match").sum())  # 1
+```
+
+`corrected` counts the resolved rows whose spelling was corrected, which are part of `resolved`.
 
 `result.failures` gives a sub-result with the rows that were not resolved, so you can inspect or re-attempt just the misses. It leaves out blank rows and ignored texts.
 
@@ -285,6 +341,13 @@ df["city_id"] = (
 ```
 
 A context value can be a pandas `Series`, a polars `Series` or a NumPy array of the same length as the input values. A `list` is one value for every row. Rows are paired by position. If the values and the context are both pandas `Series` and their indexes differ, `bulk()` raises `ValueError`. Take both from the same frame, or pass the context column as `.to_numpy()` if the positions already match.
+
+A blank text or a missing value in the context column gives its row no constraint. A text that names no country, such as "Multilateral", is an error of its row. By default `bulk()` raises `ValueError` with the position of the row. `on_error="null"` keeps the other rows and gives this one no value. To resolve such rows without a constraint, blank the text first:
+
+```python
+donor = df["donor"].mask(df["donor"] == "Multilateral")
+df["agency_id"] = rk.bulk(df["agency"], context={"country": donor}).unnest()["entity_id"]
+```
 
 **Deduplication still applies.** The work is deduplicated on unique `(text, context)` pairs, so a 50k-row frame with 4 distinct country codes and 200 city names costs roughly 200 unique lookups, not 50 000.
 
