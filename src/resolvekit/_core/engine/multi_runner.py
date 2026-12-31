@@ -74,6 +74,7 @@ from resolvekit._core.store.store_view import StoreView
 from resolvekit._core.util.name_forms import (
     name_and_short_name,
     other_forms,
+    unwrapped,
     without_end_stop,
     without_note_marks,
 )
@@ -731,21 +732,9 @@ class MultiPackRunner:
         tracing = trace_enabled(trace)
         try:
             context = self._with_retired_parents(context)
-            typed = query
             if _names_in is None and not _as_typed:
-                name = self._plain(query, without_note_marks, _is_blocked)
-                if name is not query and not _ranked:
-                    found = self._run(
-                        name,
-                        context,
-                        trace_sink=trace,
-                        deadline=deadline,
-                        _allowed=_allowed,
-                        _is_blocked=_is_blocked,
-                    )
-                    if not self._gives_own_record(found.result):
-                        return found
-                query = self._plain(query, without_end_stop, _is_blocked)
+                closed = self._without_end_stop(query, context, deadline=deadline)
+                query = query if _is_blocked(closed.raw_text) else closed
             if _names_in is not None:
                 target_packs, reason = sorted(_names_in), "Name from a capability"
             else:
@@ -904,18 +893,12 @@ class MultiPackRunner:
                 and not _names_literally(merged_result)
             ):
                 named = self._as_written_elsewhere(
-                    typed, context, deadline=deadline, is_blocked=_is_blocked
+                    query, context, deadline=deadline, is_blocked=_is_blocked
                 )
-                if (
-                    named is None
-                    and query is not typed
-                    and merged_result.status is ResolutionStatus.NO_MATCH
-                ):
-                    named = self._as_cut_short(typed, context, deadline=deadline)
                 if named is not None:
                     return named
                 ruled_out = self._ruled_out_by_date(
-                    typed,
+                    query,
                     context,
                     merged_result,
                     packs=frozenset(target_packs),
@@ -1019,8 +1002,7 @@ class MultiPackRunner:
     ) -> bool:
         """Whether a pack stores *text* as a name or code that differs from *plain*.
 
-        The org pack ignores quotation marks, so there `"Hope"` and `Hope` are one name,
-        unless the pack has kept them in the name.
+        The org pack ignores quotation marks, so there `"Hope"` and `Hope` are one name.
         """
         for pack_id in domains or self._stores:
             store = self._stores[pack_id]
@@ -1028,69 +1010,26 @@ class MultiPackRunner:
             if store.lookup_code_any(text.strip().casefold()):
                 return True
             try:
-                keys, plain_keys = (
-                    name_keys(
-                        Query(
-                            raw_text=form,
-                            normalized=normalizer.normalize_with_original(form),
-                        )
-                    )
-                    for form in (text, plain)
-                )
+                key, plain_key = map(normalizer.normalize, (text, plain))
             except NormalizationError:
                 continue
-            if any(
-                store.lookup_name_exact(key) for key in keys if key not in plain_keys
-            ):
+            if key != plain_key and store.lookup_name_exact(key):
                 return True
         return False
 
-    def _plain(
-        self,
-        query: Query,
-        strip: Callable[[str], str],
-        is_blocked: Callable[[str], bool],
+    def _without_end_stop(
+        self, query: Query, context: ResolutionContext, *, deadline: float | None
     ) -> Query:
-        """Return *query* without what *strip* takes from its end.
-
-        It stays as it is if a pack stores the whole text apart from the rest, or if
-        the rest names nothing.
-        """
+        """Return *query* without a full stop at its end, if the rest is stored."""
         typed = query.raw_text
-        plain = strip(typed)
+        closed = _with_text(query, without_end_stop(typed))
         if (
-            plain == typed
-            or is_blocked(plain)
-            or self.stores_apart(typed, plain, query.domains)
+            closed.raw_text == typed
+            or not self.stored_text(closed, context, deadline=deadline).owners
+            or self.stores_apart(typed, closed.raw_text, query.domains)
         ):
             return query
-        return _with_text(query, plain)
-
-    def _as_cut_short(
-        self, typed: Query, context: ResolutionContext, *, deadline: float | None
-    ) -> PipelineResult | None:
-        """Return the match of *typed* with its full stop, as "Ukr." has for Ukraine."""
-        found = self._run(
-            typed,
-            context,
-            trace_sink=NullTraceSink(),
-            deadline=deadline,
-            _as_typed=True,
-        )
-        matched = found.result.is_resolved and not found.result.is_spelling_correction
-        return found if matched else None
-
-    def _gives_own_record(self, result: ResolutionResult) -> bool:
-        """Whether a record of the caller's own data is the match or could be it.
-
-        A number in brackets can tell two such records apart, so their names keep it.
-        """
-        return any(
-            self._is_own_record(pack_id, candidate.entity_id)
-            for candidate in result.candidates
-            if result.entity_id in (None, candidate.entity_id)
-            and (pack_id := candidate.pack_id or result.pack_id) is not None
-        )
+        return closed
 
     def _as_written_elsewhere(
         self,
@@ -1106,6 +1045,9 @@ class MultiPackRunner:
         is "World Bank". The result is the one of the stored name, so it can be
         ambiguous. Returns None when no form is a stored name. "World Bank Group (WBG)"
         is a form of "World Bank Group", as :meth:`_with_short_name` says.
+
+        "Kenya (1)" is "Kenya" with a footnote mark. A number in brackets can tell two
+        of the caller's own records apart, so their names keep it.
         """
         packs = frozenset(
             pack
@@ -1113,6 +1055,11 @@ class MultiPackRunner:
             if self._runners[pack]._finds_names
         )
         typed = query.raw_text
+        forms = ((form, False) for form in other_forms(typed))
+        if (name := without_note_marks(typed)) != typed:
+            name = unwrapped(name)
+            unmarked = chain([(name,)], other_forms(name))
+            forms = chain(forms, ((form, True) for form in unmarked))
         find = partial(
             self._named_in_form,
             query,
@@ -1121,10 +1068,10 @@ class MultiPackRunner:
             deadline=deadline,
             is_blocked=is_blocked,
         )
-        for readings in other_forms(typed):
-            if found := find(readings):
+        for readings, had_marks in forms:
+            if found := find(readings, had_marks=had_marks):
                 return found
-        parts = name_and_short_name(without_end_stop(typed))
+        parts = name_and_short_name(typed)
         if parts is None:
             return None
         name, short = parts
@@ -1144,13 +1091,21 @@ class MultiPackRunner:
         packs: frozenset[str],
         deadline: float | None,
         is_blocked: Callable[[str], bool],
+        had_marks: bool = False,
     ) -> PipelineResult | None:
-        """Return the result of *readings*, if one of them is a stored name."""
+        """Return the result of *readings*, if one of them is a stored name.
+
+        With *had_marks*, a name of the caller's own records does not count.
+        """
         named = []
         for form in readings:
             if is_blocked(form):
                 continue
             other = _with_text(query, form)
+            if had_marks and any(
+                self._is_own_text(pack, other, records_only=True) for pack in packs
+            ):
+                continue
             # Most forms are no name, which a lookup shows without a search.
             owned = found = self._run(
                 other,
@@ -1329,10 +1284,20 @@ class MultiPackRunner:
             return True
         return self._is_own_text(pack_id, query)
 
-    def _is_own_text(self, pack_id: str, query: Query) -> bool:
-        """Whether the caller's own data has the text as a name or code in the pack."""
+    def _is_own_text(
+        self, pack_id: str, query: Query, *, records_only: bool = False
+    ) -> bool:
+        """Whether the caller's own data has the text as a name or code in the pack.
+
+        With *records_only*, a name or code that the caller added to a bundled record
+        does not count.
+        """
         try:
-            return any(True for _ in self._own_owners(pack_id, query))
+            owners = self._own_owners(pack_id, query)
+            return any(
+                not records_only or self._is_own_record(pack_id, entity_id)
+                for entity_id in owners
+            )
         except NormalizationError:
             return False
         except ResolverClosedError:

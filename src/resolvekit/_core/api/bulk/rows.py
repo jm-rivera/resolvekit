@@ -528,6 +528,7 @@ def _resolve_rows(
                     records=records,
                     policy=policy,
                     capability_answers=asked.get(key),
+                    closing_marks=True,
                 )
         except (GroupCoverageError, ResolverClosedError):
             raise  # No row is at fault.

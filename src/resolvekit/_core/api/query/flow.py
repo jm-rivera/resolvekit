@@ -11,6 +11,7 @@ import time
 import weakref
 from collections.abc import Callable
 from dataclasses import replace
+from functools import partial
 from typing import TYPE_CHECKING, Any
 
 from resolvekit._core.api.query.context import (
@@ -27,13 +28,19 @@ from resolvekit._core.errors_base import ResolverClosedError
 from resolvekit._core.explain.helpers import emit_pipeline_error
 from resolvekit._core.linking.exact_code import check_deadline
 from resolvekit._core.model import (
+    MatchTier,
     ReasonCode,
     ResolutionContext,
     ResolutionResult,
     ResolutionStatus,
 )
 from resolvekit._core.util.lookup_input import coerce_lookup_input
-from resolvekit._core.util.name_forms import plain_text, without_end_stop
+from resolvekit._core.util.name_forms import (
+    plain_text,
+    unwrapped,
+    without_closing_marks,
+    without_end_stop,
+)
 
 if TYPE_CHECKING:
     from resolvekit._core.api.query.capabilities import CapabilityCall, CapabilityStep
@@ -193,6 +200,7 @@ class ResolveFlow:
             policy=policy,
             capability_answers=capability_answers,
             capability_call=capability_call,
+            closing_marks=True,
         )
 
     def resolve_label(
@@ -239,8 +247,13 @@ class ResolveFlow:
         capability_answers: RowAnswers | None = None,
         capability_call: CapabilityCall | None = None,
         built: ResolutionResult | None = None,
+        closing_marks: bool = False,
     ) -> ResolutionResult:
-        """Execute one validated row and bind provenance to the returned decision."""
+        """Execute one validated row and bind provenance to the returned decision.
+
+        With *closing_marks*, a row without a match is also read without the marks at
+        its end, as :meth:`_named_without_marks` says.
+        """
         ref = self._resolver_ref
         if not isinstance(text, str):
             return (
@@ -302,6 +315,24 @@ class ResolveFlow:
         decision = result
         if policy is not None:
             result = policy.apply(decision, get_entity=self._code_lookup.get_entity)
+        if (
+            closing_marks
+            and from_system is None
+            and result.status in {ResolutionStatus.NO_MATCH, ResolutionStatus.AMBIGUOUS}
+            and (
+                named := self._named_without_marks(
+                    text,
+                    result,
+                    normalized_domain=normalized_domain,
+                    context=context,
+                    deadline=deadline,
+                    on_detailed=on_detailed,
+                    trace_sink=trace_sink,
+                    policy=policy,
+                )
+            )
+        ):
+            decision, result = named
         changed = result is not decision
         try:
             # The decision stands if it finished inside the budget. Hydration is
@@ -350,6 +381,52 @@ class ResolveFlow:
             from_system=from_system,
             source=source,
         )
+
+    def _named_without_marks(
+        self,
+        text: str,
+        found: ResolutionResult,
+        *,
+        policy: MatchPolicy | None,
+        on_detailed: Callable[[Query, PipelineResult], None] | None,
+        trace_sink: TraceSink | None,
+        **options: Any,
+    ) -> tuple[ResolutionResult, ResolutionResult] | None:
+        """Return the match by name of *text* without the marks at its end.
+
+        "Egypt*" is Egypt, and "Republic of Slovakia (a)" is Slovakia. The result comes
+        with the decision before *policy*. A code does not count, because "CO²" is not
+        Colombia. *found* is the result of the whole text. A mark can tell the
+        caller's own records apart, so none of them may be a candidate.
+        """
+        plain, runner = without_closing_marks(text), self._runner
+        if (
+            plain in {"", unwrapped(text)}
+            or self.capabilities is not None
+            or not isinstance(runner, MultiPackRunner)
+            or self.is_blocked(plain)
+        ):
+            return None
+        decide = partial(self.decide, plain, from_system=None, **options)
+        decision = result = decide()
+        if policy is not None:
+            result = policy.apply(decision, get_entity=self._code_lookup.get_entity)
+        if not _is_named(result) or any(
+            runner._is_own_record(pack_id, candidate.entity_id)
+            for one in (found, result)
+            for candidate in one.candidates
+            if (pack_id := candidate.pack_id or one.pack_id) is not None
+        ):
+            return None
+        if on_detailed is not None:
+
+            def collect(query: Query, details: PipelineResult) -> None:
+                query._typed = text
+                on_detailed(query, details)
+
+            decide(on_detailed=collect, trace_sink=trace_sink)
+        typed = {"query_text": text}
+        return decision.model_copy(update=typed), result.model_copy(update=typed)
 
     def hydrate(
         self,
@@ -661,6 +738,18 @@ class ResolveFlow:
             on_detailed(query, details)
             result = details.result
         return self._prefer_group(result.model_copy(update={"query_text": text}))
+
+
+def _is_named(result: ResolutionResult) -> bool:
+    """Whether the match has the text as a name, or after a phrase before its name."""
+    if not result.is_resolved or result.is_spelling_correction:
+        return False
+    return result.match_tier is MatchTier.EXACT_NAME or any(
+        evidence.matched_field == "name"
+        for candidate in result.candidates
+        if candidate.entity_id == result.entity_id
+        for evidence in candidate.top_evidence
+    )
 
 
 def _undecided(answers: RowAnswers) -> ResolutionResult | None:

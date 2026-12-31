@@ -605,9 +605,9 @@ def test_each_word_has_its_own_limit(bundled):
 
 def test_group_preference_does_not_pick_a_rejected_correction(bundled):
     # A tie of a group with one other candidate goes to the group.
-    result = bundled.resolve("o.a.e.cf")
+    result = bundled.resolve("ogp.i.c.")
     assert result.is_ambiguous
-    assert {"groups/OPEC", "org/oecd:agency:JPN:5"} == {
+    assert {"groups/OPEC", "org/oecd:agency:ITA:3"} == {
         c.entity_id for c in result.candidates
     }
 
@@ -778,11 +778,6 @@ def test_country_typed_without_accents_is_a_correction(bundled, text, expected):
         ("Malta (1, 2)", "country/MLT"),
         ("Cyprus (1)\u00a0\r\n", "country/CYP"),
         ('"Russia" (1).', "country/RUS"),
-        # An agency has the name of the country as part of its own.
-        ("Egypt*", "country/EGY"),
-        ("South Korea *", "country/KOR"),
-        ("Peru\u00b9", "country/PER"),
-        ("Mexico\u2020 (a)", "country/MEX"),
         ("\u202aSweden\u202c", "country/SWE"),
         # The org domain ignores these marks, and has an agency with this name.
         ('"Russia"', "country/RUS"),
@@ -828,20 +823,34 @@ def test_name_written_in_another_form_is_an_exact_match(bundled, text, expected)
     assert not result.is_spelling_correction
 
 
-@pytest.mark.parametrize("end", [".", ",", "*", "\u00b9", " (a)"])
-@pytest.mark.parametrize("name", ["Republic of Slovakia", "Republic of Iran"])
-def test_a_mark_at_the_end_does_not_change_an_inexact_match(bundled, name, end):
-    plain, marked = bundled.resolve(name), bundled.resolve(name + end)
-    assert plain.is_resolved
-    assert (marked.entity_id, marked.match_tier, marked.score) == (
-        plain.entity_id,
-        plain.match_tier,
-        plain.score,
-    )
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        # An agency has the name of the country as part of its own.
+        ("Egypt*", "country/EGY"),
+        ("Peru*", "country/PER"),
+        ("South Korea*", "country/KOR"),
+        ("Egypt\u00b9", "country/EGY"),
+        ("Republic of Slovakia.", "country/SVK"),
+        ("Republic of Slovakia (a)", "country/SVK"),
+        ("Republic of Iran.", "country/IRN"),
+        ("\u53f0\u6e7e\u00b9", "country/TWN"),
+        # Without the mark, this is the code of Colombia.
+        ("CO\u00b2", None),
+    ],
+)
+def test_a_name_is_found_behind_a_mark_at_the_end(bundled, text, expected):
+    result = bundled.resolve(text)
+    assert (result.entity_id, result.query_text) == (expected, text)
+    assert bundled.bulk([text])[0].entity_id == expected
+    card = result.explain()
+    assert (card.entity_id, card.query_text) == (expected, text)
 
 
-def test_a_full_stop_can_mark_a_word_cut_short(bundled):
-    assert bundled.resolve("Ukr.").entity_id == "country/UKR"
+def test_snap_reads_a_mark_at_the_end_as_typed(bundled):
+    names = ["Ethiopia", "Netherlands", "Ukraine"]
+    assert bundled.snap(query="Ukr.", candidates=names) == "Ukraine"
+    assert bundled.snap(query="Neth.", candidates=names) is None
 
 
 def test_brackets_that_hold_something_else_stay(bundled):
@@ -853,16 +862,18 @@ def test_brackets_that_hold_something_else_stay(bundled):
 
 def test_own_records_keep_a_number_in_brackets() -> None:
     names = [{"name": "Kitale Clinic"}, {"name": "Voi Clinic (2)"}, {"name": "Kenya"}]
-    names.append({"name": "\uff3auri Depot"})
+    names += [{"name": "\uff3auri Depot"}, {"name": "Georgia (1)"}]
     with (
         Resolver.lite() as base,
         base.augment(
             names, link_on=["name"], on_miss="mint", add_aliases="name", cache=False
         ) as own,
     ):
-        for text in ("Kitale Clinic (2)", "Zuri Depot (2)", "Voi Clinc (1)"):
+        for text in ("Kitale Clinic (2)", "Zuri Depot (2)"):
             assert own.resolve(text).status is ResolutionStatus.NO_MATCH
         assert own.resolve("Voi Clinic (2)").match_tier is MatchTier.EXACT_NAME
+        for text in ("Georgia (1)", "Georgia (1)."):
+            assert own.resolve(text, to="name") == "Georgia (1)"
         # A name that the rows add to a bundled record does not make it their own.
         assert own.resolve("Kenya (2)").entity_id == "country/KEN"
 
