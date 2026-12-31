@@ -69,8 +69,9 @@ _INITIALS: Final = re.compile(r"\b(?:[^\W\d_]\.){2,}")
 _AND: Final = re.compile(r"\s+and\s+|\s*&\s*", re.IGNORECASE)
 
 _ABBREVIATION: Final = re.compile(
-    # Without "a", a dotless i would count as the "i" of "is."
-    rf"\b((?ai:{'|'.join(ABBREVIATIONS)}))\.(?=\s|$)"
+    # Without "a", a dotless i would count as the "i" of "is.". With a capital, "Is" at
+    # the end of a name needs no full stop, as in "Cook Is" and "Falkland Is (Malvinas)".
+    rf"\b((?ai:{'|'.join(ABBREVIATIONS)})(?=\.)|(?<=\s)I[Ss](?=\s\(|$))\.?(?=\s|$)"
 )
 # What "S." can also stand for as the first word of a name.
 _SAINT: Final = (*SAINT_WORDS, "st.", "são")

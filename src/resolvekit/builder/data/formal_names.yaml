@@ -342,8 +342,6 @@ overrides:
   - Republic of Kazakhstan
   - Republic of Qazaqstan
   KIR:
-  # Official name in English
-  - Independent and Sovereign Republic of Kiribati
   - Republic of Kiribati
   KWT:
   - State of Kuwait
@@ -550,15 +548,9 @@ overrides:
   - British Virgin Is.
   # Short form of two territories, so it is ambiguous
   - Virgin Islands
-  ATF:
-  # Official name in English
-  - Territory of the French Southern and Antarctic Lands
   PCN:
   # Official name in English
   - Pitcairn Group of Islands
-  WLF:
-  # Official name in English
-  - Territory of the Wallis and Futuna Islands
 
 # Names that match only as a whole: formal names, their abbreviations ("RP Chine"), former
 # names, and the labels of statistical tables. The words of these names are not indexed,
@@ -606,6 +598,10 @@ whole_names:
       - Республика Ангола
     zh:
       - 安哥拉共和国
+  ALA:
+    pt:
+      # In Turkish, "alanda" and "benim" are "in the area" and "my"
+      - Alanda  # CLDR
   ALB:
     ar:
       - جمهورية ألبانيا
@@ -655,6 +651,9 @@ whole_names:
       - Республика Армения
     zh:
       - 亚美尼亚共和国
+  ATF:
+    en:
+      - Territory of the French Southern and Antarctic Lands
   AUT:
     ar:
       - جمهورية النمسا
@@ -705,6 +704,8 @@ whole_names:
       - Республика Бенин
     zh:
       - 贝宁共和国
+    pt:
+      - Benim  # CLDR
   BFA:
     de:
       - Obervolta
@@ -912,6 +913,9 @@ whole_names:
       - Республика Конго
     zh:
       - 刚果共和国
+  COK:
+    ru:
+      - Острова Кука  # M49
   COL:
     ar:
       - جمهورية كولومبيا
@@ -1314,6 +1318,9 @@ whole_names:
       - Республика Гаити
     zh:
       - 海地共和国
+  HUN:
+    ar:
+      - المجر
   IDN:
     en:
       - Netherlands Indies
@@ -1471,6 +1478,8 @@ whole_names:
       - Республика Кирибати
     zh:
       - 基里巴斯共和国
+    en:
+      - Independent and Sovereign Republic of Kiribati
   KOR:
     ar:
       - جمهورية كوريا
@@ -1596,6 +1605,9 @@ whole_names:
       - Латвийская Республика
     zh:
       - 拉脱维亚共和国
+  MAC:
+    ar:
+      - ماكاو
   MAR:
     ar:
       - المملكة المغربية
@@ -1744,6 +1756,8 @@ whole_names:
       - Республика Маврикий
     zh:
       - 毛里求斯共和国
+    pt:
+      - Maurícia  # CLDR
   MWI:
     en:
       - Nyasaland
@@ -1760,6 +1774,8 @@ whole_names:
   MYT:
     pt:
       - Maiote  # CLDR, pt_PT
+    ru:
+      - Остров Майотта  # M49
   NAM:
     en:
       - South West Africa
@@ -2391,6 +2407,8 @@ whole_names:
       - Социалистическая Республика Вьетнам
     zh:
       - 越南社会主义共和国
+    pt:
+      - Vietname  # CLDR
   VUT:
     en:
       - New Hebrides
@@ -2404,6 +2422,9 @@ whole_names:
       - Республика Вануату
     zh:
       - 瓦努阿图共和国
+  WLF:
+    en:
+      - Territory of the Wallis and Futuna Islands
   WSM:
     ar:
       - دولة ساموا المستقلة
@@ -2598,8 +2619,6 @@ table_names:
   # IMF, Direction of Trade Statistics
   - 'China, P.R.: Mainland'
   COK:
-  # Gapminder, https://github.com/open-numbers/ddf--gapminder--systema_globalis
-  - Cook Is
   # UN Comtrade
   - Cook Isds
   CXR:
@@ -2609,8 +2628,6 @@ table_names:
   # UN Comtrade
   - Cayman Isds
   FLK:
-  # Gapminder, https://github.com/open-numbers/ddf--gapminder--systema_globalis
-  - Falkland Is (Malvinas)
   # UN Comtrade
   - Falkland Isds (Malvinas)
   FSM:
@@ -2735,8 +2752,6 @@ multilingual_overrides:
     fr:
       # https://minusca.unmissions.org writes "République centrafricaine (RCA)"
       - RCA
-    ja:
-      - 中央アフリカ
   CIV:
     ar:
       - كوت ديفوار
@@ -2865,8 +2880,6 @@ multilingual_overrides:
   BEN:
     es:
       - Benin  # UN-OCHA M49 (hdx, MIT) — see NOTICE.md
-    pt:
-      - Benim  # CLDR
   BES:
     es:
       - Bonaire, San Eustaquio y Saba  # UN-OCHA M49 (hdx, MIT) — see NOTICE.md
@@ -2909,6 +2922,7 @@ multilingual_overrides:
     ru:
       - Бруней-Даруссалам  # UNTERM
     ar:
+      - بروني
       - بروني دار السلام  # UNTERM
     zh:
       - 文莱达鲁萨兰国  # UNTERM
@@ -3063,7 +3077,6 @@ multilingual_overrides:
       - Китай, Специальный административный район Макао  # M49
     ar:
       - الصين، منطقة ماكاو الإدارية الخاصة  # M49
-      - ماكاو
   MAF:
     es:
       - San Martín (parte francesa)  # UN-OCHA M49 (hdx, MIT) — see NOTICE.md
@@ -3257,8 +3270,6 @@ multilingual_overrides:
   VNM:
     es:
       - Viet Nam
-    pt:
-      - Vietname  # CLDR
   WLF:
     es:
       - Islas Wallis y Futuna
@@ -3281,8 +3292,6 @@ multilingual_overrides:
       - Аландские острова
     ar:
       - جزر ألاند  # M49
-    pt:
-      - Alanda  # CLDR
     fr:
       - Îles d’Åland  # M49
     it:
@@ -3314,9 +3323,6 @@ multilingual_overrides:
       - Остров Буве  # M49
     zh:
       - 布维岛  # M49
-  COK:
-    ru:
-      - Острова Кука  # M49
   COM:
     ru:
       - Коморские Острова  # UNTERM
@@ -3369,9 +3375,6 @@ multilingual_overrides:
       - Île Heard-et-Îles MacDonald  # M49
     zh:
       - 赫德岛和麦克唐纳岛  # M49
-  HUN:
-    ar:
-      - المجر
   IMN:
     ru:
       - Остров Мэн  # M49
@@ -3422,12 +3425,6 @@ multilingual_overrides:
   MTQ:
     ar:
       - مارتينيك
-  MUS:
-    pt:
-      - Maurícia  # CLDR
-  MYT:
-    ru:
-      - Остров Майотта  # M49
   NFK:
     ru:
       - Остров Норфолк  # M49
