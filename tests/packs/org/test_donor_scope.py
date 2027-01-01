@@ -179,8 +179,14 @@ def test_a_name_that_the_caller_gave_an_agency_needs_no_country(org):
         ("Ministerio de Finanzas", {"country": "CZ"}, "org/oecd:agency:CZE:3"),
         (
             "Ministère de l'Europe et des Affaires étrangères",
-            {},
+            {"country": "FR"},
             "org/oecd:agency:FRA:6",
+        ),
+        # Albania has a ministry for Europe and foreign affairs too.
+        (
+            "Ministère de l'Europe et des Affaires étrangères",
+            {"country": "AL"},
+            None,
         ),
         # Two agencies of Croatia have the name.
         (

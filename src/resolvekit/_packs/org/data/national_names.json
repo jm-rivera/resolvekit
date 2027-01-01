@@ -367,6 +367,7 @@
       "Ministry of Education, Higher education and Research",
       "Ministry of Foreign Affairs",
       "Ministry of Interior",
+      "Ministère de l'Europe et des Affaires étrangères",
       "Ministère de l'agriculture",
       "Ministère de l'intérieur",
       "Ministère de l'Économie et des Finances",
@@ -1227,9 +1228,7 @@
       "Ministry of Economic Affairs and Employment",
       "Ministère des affaires économiques et de l'emploi"
     ],
-    "FRA": [
-      "Ministère de l'Europe et des Affaires étrangères"
-    ],
+    "FRA": [],
     "GBR": [
       "Department for Business, Energy and Industrial Strategy",
       "Department for Business, Innovation and Skills",

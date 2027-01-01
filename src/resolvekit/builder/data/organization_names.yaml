@@ -391,10 +391,8 @@ names:
   org/oecd:agency:USA:1:  # https://www.usaid.gov
     es: [Agencia de los Estados Unidos para el Desarrollo Internacional]
     fr: ["Agence des États-Unis pour le développement international"]
-  # Ministries and offices of the donor countries. Those of countries where Spanish or
-  # French is an official language have the names that their governments use, and so do
-  # some former names. Those of other countries have the usual translation. A language
-  # model wrote all of them, and nobody has compared them with a source.
+  # Ministries and offices of the donor countries, with some former names. A language
+  # model wrote the names and translations, and nobody has compared them with a source.
   org/oecd:agency:ARG:1:  # Ministry of Foreign Affairs, International Trade and Worship
     es: ["Ministerio de Relaciones Exteriores, Comercio Internacional y Culto", Ministerio de Relaciones Exteriores]
   org/oecd:agency:AUT:1:  # Federal Ministry of Finance
