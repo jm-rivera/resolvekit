@@ -1,6 +1,6 @@
 """Base linker with common link resolution logic."""
 
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from datetime import date
 from typing import TYPE_CHECKING, NamedTuple
 
@@ -101,10 +101,26 @@ def _holding_in(
     ]
 
 
+def _without_systems(
+    entity_ids: list[str], systems: Collection[str], store: "EntityStore"
+) -> list[str]:
+    """Return the entities that have no code in any of *systems*."""
+    if not entity_ids or not systems:
+        return entity_ids
+    entities = store.bulk_get_entities(entity_ids)
+    return [
+        entity_id
+        for entity_id in entity_ids
+        if (entity := entities.get(entity_id)) is None
+        or all(code.system not in systems for code in entity.codes)
+    ]
+
+
 class BaseLinker:
     """Links an overlay row to an entity of the base, in any domain.
 
     - Tries link keys in order until one succeeds
+    - Leaves out entities with another code in a system that an earlier key tried
     - Returns linked on single match
     - Returns ambiguous on multiple matches
     - Returns not_found if no keys match
@@ -150,6 +166,8 @@ class BaseLinker:
         )
 
         evaluated = False
+        unknown: dict[str, str] = {}
+        ruled_out: tuple[str, ...] = ()
         reason = "No match for any link key"
         for key in link_keys:
             is_name_key = key == "name"
@@ -217,6 +235,17 @@ class BaseLinker:
                     )
 
             evaluated = True
+            if not matches and not is_name_key:
+                unknown[key] = str(lookup_value)
+            # No entity has these codes, so one with another code is another record.
+            found, matches = (
+                matches,
+                _without_systems(matches, unknown, base_store),
+            )
+            if found and not matches:
+                ruled_out = tuple(dict.fromkeys((*ruled_out, *found)))
+                codes = ", ".join(f"{name}={code!r}" for name, code in unknown.items())
+                reason += f". {_listed(found)} matches {key} and has another code than {codes}"
             if len(matches) == 1:
                 return LinkResult.linked(matches[0])
             elif len(matches) > 1:
@@ -227,7 +256,7 @@ class BaseLinker:
 
         if not evaluated and normalize_code is not None:
             return LinkResult.invalid_key("No usable link key")
-        return LinkResult.not_found(reason)
+        return LinkResult.not_found(reason, candidates=ruled_out)
 
 
 def _listed(entity_ids: list[str]) -> str:

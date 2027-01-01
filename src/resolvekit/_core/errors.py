@@ -949,10 +949,11 @@ class RecordProblem:
         column: Column that holds the fault, or None when no single one does.
         code: Kind of fault. ``"missing_id"``, ``"repeated_id"``,
             ``"empty_name"`` and ``"invalid_value"`` concern the record itself.
-            ``"not_found"``, ``"ambiguous"``, ``"invalid_key"`` and
-            ``"id_in_use"`` concern a record that ``augment()`` cannot add.
+            ``"not_found"``, ``"ambiguous"``, ``"invalid_key"``, ``"id_in_use"`` and
+            ``"conflicting_values"`` concern a record that ``augment()`` cannot add.
         message: Description for a person. Its wording can change.
-        same_as: For ``"repeated_id"``, the row that holds the ID already.
+        same_as: For ``"repeated_id"``, the row that holds the ID already, and for
+            ``"conflicting_values"`` the first row for the same entity.
     """
 
     row: int
@@ -966,6 +967,7 @@ class RecordProblem:
         "ambiguous",
         "invalid_key",
         "id_in_use",
+        "conflicting_values",
     ]
     message: str
     same_as: int | None = None
@@ -981,6 +983,7 @@ _PROBLEM_NOUNS = {
     "ambiguous": "records that match several entities",
     "invalid_key": "records without a usable link key",
     "id_in_use": "records with the ID of a loaded entity",
+    "conflicting_values": "records that disagree about a loaded entity",
 }
 # The message of one such problem says no more than its kind.
 _TOLD_BY_KIND = frozenset({"missing_id", "empty_name"})

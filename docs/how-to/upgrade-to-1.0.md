@@ -208,10 +208,13 @@ These lists have other members:
 - `suggest()` corrects misspelt names of your own cities and of `geo.admin2` to `geo.admin5`, unless you load them with `domain="geo"`. These names count towards the limit of 25,000 names, above which `fuzzy="auto"` corrects none.
 - `from_records(domain="org")`, and `augment()` on data that has a spelling dictionary, now correct misspelt names. "Horizonn Logistics" finds your record called Horizon Logistics, with `is_spelling_correction=True`. Pass `min_tier="exact"` to refuse corrections.
 - `errors` in the report of `augment()` has a message for each skipped and ambiguous row. It was always empty.
+- `augment()` warns when it leaves out a row that `on_miss` does not ask to leave out, such as an ambiguous one.
 
 ### Data to change
 
 - A blank `entity_type` in `from_records()` raises `ValueError`. An empty string used to give the domain as the type. Leave the argument out for that.
+- Rows of `augment()` that link to one entity and differ in a code or an attribute raise `RecordsError`. One of the values used to be kept. For a table with one row for each country and year, keep one year or give each year its own column.
+- With `link_on=["code", "name"]` in `augment()`, a row with a code that no entity has does not link by name to an entity with another code. Use `link_on=["name"]` to link such rows.
 - Two records with the same ID raise `RecordsError`. Put the aliases of one entity in a list, in one record.
 - A list, a dict, bytes or an infinite number in an ID, name, code or type column raises `RecordsError`. So does a dict, bytes or an infinite number in an alias column. Convert the value to text, or leave the column out.
 - A CSV row with more filled cells than the header raises `RecordsError`. Put quotation marks around a value that holds the separator.

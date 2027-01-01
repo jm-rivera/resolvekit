@@ -1922,7 +1922,7 @@ from resolvekit.errors import RecordsError
 | `.problems` | `tuple[RecordProblem, ...]` | Every problem found, in record order. |
 | `.table` | `str | None` | Name of the recipe input, or `None` outside a recipe. |
 
-A `RecordProblem`, from `resolvekit.types`, has a `row` counted from 0, a `column` or `None`, a `message`, and a `code`. For `repeated_id`, `same_as` is the row that holds the ID already:
+A `RecordProblem`, from `resolvekit.types`, has a `row` counted from 0, a `column` or `None`, a `message`, and a `code`. For `repeated_id`, `same_as` is the row that holds the ID already, and for `conflicting_values` the first row that links to the same entity:
 
 | `code` | Meaning |
 |---|---|
@@ -1932,8 +1932,9 @@ A `RecordProblem`, from `resolvekit.types`, has a `row` counted from 0, a `colum
 | `invalid_value` | A cell holds a value that its column cannot store, such as a list in a code column or an infinite number, a date column holds something that is no day, `valid_until` is not after `valid_from`, a row is not a dict, or a CSV row has more filled cells than the header. |
 | `not_found`, `ambiguous`, `invalid_key` | With `on_miss="error"`, `augment()` found no entity, several, or no usable link key. |
 | `id_in_use` | `augment()` would create an entity with the ID of a loaded one. |
+| `conflicting_values` | In `augment()`, an earlier row that links to the same loaded entity has another value for a code or an attribute. |
 
-Values are checked before anything is linked, so `augment()` reports `invalid_value` first and the last four codes once every value is valid. A recipe reports `missing_id` before all others, except for rows that cannot be read.
+Values are checked before anything is linked, so `augment()` reports `invalid_value` first and the last five codes once every value is valid. A recipe reports `missing_id` before all others, except for rows that cannot be read.
 
 ### `UnknownOutputError(ValueError, ResolverError)` { #unknownoutputerror }
 
