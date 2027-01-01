@@ -1,4 +1,4 @@
-"""Geographic containment: the walk down ``contained_in`` and ``in_country`` links.
+"""Geographic containment: the walk down ``contained_in`` links.
 
 ``Resolver.within`` resolves the container, finds what is below it with
 ``ContainmentAPI`` and reads the output with ``output_values`` or as records.
@@ -17,7 +17,6 @@ from resolvekit._core.api.entities.ownership import OwnedEntity, incoming_by_tar
 from resolvekit._core.api.output_spec import OutputTarget, read_target
 from resolvekit._core.entity_types import has_type
 from resolvekit._core.linking.containment import (
-    COUNTRY_RELATION,
     COUNTRY_TYPE,
     counts_country_links,
 )
@@ -130,9 +129,6 @@ class ContainmentAPI:
         frontier = list(nodes)
         depth = 0
 
-        # A link to the country skips levels, and no country has one.
-        follow_country = max_depth is None and not only_countries
-
         while frontier and (max_depth is None or depth < max_depth):
             below_countries: set[str] = set()
             # Not batched(), which allocates a whole batch for a frontier of one.
@@ -152,13 +148,6 @@ class ContainmentAPI:
                         below_countries.update(children)
                     else:
                         unseen.update(children)
-                if follow_country:
-                    placed = self._runner.bulk_get_reverse_relations(
-                        entity_ids=frontier[i : i + _WALK_BATCH_SIZE],
-                        relation_type=COUNTRY_RELATION,
-                        as_of=effective_as_of,
-                    )
-                    unseen.update(*placed.values())
             unseen -= visited
             below_countries -= visited
             if not unseen and not below_countries:

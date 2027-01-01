@@ -14,7 +14,7 @@ from collections.abc import (
 )
 from datetime import date
 from functools import cached_property, partial
-from itertools import chain, islice, zip_longest
+from itertools import chain, islice, pairwise, zip_longest
 from typing import Final, Literal
 
 from resolvekit._core._retrieval_health import record_retrieval_failure
@@ -61,7 +61,7 @@ from resolvekit._core.explain.helpers import (
     trace_enabled,
 )
 from resolvekit._core.linking import BaseNormalizer, Normalizer
-from resolvekit._core.linking.containment import COUNTRY_TYPE
+from resolvekit._core.linking.containment import AREA_TYPES, COUNTRY_TYPE
 from resolvekit._core.linking.exact_code import check_deadline, lookup_exact_code
 from resolvekit._core.model import (
     Candidate,
@@ -83,6 +83,7 @@ from resolvekit._core.store.store_view import StoreView
 from resolvekit._core.util.name_forms import (
     name_and_short_name,
     other_forms,
+    places_and_areas,
     unwrapped,
     without_country_label,
     without_end_stop,
@@ -132,6 +133,20 @@ def _is_literal(match: ResolutionResult | CandidateSummary) -> bool:
 def _with_text(query: Query, text: str) -> Query:
     normalized = NormalizedText(original=text, normalized=text.casefold())
     return query.model_copy(update={"raw_text": text, "normalized": normalized})
+
+
+def _inside(context: ResolutionContext, areas: Iterable[Owner]) -> ResolutionContext:
+    """Return *context* with *areas* as the parents."""
+    parents = [area.entity_id for area in areas]
+    return context.model_copy(update={"parent_ids": parents})
+
+
+def _ids_of(owners: Iterable[Owner]) -> frozenset[tuple[str | None, str]]:
+    return frozenset((owner.pack_id, owner.entity_id) for owner in owners)
+
+
+def _packs_of(areas: Iterable[Iterable[Owner]]) -> frozenset[str]:
+    return frozenset(owner.pack_id for named in areas for owner in named)
 
 
 def _names_literally(result: ResolutionResult) -> bool:
@@ -911,6 +926,14 @@ class MultiPackRunner:
                 named = self._as_written_elsewhere(
                     query, context, deadline=deadline, is_blocked=_is_blocked
                 )
+                if named is None:
+                    named = self._inside_named_area(
+                        query,
+                        context,
+                        merged_result,
+                        deadline=deadline,
+                        is_blocked=_is_blocked,
+                    )
                 if named is not None:
                     return named
                 ruled_out = self._ruled_out_by_date(
@@ -1117,6 +1140,151 @@ class MultiPackRunner:
                     query, context, found, name=name, short=short, deadline=deadline
                 )
         return None
+
+    def _inside_named_area(
+        self,
+        query: Query,
+        context: ResolutionContext,
+        whole: ResolutionResult,
+        *,
+        deadline: float | None,
+        is_blocked: Callable[[str], bool],
+    ) -> PipelineResult | None:
+        """Return the place of a text that also names the area around it.
+
+        "Munich, Bavaria" is the "Munich" inside Bavaria. If Bavaria has no such place,
+        the result is the closest name there or no match, so *whole*, the inexact match
+        of the whole text, does not count. Returns None when *whole* is in another
+        domain, as for "Green Party, Kenya", and when the text names no area.
+        """
+        areas_named = partial(
+            self._areas_named, query, deadline=deadline, is_blocked=is_blocked
+        )
+        readings = [
+            (name, owners)
+            for name, areas in places_and_areas(query.raw_text)
+            if all(owners := [areas_named(area) for area in areas])
+        ]
+        for name, owners in readings:
+            if found := self._stored_inside(
+                query, context, name, owners, deadline=deadline, is_blocked=is_blocked
+            ):
+                return found
+        if not readings:
+            return None
+        name, owners = readings[-1]
+        packs = _packs_of(owners)
+        if (
+            (
+                whole.status is not ResolutionStatus.NO_MATCH
+                and whole.pack_id not in packs
+            )
+            # "China, Hong Kong SAR" and "Denmark, Greenland, Faeroe Islands" have
+            # another order.
+            or areas_named(name, kinds=frozenset({COUNTRY_TYPE}))
+            or not all(
+                self._are_inside(query, inner, outer, deadline=deadline)
+                for inner, outer in pairwise(owners)
+            )
+        ):
+            return None
+        place = _with_text(query, name).model_copy(update={"domains": packs})
+        found = self._run(
+            place,
+            _inside(context, owners[0]),
+            trace_sink=NullTraceSink(),
+            deadline=deadline,
+            _is_blocked=is_blocked,
+        )
+        if context.parent_ids and found.result.is_resolved:
+            hit = (found.result.pack_id or "", found.result.entity_id or "")
+            if not self.retain_in_scope(place, context, [hit], deadline=deadline):
+                reasons = (ReasonCode.FILTERED_BY_CONSTRAINT,)
+                return PipelineResult(
+                    result=ResolutionResult(
+                        status=ResolutionStatus.NO_MATCH, reasons=reasons
+                    ),
+                    candidates=None,
+                )
+        return found
+
+    def _stored_inside(
+        self,
+        query: Query,
+        context: ResolutionContext,
+        name: str,
+        areas: list[tuple[Owner, ...]],
+        *,
+        deadline: float | None,
+        is_blocked: Callable[[str], bool],
+    ) -> PipelineResult | None:
+        """Return the result for the places with exactly *name* inside all *areas*.
+
+        Each of *areas* holds the records that share its name, and one is enough. A
+        city that is its own area, as in "Berlin, Berlin", counts as inside when no
+        other place does. Returns None when there is no such place.
+        """
+        scopes = [_inside(context, named) for named in areas]
+        if context.parent_ids:
+            scopes.append(context)
+        for form in chain([name], chain.from_iterable(other_forms(name))):
+            if is_blocked(form):
+                continue
+            place = _with_text(query, form)
+            place = place.model_copy(update={"domains": _packs_of(areas)})
+            found = [
+                _ids_of(self.stored_text(place, scope, deadline=deadline).owners)
+                for scope in scopes
+            ]
+            inside = frozenset.intersection(*found)
+            if not inside:
+                named = self.stored_text(place, context, deadline=deadline).owners
+                own = [_ids_of(named) & _ids_of(area) for area in areas]
+                inside = frozenset.intersection(
+                    *map(frozenset.union, found, own), *found[len(own) :]
+                )
+            if inside:
+                return self._run(
+                    place,
+                    context,
+                    trace_sink=NullTraceSink(),
+                    deadline=deadline,
+                    _allowed=inside,
+                    _as_typed=True,
+                )
+        return None
+
+    def _areas_named(
+        self,
+        query: Query,
+        text: str,
+        *,
+        kinds: frozenset[str] = AREA_TYPES,
+        deadline: float | None,
+        is_blocked: Callable[[str], bool],
+    ) -> tuple[Owner, ...]:
+        """Return the areas of these types with the name or code *text*."""
+        areas = ResolutionContext(entity_types=kinds)
+        for form in chain([text], chain.from_iterable(other_forms(text))):
+            if is_blocked(form):
+                continue
+            named = _with_text(query, form)
+            if owners := self.stored_text(named, areas, deadline=deadline).owners:
+                return owners
+        return ()
+
+    def _are_inside(
+        self,
+        query: Query,
+        inner: tuple[Owner, ...],
+        outer: tuple[Owner, ...],
+        *,
+        deadline: float | None,
+    ) -> bool:
+        """Whether one of *inner* lies inside one of *outer*."""
+        hits = [(owner.pack_id, owner.entity_id) for owner in inner]
+        scope = _inside(ResolutionContext(), outer)
+        return bool(self.retain_in_scope(query, scope, hits, deadline=deadline))
 
     def _named_in_form(
         self,

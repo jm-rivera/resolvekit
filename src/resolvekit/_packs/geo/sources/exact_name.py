@@ -9,9 +9,11 @@ from resolvekit._core.engine import CandidateSource
 from resolvekit._core.engine.tier_utils import SPELLING_EDITS_SIGNAL
 from resolvekit._core.entity_types import has_type
 from resolvekit._core.explain.helpers import emit_candidate_evidence
+from resolvekit._core.linking.containment import AREA_TYPES, COUNTRY_TYPE
 from resolvekit._core.linking.record_links import follow_successors
 from resolvekit._core.model import (
     CandidateEvidence,
+    EntityRecord,
     GenerationContext,
     MatchTier,
 )
@@ -126,6 +128,10 @@ def evidence_for_names(
 
         eligible = [eid for eid in eligible if not superseded(eid)]
 
+    if len(eligible) > 1:
+        named_after = _areas_named_after_a_place(ctx, eligible, merged, records)
+        eligible = [eid for eid in eligible if eid not in named_after]
+
     # 4. Sort the id set before the budget cap. Type-specificity first:
     #    geo.country (rank 0) precedes admin/city (rank 99) regardless of
     #    name_kind or how many same-name owners collide. This ensures
@@ -179,6 +185,44 @@ def evidence_for_names(
     )
 
     return evidence
+
+
+def _areas_named_after_a_place(
+    ctx: GenerationContext,
+    eligible: Sequence[str],
+    matches: Mapping[str, tuple[float, str, str]],
+    records: Mapping[str, EntityRecord | None],
+) -> set[str]:
+    """Return the areas that have the name only as an alias, around its main owner.
+
+    "Lviv" is the city and also short for Lviv Oblast, which contains it. Without the
+    city in the scope of the call, the name is the oblast. Two areas of one type, such
+    as a district and a municipality in it, can both be meant.
+    """
+    types = {eid: record.entity_type for eid, record in records.items() if record}
+    aliased = {
+        eid
+        for eid in eligible
+        if matches[eid][1] != "name.canonical"
+        and types.get(eid) in AREA_TYPES - {COUNTRY_TYPE}
+    }
+    if not aliased:
+        return aliased
+    found: set[str] = set()
+    for owner in eligible:
+        if matches[owner][1] != "name.canonical":
+            continue
+        seen = {owner}
+        level = seen
+        while level:
+            level = {
+                parent
+                for place in level
+                for parent in ctx.store.get_relations(place, "contained_in")
+            } - seen
+            seen = seen | level
+        found |= {eid for eid in aliased & seen if types[eid] != types.get(owner)}
+    return found
 
 
 def _admits_only_bodies(ctx: GenerationContext) -> bool:

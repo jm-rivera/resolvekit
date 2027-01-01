@@ -28,6 +28,7 @@ from resolvekit.builder.pipeline.types import (
 from resolvekit.builder.sqlite import (
     build_symspell_dictionary,
     compute_selected_ids,
+    copy_links_above,
     copy_subset_to_datapack,
     validate_domain_db,
 )
@@ -215,6 +216,7 @@ def export_domain_datapack(
         resolved_selected_ids,
         allowed_targets=allowed_targets,
     )
+    copy_links_above(source_db, sqlite_path, allowed_targets=allowed_targets)
 
     metrics, issues = validate_domain_db(
         sqlite_path,

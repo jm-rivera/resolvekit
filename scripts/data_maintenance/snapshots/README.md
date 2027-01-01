@@ -85,8 +85,30 @@ Commons also types as `City`, read on 31 December 2026. `replay_remote` copies t
 `geo.cities`, with the type `geo.city`. In a random sample of 40 that have a large city of
 GeoNames, 38 were the city or its municipality. Al Hoceima is a province, and Yangshuo a county.
 
-`replay_remote` also links each place to its country with `in_country`, as
-`builder/country_links.py` derives it from the `contained_in` links of all packs.
+`geonames-names-2027-01.csv.gz` has 3,585 names that `replay_remote` adds to the cities and
+administrative areas, from the `alternateNamesV2` file of GeoNames, read on 1 January 2027. They are
+former names of cities, such as "Saigon" and "Leningrad", short and English names of first-level
+areas, such as "Valencia" and "Toyama", and English names of cities of at least 100,000 people.
+GeoNames and the packs are matched by Wikidata ID, or by the name and a distance under 15 km for a
+city of at least 15,000 people. A name without a language counts only if two other languages have
+it too. These are left out:
+
+- a former name that a better-known place has today, such as "Smyrna". The place of the former name
+  must have three times the prominence of each present owner.
+- another name that a place of more than half the prominence has. An area can share its name with
+  a place inside it, such as Lviv.
+
+`place-coordinates-2027-01.csv.gz` has coordinates for 36,513 places without any, such as Delhi
+and Moscow, from Wikidata (P625), read on 1 January 2027. 211 places are left out, because Wikidata
+has several positions for them that are far apart.
+
+The rows of `retired_ids.json` with a `module` are 18 first-level areas that the packs had twice
+under one Wikidata item, such as `nuts/FRH` and `nuts/FR52` for Brittany. `replay_remote` moves the
+names, codes and links of the old ID to the one that stays.
+
+Each pack also has the `contained_in` links of the areas above its places that are in other packs,
+without the areas. `builder/area_links.py` derives them from all packs. So a resolver finds the
+country and the province of a town when the packs in between are not loaded.
 
 The seven compatibility spellings lost during the preceding refresh are
 nonpreferred aliases. The revised French spelling remains available. US-GU

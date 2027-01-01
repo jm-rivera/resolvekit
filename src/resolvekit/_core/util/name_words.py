@@ -154,6 +154,7 @@ SAINT_WORDS: Final = ("saint", "st", "sao")
 SHORT_FORMS: Final = {
     "dept": "department",
     "dr": "doctor",
+    "ft": "fort",
     "govt": "government",
     "intl": "international",
     "mt": "mount",
@@ -161,6 +162,19 @@ SHORT_FORMS: Final = {
     "pry": "primary",
     "st": "saint",
 }
+# The states of the United States and Australia, and the provinces of Canada, as they
+# are written after the name of a town. Many are also codes of countries.
+_REGIONS_BY_COUNTRY: Final = {
+    # United States Postal Service, Publication 28, appendix B.
+    "US": "AL AK AS AZ AR CA CO CT DE DC FL GA GU HI ID IL IN IA KS KY LA ME MD MA MI "
+    "MN MS MO MT NE NV NH NJ NM NY NC ND MP OH OK OR PA PR RI SC SD TN TX UT VT VA VI "
+    "WA WV WI WY",
+    # Canada Post, Addressing guidelines.
+    "CA": "AB BC MB NB NL NS NT NU ON PE QC SK YT",
+    # Australia Post, Addressing guidelines.
+    "AU": "ACT NSW NT QLD SA TAS VIC WA",
+}
+REGION_CODES: Final = frozenset(" ".join(_REGIONS_BY_COUNTRY.values()).split())
 # Any of these counts as its word in a name that has the word. "St" is also a street.
 _SHORT_WORDS: Final = {("rd", "road"), ("st", "street"), *SHORT_FORMS.items()} | {
     (short, word)
@@ -894,6 +908,7 @@ def without_end_bracket(name: str) -> str:
 
 __all__ = [
     "ABBREVIATIONS",
+    "REGION_CODES",
     "SAINT_WORDS",
     "SHORT_FORMS",
     "adds_legal_form",

@@ -8,6 +8,7 @@ from typing import Any
 
 from resolvekit._core.store.name_index import rebuild_name_index
 from resolvekit._shared.build.schema import SCHEMA_SQL
+from resolvekit.builder.area_links import areas_above
 from resolvekit.builder.models import EntityFilter
 from resolvekit.builder.sqlite.context import attached_db, connect_sqlite, transaction
 from resolvekit.builder.sqlite.specs import insert_prefix
@@ -108,6 +109,41 @@ def copy_subset_to_datapack(
             """
         )
         rebuild_name_index(conn)
+
+
+def copy_links_above(
+    source_db: Path, target_db: Path, *, allowed_targets: set[str] | None = None
+) -> None:
+    """Copy the links of the areas above the places of a datapack into it.
+
+    Those areas can be in other packs, which may not be loaded. *allowed_targets* is
+    as in :func:`copy_subset_to_datapack`.
+    """
+    with connect_sqlite(source_db) as source:
+        links = source.execute(
+            """
+            SELECT r.entity_id, r.relation_type, r.target_id, r.valid_from, r.valid_until
+            FROM relations r
+            INNER JOIN entities e ON r.entity_id = e.entity_id
+            WHERE r.relation_type = 'contained_in'
+              AND (e.entity_type = 'geo.city' OR e.entity_type LIKE 'geo.admin%')
+            """
+        ).fetchall()
+    parents: dict[str, list[str]] = {}
+    for place, _, parent, _, _ in links:
+        parents.setdefault(place, []).append(parent)
+    with connect_sqlite(target_db) as conn, transaction(conn):
+        held = [key for (key,) in conn.execute("SELECT entity_id FROM entities")]
+        above = areas_above(held, parents=parents)
+        conn.executemany(
+            insert_prefix("relations") + " VALUES (?, ?, ?, ?, ?)",
+            [
+                link
+                for link in sorted(links, key=lambda link: (link[0], link[2]))
+                if link[0] in above
+                and (allowed_targets is None or link[2] in allowed_targets)
+            ],
+        )
 
 
 def _select_ids_by_filter(

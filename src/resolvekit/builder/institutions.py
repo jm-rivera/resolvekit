@@ -92,6 +92,7 @@ class OrganizationNames(SourceModel):
 class _RetiredRow(SourceModel):
     replacement: EntityId
     codes: dict[str, str] = Field(default_factory=dict)
+    module: str | None = None
 
 
 class _RetiredIds(RootModel[dict[EntityId, _RetiredRow]]):
@@ -503,6 +504,8 @@ def retired_id_problems(
                 f"Write {further}"
             )
             continue
+        if row.module is not None:
+            continue  # `replay_remote` applies the row to the optional packs.
         if row.replacement not in shipped:
             problems.append(
                 f"{where}: no pack has the replacement {row.replacement}. Write the ID "
