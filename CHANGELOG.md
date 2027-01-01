@@ -10,7 +10,7 @@
 
 **Changed behaviour.** `augment()` no longer drops or replaces values of your rows without telling you:
 
-- With `link_on=["code", "name"]`, a row with a code that no entity has linked by name to an entity with another code, and replaced its values. It now counts as unmatched, so `on_miss` applies, also to a row with an outdated code and the right name. `link_on=["name"]` still links it.
+- With `link_on=["code", "name"]`, a row with a code that no entity has linked by name to an entity with another code, and replaced its values. It now counts as unmatched, so `on_miss` applies. That includes a row with the right name and an outdated code that the data does not know, such as "ROM" for Romania. `link_on=["name"]` still links it.
 - Rows that link to one loaded entity and differ in a code or an attribute raise `RecordsError` with the code `conflicting_values`. The last code and the first attribute were kept. A table with one row for each country and year loaded before and now raises, so keep one year or give each year a column.
 - It warns when it leaves out a row that `on_miss` does not ask to leave out, such as a row whose name two entities have.
 

@@ -415,8 +415,9 @@ report without `add_codes` or `add_aliases`. A legacy row with no name can
 link by its sole supplied alias. A
 populated name that misses does not fall back to its alias. Linking preserves
 the target's visible canonical name and type. Repeated links combine aliases
-and attributes. A linked row replaces the values that the entity has for the codes in
-`add_codes` and the attributes in `add_attrs`. An empty cell replaces nothing.
+and attributes. The entity then shows the codes in `add_codes` and the attributes in
+`add_attrs` of a linked row in place of its own. Its old codes still find it. An empty
+cell replaces nothing.
 
 Rows for one entity must agree: `augment` raises
 [`RecordsError`](../reference/api.md#recordserror) if a code or an attribute of one

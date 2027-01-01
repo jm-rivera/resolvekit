@@ -401,14 +401,14 @@ def test_augment_reports_a_new_entity_with_two_names(base: Resolver) -> None:
 
 def test_augment_reports_linked_rows_that_disagree() -> None:
     rows = [
-        {"sku": "S1", "unit": "kg", "price": 1},
-        {"sku": "s1", "unit": "KG", "price": None},
+        {"sku": "S1", "unit": "kg", "price": 1, "sec:cik": "320193"},
+        {"sku": "s1", "unit": "KG", "price": None, "sec:cik": "0000320193"},
         {"sku": "S1", "unit": "kg", "price": 2},
         {"sku": "S1", "unit": "lb", "price": 1},
     ]
     options: dict[str, Any] = {
         "link_on": ["sku"],
-        "add_codes": ["unit"],
+        "add_codes": ["unit", "sec:cik"],
         "add_attrs": ["price"],
         "cache": False,
     }

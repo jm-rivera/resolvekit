@@ -208,6 +208,7 @@ These lists have other members:
 - `suggest()` corrects misspelt names of your own cities and of `geo.admin2` to `geo.admin5`, unless you load them with `domain="geo"`. These names count towards the limit of 25,000 names, above which `fuzzy="auto"` corrects none.
 - `from_records(domain="org")`, and `augment()` on data that has a spelling dictionary, now correct misspelt names. "Horizonn Logistics" finds your record called Horizon Logistics, with `is_spelling_correction=True`. Pass `min_tier="exact"` to refuse corrections.
 - `errors` in the report of `augment()` has a message for each skipped and ambiguous row. It was always empty.
+- `augment()` warns when it leaves out a row that `on_miss` does not ask to leave out, such as an ambiguous one.
 
 ### Data to change
 
