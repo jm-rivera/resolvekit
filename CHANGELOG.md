@@ -26,6 +26,15 @@
 - The scoring model in `resolvekit.calibration`, with `label_examples(include_features=...)`. Curves that turn scores into probabilities stay.
 - `build_symspell_dictionary()` and `include_symspell` in `resolvekit.builder`, the spelling dictionaries in the packs, and the dependency `symspellpy`.
 
+**Changed behaviour.** Fewer texts are read as a code when `from_system=` is not given:
+
+- A number matches no country. `resolve("840")` gave the United States, and now needs `from_system="iso_numeric"`. A number does not say which list it is from: 112 is Belarus in ISO 3166 and the United Kingdom for the IMF, and 73 of the OECD's 179 recipient codes gave another country. The warning of `bulk()` and `result.explain()` say that a number needs its system. `suggest()`, `snap()` and `groups(member=...)` have no `from_system=`, so give them a name or an ID. The codes of `from_records()`, and numbers that you add as `iso_numeric`, still match.
+- The codes of radio (ITU), railways (UIC) and barcodes (GS1) match only with their system. "ARS" gave Saudi Arabia and "RC" China. "NIG" is Niger and "NGR" Nigeria, as in the Olympic codes. They were ambiguous.
+- The acronym of a national agency needs the country if the full name does. "MAG" gave the Ministry of Agriculture of Ecuador, and is now ambiguous until `context=` has the country. So are 67 others, such as "MOPC" and "DOE". "USDA", "GIZ" and "HMRC" match as before, and so do six that only one agency has, such as "HHS".
+- "TAF" and "Art" no longer match the Technical Assistance Facility and Artigiancassa.
+
+**Fixed.** `to="iso2"` gives only codes of countries. It gave "GB-LND" for London. The ISO 3166-2 codes of cities and provinces are in the system `iso3166_2`, so `to="iso3166_2"` and `from_system="iso3166_2"` read them.
+
 **Faster start.** The package has an index of the names in its default data, and each of the six large geographic packs comes with one. From the import to the first answer takes 0.5 seconds on a new machine and 0.3 seconds later. Other data, such as your own records, are indexed when first used, and the index is kept in the cache directory. The downloads of the large packs are 325 MB in all.
 
 **Data snapshot 2026.12** covers 263 country, territory and historical records. All 249 current ISO 3166-1 entries have alpha-2, alpha-3 and numeric codes. Twelve territories moved from `geo.admin1` to `geo.countries`. We replaced 64,865 geographic ID placeholders with language-tagged names across admin1–5 and cities. We added 5,158 administrative records, restored 83 Greek and three Yemeni parent links and supplied 4,825 city Wikidata codes and 4,431 missing coordinate pairs. We also linked 2,190 previously unanchored admin1–4 records to verified ancestors and removed four self-links. The snapshot also restores seven search keys and recomputes country and regional prominence. See the [reconciliation inventory](scripts/data_maintenance/snapshots/README.md) for sources and qualifications. Country names now include Swahili and use CLDR 49 and updated GeoNames and Wikidata aliases.
@@ -386,7 +395,7 @@
 
 **Fixed.** The Soviet Union has the seat in the United Nations until 24 December 1991 and Russia from then on, and Serbia and Montenegro has it from 1 November 2000 until 3 June 2006 and Serbia from then on. `group("UN", as_of="1975-12-31")` used to list Russia. Egypt and Syria count as one member from 21 February 1958 to 13 October 1961, when they were the United Arab Republic. The Council of Europe lists Serbia and Montenegro until 3 June 2006, and the least developed countries include South Yemen from 1975 until 1990.
 
-**Fixed.** `from_system="m49"` and `to="m49"` work for the 249 countries, for 10 former entries of ISO 3166-1, for the World and for the continents. `"004"` and `"4"` are Afghanistan, `"001"` is the World, and `"002"` is Africa. The continent Antarctica has no M49 number, and `"010"` is the country. Only the subregions had their numbers. A number without `from_system` is read as before, as an ISO code.
+**Fixed.** `from_system="m49"` and `to="m49"` work for the 249 countries, for 10 former entries of ISO 3166-1, for the World and for the continents. `"004"` and `"4"` are Afghanistan, `"001"` is the World, and `"002"` is Africa. The continent Antarctica has no M49 number, and `"010"` is the country. Only the subregions had their numbers.
 
 **Added.** Labels of the Penn World Table, the Maddison Project, the Correlates of War project, UN Comtrade and the World Bank for countries and former countries, such as "D.R. of the Congo", "U.R. of Tanzania: Mainland", "Democratic Republic Congo", "Democratic Republic of Korea", "Korea, Dem. Rep.", "Former USSR", "Fmr Yugoslavia" and "German Federal Republic". Former names of today's countries, such as "Nyasaland", "British Guiana", "New Hebrides" and "Бирма". "North Yemen" and "Yemen Arab Republic" are Yemen, whose ISO code they kept.
 
@@ -523,7 +532,7 @@ An agreement, such as GATT or NAFTA, is still a `geo.region`. 30 lists of countr
 
 **Fixed.** `bulk()` and `group_of()` raise `ValueError` if the values and a column in `context=` or `as_of=` are pandas `Series` with different indexes. They used to pair the rows by position without a warning, so a sorted or filtered column gave rows the context of others. Pass the column as `.to_numpy()` to pair by position.
 
-**Changed behaviour.** The warning of `bulk(to=)` counts the rows that were read as a code, such as "IT" as Italy in a column that also holds names, and numbers, such as 12 as Algeria. Pass `from_system=` if the column holds codes.
+**Changed behaviour.** The warning of `bulk(to=)` counts the rows that were read as a code, such as "IT" as Italy in a column that also holds names, and numbers that are codes in your own data. Pass `from_system=` if the column holds codes.
 
 **Changed.** `bulk()` and `parse_bulk()` take the column as their first argument, as in `rk.bulk(df["country"], to="iso3")`. This includes `rk.to(...).bulk()` and the methods of `Resolver`. `values=` still works.
 
@@ -689,7 +698,7 @@ An agreement, such as GATT or NAFTA, is still a `geo.region`. 30 lists of countr
 
 **Changed behaviour.** The `context=` of `suggest()` takes only `hints`, for your own rerankers. Filters in it did not change the suggestions, and now raise `TypeError`. `SuggestCase` in `resolvekit.evals` no longer takes `context`, and a dataset JSON with it on a suggest case raises `ValueError`. Remove them, and narrow the suggestions with `domain=` or `entity_type=`.
 
-**Changed behaviour.** A code that several places own is now ambiguous when `from_system=` is not given. `resolve("76")` used to return Norway, whose railway code is 76, and now lists Norway and Brazil, whose ISO numeric code is 076. Of the 31 ISO numeric codes below 100, 20 gave another country without their leading zeros, as in a column of integers. Pass `from_system="iso_numeric"` for such a column. The printed result and `AmbiguousResolutionError` name the systems that settle it, unless both owners have the code in the same system, as with "61". A country still wins over a region inside a country. `snap()` returns `None` when two of its candidates own the code. ISO codes in their standard form, such as "076", "GB" and "BRA", keep their answers, and so does a code with one owner. Of the 4,003 codes in the bundled geographic data, 35 no longer resolve on their own, such as "61" and "NIG".
+**Changed behaviour.** A code that several places own is now ambiguous when `from_system=` is not given, unless one of them is a country and the others are regions inside it. The printed result and `AmbiguousResolutionError` name the systems that settle it. `snap()` returns `None` when two of its candidates own the code. "ANT" was the ISO code of the Netherlands Antilles and is the Olympic code of Antigua and Barbuda. It used to give the first, and now lists both.
 
 **Changed behaviour.** `attributes` in `context=` filters by stored attributes in every domain, including your own records. `resolve("Enrolment", context={"attributes": {"sex": "Female"}})` used to ignore the filter, and now accepts only a record with that value. A list accepts any of its values. A record without the attribute does not match, and a name that no loaded record has raises a `UserWarning`.
 

@@ -975,6 +975,21 @@ def _bulk_dispatch(
         elif decision.status is not ResolutionStatus.ERROR and is_corrected(answer):
             corrected.append(position)
     codes = [] if from_system is not None else _read_as_codes(rows, resolver)
+    advice = (
+        'The outputs "status" and "match_tier" describe each row.'
+        if isinstance(to, SeveralOutputs)
+        else "bulk() without to= gives the result of each row."
+    )
+    if from_system is None and any(
+        (decisions[position].query_text or "").strip().isdecimal()
+        for position in causes.get("on_no_match", ())
+    ):
+        advice += (
+            " If the numbers without a match are codes, pass the name of their system "
+            "as from_system="
+        )
+        known = "iso_numeric" in resolver.code_systems()
+        advice += ', such as "iso_numeric".' if known else "."
     told = list(zip(targets, (lacking for _, lacking in read), strict=True))
     # The first warning names an output that such rows lack, if there is one.
     told.sort(key=lambda one: _names_the_match(one[0]))
@@ -991,9 +1006,7 @@ def _bulk_dispatch(
             causes=causes,
             corrected=corrected,
             codes=codes,
-            advice='The outputs "status" and "match_tier" describe each row.'
-            if isinstance(to, SeveralOutputs)
-            else "bulk() without to= gives the result of each row.",
+            advice=advice,
         )
         # The other causes are the same for every output, so they are told once.
         causes, corrected, codes = {}, [], []

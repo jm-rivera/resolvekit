@@ -311,3 +311,38 @@ def test_recovered_canonical_preserves_other_locales(
     )
     assert chunk.entities["a"].canonical_language == "de"
     assert [row.language for row in chunk.aliases["a"]] == ["fr"]
+
+
+def test_fetch_raw_chunk_keeps_codes_of_subdivisions_apart() -> None:
+    class _CodesApi(_FakeGeoApi):
+        def get_entity_names(
+            self, entity_ids: list[str], *, lang: str
+        ) -> dict[str, str]:
+            return dict.fromkeys(entity_ids, "A name")
+
+        def get_entity_types(self, entity_ids: list[str]) -> dict[str, str]:
+            return {"country/a": "Country", "city/b": "City"}
+
+        def get_codes(self, entity_ids: list[str]) -> dict[str, list[dict[str, str]]]:
+            codes = {"country/a": ("AA", "ZZ-AA"), "city/b": ("ZZ-B",)}
+            return {
+                entity_id: [
+                    {"code_system": "isoCode", "code_value": value, "source": "test"}
+                    for value in values
+                ]
+                for entity_id, values in codes.items()
+            }
+
+    payload = fetch_raw_chunk(
+        entity_ids=["country/a", "city/b"],
+        dc_api=cast(GeoDcApi, _CodesApi()),
+        languages=["en"],
+    )
+    codes = {
+        entity_id: [(code.code_system, code.code_value) for code in found]
+        for entity_id, found in payload.codes.items()
+    }
+    assert codes == {
+        "country/a": [("isoCode", "AA")],
+        "city/b": [("iso3166_2", "ZZ-B")],
+    }

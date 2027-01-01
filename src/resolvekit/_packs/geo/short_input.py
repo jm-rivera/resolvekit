@@ -108,8 +108,7 @@ def short_input_blocked(
          even with a geo entity-type hint; they never represent real geo entities.
       2. Single lowercase letter, blocked even with a hint.  A bare ``"i"`` or
          ``"a"`` is too ambiguous regardless of caller intent.  Uppercase single
-         letters (``"I"``, ``"A"``) remain admitted under a hint because they are
-         the conventional ITU/UIC casing for those codes.
+         letters remain admitted under a hint, for codes that the caller added.
       3. Geo entity-type hint present. Admits inputs of 2 characters or more,
          including lowercase ISO codes like ``"us"``.
       4. Short lowercase or mixed-case alpha, blocked without a hint.

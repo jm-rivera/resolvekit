@@ -1174,6 +1174,7 @@
       "State Office for Nuclear Saftey"
     ],
     "DEU": [
+      "BMVg",
       "Federal Foreign Office",
       "Federal Government Commissioner for Culture and the Media",
       "Federal Ministry for Digital Transformation and Government Modernisation",
@@ -1241,6 +1242,7 @@
       "Department of Energy and Climate Change",
       "Department of Health and Social Care",
       "Gouvernement Ecossais",
+      "HM Revenue and Customs",
       "Home Office"
     ],
     "GRC": [
@@ -1297,6 +1299,7 @@
       "Ministère de l'Aliya et de l'Intégration"
     ],
     "ITA": [
+      "MAECI",
       "Ministry of Economy and Finance funds, administered by CDP",
       "Ministry of Environment and Energy Security",
       "Ministry of Environment and Energy Security, funds administered by CDP",
@@ -1331,6 +1334,8 @@
       "National Commission of the Retirement Savings System",
       "National Institute for the Development of Indigenous Peoples",
       "National Institute of Statistics and Geography",
+      "SEDENA",
+      "SEMARNAT",
       "Secretaría de Desarrollo Agrario, Territorial y Urbano",
       "Secretaría de Hacienda y Crédito Público",
       "Secretaría de Infraestructura, Comunicaciones y Transportes"
@@ -1347,6 +1352,7 @@
     "PER": [
       "Autoridad Nacional del Servicio Civil",
       "Instituto Nacional de Estadística e Informática",
+      "MINCETUR",
       "Ministerio de Desarrollo Agrario y Riego",
       "Ministerio de Vivienda, Construcción y Saneamiento",
       "Ministerio de la Mujer y Poblaciones Vulnerables",
@@ -1423,6 +1429,7 @@
       "Freedom Labor Party",
       "George Wallace Party",
       "Green-Rainbow",
+      "HHS",
       "Independent American Party",
       "Independent Conservative Democratic",
       "Independent Party of Delaware",

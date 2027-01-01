@@ -26,6 +26,8 @@ from resolvekit._core.module_registry import get_module_path
 _SKIPPED_CODES = {
     # "NA" is a missing-value marker, and no index holds Namibia under it.
     "NA",
+    # Withdrawn from ISO 3166, and the Olympic code of Antigua and Barbuda.
+    "ANT",
 }
 
 

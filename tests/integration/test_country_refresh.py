@@ -446,13 +446,7 @@ def test_m49_codes_of_regions_and_former_states(geo: Resolver) -> None:
     ids = [geo.resolve_id(name) for name in codes]
     assert geo.bulk(list(codes), to="m49") == list(codes.values())
     assert [geo.resolve_id(c, from_system="m49") for c in codes.values()] == ids
-    # Without a system, only the numbers of ISO 3166-1 are read.
-    assert [geo.resolve_id(c) for c in ("250", "150", "002", "155")] == [
-        "country/FRA",
-        None,
-        None,
-        None,
-    ]
+    assert [geo.resolve_id(c) for c in ("250", "150", "002", "155")] == [None] * 4
 
 
 def test_territories_have_geographic_parents(geo: Resolver) -> None:

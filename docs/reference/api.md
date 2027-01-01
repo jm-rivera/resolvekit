@@ -374,7 +374,7 @@ List the groups that match every argument given. With no argument, list them all
 |---|---|
 | `name` | As in [`group`](#group). |
 | `source` | As in [`group`](#group). |
-| `member` | A country or other entity, by name, code or entity ID, or a publisher's own name or code for a line that is not a country, such as `"Indus Basin"`. Keeps the groups it is in on the date. `"CHI"` is the World Bank's line for the Channel Islands. A code that is also a code of a country in your data raises `AmbiguousResolutionError`. |
+| `member` | A country or other entity, by name, code of letters or entity ID, or a publisher's own name or code for a line that is not a country, such as `"Indus Basin"`. Keeps the groups it is in on the date. `"CHI"` is the World Bank's line for the Channel Islands. A code that is also a code of a country in your data raises `AmbiguousResolutionError`. |
 | `as_of` | As in [`group`](#group). Lists that start later are left out with a `ResolvekitWarning`. |
 | `reuse` | What the terms of the source must allow, as in [`Group.reuse`](#group-class). Groups in your own data have no terms and are left out. With `name` or `source`, a `ResolvekitWarning` names the lists that are left out and their terms. Any other value raises `ValueError`. |
 

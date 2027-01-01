@@ -64,17 +64,21 @@ rk.bulk(["us", "NA", "ca"], from_system="iso2", to="iso3")
 remain null. Explicit inputs are checked against the requested domain and any
 hard constraints. They cannot fall back to a name match.
 
-ISO numeric codes have three digits. A column of integers loses the leading
-zeros, and the short form can be another country's code in another system. `76`
-is Brazil in ISO 3166 and Norway in the railway codes. Such a value is
-ambiguous, so name the system:
+A number matches no country unless you name its system, because several lists use
+the same numbers. 112 is Belarus in ISO 3166 and the United Kingdom for the IMF.
+With the system, the zeros in front do not matter:
 
 ```python
 rk.bulk([76, 840], to="iso3")
-# [None, "USA"]
+# [None, None]
 rk.bulk([76, 840], from_system="iso_numeric", to="iso3")
 # ["BRA", "USA"]
 ```
+
+The codes of [your own records](bring-your-own-data.md) match without `from_system`,
+also if they are numbers. Calls without `from_system`, such as `snap()` and
+`suggest()`, need a name or an ID. `rk.resolve_id(840, from_system="iso_numeric")`
+gives the ID.
 
 Auto-detection is deliberately case-sensitive for codes: `"US"` resolves as an
 ISO code, but `"us"` does not — lowercase two- and three-letter strings are
@@ -100,9 +104,18 @@ you'll reach for are `"iso2"`, `"iso3"`, `"iso_numeric"`, `"m49"`,
 set on your install (50+ systems with the default geo + org packs), call
 `rk.default().code_systems()`.
 
-FIPS 10-4 codes match a country only with `from_system="fips104"`. Without it, "SW" is not Sweden and "WA" is not Namibia.
+Without `from_system`, these codes of countries are read: ISO 3166-1 codes of two and three letters, Olympic codes, and IDs of Data Commons, UNdata and Wikidata. These need their system:
 
-Olympic codes such as "GER" and "SUI" match without `from_system`. Two of them are left out, because ISO or the publisher of a bundled list uses the code for another place: "BUR" was the ISO code of Burma and is the Olympic code of Burkina Faso, and "CHI" is the World Bank's code for the Channel Islands and the Olympic code of Chile. They give no match without `from_system="ioccountrycode"`, unless your own data has the text as a name or code. If a column holds ISO codes only, pass `from_system="iso3"`, so that no Olympic code is read.
+| System | Codes | Example |
+| --- | --- | --- |
+| `"iso_numeric"`, `"m49"` | ISO 3166-1 and UN M.49 numbers | "840", the United States |
+| `"fips104"` | FIPS 10-4 | "SW", Sweden |
+| `"itulettercode"` | Radio (ITU) | "ARS", Saudi Arabia |
+| `"uicnumericalcountrycode"`, `"uicalphabeticalcountrycode"` | Railways (UIC) | "76", Norway |
+| `"gs1countrycode"` | Barcodes (GS1) | "625", Jordan |
+| `"oecd:provider"`, `"oecd:recipient"` | OECD donors and recipients | "625", Afghanistan, as a recipient |
+
+Olympic codes such as "GER" and "SUI" match without `from_system`. Two of them, "BUR" and "CHI", are left out, because ISO or the publisher of a bundled list uses the code for another place: "BUR" was the ISO code of Burma and is the Olympic code of Burkina Faso, and "CHI" is the World Bank's code for the Channel Islands and the Olympic code of Chile. They give no match without `from_system="ioccountrycode"`, unless your own data has the text as a name or code. "ANT" is ambiguous. It is the Olympic code of Antigua and Barbuda, and was the ISO code of the Netherlands Antilles. "BRN" is read as the ISO code of Brunei, and is the Olympic code of Bahrain. If a column holds ISO codes only, pass `from_system="iso3"`, so that no Olympic code is read.
 
 ISO 3166 has no code for Kosovo. The data has the codes that publishers use for it, `XK` and `XKX`, from the range that ISO leaves to users. `to="iso2"` gives "XK" and `to="iso3"` gives "XKX". The World Bank uses `XKX`, and the OECD uses `XKV`.
 
@@ -114,6 +127,7 @@ Some publishers have codes that resolvekit does not have. Change them before you
 | --- | --- | --- |
 | Place codes of humanitarian data (P-codes) | "SD01", "SY02", "AF0101" | Many countries' codes start with the ISO 3166-1 alpha-2 code. For these, convert the first two letters with `from_system="iso2"`. |
 | Numbers of UN Comtrade that differ from ISO 3166 | "842" for the United States | Replace 251 with 250 (France), 579 with 578 (Norway), 699 with 356 (India), 757 with 756 (Switzerland), and 842 with 840 (United States). 490 is "Other Asia, nes", which is no country in ISO 3166. |
+| Codes of the IMF | "112" for the United Kingdom | Convert the names of the countries, which the IMF's tables have beside the codes. |
 | Codes of Eurostat | "EL" for Greece | Replace "EL" with "GR". "UK" is read as the United Kingdom, but not with `from_system="iso2"`. For that, replace it with "GB". |
 
 ```python

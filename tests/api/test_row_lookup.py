@@ -93,7 +93,7 @@ def test_output_format_does_not_change_input_meaning(countries: Resolver) -> Non
 
 def test_views_coerce_input_and_context(countries: Resolver) -> None:
     view = countries.to("iso3")
-    assert view.resolve(4) == "AFG"
+    assert view.resolve(4, from_system="iso_numeric") == "AFG"
     assert view.resolve("France", context={"entity_types": {"geo.country"}}) == "FRA"
 
 
