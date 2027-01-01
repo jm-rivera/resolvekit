@@ -76,8 +76,8 @@ rk.bulk([76, 840], from_system="iso_numeric", to="iso3")
 ```
 
 The codes of [your own records](bring-your-own-data.md) match without `from_system`,
-also if they are numbers. With `domain="geo"`, a system that resolvekit does not
-have needs `from_system`. Calls without `from_system`, such as `snap()` and
+also if they are numbers. Codes that you add to countries and other places do so only
+as `iso_numeric` or in a system that is read without `from_system`. Calls without `from_system`, such as `snap()` and
 `suggest()`, need a name or an ID. `rk.resolve_id(840, from_system="iso_numeric")`
 gives the ID.
 

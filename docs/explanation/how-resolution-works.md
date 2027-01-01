@@ -59,7 +59,7 @@ The normalized form is what gets compared against the data. The original text is
 
 One matcher searches the names of every loaded pack at once. It reads the text in each way that makes sense, and looks for a name that fits one of them.
 
-**Codes.** The text is looked up in the code systems that are read without `from_system=`, such as ISO 3166 alpha-2 and alpha-3, Olympic codes, DCID, Wikidata ID, and the codes of your own records. `"DEU"`, `"DE"` and `"country/DEU"` all give Germany. A code of letters counts in capitals, so `"usa"` gives no match. A number, such as `"840"`, matches no country. The codes that need `from_system=` are listed under [Forcing the input system](../how-to/convert-between-code-systems.md#forcing-the-input-system).
+**Codes.** The text is looked up in the code systems that are read without `from_system=`, such as ISO 3166 alpha-2 and alpha-3, Olympic codes, DCID, Wikidata ID, and most codes of your own records. `"DEU"`, `"DE"` and `"country/DEU"` all give Germany. A code of letters counts in capitals, so `"usa"` gives no match. A number, such as `"840"`, matches no country. The codes that need `from_system=` are listed under [Forcing the input system](../how-to/convert-between-code-systems.md#forcing-the-input-system).
 
 **Ways to read the text.** Besides the whole text as a name, the matcher reads it as:
 
