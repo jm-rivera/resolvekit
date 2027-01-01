@@ -150,6 +150,16 @@ class ResolverBackend(Protocol):
         """Return the type of each entity. Missing and retired IDs are left out."""
         ...
 
+    def ids_with_other_type(
+        self, entity_ids: set[str], types: frozenset[str]
+    ) -> set[str]:
+        """Return those of *entity_ids* that have one of *types* in another module.
+
+        Two of resolvekit's modules can hold one place under different types. Its
+        record has the type of the first.
+        """
+        ...
+
     def canonical_names_by_id(self, entity_ids: set[str]) -> dict[str, str]:
         """Return the name of each entity. Missing and retired IDs are left out."""
         ...

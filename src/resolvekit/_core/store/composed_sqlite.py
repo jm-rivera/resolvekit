@@ -28,11 +28,12 @@ import time
 from collections.abc import Mapping
 from contextlib import closing, suppress
 from pathlib import Path
-from typing import Self
+from typing import Self, override
 from uuid import uuid4
 
 from resolvekit._core.config import get_cache_dir
 from resolvekit._core.datapack import LoadedDataPack, retained_composition_cache
+from resolvekit._core.entity_types import has_type
 from resolvekit._core.errors import ModuleConflictError
 from resolvekit._core.remote import remove_abandoned
 from resolvekit._core.sqlite_snapshot import FileState, SQLiteSnapshot
@@ -50,7 +51,7 @@ from resolvekit._shared.build.schema import SCHEMA_SQL
 logger = logging.getLogger(__name__)
 
 # Bump this when composition logic or schema changes incompatibly.
-CACHE_FORMAT_VERSION = "8"
+CACHE_FORMAT_VERSION = "9"
 
 _COMPOSED_SUBDIR = "composed"
 
@@ -65,15 +66,26 @@ _RELATION_ORDER = "ORDER BY entity_id, relation_type, rowid"
 _ATTRIBUTE_COLUMNS = AttributeColumns("attrs_json", "prominence", "country_code")
 
 
-class PersistentSQLiteEntityStore(SQLiteEntityStore):
+class _ComposedSQLiteEntityStore(SQLiteEntityStore):
+    """SQLite store over a database that ``_fill`` wrote."""
+
+    _relation_order = _RELATION_ORDER
+    _attribute_columns = _ATTRIBUTE_COLUMNS
+
+    @override
+    def ids_with_other_type(
+        self, entity_ids: set[str], types: frozenset[str]
+    ) -> set[str]:
+        rows = self._read_rows("other_types", "entity_type", entity_ids)
+        return {entity_id for entity_id, kind in rows if has_type(kind, types)}
+
+
+class PersistentSQLiteEntityStore(_ComposedSQLiteEntityStore):
     """SQLite store backed by a cache file that must NOT be deleted on close.
 
     Used for composed-DB cache hits so the cached file persists for the next
     process.
     """
-
-    _relation_order = _RELATION_ORDER
-    _attribute_columns = _ATTRIBUTE_COLUMNS
 
     def __init__(
         self,
@@ -90,11 +102,8 @@ class PersistentSQLiteEntityStore(SQLiteEntityStore):
         self._snapshot_code_systems = code_systems
 
 
-class MemorySQLiteEntityStore(SQLiteEntityStore):
+class MemorySQLiteEntityStore(_ComposedSQLiteEntityStore):
     """SQLite store over a composed database in memory, which it owns."""
-
-    _relation_order = _RELATION_ORDER
-    _attribute_columns = _ATTRIBUTE_COLUMNS
 
 
 class _StageLock:
@@ -142,11 +151,8 @@ def _discard(directory: Path, lock: _StageLock | None) -> None:
         lock.release()
 
 
-class TemporarySQLiteEntityStore(SQLiteEntityStore):
+class TemporarySQLiteEntityStore(_ComposedSQLiteEntityStore):
     """SQLite store that owns and removes a temporary backing directory."""
-
-    _relation_order = _RELATION_ORDER
-    _attribute_columns = _ATTRIBUTE_COLUMNS
 
     def __init__(
         self,
@@ -325,7 +331,8 @@ def _fill(
     """Copy the packs into the empty main database, and return its code systems.
 
     resolvekit's own modules can hold the same place, such as a city that is also an
-    administrative area. The record of the first module by ID is kept.
+    administrative area. The record of the first module by ID is kept, and the table
+    ``other_types`` has the type of the others.
     """
     # A fixed order makes cold builds equivalent, because insertion order affects
     # FTS ties. A module of the user comes after resolvekit's, so that each ID it
@@ -347,6 +354,11 @@ def _fill(
                     _copy_entities(conn, shipped=loaded.is_shipped)
                 except sqlite3.IntegrityError as exc:
                     raise _conflict(domain, ordered[:i], loaded) from exc
+                conn.execute(
+                    "INSERT OR IGNORE INTO other_types SELECT entity_id, other.entity_type"
+                    " FROM src.entities other JOIN main.entities kept USING (entity_id)"
+                    " WHERE other.entity_type <> kept.entity_type"
+                )
                 _copy_table(conn, table="names", conflict_clause="OR IGNORE")
                 _copy_table(conn, table="codes", target="staging")
                 _copy_table(conn, table="relations", conflict_clause="OR IGNORE")
@@ -776,12 +788,17 @@ def _create_tables(conn: sqlite3.Connection) -> list[str]:
 
     The tables are those of the packs, except that the full-text index also indexes
     prefixes of one and two characters, codes are stored in the primary key instead
-    of beside it, and entities have columns for the prominence and country code.
+    of beside it, entities have columns for the prominence and country code, and
+    ``other_types`` is added.
     Creating an index over all rows is faster than updating it for every row.
     """
     conn.executescript(SCHEMA_SQL)
     conn.execute("ALTER TABLE entities ADD COLUMN prominence REAL")
     conn.execute("ALTER TABLE entities ADD COLUMN country_code TEXT")
+    conn.execute(
+        "CREATE TABLE other_types (entity_id TEXT, entity_type TEXT,"
+        " PRIMARY KEY (entity_id, entity_type)) WITHOUT ROWID"
+    )
     indexes = conn.execute(
         "SELECT name, sql FROM sqlite_master"
         " WHERE type = 'index' AND sql IS NOT NULL ORDER BY rowid"

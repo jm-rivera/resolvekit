@@ -514,6 +514,12 @@ class MultiPackRunner:
         """Return the type of each entity ``bulk_get_entities`` would return."""
         return self._view.entity_types_by_id(entity_ids)
 
+    def ids_with_other_type(
+        self, entity_ids: set[str], types: frozenset[str]
+    ) -> set[str]:
+        """Return the IDs that have one of *types* in another module of resolvekit's."""
+        return self._view.ids_with_other_type(entity_ids, types)
+
     def canonical_names_by_id(self, entity_ids: set[str]) -> dict[str, str]:
         """Return the name of each entity ``bulk_get_entities`` would return."""
         return self._view.canonical_names_by_id(entity_ids)
