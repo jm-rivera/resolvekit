@@ -217,6 +217,8 @@ These lists have other members:
 - `from_records(domain="org")` and `augment()` now correct misspelt names. "Horizonn Logistics" finds your record called Horizon Logistics, with `is_spelling_correction=True`. Pass `min_tier="exact"` to refuse corrections.
 - `errors` in the report of `augment()` has a message for each skipped and ambiguous row. It was always empty.
 - `augment()` warns when it leaves out a row that `on_miss` does not ask to leave out, such as an ambiguous one.
+- `augment()` does not link a row by a code that an earlier `augment()` replaced. With `on_miss="mint"` the row becomes a new entity, with a warning. Add a second key, such as `link_on=["code", "name"]`, to link late rows with an old code.
+- `augment()` warns when two entities get or have the same code.
 
 ### Data to change
 
