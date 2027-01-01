@@ -122,7 +122,7 @@ def _problems(
         clash = {
             entity_id
             for pair in combinations(sorted(holders), 2)
-            if not (_may_share(*pair) or set(pair) <= set(allowed))
+            if not (may_share_name(*pair) or set(pair) <= set(allowed))
             for entity_id in pair
         }
         if clash:
@@ -139,7 +139,8 @@ def _problems(
                 )
 
 
-def _may_share(one: str, other: str) -> bool:
+def may_share_name(one: str, other: str) -> bool:
+    """Tell whether two records are agencies of different donors."""
     donors = agency_donor(one), agency_donor(other)
     return None not in donors and donors[0] != donors[1]
 

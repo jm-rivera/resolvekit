@@ -57,7 +57,9 @@ items named there, retrieved on 30 December 2026. A language model chose them, a
 person has checked the choice. The others have their source beside them in the file. A
 language model gave those with a web address, and the names that
 `builder/data/oecd_curation.yaml` lists in its header. Another one checked them against
-the summaries of web search results. No person has checked them.
+the summaries of web search results. No person has checked them. A language model also
+gave the Spanish and French names of ministries and offices, and nobody has compared them
+with a source.
 
 Wikidata lexemes also supply most of the ordinary words in
 `_data/parse/spelling_exclusions.json`, which `parse()` does not take for a

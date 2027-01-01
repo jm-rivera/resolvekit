@@ -391,6 +391,519 @@ names:
   org/oecd:agency:USA:1:  # https://www.usaid.gov
     es: [Agencia de los Estados Unidos para el Desarrollo Internacional]
     fr: ["Agence des États-Unis pour le développement international"]
+  # Ministries and offices of the donor countries. Those of countries where Spanish or
+  # French is an official language have the names that their governments use, and so do
+  # some former names. Those of other countries have the usual translation. A language
+  # model wrote all of them, and nobody has compared them with a source.
+  org/oecd:agency:ARG:1:  # Ministry of Foreign Affairs, International Trade and Worship
+    es: ["Ministerio de Relaciones Exteriores, Comercio Internacional y Culto", Ministerio de Relaciones Exteriores]
+  org/oecd:agency:AUT:1:  # Federal Ministry of Finance
+    es: [Ministerio Federal de Finanzas]
+  org/oecd:agency:AUT:5:  # Federal Ministry for European and International Affairs
+    es: [Ministerio Federal de Asuntos Europeos e Internacionales]
+  org/oecd:agency:AUT:12:  # Ministry of Interior
+    es: [Ministerio del Interior]
+  org/oecd:agency:AZE:2:  # Ministry of Foreign Affairs
+    es: [Ministerio de Asuntos Exteriores, Ministerio de Relaciones Exteriores]
+  org/oecd:agency:AZE:8:  # Ministry of Health
+    es: [Ministerio de Salud, Ministerio de Sanidad]
+  org/oecd:agency:AZE:10:  # Ministry of Defence
+    es: [Ministerio de Defensa]
+  org/oecd:agency:BEL:20:  # Official Federal Service of Foreign Affaires (excl. DGCD)
+    fr: [SPF Affaires étrangères]
+  org/oecd:agency:BEL:30:  # Official Federal Service of Finance
+    fr: [SPF Finances]
+  org/oecd:agency:BRA:2:  # Ministry of Foreign Affairs
+    es: [Ministerio de Asuntos Exteriores, Ministerio de Relaciones Exteriores]
+    fr: [Ministère des Affaires étrangères]
+  org/oecd:agency:BRA:12:  # Ministry of Education
+    es: [Ministerio de Educación]
+    fr: ["Ministère de l'Éducation"]
+  org/oecd:agency:BRA:13:  # Ministry of Health
+    es: [Ministerio de Salud, Ministerio de Sanidad]
+    fr: [Ministère de la Santé]
+  org/oecd:agency:BRA:15:  # Ministry of Finance
+    es: [Ministerio de Finanzas, Ministerio de Hacienda]
+    fr: [Ministère des Finances]
+  org/oecd:agency:BRA:16:  # Ministry of Defence
+    es: [Ministerio de Defensa]
+    fr: [Ministère de la Défense]
+  org/oecd:agency:BRA:23:  # Ministry of Culture
+    es: [Ministerio de Cultura]
+    fr: [Ministère de la Culture]
+  org/oecd:agency:BRA:40:  # Ministry of Transportation
+    es: [Ministerio de Transportes]
+    fr: [Ministère des Transports]
+  org/oecd:agency:BRA:41:  # Ministry of Tourism
+    es: [Ministerio de Turismo]
+    fr: [Ministère du Tourisme]
+  org/oecd:agency:CAN:4:  # Department of Finance Canada
+    fr: [Ministère des Finances Canada, Ministère des Finances]
+  org/oecd:agency:CHE:6:  # Federal Department of Foreign Affairs
+    es: [Departamento Federal de Asuntos Exteriores]
+  org/oecd:agency:CRI:2:  # Ministry of Public Education (MEP)
+    es: [Ministerio de Educación Pública]
+  org/oecd:agency:CRI:3:  # Costa Rican Institute of Electricity (ICE)
+    es: [Instituto Costarricense de Electricidad]
+  org/oecd:agency:CRI:4:  # Children’s Board of Costa Rica (PANI)
+    es: [Patronato Nacional de la Infancia]
+  org/oecd:agency:CRI:5:  # Ministry of Health (MINSA)
+    es: [Ministerio de Salud]
+  org/oecd:agency:CRI:9:  # National Women Institute
+    es: [Instituto Nacional de las Mujeres]
+  org/oecd:agency:CRI:10:  # Judicial Branch
+    es: [Poder Judicial]
+  org/oecd:agency:CRI:11:  # Mixes Social Aid Institute
+    es: [Instituto Mixto de Ayuda Social]
+  org/oecd:agency:CRI:12:  # General Directorate of Migration
+    es: [Dirección General de Migración y Extranjería]
+  org/oecd:agency:CZE:2:  # Ministry of Foreign Affairs
+    es: [Ministerio de Asuntos Exteriores, Ministerio de Relaciones Exteriores]
+  org/oecd:agency:CZE:3:  # Ministry of Finance
+    es: [Ministerio de Finanzas, Ministerio de Hacienda]
+  org/oecd:agency:CZE:5:  # Ministry of Interior
+    es: [Ministerio del Interior]
+  org/oecd:agency:CZE:7:  # Ministry of Defence
+    es: [Ministerio de Defensa]
+  org/oecd:agency:CZE:8:  # Ministry of Health
+    es: [Ministerio de Salud, Ministerio de Sanidad]
+  org/oecd:agency:CZE:11:  # Ministry of Justice
+    es: [Ministerio de Justicia]
+    fr: [Ministère de la Justice]
+  org/oecd:agency:CZE:15:  # Ministry of Environment
+    es: [Ministerio de Medio Ambiente]
+    fr: ["Ministère de l'Environnement"]
+  org/oecd:agency:CZE:19:  # Ministry of Agriculture
+    es: [Ministerio de Agricultura]
+    fr: ["Ministère de l'Agriculture"]
+  org/oecd:agency:CZE:22:  # Ministry of Culture
+    es: [Ministerio de Cultura]
+  org/oecd:agency:DEU:1:  # Federal Ministry for Economic Cooperation and Development
+    es: [Ministerio Federal de Cooperación Económica y Desarrollo]
+  org/oecd:agency:DEU:5:  # Federal Ministry of Finance
+    es: [Ministerio Federal de Finanzas]
+  org/oecd:agency:DNK:1:  # Ministry of Foreign Affairs
+    es: [Ministerio de Asuntos Exteriores, Ministerio de Relaciones Exteriores]
+  org/oecd:agency:DOM:1:  # Ministry of Economy, Plannning and Development
+    es: ["Ministerio de Economía, Planificación y Desarrollo"]
+  org/oecd:agency:DOM:2:  # Ministry of Foreign Affairs
+    es: [Ministerio de Relaciones Exteriores]
+  org/oecd:agency:DOM:3:  # Ministry of Culture
+    es: [Ministerio de Cultura]
+  org/oecd:agency:DOM:4:  # Ministry of Environment and Natural Resources
+    es: [Ministerio de Medio Ambiente y Recursos Naturales]
+  org/oecd:agency:DOM:5:  # Ministry of Labour
+    es: [Ministerio de Trabajo]
+  org/oecd:agency:DOM:6:  # Ministry of Tourism
+    es: [Ministerio de Turismo]
+  org/oecd:agency:DOM:7:  # Ministry of Women
+    es: [Ministerio de la Mujer]
+  org/oecd:agency:DOM:9:  # Ministry of Higher Education, Science and Technology
+    es: ["Ministerio de Educación Superior, Ciencia y Tecnología"]
+  org/oecd:agency:DOM:10:  # Ministry of Public Works and Communications
+    es: [Ministerio de Obras Públicas y Comunicaciones]
+  org/oecd:agency:DOM:11:  # Ministry of Energy and Mines
+    es: [Ministerio de Energía y Minas]
+  org/oecd:agency:DOM:12:  # Ministry of Public Health and Social Assistance
+    es: [Ministerio de Salud Pública y Asistencia Social, Ministerio de Salud Pública]
+  org/oecd:agency:DOM:13:  # Ministry of Industry, Commerce and MSMEs
+    es: ["Ministerio de Industria, Comercio y Mipymes"]
+  org/oecd:agency:ECU:1:  # Ministry of Foreign Affairs and Human Mobility
+    es: [Ministerio de Relaciones Exteriores y Movilidad Humana, Ministerio de Relaciones Exteriores]
+  org/oecd:agency:ECU:2:  # Ministry of Agriculture and Livestock
+    es: [Ministerio de Agricultura y Ganadería]
+  org/oecd:agency:ECU:3:  # Ministry of Culture and Heritage
+    es: [Ministerio de Cultura y Patrimonio]
+  org/oecd:agency:ECU:4:  # Ministry of Production, International Trade, Investment and Fisheries
+    es: ["Ministerio de Producción, Comercio Exterior, Inversiones y Pesca"]
+  org/oecd:agency:ECU:5:  # Ministry of Economic and Social Inclusion
+    es: [Ministerio de Inclusión Económica y Social]
+  org/oecd:agency:ECU:6:  # Ministry of Environment, Water and Ecologic Transition
+    es: ["Ministerio del Ambiente, Agua y Transición Ecológica"]
+  org/oecd:agency:ECU:8:  # Ministry of Telecomunications and Information Society
+    es: [Ministerio de Telecomunicaciones y de la Sociedad de la Información]
+  org/oecd:agency:ECU:9:  # Department of Higher Education, Science, Technology and Innovation
+    es: ["Secretaría de Educación Superior, Ciencia, Tecnología e Innovación"]
+  org/oecd:agency:ESP:1:  # Instituto de Credito Oficial
+    es: [Instituto de Crédito Oficial]
+  org/oecd:agency:ESP:2:  # Compania Espanola de Seguros de Credito a la Exportacion
+    es: [Compañía Española de Seguros de Crédito a la Exportación]
+  org/oecd:agency:ESP:4:  # Ministry of Agriculture, Fisheries, and Food
+    es: ["Ministerio de Agricultura, Pesca y Alimentación", Ministerio de Agricultura]
+  org/oecd:agency:ESP:5:  # Ministry of Foreign Affairs and Co-operation
+    es: [Ministerio de Asuntos Exteriores y de Cooperación, "Ministerio de Asuntos Exteriores, Unión Europea y Cooperación", Ministerio de Asuntos Exteriores]
+  org/oecd:agency:ESP:6:  # Ministry of Economy and Business
+    es: [Ministerio de Economía y Empresa, "Ministerio de Economía, Comercio y Empresa", Ministerio de Economía]
+  org/oecd:agency:ESP:7:  # Ministry of Education, Culture and Sports
+    es: ["Ministerio de Educación, Cultura y Deporte", Ministerio de Educación]
+  org/oecd:agency:ESP:8:  # Ministry of Public Works
+    es: [Ministerio de Fomento, Ministerio de Obras Públicas]
+  org/oecd:agency:ESP:9:  # Ministry of Industry and Energy
+    es: [Ministerio de Industria y Energía, Ministerio de Industria]
+  org/oecd:agency:ESP:10:  # Ministry of the Environment and Rural and Marine Environs
+    es: [Ministerio de Medio Ambiente y Medio Rural y Marino, Ministerio de Medio Ambiente]
+  org/oecd:agency:ESP:11:  # Ministry of Health
+    es: [Ministerio de Sanidad]
+  org/oecd:agency:ESP:12:  # Ministry of Labour, Migration and Social Security
+    es: ["Ministerio de Trabajo, Migraciones y Seguridad Social", Ministerio de Trabajo]
+  org/oecd:agency:ESP:13:  # Ministry of Interior
+    es: [Ministerio del Interior]
+  org/oecd:agency:ESP:14:  # Ministry of Finance
+    es: [Ministerio de Hacienda]
+  org/oecd:agency:ESP:18:  # Ministry of Science and Technology
+    es: [Ministerio de Ciencia y Tecnología]
+  org/oecd:agency:ESP:19:  # Ministry of Defense
+    es: [Ministerio de Defensa]
+  org/oecd:agency:EST:1:  # Ministry of Foreign Affairs
+    es: [Ministerio de Asuntos Exteriores, Ministerio de Relaciones Exteriores]
+  org/oecd:agency:FIN:3:  # Ministry of Foreign Affairs
+    es: [Ministerio de Asuntos Exteriores, Ministerio de Relaciones Exteriores]
+  org/oecd:agency:FIN:5:  # Ministry of Justice
+    es: [Ministerio de Justicia]
+  org/oecd:agency:FIN:6:  # Ministry of the Interior
+    es: [Ministerio del Interior]
+  org/oecd:agency:FIN:7:  # Ministry of Defence
+    es: [Ministerio de Defensa]
+  org/oecd:agency:FIN:8:  # Ministry of Finance
+    es: [Ministerio de Finanzas, Ministerio de Hacienda]
+  org/oecd:agency:FIN:9:  # Ministry of Education and Culture
+    es: [Ministerio de Educación y Cultura]
+  org/oecd:agency:FIN:14:  # Ministry of the Environment
+    es: [Ministerio de Medio Ambiente]
+  org/oecd:agency:FRA:6:  # Ministry of Foreign Affairs
+    es: [Ministerio de Asuntos Exteriores]
+    fr: ["Ministère de l'Europe et des Affaires étrangères"]
+  org/oecd:agency:FRA:10:  # Ministry of Economy, Finance and Industry
+    es: [Ministerio de Economía y Finanzas]
+    fr: ["Ministère de l'Économie et des Finances"]
+  org/oecd:agency:FRA:12:  # Ministry of Interior
+    es: [Ministerio del Interior]
+  org/oecd:agency:FRA:13:  # Ministry of Agriculture
+    es: [Ministerio de Agricultura]
+  org/oecd:agency:FRA:14:  # Ministry of Defence
+    es: [Ministerio de Defensa]
+    fr: [Ministère des Armées]
+  org/oecd:agency:FRA:17:  # Ministry of Education, Higher education and Research
+    es: [Ministerio de Educación]
+    fr: ["Ministère de l'Éducation nationale", "Ministère de l'Éducation nationale, de l'Enseignement supérieur et de la Recherche"]
+  org/oecd:agency:FRA:30:  # MIN/EQUIPEMENT
+    fr: ["Ministère de l'Équipement"]
+  org/oecd:agency:FRA:35:  # MIN/TRANSPORTS
+    fr: [Ministère des Transports]
+  org/oecd:agency:FRA:36:  # MIN/SANTE
+    fr: [Ministère de la Santé]
+  org/oecd:agency:FRA:37:  # MIN/TRAVAIL
+    fr: [Ministère du Travail]
+  org/oecd:agency:FRA:91:  # TRESOR
+    fr: [Direction générale du Trésor]
+  org/oecd:agency:GBR:8:  # Ministry of Defence
+    es: [Ministerio de Defensa]
+  org/oecd:agency:GRC:1:  # Ministry of the Interior
+    es: [Ministerio del Interior]
+  org/oecd:agency:GRC:2:  # Ministry of Finance
+    es: [Ministerio de Finanzas, Ministerio de Hacienda]
+  org/oecd:agency:GRC:3:  # Ministry of Foreign Affairs
+    es: [Ministerio de Asuntos Exteriores, Ministerio de Relaciones Exteriores]
+  org/oecd:agency:GRC:4:  # Ministry of National Defense
+    es: [Ministerio de Defensa Nacional, Ministerio de Defensa]
+  org/oecd:agency:GTM:1:  # Secretariat of Planning and Programming of the Presidency
+    es: [Secretaría de Planificación y Programación de la Presidencia]
+  org/oecd:agency:HRV:1:  # Ministry of Foreign and European Affairs
+    es: [Ministerio de Asuntos Exteriores y Europeos]
+  org/oecd:agency:HRV:4:  # Ministry of Health
+    es: [Ministerio de Salud, Ministerio de Sanidad]
+  org/oecd:agency:HRV:14:  # Ministry of the Interior
+    es: [Ministerio del Interior]
+  org/oecd:agency:HRV:18:  # Ministry of Finance
+    es: [Ministerio de Finanzas, Ministerio de Hacienda]
+  org/oecd:agency:HRV:25:  # Ministry of Defense
+    es: [Ministerio de Defensa]
+  org/oecd:agency:HRV:27:  # Ministry of Economy
+    es: [Ministerio de Economía]
+  org/oecd:agency:HUN:1:  # Ministry of Finance
+    es: [Ministerio de Finanzas, Ministerio de Hacienda]
+  org/oecd:agency:HUN:2:  # Ministry of Foreign Affairs and Trade
+    es: [Ministerio de Asuntos Exteriores y Comercio]
+  org/oecd:agency:HUN:4:  # Ministry of Interior
+    es: [Ministerio del Interior]
+  org/oecd:agency:HUN:6:  # Ministry of Defence
+    es: [Ministerio de Defensa]
+  org/oecd:agency:HUN:7:  # Ministry of Agriculture
+    es: [Ministerio de Agricultura]
+  org/oecd:agency:HUN:8:  # Ministry of Justice
+    es: [Ministerio de Justicia]
+  org/oecd:agency:HUN:12:  # Ministry of Energy
+    es: [Ministerio de Energía]
+  org/oecd:agency:IDN:1:  # Ministry of Foreign Affairs
+    es: [Ministerio de Asuntos Exteriores, Ministerio de Relaciones Exteriores]
+    fr: [Ministère des Affaires étrangères]
+  org/oecd:agency:IDN:3:  # Ministry of Finance
+    es: [Ministerio de Finanzas, Ministerio de Hacienda]
+    fr: [Ministère des Finances]
+  org/oecd:agency:IDN:7:  # Ministry of Health
+    es: [Ministerio de Salud, Ministerio de Sanidad]
+    fr: [Ministère de la Santé]
+  org/oecd:agency:IDN:8:  # Ministry of Industry
+    es: [Ministerio de Industria]
+    fr: ["Ministère de l'Industrie"]
+  org/oecd:agency:IDN:9:  # Ministry of Agriculture
+    es: [Ministerio de Agricultura]
+    fr: ["Ministère de l'Agriculture"]
+  org/oecd:agency:IDN:15:  # Ministry of Trade
+    es: [Ministerio de Comercio]
+    fr: [Ministère du Commerce]
+  org/oecd:agency:IDN:16:  # Ministry of Education and Culture
+    es: [Ministerio de Educación y Cultura]
+    fr: ["Ministère de l'Éducation et de la Culture"]
+  org/oecd:agency:IRL:1:  # Department of Foreign Affairs
+    es: [Departamento de Asuntos Exteriores]
+  org/oecd:agency:IRL:2:  # Department of Finance
+    es: [Departamento de Finanzas]
+  org/oecd:agency:ISL:1:  # Ministry of Foreign Affairs
+    es: [Ministerio de Asuntos Exteriores, Ministerio de Relaciones Exteriores]
+  org/oecd:agency:ISL:4:  # Ministry of Finance
+    es: [Ministerio de Finanzas, Ministerio de Hacienda]
+  org/oecd:agency:ISR:3:  # Ministry of Education
+    es: [Ministerio de Educación]
+  org/oecd:agency:ISR:7:  # Ministry of Agriculture
+    es: [Ministerio de Agricultura]
+  org/oecd:agency:ISR:12:  # Ministry of the Environment
+    es: [Ministerio de Medio Ambiente]
+  org/oecd:agency:ISR:14:  # Ministry of Health
+    es: [Ministerio de Salud, Ministerio de Sanidad]
+  org/oecd:agency:ISR:15:  # Ministry of Foreign Affairs
+    es: [Ministerio de Asuntos Exteriores, Ministerio de Relaciones Exteriores]
+  org/oecd:agency:ISR:16:  # Ministry of Tourism
+    es: [Ministerio de Turismo]
+  org/oecd:agency:ISR:18:  # Ministry of Finance
+    es: [Ministerio de Finanzas, Ministerio de Hacienda]
+  org/oecd:agency:ISR:19:  # Ministry of Transportation
+    es: [Ministerio de Transportes]
+  org/oecd:agency:ISR:20:  # Ministry of Justice
+    es: [Ministerio de Justicia]
+    fr: [Ministère de la Justice]
+  org/oecd:agency:ITA:12:  # Ministry of Foreign Affairs and International Cooperation
+    es: [Ministerio de Asuntos Exteriores y Cooperación Internacional]
+  org/oecd:agency:ITA:13:  # Ministry of Economy and Finance
+    es: [Ministerio de Economía y Finanzas]
+  org/oecd:agency:JPN:2:  # Ministry of Foreign Affairs
+    es: [Ministerio de Asuntos Exteriores, Ministerio de Relaciones Exteriores]
+  org/oecd:agency:KAZ:1:  # Ministry of Foreign Affairs
+    es: [Ministerio de Asuntos Exteriores, Ministerio de Relaciones Exteriores]
+  org/oecd:agency:KAZ:3:  # Ministry of Education and Science
+    es: [Ministerio de Educación y Ciencia]
+  org/oecd:agency:KOR:3:  # Ministry of Foreign Affairs and Trade
+    es: [Ministerio de Asuntos Exteriores y Comercio]
+    fr: [Ministère des Affaires étrangères et du Commerce]
+  org/oecd:agency:LIE:1:  # Ministry of Foreign Affairs
+    es: [Ministerio de Asuntos Exteriores, Ministerio de Relaciones Exteriores]
+  org/oecd:agency:LTU:2:  # Ministry of Foreign Affairs
+    es: [Ministerio de Asuntos Exteriores, Ministerio de Relaciones Exteriores]
+  org/oecd:agency:LTU:3:  # Ministry of National Defense
+    es: [Ministerio de Defensa Nacional, Ministerio de Defensa]
+  org/oecd:agency:LTU:4:  # Ministry of Environment
+    es: [Ministerio de Medio Ambiente]
+  org/oecd:agency:LTU:5:  # Ministry of Finance
+    es: [Ministerio de Finanzas, Ministerio de Hacienda]
+  org/oecd:agency:LTU:6:  # Ministry of Economy
+    es: [Ministerio de Economía]
+  org/oecd:agency:LTU:7:  # Ministry of Education and Science
+    es: [Ministerio de Educación y Ciencia]
+  org/oecd:agency:LTU:9:  # Ministry of Energy
+    es: [Ministerio de Energía]
+  org/oecd:agency:LTU:10:  # Ministry of Health
+    es: [Ministerio de Salud, Ministerio de Sanidad]
+  org/oecd:agency:LTU:11:  # Ministry of Agriculture
+    es: [Ministerio de Agricultura]
+  org/oecd:agency:LTU:12:  # Ministry of the Interior
+    es: [Ministerio del Interior]
+  org/oecd:agency:LTU:14:  # Ministry of Justice
+    es: [Ministerio de Justicia]
+    fr: [Ministère de la Justice]
+  org/oecd:agency:LTU:15:  # Ministry of Culture
+    es: [Ministerio de Cultura]
+  org/oecd:agency:LUX:2:  # Ministry of Foreign and European Affairs
+    es: [Ministerio de Asuntos Exteriores y Europeos]
+  org/oecd:agency:LUX:3:  # Ministry of Finance
+    es: [Ministerio de Finanzas, Ministerio de Hacienda]
+  org/oecd:agency:LUX:4:  # Ministry of Culture
+    es: [Ministerio de Cultura]
+  org/oecd:agency:LUX:5:  # Ministry of Health
+    es: [Ministerio de Salud, Ministerio de Sanidad]
+  org/oecd:agency:LVA:1:  # Ministry of Foreign Affairs
+    es: [Ministerio de Asuntos Exteriores, Ministerio de Relaciones Exteriores]
+  org/oecd:agency:MEX:1:  # Mexican Agency for International Development Cooperation
+    es: [Agencia Mexicana de Cooperación Internacional para el Desarrollo, AMEXCID]
+  org/oecd:agency:MEX:2:  # Ministry of Foreign Affairs
+    es: [Secretaría de Relaciones Exteriores]
+  org/oecd:agency:MEX:3:  # Ministry of Defence
+    es: [Secretaría de la Defensa Nacional]
+  org/oecd:agency:MEX:4:  # Ministry of Finance and Public Credit
+    es: [Secretaría de Hacienda y Crédito Público]
+  org/oecd:agency:MEX:5:  # Ministry of Welfare
+    es: [Secretaría de Bienestar]
+  org/oecd:agency:MEX:6:  # Ministry of Environment and Natural Resources
+    es: [Secretaría de Medio Ambiente y Recursos Naturales]
+  org/oecd:agency:MEX:7:  # Ministry of Energy
+    es: [Secretaría de Energía]
+  org/oecd:agency:MEX:8:  # Ministry of Economy
+    es: [Secretaría de Economía]
+  org/oecd:agency:MEX:9:  # Ministry of Agriculture and Rural Development
+    es: [Secretaría de Agricultura y Desarrollo Rural]
+  org/oecd:agency:MEX:10:  # Ministry of Infrastructure, Communications and Transport
+    es: ["Secretaría de Infraestructura, Comunicaciones y Transportes"]
+  org/oecd:agency:MEX:11:  # Ministry of Public Function
+    es: [Secretaría de la Función Pública]
+  org/oecd:agency:MEX:12:  # Ministry of Public Education
+    es: [Secretaría de Educación Pública]
+  org/oecd:agency:MEX:13:  # Ministry of Health
+    es: [Secretaría de Salud]
+  org/oecd:agency:MEX:14:  # Ministry of Labor and Social Welfare
+    es: [Secretaría del Trabajo y Previsión Social]
+  org/oecd:agency:MEX:15:  # Ministry of Agrarian, Territorial and Urban Development
+    es: ["Secretaría de Desarrollo Agrario, Territorial y Urbano"]
+  org/oecd:agency:MEX:16:  # National Council for Science and Technology
+    es: [Consejo Nacional de Ciencia y Tecnología]
+  org/oecd:agency:MEX:17:  # Ministry of Culture
+    es: [Secretaría de Cultura]
+  org/oecd:agency:MEX:18:  # National Institute for the Development of Indigenous Peoples
+    es: [Instituto Nacional de los Pueblos Indígenas]
+  org/oecd:agency:MEX:19:  # National Electoral Institute
+    es: [Instituto Nacional Electoral]
+  org/oecd:agency:MEX:20:  # National Institute of Statistics and Geography
+    es: [Instituto Nacional de Estadística y Geografía]
+  org/oecd:agency:MEX:22:  # Mexican Social Security Institute
+    es: [Instituto Mexicano del Seguro Social]
+  org/oecd:agency:MEX:23:  # Institute for Social Security and Services for State Workers
+    es: [Instituto de Seguridad y Servicios Sociales de los Trabajadores del Estado]
+  org/oecd:agency:NOR:4:  # Ministry of Foreign Affairs
+    es: [Ministerio de Asuntos Exteriores, Ministerio de Relaciones Exteriores]
+  org/oecd:agency:NOR:11:  # Ministry of Defence
+    es: [Ministerio de Defensa]
+  org/oecd:agency:NOR:13:  # Ministry of Finance
+    es: [Ministerio de Finanzas, Ministerio de Hacienda]
+  org/oecd:agency:NZL:1:  # Ministry of Foreign Affairs and Trade
+    es: [Ministerio de Asuntos Exteriores y Comercio]
+  org/oecd:agency:PER:1:  # National Civil Service Authority
+    es: [Autoridad Nacional del Servicio Civil]
+  org/oecd:agency:PER:3:  # National Institute of Statistics and Informatics
+    es: [Instituto Nacional de Estadística e Informática]
+  org/oecd:agency:PER:4:  # Ministry of Foreign Trade and Tourism
+    es: [Ministerio de Comercio Exterior y Turismo]
+  org/oecd:agency:PER:5:  # Ministry of Agricultural Development and Irrigation
+    es: [Ministerio de Desarrollo Agrario y Riego]
+  org/oecd:agency:PER:6:  # Ministry of Development and Social Inclusion
+    es: [Ministerio de Desarrollo e Inclusión Social]
+  org/oecd:agency:PER:7:  # Ministry for Women and Vulnerable Population Groups
+    es: [Ministerio de la Mujer y Poblaciones Vulnerables]
+  org/oecd:agency:PER:8:  # Ministry of Housing, Construction and Sanitation
+    es: ["Ministerio de Vivienda, Construcción y Saneamiento"]
+  org/oecd:agency:PER:9:  # National Prosecution Ministry
+    es: [Ministerio Público]
+  org/oecd:agency:PER:11:  # Ministry of Foreign Affairs
+    es: [Ministerio de Relaciones Exteriores]
+  org/oecd:agency:POL:1:  # Ministry of Foreign Affairs
+    es: [Ministerio de Asuntos Exteriores, Ministerio de Relaciones Exteriores]
+  org/oecd:agency:POL:2:  # Ministry of Education and Science
+    es: [Ministerio de Educación y Ciencia]
+    fr: ["Ministère de l'Éducation et de la Science"]
+  org/oecd:agency:POL:5:  # Ministry of Finance
+    es: [Ministerio de Finanzas, Ministerio de Hacienda]
+  org/oecd:agency:PRT:5:  # Ministry of Foreign Affairs
+    es: [Ministerio de Asuntos Exteriores, Ministerio de Relaciones Exteriores]
+  org/oecd:agency:PRT:6:  # Ministry of Finance
+    es: [Ministerio de Finanzas, Ministerio de Hacienda]
+  org/oecd:agency:PRT:10:  # Ministry of National Defence
+    es: [Ministerio de Defensa Nacional, Ministerio de Defensa]
+  org/oecd:agency:PRT:12:  # Ministry of Justice
+    es: [Ministerio de Justicia]
+  org/oecd:agency:PRT:15:  # Ministry of Health
+    es: [Ministerio de Salud, Ministerio de Sanidad]
+  org/oecd:agency:QAT:4:  # Ministry of Foreign Affairs
+    es: [Ministerio de Asuntos Exteriores, Ministerio de Relaciones Exteriores]
+  org/oecd:agency:QAT:5:  # Ministry of Public Health
+    es: [Ministerio de Salud Pública]
+  org/oecd:agency:QAT:8:  # Ministry of Defense
+    es: [Ministerio de Defensa]
+  org/oecd:agency:ROU:1:  # Ministry of Foreign Affairs
+    es: [Ministerio de Asuntos Exteriores, Ministerio de Relaciones Exteriores]
+  org/oecd:agency:ROU:2:  # Ministry of Public Finance
+    es: [Ministerio de Finanzas Públicas, Ministerio de Finanzas]
+  org/oecd:agency:ROU:4:  # Ministry of National Defence
+    es: [Ministerio de Defensa Nacional, Ministerio de Defensa]
+  org/oecd:agency:ROU:14:  # Ministry of Justice
+    es: [Ministerio de Justicia]
+  org/oecd:agency:ROU:17:  # Ministry of Culture
+    es: [Ministerio de Cultura]
+  org/oecd:agency:ROU:20:  # Ministry of Internal Affairs
+    es: [Ministerio del Interior]
+  org/oecd:agency:ROU:22:  # Ministry of Health
+    es: [Ministerio de Salud, Ministerio de Sanidad]
+  org/oecd:agency:ROU:35:  # Ministry of Tourism
+    es: [Ministerio de Turismo]
+  org/oecd:agency:SAU:2:  # Ministry of Foreign Affairs
+    es: [Ministerio de Asuntos Exteriores, Ministerio de Relaciones Exteriores]
+  org/oecd:agency:SAU:7:  # Ministry of Education
+    es: [Ministerio de Educación]
+  org/oecd:agency:SAU:9:  # Ministry of Finance
+    es: [Ministerio de Finanzas, Ministerio de Hacienda]
+  org/oecd:agency:SVK:3:  # Ministry of Finance
+    es: [Ministerio de Finanzas, Ministerio de Hacienda]
+  org/oecd:agency:SVK:5:  # Ministry of Interior
+    es: [Ministerio del Interior]
+  org/oecd:agency:SVN:1:  # Ministry of Finance
+    es: [Ministerio de Finanzas, Ministerio de Hacienda]
+  org/oecd:agency:SVN:2:  # Ministry of Foreign and European Affairs
+    es: [Ministerio de Asuntos Exteriores y Europeos]
+  org/oecd:agency:SVN:3:  # Ministry of the Interior
+    es: [Ministerio del Interior]
+  org/oecd:agency:SVN:4:  # Ministry of Defence
+    es: [Ministerio de Defensa]
+  org/oecd:agency:SWE:2:  # Ministry of Foreign Affairs
+    es: [Ministerio de Asuntos Exteriores, Ministerio de Relaciones Exteriores]
+  org/oecd:agency:SWE:11:  # Ministry of the Environment
+    es: [Ministerio de Medio Ambiente]
+    fr: ["Ministère de l'Environnement"]
+  org/oecd:agency:THA:2:  # Ministry of Finance
+    es: [Ministerio de Finanzas, Ministerio de Hacienda]
+  org/oecd:agency:THA:3:  # Ministry of Foreign Affairs
+    es: [Ministerio de Asuntos Exteriores, Ministerio de Relaciones Exteriores]
+  org/oecd:agency:THA:5:  # Ministry of Commerce
+    es: [Ministerio de Comercio]
+  org/oecd:agency:THA:6:  # Ministry of Culture
+    es: [Ministerio de Cultura]
+  org/oecd:agency:THA:8:  # Ministry of Education
+    es: [Ministerio de Educación]
+  org/oecd:agency:THA:9:  # Ministry of Energy
+    es: [Ministerio de Energía]
+  org/oecd:agency:THA:10:  # Ministry of Industry
+    es: [Ministerio de Industria]
+  org/oecd:agency:THA:11:  # Ministry of Interior
+    es: [Ministerio del Interior]
+  org/oecd:agency:THA:12:  # Ministry of Justice
+    es: [Ministerio de Justicia]
+  org/oecd:agency:THA:13:  # Ministry of Labour
+    es: [Ministerio de Trabajo]
+  org/oecd:agency:THA:15:  # Ministry of Public Health
+    es: [Ministerio de Salud Pública]
+  org/oecd:agency:THA:18:  # Ministry of Transport
+    es: [Ministerio de Transportes]
+  org/oecd:agency:URY:1:  # Uruguayan Agency of International Co-operation
+    es: [Agencia Uruguaya de Cooperación Internacional]
+  org/oecd:agency:URY:2:  # Ministry of Environment
+    es: [Ministerio de Ambiente]
+  org/oecd:agency:URY:3:  # National Institute of Statistics
+    es: [Instituto Nacional de Estadística]
+  org/oecd:agency:USA:2:  # Department of Agriculture
+    es: [Departamento de Agricultura]
+  org/oecd:agency:USA:6:  # Department of the Treasury
+    es: [Departamento del Tesoro]
+  org/oecd:agency:USA:7:  # Department of Defense
+    es: [Departamento de Defensa]
+  org/oecd:agency:USA:11:  # State Department
+    es: [Departamento de Estado]
+  org/oecd:agency:USA:14:  # Department of Health and Human Services
+    es: [Departamento de Salud y Servicios Humanos]
   # Companies: the short names that a search in the longer name does not find, and the
   # names in English of companies with another legal form. A language model chose them.
   figi/BBG001S5T7X2:  # 3M Company

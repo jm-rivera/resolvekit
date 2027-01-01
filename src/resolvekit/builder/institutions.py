@@ -33,7 +33,11 @@ from resolvekit.builder.oecd_dac import (
     _normalizer,
 )
 from resolvekit.builder.pipeline.contribution import GraphContribution, name_row
-from resolvekit.builder.shared_names import SHARED_NAMES_YAML, load_shared_names
+from resolvekit.builder.shared_names import (
+    SHARED_NAMES_YAML,
+    load_shared_names,
+    may_share_name,
+)
 from resolvekit.builder.source_files import (
     EntityId,
     ListedName,
@@ -459,6 +463,7 @@ def organization_problems(packs: PackNames) -> list[str]:
             kind != "org.channel"
             and other_kind not in _REPEATING_TYPES
             and kind.partition(".")[0] == other_kind.partition(".")[0]
+            and not may_share_name(entity_id, other)
         )
 
     taken = shared_name_problems(
