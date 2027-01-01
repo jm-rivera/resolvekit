@@ -744,13 +744,19 @@ class MultiPackRunner:
             _is_blocked=_is_blocked,
         )
 
-    def _run(self, query: Query, context: ResolutionContext, **options) -> PipelineResult:
+    def _run(
+        self, query: Query, context: ResolutionContext, **options
+    ) -> PipelineResult:
         """Temporary: also answer with the new matcher, and log both answers."""
         found = self._run_one(query, context, **options)
         path = os.environ.get("RESOLVEKIT_SHADOW")
-        plain = not any(
-            options.get(o) for o in ("_ranked", "_allowed", "_names_in", "_as_typed")
-        ) and options.get("_allowed") is None
+        plain = (
+            not any(
+                options.get(o)
+                for o in ("_ranked", "_allowed", "_names_in", "_as_typed")
+            )
+            and options.get("_allowed") is None
+        )
         if path and plain and not isinstance(context, _SpanContext):
             import json
 
@@ -767,11 +773,7 @@ class MultiPackRunner:
                 "text": query.raw_text,
                 "domains": sorted(query.domains or ()),
                 "packs": sorted(self._packs),
-                "context": {
-                    k: str(v)
-                    for k, v in context.model_dump().items()
-                    if v
-                },
+                "context": {k: str(v) for k, v in context.model_dump().items() if v},
                 **{
                     name: [
                         r.status.value,
@@ -842,7 +844,7 @@ class MultiPackRunner:
                 and _names_in is None
                 and not isinstance(context, _SpanContext)
             ):
-                return self._match_names(query, context, target_packs, deadline)
+                return self._match_names(query, context, target_packs, deadline, trace)
 
             results: dict[str, ResolutionResult] = {}
             candidates_by_pack: dict[str, list[Candidate]] = {}
@@ -1059,6 +1061,7 @@ class MultiPackRunner:
         context: ResolutionContext,
         packs: list[str],
         deadline: float | None,
+        trace: TraceSink,
     ) -> PipelineResult:
         queries: dict[str, Query] = {}
         for pack_id in packs:
@@ -1081,6 +1084,7 @@ class MultiPackRunner:
                 shown={p: self._shown(p, context) for p in queries},
                 context=context,
                 deadline=deadline,
+                trace=trace,
             )
         except TimeoutError:
             return PipelineResult(result=_TIMEOUT_RESULT, candidates=None)

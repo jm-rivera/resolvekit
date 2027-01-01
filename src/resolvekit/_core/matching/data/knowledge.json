@@ -4,7 +4,7 @@
   "place": "county district municipality city town township province region state prefecture department governorate village commune borough parish canton oblast raion rayon krai subdistrict census designated place cdp urban rural community municipal metropolitan area provincia municipio condado region departamento distrito estado ciudad comunidad province comte commune arrondissement departement provinz landkreis kreis bezirk stadt gemeinde distrikt kecamatan kabupaten kota gmina powiat voivodeship comuna judetul concelho tehsil taluk subdivision division ilcesi",
   "company": "inc incorporated corp corporation co company companies ltd limited plc ag sa se nv spa kgaa gmbh ab asa oyj group holdings holding llc lp kk bhd tbk pjsc jsc oao pao",
   "other": "",
-  "country": "republic republik republica republique kingdom konigreich reino royaume state islands ilhas islas iles inseln federal республика جمهورية الجمهورية"
+  "country": "republic republik republica republique kingdom konigreich reino royaume state islands ilhas islas iles inseln federal республика جمهورية الجمهورية people"
  },
  "class_of_type": {
   "geo.admin1": "place",
@@ -83,7 +83,8 @@
   "inc": "incorporated",
   "ltd": "limited",
   "sint": "st",
-  "sao": "st"
+  "sao": "st",
+  "peoples": "people"
  },
  "points": {
   "n": "north",
@@ -92,7 +93,7 @@
   "w": "west"
  },
  "rank_of_other_types": 5,
- "fixed_words": "north south east west northern southern eastern western northeast northwest southeast southwest northeastern northwestern southeastern southwestern upper lower first second third one two three four five six seven eight nine ten male female men women boys girls",
+ "fixed_words": "first second third one two three four five six seven eight nine ten male female men women boys girls",
  "abbreviations": {
   "am": "american",
   "amer": "american",
@@ -115,5 +116,7 @@
   "gesellschaft mit beschrankter haftung": "gmbh",
   "naamloze vennootschap": "nv",
   "aktiebolag": "ab"
- }
+ },
+ "directions": "north south east west northern southern eastern western northeast northwest southeast southwest northeastern northwestern southeastern southwestern upper lower nord sud est ouest norte sur este oeste",
+ "kinds": "agency association authority bank bureau center commission committee company cooperative council department directorate facility foundation fund initiative institute institution ministry office organization partnership program project secretariat service society trust union university unspecified"
 }

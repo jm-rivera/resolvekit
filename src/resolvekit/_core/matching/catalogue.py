@@ -3,8 +3,8 @@
 from __future__ import annotations
 
 import math
-from bisect import bisect_right
-from collections.abc import Iterable, Sequence
+from bisect import bisect_left, bisect_right
+from collections.abc import Iterable, Iterator, Mapping, Sequence, Set
 from functools import lru_cache
 from itertools import accumulate
 from typing import Final, NamedTuple
@@ -12,6 +12,7 @@ from typing import Final, NamedTuple
 from resolvekit._core.matching.index import (
     CLASS_OF_TYPE,
     COUNTRY_TYPE,
+    MAIN,
     NATIONAL_TYPES,
     OWN,
     NameKind,
@@ -19,6 +20,7 @@ from resolvekit._core.matching.index import (
 )
 from resolvekit._core.matching.spelling import shortened_starts
 from resolvekit._core.matching.words import (
+    CLASSES,
     content,
     key_of,
     kilometres,
@@ -70,6 +72,8 @@ class WordUse(NamedTuple):
     """Where the names of the catalogue have a word."""
 
     known: bool
+    only_added: bool  # no name has it that was there before the caller added some
+    names: int
     follows: int
     national: int
 
@@ -98,6 +102,11 @@ class Catalogue:
             for at in segment.arrays["own"]
         }
         self._word_use = lru_cache(maxsize=4096)(self._read_word_use)
+        self._areas = lru_cache(maxsize=4096)(self._read_areas)
+        self._keys = [
+            (first, segment.arrays["key"], segment.arrays["key_to"])
+            for first, segment in zip(self._rows, self._segments, strict=False)
+        ]
         self._country_starts = self._read_country_starts()
 
     def _replacements(self) -> dict[int, int]:
@@ -179,7 +188,7 @@ class Catalogue:
         keys = segment.arrays["parent"][ends[at] : ends[at + 1]]
         return [parent for key in keys for parent in self._records_of(key)]
 
-    def is_inside(self, record: int, areas: set[int]) -> bool:
+    def is_inside(self, record: int, areas: Set[int]) -> bool:
         """Whether the relations place the record in one of the areas."""
         home = self.home(record)
         for area in areas:
@@ -191,7 +200,7 @@ class Catalogue:
                 return True
         return self.has_parent(record, areas)
 
-    def has_parent(self, record: int, areas: set[int]) -> bool:
+    def has_parent(self, record: int, areas: Set[int]) -> bool:
         """Whether the relations of the record lead to one of the areas."""
         seen: set[int] = set()
         todo = self._parents(record)
@@ -208,12 +217,38 @@ class Catalogue:
 
     def rows(self, *parts: str) -> list[int]:
         """Return the names filed under *parts*."""
-        key = key_of(*parts)
-        return [
-            self._rows[i] + row
-            for i, segment in enumerate(self._segments)
-            for row in segment.find(key)
-        ]
+        key, found = key_of(*parts), []
+        for first, keys, to in self._keys:
+            at, end = bisect_left(keys, key), len(keys)
+            while at < end and keys[at] == key:
+                found.append(first + to[at])
+                at += 1
+        return found
+
+    def named(
+        self, table: str, bodies: Mapping[str, Sequence[str]]
+    ) -> Iterator[tuple[int, str]]:
+        """Yield the names filed in *table* under the words of their class.
+
+        Args:
+            table: The index to read, such as "bag".
+            bodies: The words to look for in the names of each class.
+        """
+        classes: dict[tuple[str, ...], list[str]] = {}
+        for class_, body in bodies.items():
+            classes.setdefault(tuple(body), []).append(class_)
+        for body, same in classes.items():
+            for row in self.rows(table, *body):
+                class_ = self.rules(self.owner(row)[0]).class_
+                if class_ in same:
+                    yield row, class_
+
+    def bag(
+        self, words: Sequence[str], classes: Iterable[str] = CLASSES
+    ) -> Iterator[tuple[int, str]]:
+        """Yield the names that have the same telling words in any order."""
+        bodies = {class_: sorted(content(words, class_)) for class_ in classes}
+        return self.named("bag", bodies)
 
     def owner(self, row: int) -> tuple[int, NameKind]:
         """Return the record of a name and the kind of the name."""
@@ -224,7 +259,12 @@ class Catalogue:
     def is_own(self, row: int) -> bool:
         """Whether the caller gave the record this name."""
         segment, _, at = self._at(self._rows, row)
-        return segment.arrays["kind"][at] >= OWN
+        return bool(segment.arrays["kind"][at] & OWN)
+
+    def is_main(self, row: int) -> bool:
+        """Whether this is the canonical name of the record."""
+        segment, _, at = self._at(self._rows, row)
+        return bool(segment.arrays["kind"][at] & MAIN)
 
     def name(self, row: int) -> str:
         segment, _, at = self._at(self._rows, row)
@@ -241,38 +281,54 @@ class Catalogue:
             for at in segment.near_words(keys)
         }
 
+    def rows_with(self, word: str) -> list[int]:
+        """Return the names that have a word."""
+        return [
+            self._rows[i] + row
+            for i, segment in enumerate(self._segments)
+            for row in segment.rows_with(word)
+        ]
+
+    def telling(self, word: str) -> float:
+        """Return the bits that a word says of which name it is from."""
+        return math.log2((self._rows[-1] + 1) / (self.word_use(word).names + 0.5))
+
     def word_use(self, word: str) -> WordUse:
         return self._word_use(word)
 
     def _read_word_use(self, word: str) -> WordUse:
         key = key_of("word", word)
-        hits = [(s.arrays, at) for s in self._segments for at in s.find(key)]
+        found = [(i, at) for i, s in enumerate(self._segments) for at in s.find(key)]
+        hits = [(self._segments[i].arrays, at) for i, at in found]
         return WordUse(
             known=bool(hits),
+            only_added=all(self._packs[i] in self._packs[:i] for i, _ in found),
+            names=sum(
+                arrays["with_word_at"][at + 1] - arrays["with_word_at"][at]
+                for arrays, at in hits
+            ),
             follows=sum(arrays["word_follows"][at] for arrays, at in hits),
             national=max((a["word_national"][at] for a, at in hits), default=0),
         )
 
     # Countries
 
-    def areas(self, words: list[str], *, codes: bool = True) -> set[int]:
+    def areas(self, words: Sequence[str], *, codes: bool = True) -> frozenset[int]:
         """Return the countries and regions with *words* as a name, or also as a code."""
-        rows = [
-            row
-            for class_ in ("place", "country")
-            for row in self.rows("bag", class_, *sorted(content(words, class_)))
-        ]
-        found = [self.owner(row) for row in dict.fromkeys(rows)]
+        return self._areas(tuple(words), codes)
+
+    def _read_areas(self, words: tuple[str, ...], codes: bool) -> frozenset[int]:
+        rows = self.bag(words, ("place", "country"))
+        found = [self.owner(row) for row, _ in rows]
         owners = {r for r, kind in found if codes or kind is not NameKind.CODE}
         if codes:
             owners |= {self.owner(row)[0] for row in self.rows("area", *words)}
-        return {record for record in owners if self.rules(record).is_area}
+        return frozenset(record for record in owners if self.rules(record).is_area)
 
     def names_country(self, words: list[str], home: str) -> bool:
         """Whether *words* name the country with the ISO code *home*."""
-        rows = self.rows("bag", "country", *sorted(content(words, "country")))
-        owners = {self.owner(row)[0] for row in rows}
-        return any(self.home(record) == home for record in owners)
+        rows = self.bag(words, ("country",))
+        return any(self.home(self.owner(row)[0]) == home for row, _ in rows)
 
     def begins_like_country(self, word: str, home: str) -> bool:
         """Whether *word* begins like a name of the country, as "Swedish" does."""

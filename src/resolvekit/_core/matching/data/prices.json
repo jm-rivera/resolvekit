@@ -20,5 +20,7 @@
  "fame": 40,
  "city_of_region_km": 100,
  "own_missing_word": 3,
- "own_bits": 8
+ "own_bits": 8,
+ "town_word_in_name": 0.5,
+ "topic_bits": 20
 }

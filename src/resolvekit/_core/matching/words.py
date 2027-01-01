@@ -6,8 +6,8 @@ import hashlib
 import json
 import math
 import re
-from collections.abc import Iterator
-from functools import cache
+from collections.abc import Iterator, Sequence
+from functools import cache, lru_cache
 from importlib.resources import files
 from typing import Any, Final
 
@@ -43,9 +43,16 @@ LEGAL_FAMILY: Final = {
     for word in listed.split()
 }
 
+# Words that say what a body is. Without one, as in "Climate change", the text is a topic.
+KINDS: Final = frozenset(_KNOWLEDGE["kinds"].split())
+_DIRECTIONS: Final = frozenset(_KNOWLEDGE["directions"].split())
 # Words that tell two names apart, so none of them is a slip for another.
-_FIXED_WORDS: Final = frozenset(_KNOWLEDGE["fixed_words"].split())
+_FIXED_WORDS: Final = _DIRECTIONS | {*_KNOWLEDGE["fixed_words"].split()}
 
+# Words that stand for longer or other ones, such as "st" and "islands".
+COMMON_SPELLINGS: Final = frozenset(_ONE_SPELLING.values())
+_HAN: Final = re.compile(r"[\u3400-\u9fff]")
+_WIDE_MARKS: Final = str.maketrans("（）［］，：；", "()[],:;")  # noqa: RUF001 - full width
 _LETTERS: Final = str.maketrans("łøđðþıæœ", "loddtiao")
 _WORD: Final = re.compile(r"[^\W_]+")
 _INITIALS: Final = re.compile(r"\b[^\W\d_](?:\.[^\W\d_])+\b\.?|\b(?:[^\W\d_]\.\s?){2,}")
@@ -57,6 +64,7 @@ _PHRASES: Final[dict[str, str]] = _KNOWLEDGE["phrases"]
 _PHRASE: Final = re.compile(rf"\b(?:{'|'.join(_PHRASES)})\b")
 _LABEL: Final = re.compile(r"(?<=\w\s)[^\W\d_](?![.'\u2019\w])")
 _DECIMAL: Final = re.compile(r"(?<!\S)0?[.,](?=\d)")
+_LAST_ZEROS: Final = re.compile(r"(?<=\d)p(\d*?)0+(?=\D|$)")
 _POINT: Final = re.compile(r"(?<=\d)\.(?=\d)")
 _COOPERATION: Final = re.compile(r"\bco[- ]operat")
 _POSSESSIVE: Final = re.compile(r"(?<=\w\w)['’`]s\b")  # noqa: RUF001 - an apostrophe
@@ -69,7 +77,13 @@ def split_words(text: str) -> list[str]:
     "U.S." is one word, as is "0.5", and the spellings of a common word are one word,
     also "II" and "2". A text of symbols only is one word.
     """
+    return list(_split(text))
+
+
+@lru_cache(maxsize=16384)
+def _split(text: str) -> tuple[str, ...]:
     joined = _POINT.sub("p", _DECIMAL.sub("0p", text))
+    joined = _LAST_ZEROS.sub(lambda m: f"p{m[1]}" if m[1] else "", joined)
     joined = _SHORT.sub(_written_out, joined)
     joined = _INITIALS.sub(lambda m: re.sub(r"[.\s]", "", m[0]) + " ", joined)
     folded = _POSSESSIVE.sub("s", fold_for_match(joined))
@@ -82,11 +96,25 @@ def split_words(text: str) -> list[str]:
         if found[i] in ROMAN_NUMERALS and (len(found[i]) > 1 or i == len(found) - 1):
             found[i] = number_in_digits(found[i]) or found[i]
     found = [word.lstrip("0") or word if word.isdigit() else word for word in found]
-    return found or folded.split()
+    return tuple(found or folded.split())
 
 
 def _written_out(short: re.Match[str]) -> str:
     return _ABBREVIATIONS.get((short[1] or "is").casefold(), short[0])
+
+
+def narrow_marks(text: str) -> str:
+    """Return *text* with the brackets and commas of Chinese and Japanese as others."""
+    return text.translate(_WIDE_MARKS)
+
+
+def has_han(word: str) -> bool:
+    """Whether a word has Chinese characters, each of which is a word or a part."""
+    return _HAN.search(word) is not None
+
+
+def is_direction(word: str) -> bool:
+    return word in _DIRECTIONS
 
 
 def labels(text: str) -> set[str]:
@@ -111,12 +139,12 @@ def tells_apart(typed: str, meant: str) -> bool:
     return any(char.isdigit() for char in typed + meant)
 
 
-def content(words: list[str], class_: str) -> list[str]:
+def content(words: Sequence[str], class_: str) -> list[str]:
     """Return the words that carry the name, or all of a name of light words."""
     return (
         [word for word in words if word not in LIGHT_WORDS[class_]]
         or [word for word in words if word not in FUNCTION_WORDS]
-        or words
+        or list(words)
     )
 
 

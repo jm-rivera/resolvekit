@@ -30,6 +30,7 @@ if TYPE_CHECKING:
 # The longest lists that a scorecard holds.
 _MAX_ALTERNATIVES = 5
 _MAX_FEATURES = 8
+_MAX_EVIDENCE = 6
 
 _GENERATION_EVENTS = frozenset(
     {EventType.CANDIDATES_GENERATED, EventType.CANDIDATES_MERGED}
@@ -583,6 +584,7 @@ class ScorecardBuilder:
                 )
             if correction is not None:
                 evidence_text.insert(0, f'Spelling corrected to "{correction}"')
+            evidence_text = [*evidence_text, *full_candidate._notes][:_MAX_EVIDENCE]
             return sources, constraints, key_features, evidence_text
 
         if summary:

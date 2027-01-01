@@ -151,7 +151,7 @@ class Candidate(BaseModel):
 
     # Runtime attribution stays outside Pydantic's fields and private state,
     # which participate in equality and serialization.
-    __slots__ = ("_in_capitals", "_producing_pack_id")
+    __slots__ = ("_differences", "_in_capitals", "_producing_pack_id")
 
     model_config = ConfigDict(frozen=False, arbitrary_types_allowed=True)
 
@@ -168,6 +168,14 @@ class Candidate(BaseModel):
 
     def _set_origin_pack_id(self, pack_id: str) -> None:
         object.__setattr__(self, "_producing_pack_id", pack_id)
+
+    @property
+    def _notes(self) -> tuple[str, ...]:
+        """How the text differs from the matched name, and why that rules it out."""
+        return getattr(self, "_differences", ())
+
+    def _set_notes(self, notes: tuple[str, ...]) -> None:
+        object.__setattr__(self, "_differences", notes)
 
     @property
     def _place_in_capitals(self) -> bool:

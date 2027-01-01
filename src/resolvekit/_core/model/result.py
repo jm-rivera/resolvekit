@@ -441,6 +441,8 @@ class ResolutionResult(BaseModel):  # noqa: PLW1641 - Pydantic adds the hash
     # a code or on a capability's answer changed the outcome, one sentence or two for
     # each change. explain() shows them.
     _applied_rules: tuple[str, ...] = PrivateAttr(default=())
+    # The matched name has words that the text leaves out.
+    _is_partial: bool = PrivateAttr(default=False)
 
     # One sentence with the dates of each record that has the text as its name or code
     # and is not valid on the date of the context.

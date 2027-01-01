@@ -18,7 +18,9 @@ from resolvekit._core.engine.tier_utils import (
     SPELLING_EDITS_SIGNAL,
     build_candidate_summary,
 )
+from resolvekit._core.engine.validity import dates_note
 from resolvekit._core.errors_base import ResolverClosedError
+from resolvekit._core.explain import TraceSink
 from resolvekit._core.linking.record_links import follow_successors
 from resolvekit._core.matching import (
     Catalogue,
@@ -44,6 +46,7 @@ from resolvekit._core.model import (
     ResolutionContext,
     ResolutionResult,
     ResolutionStatus,
+    ScoreSummary,
 )
 from resolvekit._core.store import EntityStore, SQLiteEntityStore
 from resolvekit._core.store.merging import MergingCompositeStore
@@ -54,8 +57,10 @@ if TYPE_CHECKING:
 
 CODE_SCORE: Final = 0.97
 NAME_SCORE: Final = 0.95
-_BEST_INEXACT: Final = 0.89
-_WORST_INEXACT: Final = 0.6
+# The ends of the scores of inexact names. Of those that match, 8 to 9 in 10 of the
+# least alike are right on the texts of compare_matching, and 19 in 20 of the others.
+_INEXACT: Final = (0.75, 0.92)
+_REFUSED: Final = (0.3, 0.7)
 _CACHED_FROM: Final = 200  # records; a smaller index takes less time to build
 _CHUNK: Final = 5000
 
@@ -65,9 +70,31 @@ _REASON_OF_TIER: Final = {
     MatchTier.FTS: ReasonCode.FTS_MATCH,
     MatchTier.FUZZY: ReasonCode.FUZZY_MATCH,
 }
+_TEXT_OF_REFUSAL: Final = {
+    Refusal.OUT_OF_SCOPE: "a filter of the call leaves it out",
+    Refusal.NAME_OF_ITS_OWN: "the text can as well be another name",
+    Refusal.TOO_DIFFERENT: "the text and the name differ too much",
+    Refusal.OTHER_AREA: "it is in another area than the text or the call names",
+    Refusal.OTHER_NAME_IN_BRACKETS: "the text in brackets is not a name of it",
+    Refusal.OTHER_NUMBER: "they have different numbers",
+    Refusal.OTHER_DIRECTION: "they have different directions",
+    Refusal.OTHER_WORDS: "they share only some words",
+    Refusal.NEEDS_COUNTRY: "bodies of other countries have this name too",
+}
+_UNLIKE: Final = frozenset(
+    {
+        Refusal.NAME_OF_ITS_OWN,
+        Refusal.TOO_DIFFERENT,
+        Refusal.OTHER_NUMBER,
+        Refusal.OTHER_DIRECTION,
+        Refusal.OTHER_WORDS,
+    }
+)
 _REASON_OF_REFUSAL: Final = {
     Refusal.OUT_OF_SCOPE: ReasonCode.FILTERED_BY_CONSTRAINT,
     Refusal.NAME_OF_ITS_OWN: ReasonCode.WEAK_SPELLING_CORRECTION,
+    Refusal.OTHER_NUMBER: ReasonCode.OTHER_NUMBER,
+    Refusal.OTHER_DIRECTION: ReasonCode.OTHER_DIRECTION,
 }
 
 
@@ -240,6 +267,7 @@ class NameMatching:
         shown: Mapping[str, frozenset[str] | None],
         context: ResolutionContext,
         deadline: float | None,
+        trace: TraceSink,
     ) -> tuple[PipelineResult, dict[str, Exception]]:
         """Resolve *text* among the packs of *queries*.
 
@@ -252,7 +280,7 @@ class NameMatching:
 
         def admits(pack_id: str, ids: list[str]) -> list[str]:
             return self._runners[pack_id]._retain(
-                queries[pack_id], contexts[pack_id], ids, deadline=deadline
+                queries[pack_id], contexts[pack_id], ids, deadline=deadline, trace=trace
             )
 
         def successor(pack_id: str, entity_id: str) -> str:
@@ -284,7 +312,9 @@ class NameMatching:
         codes: list[CodeHit] = []
         for pack_id, pack_query in code_queries.items():
             try:
-                codes += self._codes(pack_id, pack_query, contexts[pack_id])
+                codes += self._codes(
+                    pack_id, pack_query, contexts[pack_id], trace, typed=query.raw_text
+                )
             except ResolverClosedError:
                 raise
             except Exception as error:
@@ -299,7 +329,13 @@ class NameMatching:
         return details, failed
 
     def _codes(
-        self, pack_id: str, query: Query, context: ResolutionContext
+        self,
+        pack_id: str,
+        query: Query,
+        context: ResolutionContext,
+        trace: TraceSink,
+        *,
+        typed: str,
     ) -> list[CodeHit]:
         runner = self._runners[pack_id]
         ctx = GenerationContext(
@@ -307,7 +343,7 @@ class NameMatching:
             context=context,
             store=self._stores[pack_id],
             budget=runner._budget,
-            trace=runner._trace,
+            trace=trace,
             _after_retirement=runner._view.owners_after_retirement,
         )
         return [
@@ -315,6 +351,7 @@ class NameMatching:
                 pack_id,
                 evidence.entity_id,
                 (evidence.matched_field or "").removeprefix("code."),
+                behind_article=query.raw_text != typed,
             )
             for source in runner._exact_sources()
             if source.tier is MatchTier.EXACT_CODE
@@ -336,7 +373,7 @@ class NameMatching:
                 pack_id=only_pack,
             )
             return PipelineResult(result=result, candidates=None)
-        candidates = [self._candidate(match) for match in matches]
+        candidates = [self._candidate(match, query) for match in matches]
         best, first = matches[0], candidates[0]
         if not decision.matches:
             status = ResolutionStatus.NO_MATCH
@@ -351,6 +388,8 @@ class NameMatching:
             reason = (
                 ReasonCode.AMBIGUOUS_WITHOUT_COUNTRY
                 if decision.needs_country
+                else ReasonCode.AMBIGUOUS_DOMAIN_COLLISION
+                if best.is_exact and len({match.pack_id for match in matches}) > 1
                 else ReasonCode.AMBIGUOUS_MULTIPLE_EXACT
                 if best.is_exact
                 else ReasonCode.AMBIGUOUS_LOW_GAP
@@ -380,8 +419,10 @@ class NameMatching:
             result = result or found
             described |= {
                 (pack_id, summary.entity_id): summary.model_copy(
-                    update={"pack_id": pack_id} if len(packs) > 1 else {}
+                    update={"pack_id": pack_id}
                 )
+                if len(packs) > 1
+                else summary
                 for summary in found.candidates
             }
         assert result is not None
@@ -393,17 +434,26 @@ class NameMatching:
         result = result.model_copy(update={"candidates": tuple(listed)})
         if len(packs) > 1 and not resolved:
             result = result.model_copy(update={"pack_id": None})
+        result._is_partial = resolved and best.is_partial
+        if context.as_of is not None:
+            result._out_of_date = tuple(
+                note
+                for match in decision.near
+                if match.refusal is Refusal.OUT_OF_SCOPE
+                and (record := self._stores[match.pack_id].get_entity(match.entity_id))
+                and (note := dates_note(record, context.as_of))
+            )
         return PipelineResult(
             result=result,
             candidates=candidates,
             pack_id=best.pack_id if resolved or len(packs) == 1 else None,
         )
 
-    def _candidate(self, match: Match) -> Candidate:
+    def _candidate(self, match: Match, query: Query) -> Candidate:
         tier = _tier(match)
         evidence = CandidateEvidence(
             entity_id=match.entity_id,
-            source_name="code" if match.code_system else "name",
+            source_name=self._source_name(match.pack_id, tier),
             raw_score=_score(match),
             matched_field=f"code.{match.code_system}" if match.code_system else "name",
             matched_value=match.name,
@@ -417,8 +467,23 @@ class NameMatching:
             match_tier=tier,
         )
         (candidate,) = _stages.merge_candidates({match.entity_id: [evidence]})
+        scorer = self._runners[match.pack_id]._scorer
+        fitted = getattr(getattr(scorer, "_calibrator", None), "fit_n_samples", 0)
+        # Temporary: the shipped curve is for the old scores.
+        if scorer is not None and scorer._scores_are_probabilities and fitted != 12665:
+            score = scorer.calibrate(_score(match), query, candidate)
+            candidate.scores = ScoreSummary(
+                raw_score=_score(match), calibrated_score=min(max(score, 0.0), 1.0)
+            )
         candidate._set_origin_pack_id(match.pack_id)
+        ruled_out = _TEXT_OF_REFUSAL.get(match.refusal) if match.refusal else None
+        candidate._set_notes((*match.notes, *([ruled_out] if ruled_out else ())))
         return candidate
+
+    def _source_name(self, pack_id: str, tier: MatchTier) -> str:
+        """Return the name of the part of the pack's matching that finds a tier."""
+        sources = self._runners[pack_id]._sources
+        return next((s.name for s in sources if s.tier is tier), f"{pack_id}_{tier}")
 
 
 def _is_corrected(match: Match) -> bool:
@@ -440,4 +505,5 @@ def _score(match: Match) -> float:
     if match.is_exact and not match.lacks_accents:
         return NAME_SCORE
     left = max(0.0, 1 - match.price / match.agree) if match.agree else 0.0
-    return round(_WORST_INEXACT + (_BEST_INEXACT - _WORST_INEXACT) * left, 4)
+    least, most = _REFUSED if match.refusal in _UNLIKE else _INEXACT
+    return round(least + (most - least) * left, 4)

@@ -35,7 +35,7 @@ def ruled_out_by_date(
     notes = []
     for owner in owners:
         entity = get_entity(owner.pack_id, owner.entity_id)
-        note = None if entity is None else _dates_note(entity, as_of)
+        note = None if entity is None else dates_note(entity, as_of)
         if note is None:
             return None
         notes.append(note)
@@ -60,7 +60,7 @@ def ruled_out_by_date(
     return ruled_out
 
 
-def _dates_note(entity: EntityRecord, as_of: date) -> str | None:
+def dates_note(entity: EntityRecord, as_of: date) -> str | None:
     """Say when *entity* is valid, or return None if it is on *as_of*."""
     start, end = entity.valid_from, entity.valid_until
     if not ((start and as_of < start) or (end and as_of >= end)):

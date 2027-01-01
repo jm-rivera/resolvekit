@@ -2265,9 +2265,15 @@ class Resolver:
         warn_user(f"{text!r} was read as {name} by correcting the spelling.")
 
     def _warn_if_corrected(self, text: object, result: ResolutionResult) -> None:
-        """Warn about a corrected spelling that the caller's value does not show."""
-        if is_corrected(result) and result.entity_id is not None:
+        """Warn about a guess that the caller's value does not show."""
+        if result.entity_id is None:
+            return
+        if is_corrected(result):
             self._warn_corrected(text, result.entity_id)
+        elif result._is_partial:
+            ids = {result.entity_id}
+            name = self._runner.canonical_names_by_id(ids).get(*ids, *ids)
+            warn_user(f"{text!r} was read as {name}, whose name has more words.")
 
     def _resolve_output(
         self,

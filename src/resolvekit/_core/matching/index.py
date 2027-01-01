@@ -19,7 +19,6 @@ from typing import Any, Final, NamedTuple
 from resolvekit._core.matching.spelling import shortened_starts
 from resolvekit._core.matching.words import (
     BRACKET,
-    accents,
     content,
     is_initials_of,
     key_of,
@@ -39,10 +38,11 @@ _AREA_CODES: Final = frozenset(_KNOWLEDGE["code_systems"])
 _INSIDE: Final = frozenset({"contained_in", "in_country"})
 _TOWN_TYPES: Final = frozenset({"geo.city", "geo.admin2", "geo.admin3"})
 _NEAREST_REGION_KM: Final = 30
-FORMAT: Final = 1
+FORMAT: Final = 3
 _ALIGNED: Final = 8  # bytes
 _LOW: Final = (1 << 32) - 1
 OWN: Final = 8  # added to the kind of a name that the caller gave
+MAIN: Final = 16  # added to the kind of the canonical name
 
 
 class NameKind(IntEnum):
@@ -154,6 +154,13 @@ class Segment:
         starts, to = self.arrays["start"], self.arrays["start_to"]
         return {hit for key in keys for hit in _find(starts, to, key)}
 
+    def rows_with(self, word: str) -> Sequence[int]:
+        """Return the names that have a word."""
+        for at in self.find(key_of("word", word)):
+            ends = self.arrays["with_word_at"]
+            return self.arrays["with_word"][ends[at] : ends[at + 1]]
+        return ()
+
     def text(self, table: str, at: int) -> str:
         ends = self.arrays[f"{table}_at"]
         return bytes(self.arrays[table][ends[at] : ends[at + 1]]).decode()
@@ -179,13 +186,11 @@ class _Builder:
     kinds: array[int] = field(default_factory=lambda: array("B"))
     countries: array[int] = field(default_factory=lambda: array("i"))
     texts: list[str] = field(default_factory=list)
-    words: set[str] = field(default_factory=set)
+    words: dict[str, list[int]] = field(default_factory=lambda: defaultdict(list))
     follows: dict[str, set[int]] = field(default_factory=lambda: defaultdict(set))
     national: dict[str, set[str]] = field(default_factory=lambda: defaultdict(set))
 
-    def add(
-        self, at: int, draft: _Draft, value: str, kind: NameKind, *, own: bool
-    ) -> None:
+    def add(self, at: int, draft: _Draft, value: str, kind: int, *, own: bool) -> None:
         words = split_words(value)
         if not words:
             return
@@ -199,20 +204,19 @@ class _Builder:
         if kind is NameKind.AREA:
             self.keys.append(_filed(key_of("area", *words), row))
             return
-        filed = [("bag", class_, *sorted(body)), ("run", class_, "".join(words))]
-        if kind in (NameKind.NAME, NameKind.WITHOUT_COUNTRY):
-            filed += [("begins", class_, *body[:i]) for i in range(1, len(body))]
+        filed = [("bag", *sorted(body)), ("run", "".join(words))]
+        if kind % OWN in (NameKind.NAME, NameKind.WITHOUT_COUNTRY):
+            filed += [("begins", *body[:i]) for i in range(1, len(body))]
         if len(body) > 2:
             filed += [
-                ("hole", class_, *sorted(body[:i] + body[i + 1 :]))
-                for i in range(len(body))
+                ("hole", *sorted(body[:i] + body[i + 1 :])) for i in range(len(body))
             ]
         self.keys += [_filed(key_of(*parts), row) for parts in filed]
         if class_ == "company":
             for word in body[1:]:
                 self.follows[word].add(at)
-        for word in words:
-            self.words.add(word)
+        for word in dict.fromkeys(words):
+            self.words[word].append(row)
             if draft.type in NATIONAL_TYPES and draft.home:
                 self.national[word].add(draft.home)
 
@@ -245,12 +249,15 @@ class _Builder:
         for name, uses in (("follows", self.follows), ("national", self.national)):
             counts = [len(uses.get(word, ())) for word in vocabulary]
             arrays[f"word_{name}"] = array("H", counts)
+        with_word = [self.words[word] for word in vocabulary]
+        arrays["with_word"] = array("i", [row for rows in with_word for row in rows])
+        arrays["with_word_at"] = array("I", accumulate(map(len, with_word), initial=0))
         types = sorted({draft.type for draft in drafts})
         number = {name: at for at, name in enumerate(types)}
         arrays["row"], arrays["kind"] = self.rows, self.kinds
         arrays["country"] = self.countries
         pairs = zip(self.rows, self.kinds, strict=True)
-        arrays["own"] = array("i", sorted({at for at, kind in pairs if kind >= OWN}))
+        arrays["own"] = array("i", sorted({at for at, kind in pairs if kind & OWN}))
         arrays["type"] = array("H", [number[draft.type] for draft in drafts])
         homes = [draft.home[:3].ljust(3) for draft in drafts]
         arrays["home"] = array("B", "".join(homes).encode("ascii"))
@@ -293,7 +300,7 @@ def build_segment(
             if _is_lower_code(value) and not own(entity_id, value):
                 continue
             for spelling in spellings(value):
-                written = " ".join(split_words(spelling)) + accents(spelling)
+                written = spelling.casefold()
                 if written not in filed:
                     filed.add(written)
                     builder.add(at, draft, spelling, kind, own=own(entity_id, value))
@@ -305,7 +312,7 @@ def _names(
     draft: _Draft,
     country_names: Mapping[str, frozenset[str]],
     names_of: Callable[[EntityRecord], Iterable[tuple[str, str]]] | None,
-) -> Iterator[tuple[str, NameKind]]:
+) -> Iterator[tuple[str, int]]:
     values = (
         [(name.value, name.kind) for name in record.names]
         if names_of is None
@@ -313,8 +320,10 @@ def _names(
     )
     if names_of is None and all(v != record.canonical_name for v, _ in values):
         values.insert(0, (record.canonical_name, "canonical"))
+    values.sort(key=lambda pair: pair[1] != "canonical")
     for value, kind in values:
-        yield value, NameKind.WHOLE if kind == "whole" else NameKind.NAME
+        main = MAIN * (kind == "canonical")
+        yield value, main + (NameKind.WHOLE if kind == "whole" else NameKind.NAME)
     for code in record.codes:
         if code.system in _AREA_CODES:
             yield code.value, NameKind.CODE
