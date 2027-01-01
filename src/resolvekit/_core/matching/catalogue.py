@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import math
 from bisect import bisect_left, bisect_right
+from collections import defaultdict
 from collections.abc import Iterable, Iterator, Mapping, Sequence, Set
 from functools import lru_cache
 from itertools import accumulate
@@ -96,6 +97,9 @@ class Catalogue:
         self._rules = [[TypeRules.of(name) for name in s.types] for s in self._segments]
         self.has_cities = any(CITY_TYPE in s.types for s in self._segments)
         self._replaced = self._replacements()
+        self._older: dict[int, list[int]] = defaultdict(list)
+        for old, new in self._replaced.items():
+            self._older[new].append(old)
         self._with_own = {
             self._current(self._records[i] + at)
             for i, segment in enumerate(self._segments)
@@ -110,19 +114,21 @@ class Catalogue:
         self._country_starts = self._read_country_starts()
 
     def _replacements(self) -> dict[int, int]:
-        """Return the newer record of each one that a later segment of its pack has."""
+        """Return the newest record of each one that a later segment of its pack has."""
         found: dict[int, int] = {}
         for later, pack in enumerate(self._packs):
-            earlier = [i for i in range(later) if self._packs[i] == pack]
-            if not earlier:
-                continue
-            for at in range(len(self._segments[later])):
-                key = key_of("id", self._segments[later].text("id", at))
-                new = self._records[later] + at
-                for i in earlier:
-                    for old in self._segments[i].find(key):
-                        found[self._records[i] + old] = new
-        return {old: found.get(new, new) for old, new in found.items()}
+            new = self._segments[later]
+            for i in range(later):
+                if self._packs[i] != pack:
+                    continue
+                old = self._segments[i]
+                few, many = sorted((old, new), key=len)
+                shared = {*few.arrays["id_key"]}.intersection(many.arrays["id_key"])
+                for key in shared:
+                    for one in old.records(key):
+                        for other in new.records(key):
+                            found[self._records[i] + one] = self._records[later] + other
+        return found
 
     # Records
 
@@ -175,7 +181,7 @@ class Catalogue:
                 self._current(self._records[i] + at)
                 for i, segment in enumerate(self._segments)
                 if pack is None or self._packs[i] == pack
-                for at in segment.find(key)
+                for at in segment.records(key)
             )
         )
 
@@ -186,10 +192,11 @@ class Catalogue:
         keys = self._parent_keys(record)
         return [parent for key in keys for parent in self._records_of(key)]
 
-    def _parent_keys(self, record: int) -> Sequence[int]:
-        segment, _, at = self._at(self._records, record)
-        ends = segment.arrays["parent_at"]
-        return segment.arrays["parent"][ends[at] : ends[at + 1]]
+    def _parent_keys(self, record: int) -> Iterator[int]:
+        for one in (record, *self._older.get(record, ())):
+            segment, _, at = self._at(self._records, one)
+            ends = segment.arrays["parent_at"]
+            yield from segment.arrays["parent"][ends[at] : ends[at + 1]]
 
     def is_inside(self, record: int, areas: Set[int]) -> bool:
         """Whether the relations place the record in one of the areas."""

@@ -35,6 +35,7 @@ def _break(store, monkeypatch):
         attempts.append(1)
         raise OSError("the names could not be read")
 
+    monkeypatch.setattr(store, "name_source", None)  # no index from an earlier run
     monkeypatch.setattr(store, "all_entity_ids", fail)
     return attempts
 

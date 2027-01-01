@@ -19,6 +19,7 @@ def _break(monkeypatch, store):
     def fail(*_, **__):
         raise OSError("disk")
 
+    monkeypatch.setattr(store, "name_source", None)  # no index from an earlier run
     monkeypatch.setattr(store, "all_entity_ids", fail)
 
 

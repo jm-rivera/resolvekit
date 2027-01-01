@@ -1068,7 +1068,9 @@ def _break(monkeypatch, resolver, domain, fault):
     def fail(*args, **kwargs):
         raise fault
 
-    monkeypatch.setattr(resolver._runner._stores[domain], "all_entity_ids", fail)
+    store = resolver._runner._stores[domain]
+    monkeypatch.setattr(store, "name_source", None)  # no index from an earlier run
+    monkeypatch.setattr(store, "all_entity_ids", fail)
 
 
 def test_a_failing_domain_stops_only_the_answers_that_it_could_hold(monkeypatch):

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import math
 import mmap
@@ -30,6 +31,9 @@ from resolvekit._core.model.entity import EntityRecord
 from resolvekit._core.util.iso_codes import iso2_to_iso3
 
 _KNOWLEDGE: Final = load_data("knowledge.json")
+_KNOWLEDGE_DIGEST: Final = hashlib.sha256(
+    json.dumps(_KNOWLEDGE, sort_keys=True).encode()
+).hexdigest()
 CLASS_OF_TYPE: Final[dict[str, str]] = _KNOWLEDGE["class_of_type"]
 NATIONAL_TYPES: Final = frozenset(_KNOWLEDGE["national_types"])
 COUNTRY_TYPE: Final[str] = _KNOWLEDGE["country_type"]
@@ -39,7 +43,8 @@ _INSIDE: Final = frozenset({"contained_in", "in_country", "subsidiary_of"})
 _TOWN_TYPES: Final = frozenset(_KNOWLEDGE["town_types"])
 _HOMES: Final[dict[str, str]] = _KNOWLEDGE["home_of_type"]
 _NEAREST_REGION_KM: Final = 30
-FORMAT: Final = 3
+# Raise it when a key, an array or the words of a name are computed in another way.
+FORMAT: Final = 4
 _ALIGNED: Final = 8  # bytes
 _LOW: Final = (1 << 32) - 1
 OWN: Final = 8  # added to the kind of a name that the caller gave
@@ -114,6 +119,7 @@ class Segment:
         """Write the index as one file: a header, and the arrays in the same order."""
         header = {
             "format": FORMAT,
+            "knowledge": _KNOWLEDGE_DIGEST,
             "types": self.types,
             "arrays": [
                 (name, values.typecode, len(values))
@@ -136,7 +142,11 @@ class Segment:
             data = memoryview(mmap.mmap(file.fileno(), 0, access=mmap.ACCESS_READ))
         at = _ALIGNED + int.from_bytes(data[:_ALIGNED], "little")
         header = json.loads(bytes(data[_ALIGNED:at]))
-        if header["format"] != FORMAT or sys.byteorder != "little":
+        if (
+            header["format"] != FORMAT
+            or header["knowledge"] != _KNOWLEDGE_DIGEST
+            or sys.byteorder != "little"
+        ):
             return None
         arrays = {}
         for name, typecode, count in header["arrays"]:
@@ -145,6 +155,14 @@ class Segment:
             arrays[name] = data[at:end].cast(typecode)
             at = end
         return cls(arrays, header["types"])
+
+    def ids(self) -> set[str]:
+        """Return the IDs of the records."""
+        return {self.text("id", at) for at in range(len(self))}
+
+    def records(self, key: int) -> list[int]:
+        """Return the records whose ID has a key."""
+        return _find(self.arrays["id_key"], self.arrays["id_key_to"], key)
 
     def find(self, key: int) -> list[int]:
         """Return the numbers filed under a key."""
@@ -224,7 +242,7 @@ class _Builder:
     def finish(self, ids: list[str], drafts: list[_Draft]) -> Segment:
         vocabulary = sorted(self.words)
         self.keys += [_filed(key_of("word", w), at) for at, w in enumerate(vocabulary)]
-        self.keys += [_filed(key_of("id", eid), at) for at, eid in enumerate(ids)]
+        id_keys = [_filed(key_of("id", eid), at) for at, eid in enumerate(ids)]
         starts = [
             _filed(key_of("del", start) >> 32, at)
             for at, word in enumerate(vocabulary)
@@ -232,7 +250,11 @@ class _Builder:
             for start in shortened_starts(word)
         ]
         arrays: dict[str, Any] = {}
-        for name, typecode, filed in (("key", "Q", self.keys), ("start", "I", starts)):
+        for name, typecode, filed in (
+            ("key", "Q", self.keys),
+            ("id_key", "Q", id_keys),
+            ("start", "I", starts),
+        ):
             filed.sort()
             arrays[name] = array(typecode)
             arrays[f"{name}_to"] = array("i")
@@ -292,7 +314,7 @@ def build_segment(
     """
     homes = _Homes(records, read)
     drafts = {eid: homes.draft(record) for eid, record in records.items()}
-    _add_regions(drafts)
+    _add_regions(drafts, homes)
     builder = _Builder()
     for at, (entity_id, draft) in enumerate(drafts.items()):
         record = records[entity_id]
@@ -357,15 +379,19 @@ class _Homes:
     ) -> None:
         self._records = records
         self._read = read
-        self._others: dict[str, list[str]] = {}
+        self._others: dict[str, list[str] | None] = {}
 
-    def _parents(self, entity_id: str) -> list[str]:
+    def exists(self, entity_id: str) -> bool:
+        """Whether there is a record with an ID, here or among the others."""
+        return self._parents(entity_id) is not None
+
+    def _parents(self, entity_id: str) -> list[str] | None:
         record = self._records.get(entity_id)
         if record is not None:
             return _parent_ids(record)
         if entity_id not in self._others:
             found = self._read([entity_id]).get(entity_id)
-            self._others[entity_id] = [] if found is None else _parent_ids(found)
+            self._others[entity_id] = None if found is None else _parent_ids(found)
         return self._others[entity_id]
 
     def draft(self, record: EntityRecord) -> _Draft:
@@ -390,7 +416,7 @@ class _Homes:
                 return parent.removeprefix(_COUNTRY_PREFIX)
             if parent not in seen and not parent.startswith("undata"):
                 seen.add(parent)
-                todo += self._parents(parent)
+                todo += self._parents(parent) or ()
         return _HOMES.get(record.entity_type, "")
 
 
@@ -403,7 +429,7 @@ def _parent_ids(record: EntityRecord) -> list[str]:
     return parents
 
 
-def _add_regions(drafts: dict[str, _Draft]) -> None:
+def _add_regions(drafts: dict[str, _Draft], homes: _Homes) -> None:
     """Give a town that has only a country the region of the nearest one near it."""
     grid: dict[tuple[int, int], list[tuple[float, float, str]]] = defaultdict(list)
     lone: list[str] = []
@@ -411,7 +437,7 @@ def _add_regions(drafts: dict[str, _Draft]) -> None:
         if math.isnan(draft.lat) or draft.type not in _TOWN_TYPES:
             continue
         if any(
-            not p.startswith(_COUNTRY_PREFIX) and p in drafts for p in draft.parents
+            not p.startswith(_COUNTRY_PREFIX) and homes.exists(p) for p in draft.parents
         ):
             cell = int(draft.lat * 2), int(draft.lon * 2)
             grid[cell].append((draft.lat, draft.lon, entity_id))

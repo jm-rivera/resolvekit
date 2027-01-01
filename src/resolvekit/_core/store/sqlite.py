@@ -43,6 +43,7 @@ from resolvekit._core.store.interface import (
 )
 from resolvekit._core.store.memory_database import MemoryDatabase
 from resolvekit._core.store.name_index import WHOLE_NAME
+from resolvekit._core.store.name_source import NameSource
 from resolvekit._core.store.sqlite_helpers import (
     escape_fts5_query,
     escape_fts5_query_tokens,
@@ -454,6 +455,7 @@ class SQLiteEntityStore(EntityStore):
                 closes the database after its last reader.
         """
         self._db_path = Path(db_path)
+        self.name_source: NameSource | None = None
         in_memory = isinstance(snapshot, MemoryDatabase)
         if not in_memory and not self._db_path.exists():
             raise FileNotFoundError(f"Database not found: {db_path}")

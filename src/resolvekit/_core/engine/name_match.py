@@ -2,18 +2,18 @@
 
 from __future__ import annotations
 
-import hashlib
 import logging
-import os
-from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass
-from functools import lru_cache, partial
-from importlib.resources import files
-from pathlib import Path
+from functools import partial
 from typing import TYPE_CHECKING, Final
 
 from resolvekit._core.engine.enrichment import derive_parent_context, first_found
 from resolvekit._core.engine.interfaces import PipelineResult
+from resolvekit._core.engine.name_index import (
+    bundled_country_segment,
+    segments_of,
+)
 from resolvekit._core.engine.settle import Owner, StoredText
 from resolvekit._core.engine.tier_utils import (
     MAX_RESULT_CANDIDATES,
@@ -34,8 +34,6 @@ from resolvekit._core.matching import (
     Refusal,
     Scope,
     Segment,
-    build_segment,
-    country_names,
 )
 from resolvekit._core.model import (
     Candidate,
@@ -51,8 +49,7 @@ from resolvekit._core.model import (
     ScoreSummary,
 )
 from resolvekit._core.model.result import Cause
-from resolvekit._core.store import EntityStore, SQLiteEntityStore
-from resolvekit._core.store.merging import MergingCompositeStore
+from resolvekit._core.store import EntityStore
 from resolvekit._core.util.iso_codes import iso2_to_iso3, iso_code_of
 
 if TYPE_CHECKING:
@@ -66,8 +63,6 @@ NAME_SCORE: Final = 0.95
 # least alike are right on the texts of compare_matching, and 19 in 20 of the others.
 _INEXACT: Final = (0.75, 0.92)
 _REFUSED: Final = (0.35, 0.75)
-_CACHED_FROM: Final = 200  # records; a smaller index takes less time to build
-_CHUNK: Final = 5000
 
 _REASON_OF_TIER: Final = {
     MatchTier.EXACT_CODE: ReasonCode.EXACT_CODE_MATCH,
@@ -101,125 +96,6 @@ _REASON_OF_REFUSAL: Final = {
     Refusal.OTHER_NUMBER: ReasonCode.OTHER_NUMBER,
     Refusal.OTHER_DIRECTION: ReasonCode.OTHER_DIRECTION,
 }
-
-
-def _read_records(store: EntityStore, ids: Iterable[str]) -> dict[str, EntityRecord]:
-    listed = sorted(ids)
-    found: dict[str, EntityRecord] = {}
-    for at in range(0, len(listed), _CHUNK):
-        found.update(store.bulk_get_entities(listed[at : at + _CHUNK]))
-    return found
-
-
-def _own_names(store: EntityStore) -> set[tuple[str, str]] | None:
-    """Return the IDs and names that the caller added, or None if all are theirs."""
-    user = store._user_store() if isinstance(store, SQLiteEntityStore) else store
-    if user is store:
-        return None
-    if user is None:
-        return set()
-    return {(row[1], row[-1]) for row in user.iter_names(with_name_meta=True)}
-
-
-def _segment_of(store: EntityStore, names: Mapping[str, frozenset[str]]) -> Segment:
-    """Return the index of a store, from the cache if the store is large."""
-    ids = store.all_entity_ids()
-    own = _own_names(store)
-
-    def is_own(entity_id: str, name: str) -> bool:
-        return own is None or (entity_id, name) in own
-
-    def build() -> Segment:
-        return build_segment(
-            _read_records(store, ids),
-            read=store.bulk_get_entities,
-            country_names=names,
-            own=is_own,
-        )
-
-    if len(ids) < _CACHED_FROM:
-        return build()
-    digest = hashlib.blake2b(os.environ.get("IV", "1").encode(), digest_size=12)
-    for row in sorted(store.iter_names(with_name_meta=True)):
-        digest.update(repr(row).encode())
-    digest.update(repr(own and sorted(own)).encode())
-    return _cached(digest.hexdigest(), _Once(build))
-
-
-class _Once:
-    """A function that is the same as any other, so that a cache ignores it."""
-
-    def __init__(self, build: Callable[[], Segment]) -> None:
-        self.build = build
-
-    def __eq__(self, other: object) -> bool:
-        return isinstance(other, _Once)
-
-    def __hash__(self) -> int:
-        return 0
-
-
-@lru_cache(maxsize=16)
-def _cached(key: str, once: _Once) -> Segment:
-    root = os.environ.get("RESOLVEKIT_INDEX_CACHE")
-    if root is None:
-        return once.build()
-    path = Path(root) / f"{key}.names"
-    if not path.exists():
-        part = path.with_suffix(f".{os.getpid()}")
-        once.build().save(part)
-        part.replace(path)
-    return Segment.load(path) or once.build()
-
-
-@lru_cache(maxsize=1)
-def _bundled_countries() -> dict[str, EntityRecord]:
-    path = files("resolvekit").joinpath("_data/geo/countries/entities.sqlite")
-    store = SQLiteEntityStore(str(path), shipped=True)
-    try:
-        return _read_records(store, store.all_entity_ids())
-    finally:
-        store.close()
-
-
-@lru_cache(maxsize=1)
-def _bundled_country_names() -> dict[str, frozenset[str]]:
-    return country_names(_bundled_countries().values())
-
-
-def _overlay_segment(store: MergingCompositeStore) -> Segment:
-    """Return the index of what the caller added to a pack."""
-    added = store._stores[1:]
-    ids = {eid for one in added for eid in one.all_entity_ids()}
-    records = _read_records(store, ids)
-    own = [_read_records(one, one.all_entity_ids()) for one in added]
-
-    def names_of(record: EntityRecord) -> list[tuple[str, str]]:
-        found = [one[record.entity_id] for one in own if record.entity_id in one]
-        return [
-            pair
-            for one in found
-            for pair in (
-                (one.canonical_name, "canonical"),
-                *((name.value, name.kind) for name in one.names),
-            )
-        ]
-
-    return build_segment(
-        records,
-        read=store.bulk_get_entities,
-        country_names=_bundled_country_names(),
-        names_of=names_of,
-        own=lambda entity_id, name: True,
-    )
-
-
-def _segments_of(
-    store: EntityStore, names: Mapping[str, frozenset[str]]
-) -> list[Segment]:
-    if isinstance(store, MergingCompositeStore):
-        return [_segment_of(store._stores[0], names), _overlay_segment(store)]
-    return [_segment_of(store, names)]
 
 
 def _iso3(country: str) -> str:
@@ -277,20 +153,16 @@ class NameMatching:
         """Return the matcher, and the error of each pack that it lacks."""
         if self._built is not None:
             return self._built, {}
-        names = _bundled_country_names()
         segments: list[tuple[str, Segment]] = []
         failed: dict[str, Exception] = {}
         for pack_id, store in self._stores.items():
-            found = self._read_pack(pack_id, partial(_segments_of, store, names))
+            found = self._read_pack(pack_id, partial(segments_of, store))
             if isinstance(found, Exception):
                 failed[pack_id] = found
             else:
                 segments += ((pack_id, one) for one in found)
         if not any(COUNTRY_TYPE in segment.types for _, segment in segments):
-            countries = _bundled_countries()
-            segments.append(
-                ("", build_segment(countries, read=lambda ids: {}, country_names=names))
-            )
+            segments.append(("", bundled_country_segment(self._stores.values())))
         matcher = NameMatcher(Catalogue(segments))
         if not failed:
             self._built = matcher
