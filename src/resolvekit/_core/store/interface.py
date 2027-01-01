@@ -203,6 +203,15 @@ class EntityStore(ABC):
         """Like ``lookup_code``, keeping only hits whose code row is user data."""
         return self.lookup_code(system, value_norm)
 
+    def owners_with_new_code(
+        self, system: str, value_norm: str, entity_ids: Collection[str]
+    ) -> set[str]:
+        """Return the owners of a code that an overlay gave another one in its place.
+
+        *entity_ids* are owners of the code, as ``lookup_code`` finds them.
+        """
+        return set()
+
     def lookup_user_name_exact(
         self, value_norm: str, name_kinds: set[str] | None = None
     ) -> list[str]:

@@ -515,7 +515,7 @@ Adds codes, names or attributes to the entities of this resolver, and returns a 
 
 **Returns** a `Resolver`, or an `AugmentResult` with `return_report=True`.
 
-**Warns** with a `ResolvekitWarning` when no row was linked or added, when the table has no column for an entry of `link_on`, when it leaves out a row that `on_miss` does not ask to leave out, such as an ambiguous one, or when rows with dates link to a loaded entity.
+**Warns** with a `ResolvekitWarning` when no row was linked or added, when the table has no column for an entry of `link_on`, when it leaves out a row that `on_miss` does not ask to leave out, such as an ambiguous one, when rows with dates link to a loaded entity, when a row gives its entity a code that another one has, or when it creates an entity with a code that another one had.
 
 **Raises**
 
