@@ -173,6 +173,21 @@ def test_a_name_that_the_caller_gave_an_agency_needs_no_country(org):
             "org/oecd:agency:NOR:13",
         ),
         ("Ministry of Finance", {"country": "KE"}, None),
+        ("Ministerio de Hacienda", {"country": "ES"}, "org/oecd:agency:ESP:14"),
+        ("Ministerio de Hacienda", {"country": "CO"}, None),
+        ("Ministerio de Hacienda", {}, None),
+        ("Ministerio de Finanzas", {"country": "CZ"}, "org/oecd:agency:CZE:3"),
+        (
+            "Ministère de l'Europe et des Affaires étrangères",
+            {"country": "FR"},
+            "org/oecd:agency:FRA:6",
+        ),
+        # Albania has a ministry for Europe and foreign affairs too.
+        (
+            "Ministère de l'Europe et des Affaires étrangères",
+            {"country": "AL"},
+            None,
+        ),
         # Two agencies of Croatia have the name.
         (
             "Ministère de la Démographie et de l'Immigration",
@@ -214,7 +229,7 @@ def test_country_chooses_between_agencies_with_the_same_name(
         ("Ministry for Development Cooperation", "DEU", "org/oecd:agency:DEU:1"),
         ("Ministère de l'Economie et des Finances", "SEN", None),
         # The Thai ministry has the name with its accents.
-        ("ministere du travail", "FRA", None),
+        ("ministere du travail", "SEN", None),
         ("Croatian Civil Aviation", "SEN", None),
         ("Croatian Civil Aviation", "HR", "org/oecd:agency:HRV:29"),
         # The whole name, also without its accents, with a word of its donor only.

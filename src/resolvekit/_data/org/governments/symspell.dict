@@ -116,7 +116,7 @@ afdb fragile states facility	2
 afdb middle income country fund	2
 afdb nepad/ippf	2
 afdb special relief fund	2
-affaires	49
+affaires	54
 affaires mondiales canada	1
 affaires étrangères et du commerce international canada	1
 affaires,	1
@@ -154,10 +154,12 @@ agence norvégienne de coopération pour les échanges	1
 agence nucléaire pour les déchets radioactifs	1
 agence néozélandaise d'aide et de développement international	1
 agences	1
-agencia	4
+agencia	6
 agencia chilena para la cooperación internacional al desarrollo	2
 agencia de los estados unidos para el desarrollo internacional	1
 agencia española de cooperación internacional para el desarrollo	1
+agencia mexicana de cooperación internacional para el desarrollo	1
+agencia uruguaya de cooperación internacional	1
 agencies	2
 agency	67
 agency for international development	1
@@ -167,15 +169,18 @@ agenzia italiana per la cooperazione allo sviluppo	2
 agr	2
 agrarian	2
 agrarian,	2
+agrario	2
 agreement	4
 agri	6
 agricole	1
+agricultura	11
 agricultural	5
 agriculture	33
 agriculture,	8
 agrolac	2
 agrolac 2025 multidonor trust fund	2
 agronomique	1
+agua	1
 ahpsr	1
 aics	1
 aid	12
@@ -186,6 +191,7 @@ airways	2
 aktiengesellschaft	2
 al	10
 al maktoum foundation	1
+alimentación	1
 alimentation	1
 aliyah	1
 all	2
@@ -198,12 +204,13 @@ alliance for health policy and systems research	2
 allo	2
 amazon	2
 amazon bioeconomy and forest management fund	2
+ambiente	11
 amed	1
 amended	2
 america	14
 american	2
 americas	2
-amexcid	1
+amexcid	2
 anciens	1
 and	525
 andalucía	2
@@ -217,6 +224,7 @@ arab	2
 aragón	2
 area	2
 areas	2
+armées	1
 art.	1
 artigiancassa	2
 arts	2
@@ -233,6 +241,7 @@ asia-pacific	2
 asia-pacific climate finance fund	2
 asian	4
 asian clean energy fund	2
+asistencia	1
 aspf	1
 assembly	1
 assemblée	1
@@ -246,6 +255,7 @@ assistance,	2
 assurance	1
 assurance nippone exports et investissements	1
 asturias	2
+asuntos	37
 atlantic	4
 attorney	2
 attorney general's office	2
@@ -271,6 +281,8 @@ authorités locales	1
 autonomes	2
 autonomous	2
 autonomous governments	1
+autoridad	1
+autoridad nacional del servicio civil	1
 autorité	4
 autorité de l'eau	1
 autorité du croissant-rouge de l'arabie saoudite	1
@@ -298,6 +310,7 @@ aviation	1
 avoided	2
 awqaf	2
 awqaf properties investment fund	2
+ayuda	1
 azerbaijan	1
 bade-wurtemberg	1
 baden-württemberg	1
@@ -343,6 +356,7 @@ bernadotte	2
 bf	1
 bfd	1
 bien-être	1
+bienestar	1
 bii	1
 bin	8
 bio	1
@@ -450,7 +464,7 @@ camões-institut	1
 camões-institut pour la coopération et la langue	1
 camões-institute	1
 camões-institute for cooperation and language	1
-canada	22
+canada	23
 canada - caricom climate adaptation fund	2
 canada afdb climate fund	2
 canada cooperation framework	2
@@ -556,6 +570,7 @@ chinois	1
 chypre	1
 cicl	1
 cida	1
+ciencia	7
 cip	1
 cirad	1
 cites	3
@@ -574,7 +589,7 @@ cités	1
 ciudad	4
 ciudad de ceuta	2
 ciudad de melilla	2
-civil	7
+civil	8
 civile	1
 clean	6
 clean energy fund	2
@@ -610,10 +625,11 @@ collectivités	1
 colombia	2
 colombia-peru	2
 combattants	1
+comercio	10
 comité	2
 comité d'état de la douane	1
 comité suédois de garantie de crédits à l'exportation	1
-commerce	11
+commerce	13
 commission	10
 commissioner	1
 committee	3
@@ -631,8 +647,9 @@ compania espanola de seguros de credito a la exportacion	1
 compania espanola de seguros de credito a la exportación	1
 company	1
 company)	1
-compañía	2
+compañía	3
 compañía española de financiación del desarrollo	2
+compañía española de seguros de crédito a la exportación	1
 compete	2
 compete caribbean partnership facility	2
 competitiveness	3
@@ -643,6 +660,7 @@ comptroller	2
 comptroller general of the union	2
 compétences	1
 compétitivité	1
+comunicaciones	2
 comunidad	34
 comunidad autónoma de andalucía	2
 comunidad autónoma de aragón	2
@@ -669,8 +687,11 @@ conflict stability and security fund	1
 conflits	1
 connectivity	2
 consar	1
+consejo	1
+consejo nacional de ciencia y tecnología	1
 conservation	6
 consommateurs	1
+construcción	1
 construction	9
 construire	1
 construire des perspectives	1
@@ -701,7 +722,7 @@ conventions	6
 coop	3
 coop decentral	2
 coop decentral/mae	1
-cooperación	3
+cooperación	9
 cooperation	57
 cooperation fund for project preparation in the greater mekong subregion and in other specific asian countries	2
 cooperation fund in support of managing for development results	2
@@ -726,6 +747,7 @@ corps	4
 corridors	2
 costa	4
 costa rican institute of electricity (ice)	2
+costarricense	1
 council	12
 countries	8
 country	3
@@ -755,11 +777,13 @@ croissant-rouge	2
 croix	1
 cross	1
 création	1
+crédito	3
 crédits	2
 cssf	1
 ctf	1
-cultura	2
-culture	35
+culto	1
+cultura	12
+culture	37
 culture,	5
 customs	2
 cvca	1
@@ -794,7 +818,7 @@ data	2
 dc	1
 dcms	1
 ddps	1
-de	396
+de	708
 debt	4
 decc	1
 decentral	2
@@ -802,16 +826,26 @@ decentral/mae	1
 def	8
 defence	17
 defence,	1
+defensa	22
 defense	7
 defesa	1
 deforestation	2
 defra	2
 defra cofinancing account	2
 deg	1
-del	9
+del	28
 democracy	2
 demography	2
 denmark	4
+departamento	8
+departamento de agricultura	1
+departamento de asuntos exteriores	1
+departamento de defensa	1
+departamento de estado	1
+departamento de finanzas	1
+departamento de salud y servicios humanos	1
+departamento del tesoro	1
+departamento federal de asuntos exteriores	1
 department	49
 department for business, energy and industrial strategy	1
 department for business, innovation and skills	1
@@ -842,13 +876,14 @@ department of the treasury	1
 department of transportation	2
 departments)	1
 deplete	2
+deporte	1
 depositi	2
 deputies	1
 deputy	3
 deputy ministry of environment, national system of conservation areas (sinac)	2
 depósitos	2
-des	142
-desarrollo	7
+des	154
+desarrollo	14
 desenvolvimento	1
 deutsche	7
 deutsche gesellschaft für internationale zusammenarbeit (giz) gmbh	2
@@ -881,9 +916,12 @@ dhabi	6
 dhs	1
 dhsc	1
 digital	7
-direction	4
+dirección	1
+dirección general de migración y extranjería	1
+direction	5
 direction de l'anticorruption nationale	1
 direction du développement et de la coopération	1
+direction générale du trésor	1
 direction générale pour la coopération et le développement	1
 direction nationale de la protection et du sauvetage	1
 directorate	13
@@ -918,7 +956,7 @@ dp	1
 droits	1
 drug	2
 dtre	1
-du	78
+du	83
 dubai	4
 dubai cares	2
 ducroire	4
@@ -933,7 +971,7 @@ dutch good growth fund – investing dutch entrepreneurs	1
 dvmt	1
 dwp	1
 déchets	1
-défense	20
+défense	21
 défense,	1
 délégué	1
 délégué du gouvernement fédéral à la culture et aux médias	1
@@ -986,6 +1024,7 @@ echo	1
 eco	1
 ecologic	2
 ecology	1
+ecológica	1
 econ	2
 economia	1
 economic	19
@@ -993,12 +1032,15 @@ economickorea-cabei	2
 economics	1
 economy	18
 economy,	4
+economía	9
+económica	2
 ecossais	1
 ecosystem	6
 ecuador-colombia	2
 edc	1
 edu	1
 educ	5
+educación	16
 education	35
 education,	18
 ef	1
@@ -1010,10 +1052,11 @@ eib climate action line of credit	2
 eifo	1
 ekn	1
 eksportkreditt	2
-el	2
+el	3
 elderly	1
-electoral	3
+electoral	4
 electorale	1
+electricidad	1
 electricity	2
 elimination	4
 emergency	1
@@ -1022,6 +1065,7 @@ emerging africa infrastructure fund	1
 emp	1
 employment	7
 empowerment	2
+empresa	2
 en	4
 endangered	6
 endowments	2
@@ -1029,6 +1073,7 @@ energy	50
 energy and environment partnership trust fund	2
 energy transition mechanism partnership trust fund	2
 energy,	1
+energía	6
 enfants	1
 enhanced	2
 enhanced adaptation for smallholder agriculture programme (asap+)	2
@@ -1060,11 +1105,13 @@ epp	1
 equality	4
 erogazioni	2
 espanola	2
-española	3
+española	4
 espen	1
 establishment	1
+estado	2
 estados	1
-et	162
+estadística	3
+et	168
 etablissement	2
 etablissement humanitaire et de charité mohammed bin rashid al maktoum	1
 etablissement humanitaire et de charité zayed bin sultan al nahyan	1
@@ -1082,11 +1129,13 @@ euler	3
 euler hermes	1
 euler hermes aktiengesellschaft	2
 europe	2
+europea	1
 european	17
 european commission amended and restated framework agreement	2
 european commission framework account	2
 european observatory of health systems	2
 european union-asean catalytic green finance facility trust fund	2
+europeos	4
 européenne	1
 européennes	4
 euskadi	2
@@ -1108,17 +1157,20 @@ export-import	4
 export-import bank	2
 export-import bank of korea	2
 exportacion	1
-exportación	1
+exportación	2
 exportation	1
 exportation et développement canada	1
 exportations	1
 exports	1
+exterior	2
+exteriores	66
 external	2
 external special funds	2
 extra-budgetary	4
 extrabudgetary	4
 extrabudgetary non-core resources	2
 extrabudgetary non-core resources – global and tossd only	2
+extranjería	1
 extremadura	2
 fa	1
 facilitation	2
@@ -1138,7 +1190,7 @@ fctc – nd	1
 fdfa	1
 fed.inst.	1
 fed.min.	1
-federal	45
+federal	50
 federal administration (various departments)	1
 federal chancellery	2
 federal department for defence, civil protection and sports	1
@@ -1195,7 +1247,7 @@ financ	1
 finance	62
 financement	4
 financements	1
-finances	25
+finances	31
 finances,	1
 financiación	2
 financial	8
@@ -1204,6 +1256,7 @@ financiamento	1
 financierings-maatschappij	1
 financing	13
 financé	1
+finanzas	25
 findev	2
 findev canada	2
 finlandais	1
@@ -1238,7 +1291,7 @@ fmo	2
 foen	1
 folke	2
 folke bernadotte academy	2
-fomento	2
+fomento	3
 fonctionnaires	1
 fond	1
 fond souverain (samruk-kazyna)	1
@@ -1325,6 +1378,7 @@ fso	1
 fso-orc	1
 ftc	1
 fuer	2
+función	1
 function	2
 fund	356
 fund for african private sector assistance	2
@@ -1349,6 +1403,7 @@ für	3
 gac	1
 galicia	2
 galloise	1
+ganadería	1
 gap	2
 garantie	2
 garantiinstituttet	2
@@ -1369,9 +1424,10 @@ gendarmerie royale du canada	1
 gender	4
 gender and development cooperation fund	2
 gender and diversity multidonor fund	2
-general	9
+general	10
 general directorate of migration	2
 general's	2
+geografía	1
 geography	5
 geophysical	2
 geral	2
@@ -1449,7 +1505,8 @@ guarantee	2
 guyana	4
 guyana redd+ investment fund	2
 général)	1
-générale	1
+générale	2
+hacienda	20
 haiti	4
 haiti reconstruction fund	2
 hambourg	1
@@ -1485,10 +1542,12 @@ humaines	1
 humains	1
 human	14
 human resource facility	2
+humana	1
 humanitaire	5
 humanitaires	1
 humanitarian	6
 humanitarian aid office of the european commission	1
+humanos	1
 hungarian	2
 hungarian export import bank plc	2
 hunger	3
@@ -1538,6 +1597,7 @@ in-kind contributions - regional and global (non-developmental)	2
 inai	1
 inclusion	7
 inclusive	4
+inclusión	2
 income	2
 increasing	2
 indigenous	4
@@ -1545,18 +1605,24 @@ indonesian	5
 indonesian agency for international development	2
 indonesian aid	1
 indonesian national police	2
+industria	5
 industrial	1
 industrielle	1
 industry	7
 industry,	4
+indígenas	1
 ine	2
 inegi	1
 inei	1
+infancia	1
+información	1
 informatics	2
 information	9
+informática	1
 infraco	4
 infraco africa	2
 infraco asia	2
+infraestructura	1
 infrastructure	38
 infrastructure crisis facility – debt pool	2
 infrastructure planning center, regional infrastructure development agency	2
@@ -1564,6 +1630,7 @@ infrastructure,	3
 infrastructures	3
 infrastructures,	1
 initiative	10
+innovación	1
 innovantes	1
 innovation	29
 innovation norway	2
@@ -1582,8 +1649,19 @@ institutional	4
 institutional capacity strengthening thematic fund	2
 institutions	9
 institutions fédérales	1
-instituto	2
+instituto	13
+instituto costarricense de electricidad	1
 instituto de credito oficial	2
+instituto de crédito oficial	1
+instituto de seguridad y servicios sociales de los trabajadores del estado	1
+instituto mexicano del seguro social	1
+instituto mixto de ayuda social	1
+instituto nacional de estadística	1
+instituto nacional de estadística e informática	1
+instituto nacional de estadística y geografía	1
+instituto nacional de las mujeres	1
+instituto nacional de los pueblos indígenas	1
+instituto nacional electoral	1
 insurance	2
 int	12
 intal	2
@@ -1599,11 +1677,12 @@ interdepartmental	1
 intergovernmental	4
 intergovernmental science-policy platform on biodiversity and ecosystem services (ipbes) - voluntary contributions non-core - developmental	2
 intergovernmental science-policy platform on biodiversity and ecosystem services - (ipbes) voluntary contributions non-core - tossd only	2
-interior	17
+interior	30
 intermediary	4
 intermin	1
 interministériel	1
-internacional	4
+internacional	8
+internacionales	1
 internal	4
 internal special funds	2
 international	66
@@ -1619,6 +1698,7 @@ internationales	1
 interne	1
 intérieures	2
 inv	1
+inversiones	1
 investing	1
 investissements	1
 investisseurs	1
@@ -1683,10 +1763,11 @@ jica	1
 jodc	1
 joint	4
 jsf	1
-judicial	2
+judicial	3
 judicial branch	2
-justice	26
+justice	29
 justice,	5
+justicia	8
 kaif	1
 kazakhstan	2
 kbz	1
@@ -1725,7 +1806,7 @@ l'action	1
 l'administration	3
 l'afrique	1
 l'agricoltura	2
-l'agriculture	9
+l'agriculture	11
 l'agriculture,	6
 l'alimentation	3
 l'aliya	1
@@ -1745,19 +1826,20 @@ l'emploi,	1
 l'energie	1
 l'energie,	1
 l'enivironnment	1
-l'enseignement	1
+l'enseignement	2
 l'entrepreneuriat	1
 l'environement	1
-l'environnement	10
+l'environnement	12
 l'environnement,	7
 l'enérgie	1
 l'espace	2
 l'etat	1
+l'europe	1
 l'exportation	2
 l'identité	1
 l'immigration	3
 l'inclusion	1
-l'industrie	3
+l'industrie	4
 l'innovation	7
 l'innovation,	1
 l'integrité	1
@@ -1766,15 +1848,16 @@ l'intérieur	12
 l'intérieure	1
 l'ue	1
 l'écologie	1
-l'économie	12
+l'économie	13
 l'économie,	1
-l'éducation	14
+l'éducation	19
 l'éducation,	3
 l'égalité	1
 l'énergie	10
+l'équipement	1
 l'état	3
 l'étranger	1
-la	183
+la	203
 lab	2
 labor	7
 labour	8
@@ -1807,7 +1890,7 @@ land schleswig-holstein	1
 language	1
 langue	2
 lapsif	1
-las	2
+las	3
 latin	14
 layer	2
 ldcf	1
@@ -1850,7 +1933,7 @@ locaux	1
 logement	4
 logement,	1
 long	1
-los	1
+los	3
 low	4
 low carbon agriculture for avoided deforestation and poverty reduction	2
 low carbon energy fund for people and planet	2
@@ -1890,6 +1973,7 @@ map pow non-core - developmental	1
 map pows non-core - tossd only	1
 marena	1
 marine	7
+marino	1
 maritime	2
 market	2
 markets	1
@@ -1926,6 +2010,7 @@ mecklembourg-poméranie	1
 mecklenburg-western	1
 media	3
 medical	2
+medio	10
 mediterranean	8
 mediterranean action plan (map) - assessed contributions - developmental	2
 mediterranean action plan (map) - voluntary contributions non-core - developmental	2
@@ -1952,6 +2037,8 @@ mexicaine	1
 mexican	3
 mexican agency for international development cooperation	1
 mexican social security institute	2
+mexicana	1
+mexicano	1
 mexico	2
 mexico national institute of statistics and geography	1
 mexico national institute of statistics and geography inegi	1
@@ -1977,6 +2064,8 @@ mies	1
 mif	2
 mif-	2
 mif- clinton bush haiti fund	2
+migraciones	1
+migración	1
 migrant	3
 migrant and refugee fund	3
 migrants	1
@@ -1996,12 +2085,82 @@ minamata	6
 minamata convention on mercury (mcv) - assessed contributions	2
 minamata convention on mercury (mcv) - voluntary contributions non-core - developmental	2
 minamata convention on mercury (mcv) - voluntary contributions non-core - tossd only	2
+minas	1
 mincetur	1
 minefi	1
 minefi/bdf	2
 minefi/natexis	2
 mines	4
 minister's	4
+ministerio	258
+ministerio de agricultura	7
+ministerio de agricultura pesca y alimentación	1
+ministerio de agricultura y ganadería	1
+ministerio de ambiente	1
+ministerio de asuntos exteriores	25
+ministerio de asuntos exteriores unión europea y cooperación	1
+ministerio de asuntos exteriores y comercio	3
+ministerio de asuntos exteriores y cooperación internacional	1
+ministerio de asuntos exteriores y de cooperación	1
+ministerio de asuntos exteriores y europeos	3
+ministerio de ciencia y tecnología	1
+ministerio de comercio	2
+ministerio de comercio exterior y turismo	1
+ministerio de cultura	7
+ministerio de cultura y patrimonio	1
+ministerio de defensa	16
+ministerio de defensa nacional	4
+ministerio de desarrollo agrario y riego	1
+ministerio de desarrollo e inclusión social	1
+ministerio de economía	3
+ministerio de economía comercio y empresa	1
+ministerio de economía planificación y desarrollo	1
+ministerio de economía y empresa	1
+ministerio de economía y finanzas	2
+ministerio de educación	6
+ministerio de educación cultura y deporte	1
+ministerio de educación pública	1
+ministerio de educación superior ciencia y tecnología	1
+ministerio de educación y ciencia	3
+ministerio de educación y cultura	2
+ministerio de energía	3
+ministerio de energía y minas	1
+ministerio de finanzas	19
+ministerio de finanzas públicas	1
+ministerio de fomento	1
+ministerio de hacienda	19
+ministerio de inclusión económica y social	1
+ministerio de industria	3
+ministerio de industria comercio y mipymes	1
+ministerio de industria y energía	1
+ministerio de justicia	8
+ministerio de la mujer	1
+ministerio de la mujer y poblaciones vulnerables	1
+ministerio de medio ambiente	6
+ministerio de medio ambiente y medio rural y marino	1
+ministerio de medio ambiente y recursos naturales	1
+ministerio de obras públicas	1
+ministerio de obras públicas y comunicaciones	1
+ministerio de producción comercio exterior inversiones y pesca	1
+ministerio de relaciones exteriores	27
+ministerio de relaciones exteriores comercio internacional y culto	1
+ministerio de relaciones exteriores y movilidad humana	1
+ministerio de salud	11
+ministerio de salud pública	3
+ministerio de salud pública y asistencia social	1
+ministerio de sanidad	11
+ministerio de telecomunicaciones y de la sociedad de la información	1
+ministerio de trabajo	3
+ministerio de trabajo migraciones y seguridad social	1
+ministerio de transportes	3
+ministerio de turismo	4
+ministerio de vivienda construcción y saneamiento	1
+ministerio del ambiente agua y transición ecológica	1
+ministerio del interior	13
+ministerio federal de asuntos europeos e internacionales	1
+ministerio federal de cooperación económica y desarrollo	1
+ministerio federal de finanzas	2
+ministerio público	1
 ministre	2
 ministries	16
 ministry	475
@@ -2204,10 +2363,10 @@ ministry of welfare and social services	1
 ministry of women	2
 ministry of women's affairs	2
 ministry of youth and sport	1
-ministère	248
+ministère	282
 ministère adjoint et de la réforme de l'état	1
 ministère de l'administration interne	1
-ministère de l'agriculture	4
+ministère de l'agriculture	6
 ministère de l'agriculture et de la mer	1
 ministère de l'agriculture et des coopératives	1
 ministère de l'agriculture et des forêts	1
@@ -2224,13 +2383,14 @@ ministère de l'emploi, la migration et la securité sociale	1
 ministère de l'energie	1
 ministère de l'enivironnment et du changement climatique	1
 ministère de l'enseignement supérieur, des sciences et de l'innovation	1
-ministère de l'environnement	4
+ministère de l'environnement	6
 ministère de l'environnement et de l'énergie	1
 ministère de l'environnement et de la sécurité énergétique	1
 ministère de l'environnement, de l'énergie et du changement climatique	1
 ministère de l'environnement, du climat et de l'énergie	1
 ministère de l'environnement, du climat et de la biodiversité	1
-ministère de l'industrie	1
+ministère de l'europe et des affaires étrangères	1
+ministère de l'industrie	2
 ministère de l'industrie et de l'énergie	1
 ministère de l'innovation et de la technologie	1
 ministère de l'intérieur	11
@@ -2240,32 +2400,35 @@ ministère de l'économie	3
 ministère de l'économie (anciennement ministère de l'économie et du développement durable)	1
 ministère de l'économie et de la cohésion territoriale	1
 ministère de l'économie et des affaires	1
-ministère de l'économie et des finances	1
+ministère de l'économie et des finances	2
 ministère de l'économie, des finances et de l'industrie	1
-ministère de l'éducation	3
+ministère de l'éducation	4
 ministère de l'éducation de la formation continue et des religions	1
-ministère de l'éducation et de la culture	1
+ministère de l'éducation et de la culture	2
 ministère de l'éducation et de la recherche	1
 ministère de l'éducation et de la recherche scientifique	1
-ministère de l'éducation et de la science	2
+ministère de l'éducation et de la science	3
+ministère de l'éducation nationale	1
+ministère de l'éducation nationale de l'enseignement supérieur et de la recherche	1
 ministère de l'éducation, de la culture et des sports	1
 ministère de l'éducation, de la science et de l'innovation	1
 ministère de l'énergie	2
+ministère de l'équipement	1
 ministère de la co-opération internationale et du développement	1
 ministère de la communication	1
 ministère de la construction et des transports	1
 ministère de la construction et du logement	1
-ministère de la culture	5
+ministère de la culture	6
 ministère de la culture et des médias	1
 ministère de la culture et du tourisme	2
 ministère de la culture, de la jeunesse et des sports	1
-ministère de la défense	12
+ministère de la défense	13
 ministère de la défense nationale	4
 ministère de la démographie et de l'immigration	2
 ministère de la famille, des solidarités, du vivre ensemble et de l'accueil	1
 ministère de la finance publique	1
 ministère de la jeunesse et des sports	1
-ministère de la justice	5
+ministère de la justice	8
 ministère de la justice et de la sécurité	1
 ministère de la justice et de la sécurité publique	1
 ministère de la justice, de la transparence et des droits humains	1
@@ -2274,7 +2437,7 @@ ministère de la mer, des transports et des infrastructures	1
 ministère de la protection de l'environnement et de la transition verte	1
 ministère de la protection des citoyens	1
 ministère de la présidence	1
-ministère de la santé	9
+ministère de la santé	12
 ministère de la santé et de la protection sociale	1
 ministère de la santé et de la solidarité sociale	1
 ministère de la santé et des services de soins	1
@@ -2286,16 +2449,18 @@ ministère de la sécurité sociale et du travail	1
 ministère des affaires intérieures	2
 ministère des affaires sociales et de la santé	1
 ministère des affaires économiques et de l'emploi	1
-ministère des affaires étrangères	22
+ministère des affaires étrangères	24
 ministère des affaires étrangères des pays-bas	1
 ministère des affaires étrangères et cooperation	1
 ministère des affaires étrangères et de la coopération internationale	1
-ministère des affaires étrangères et du commerce	2
+ministère des affaires étrangères et du commerce	3
 ministère des affaires étrangères et européennes	3
 ministère des anciens combattants	1
+ministère des armées	1
 ministère des capacités humaines	1
 ministère des familles et des enfants	1
-ministère des finances	17
+ministère des finances	20
+ministère des finances canada	1
 ministère des infrastructures et du logement	1
 ministère des infrastructures, des transports et des réseaux	1
 ministère des ressources naturelles et de l'environement	1
@@ -2303,20 +2468,20 @@ ministère des sciences	1
 ministère des sciences et de la technologie	1
 ministère des situations d'urgence	1
 ministère des sports et de la jeunesse	1
-ministère des transports	2
+ministère des transports	4
 ministère des transports et des communications	2
 ministère des travaux publics	1
 ministère du bien-être et des services sociaux	1
 ministère du climat et de l'environnement	1
-ministère du commerce	1
+ministère du commerce	2
 ministère du développement agricole et de l'alimentation	1
 ministère du développement régional et du financement par l'ue pour la croatie	1
 ministère du développement régoinale et de l'administration publique	1
 ministère du développement, de la compétitivité et de la navigation	1
-ministère du tourisme	2
+ministère du tourisme	3
 ministère du tourisme et des sports	1
 ministère du tourisme et sport	1
-ministère du travail	1
+ministère du travail	2
 ministère du travail et de l'inclusion sociale	1
 ministère du travail, de la retraite, la famille et de la politique sociale	1
 ministère du travail, de la solidarité et de la sécurité sociale	1
@@ -2359,6 +2524,7 @@ minstère	1
 minstère de l'éducation supérieure, de la science, de la recherche et de l'innovation	1
 mintel	1
 mintrade	1
+mipymes	1
 mirex	1
 misc	37
 miscellaneous	41
@@ -2369,6 +2535,7 @@ mitn	1
 mitur	1
 mixes	2
 mixes social aid institute	2
+mixto	1
 mj	1
 mjthr	1
 mmr	1
@@ -2403,6 +2570,7 @@ montreal	2
 mopc	1
 mosf	1
 mounted	1
+movilidad	1
 mp	1
 mpceip	1
 mpfn	1
@@ -2421,6 +2589,8 @@ mst	1
 msvvs	1
 mtf	1
 mtss	1
+mujer	2
+mujeres	1
 multi	2
 multi-donor	6
 multi-donor fund for the transformation of technical and vocational education and training	2
@@ -2448,6 +2618,7 @@ médias	3
 métropolitaine	1
 météorologique	1
 mšmt	1
+nacional	14
 nagoya	2
 nagoya protocol implementation fund (npif)	1
 nahyan	4
@@ -2479,11 +2650,12 @@ national protection and rescue directorate	1
 national school of public administration	2
 national water and sanitation agency	2
 national women institute	2
-nationale	12
+nationale	14
 nationales	1
 nationality	1
 nationalité	1
 natural	8
+naturales	2
 nature	5
 naturelles	2
 navarra	2
@@ -2563,6 +2735,7 @@ oas/ded	1
 oas/dhdee	1
 oas/dsd	1
 oas/sedi	1
+obras	2
 observatory	2
 occidentale	1
 ocean	2
@@ -2586,7 +2759,7 @@ office of the auditor general	2
 official	7
 official federal service of finance	1
 official federal service of foreign affaires (excl. dgcd)	1
-oficial	2
+oficial	3
 ogpi	2
 on	36
 ond	1
@@ -2648,12 +2821,15 @@ palestinian international cooperation agency	2
 pandemic	4
 pandemic prevention response fund	4
 par	5
-para	6
+para	7
 part)	6
 partnership	38
 partnership for maternal, newborn & child health	2
 partnership trust fund for poverty reduction in latin america	2
 party	1
+patrimonio	1
+patronato	1
+patronato nacional de la infancia	1
 pays	4
 pays-bas	1
 país	2
@@ -2676,6 +2852,7 @@ personnes	1
 perspectives	1
 peru	1
 peru compras	1
+pesca	2
 pf	1
 pgr	1
 physical	1
@@ -2684,6 +2861,7 @@ pica	1
 pipeline	2
 plan	22
 planet	2
+planificación	2
 planning	12
 planning,	1
 plannning	2
@@ -2691,6 +2869,9 @@ platform	4
 plc	2
 pme	1
 pmnch	1
+poblaciones	1
+poder	1
+poder judicial	1
 police	5
 policy	9
 politique	1
@@ -2717,9 +2898,11 @@ prefectures	1
 premier	2
 preparation	10
 preparatory	2
+presidencia	1
 presidency	3
 prestiti	2
 prevention	6
+previsión	1
 prf	1
 prime	4
 prime minister's office	2
@@ -2731,10 +2914,12 @@ private sector facility	2
 probation	2
 problems	1
 procurement	4
+producción	1
 product	2
 production,	2
 productivity	2
 program	26
+programación	1
 programme	18
 programming	2
 programs	2
@@ -2790,7 +2975,11 @@ public universities and research institutes and italian red cross	1
 publics	6
 publique	5
 publiques	5
+pueblos	1
 pêche	4
+pública	7
+públicas	3
+público	2
 qatar	8
 qatar airways	2
 qatar foundation	1
@@ -2817,12 +3006,13 @@ rcu	3
 readiness	6
 readiness fund of the forest carbon partnership facility	2
 reception	1
-recherche	11
+recherche	12
 recherche,	1
 recipient	2
 recipients	16
 reconstruction	8
 recovery	2
+recursos	2
 red	3
 redd+	2
 reduction	12
@@ -2850,6 +3040,7 @@ regular budget supplementary account	2
 regular budget technical cooperation	2
 regular budget technical cooperation - regional and global (non-developmental part)	2
 regulatory	2
+relaciones	30
 relief	3
 religieuses	2
 religions	2
@@ -2884,6 +3075,7 @@ rhénanie	1
 rhénanie-palatinat	1
 rica	2
 rican	2
+riego	1
 rights	3
 rioja	2
 risk	2
@@ -2902,7 +3094,7 @@ rree	1
 rsas	2
 rsas pow assessed contributions	1
 rsas pow non-core	1
-rural	6
+rural	8
 rural water supply & sanitation	2
 rurales	1
 russia	1
@@ -2925,10 +3117,13 @@ sace	1
 safety	5
 saftey	2
 salman	2
+salud	17
 samrs	1
+saneamiento	1
+sanidad	11
 sanitation	10
 sanitation financing partnership trust fund under the water financing partnership facility	2
-santé	16
+santé	19
 saoudien	1
 saoudiennes	1
 saoudite	1
@@ -2961,7 +3156,7 @@ scf-fip	1
 scf-surelicp	1
 schleswig-holstein	2
 school	2
-science	19
+science	20
 science,	12
 science-policy	4
 sciences	5
@@ -2983,6 +3178,24 @@ secretariat	13
 secretariat for hemispheric affairs	2
 secretariat for strengthening of democracy	2
 secretariat of planning and programming of the presidency	2
+secretaría	17
+secretaría de agricultura y desarrollo rural	1
+secretaría de bienestar	1
+secretaría de cultura	1
+secretaría de desarrollo agrario territorial y urbano	1
+secretaría de economía	1
+secretaría de educación pública	1
+secretaría de educación superior ciencia tecnología e innovación	1
+secretaría de energía	1
+secretaría de hacienda y crédito público	1
+secretaría de infraestructura comunicaciones y transportes	1
+secretaría de la defensa nacional	1
+secretaría de la función pública	1
+secretaría de medio ambiente y recursos naturales	1
+secretaría de planificación y programación de la presidencia	1
+secretaría de relaciones exteriores	1
+secretaría de salud	1
+secretaría del trabajo y previsión social	1
 secrétariat	3
 secrétariat d'etat aux migrations	1
 secrétariat d'etat à l'économie	1
@@ -2997,7 +3210,9 @@ sedena	1
 sefa	1
 sefri	1
 segeplan	1
-seguros	2
+seguridad	2
+seguro	1
+seguros	3
 seif	1
 sem	1
 semarnat	1
@@ -3016,6 +3231,8 @@ service météorologique et hydrologique croate	1
 service public fédéral des affaires étrangères (hors. dgcd)	1
 service public fédéral des finances	1
 services	22
+servicio	1
+servicios	2
 servir	1
 seu	2
 sezione	2
@@ -3044,12 +3261,13 @@ smallholder	2
 smart	4
 smart energy innovation fund	2
 smes	1
-social	41
+social	48
 social impact account	1
 social progress trust fund	2
 sociale	9
-sociales	2
+sociales	3
 sociaux	1
+sociedad	1
 sociedade	1
 societa	1
 societa italiana per le imprese all'estero	1
@@ -3094,6 +3312,9 @@ specialized	4
 specialized financial intermediary development fund	4
 species	13
 specific	4
+spf	2
+spf affaires étrangères	1
+spf finances	1
 spff	1
 sport	9
 sports	15
@@ -3149,9 +3370,11 @@ structures	2
 subregion	2
 substances	2
 sultan	2
+superior	2
 supplementary	2
 supply	2
 support	16
+supérieur	1
 supérieur,	1
 supérieure,	1
 sustainable	19
@@ -3207,11 +3430,14 @@ technologie	4
 technologies	2
 technologiques	1
 technology	28
+tecnología	4
+telecomunicaciones	1
 telecomunications	2
 territoire,	1
-territorial	3
+territorial	4
 territoriale	1
 territoriales	1
+tesoro	1
 thailand	1
 thailande	1
 than	2
@@ -3242,21 +3468,25 @@ tossd	54
 tossd-only	23
 tossd-only recipients	4
 tourism	14
-tourisme	8
+tourisme	9
+trabajadores	1
+trabajo	5
 trade	33
 trade and development agency	1
 trade,	2
 training	4
 transformatio	1
 transformation	5
+transición	1
 transition	8
 transparence	2
 transparency	6
 transparency trust fund	2
 transport	9
 transportation	5
-transports	8
-travail	5
+transportes	4
+transports	10
+travail	6
 travail,	3
 travaux	1
 travers	1
@@ -3267,9 +3497,10 @@ triangular	2
 tropical	2
 trust	85
 trust fund	2
-trésor	1
+trésor	2
 tunisian	2
 tunisian agency for technical cooperation	2
+turismo	5
 turkey	2
 türkiye	2
 u.s.	3
@@ -3336,6 +3567,7 @@ université du qatar	1
 universités	2
 universités et institutions de recherche publiques et croix rouge italienne	1
 universités publiques israéliennes	1
+unión	1
 unspecified	1
 unwto-extra-budgetary	4
 unwto-extra-budgetary project	2
@@ -3352,6 +3584,8 @@ urban	9
 urban climate change resilience trust fund	2
 urban environmental infrastructure fund	2
 urban resilience trust fund	2
+urbano	1
+uruguaya	1
 uruguayan	2
 uruguayan agency of international co-operation	2
 us	7
@@ -3383,6 +3617,7 @@ ville libre et hanséatique de hambourg	1
 ville libre hanséatique de brême	1
 villes	1
 villes désignées par ordonnance	1
+vivienda	1
 vivre	1
 vocational	2
 volontaires	2
@@ -3409,6 +3644,7 @@ voluntary non-core – global and tossd-only recipients	2
 voor	1
 vuc	1
 vulnerable	2
+vulnerables	1
 w&s	2
 wag	1
 wallonie	1
@@ -3476,5 +3712,5 @@ zusammenarbeit	5
 énergétique	1
 énergétique,	1
 états-unis	1
-étrangères	35
+étrangères	40
 œuvre	1
