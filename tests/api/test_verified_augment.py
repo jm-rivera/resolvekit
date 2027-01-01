@@ -142,7 +142,7 @@ def test_count_actual_actions_and_reuse_report(tmp_path, monkeypatch) -> None:
                     1,
                 )
                 assert [error.partition(":")[0] for error in report.errors] == [
-                    "record 2",
+                    "record 2 (group='birds', sku='SF18')",
                     "record 3",
                 ]
                 assert "custom/0, custom/1" in report.errors[0]

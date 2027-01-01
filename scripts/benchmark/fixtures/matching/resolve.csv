@@ -11895,7 +11895,7 @@ region as stored,More advanced developed countries and territories,,DAC/MoreAdva
 region as stored,East African Community,,EastAfricanCommunity
 region as stored,East Asia And Pacific Excluding High Income,,EastAsiaAndPacificExcludingHighIncome
 region as stored,Europe And Central Asia Excluding High Income,,EuropeAndCentralAsiaExcludingHighIncome
-region as stored,Group of 7,,GroupOf7
+region as stored,Group of 7,,groups/G7
 region as stored,"Haryana, Delhi & Chandigarh",,HaryanaDelhiChandigarh
 region as stored,Latin America And Caribbean Excluding High Income,,LatinAmericaAndCaribbeanExcludingHighIncome
 region as stored,Middle East And North Africa Excluding High Income,,MiddleEastAndNorthAfricaExcludingHighIncome
@@ -12789,7 +12789,7 @@ region one typo,More advanced developd countries and territories,,DAC/MoreAdvanc
 region one typo,East African Commynity,,EastAfricanCommunity
 region one typo,East Asia And Pacific Excluding Hih Income,,EastAsiaAndPacificExcludingHighIncome
 region one typo,Europe And Central Asia Exvluding High Income,,EuropeAndCentralAsiaExcludingHighIncome
-region one typo,Grou of 7,,GroupOf7
+region one typo,Grou of 7,,groups/G7
 region one typo,"jaryana, Delhi & Chandigarh",,HaryanaDelhiChandigarh
 region one typo,Latin America And Caribbean Excluding High Ibcome,,LatinAmericaAndCaribbeanExcludingHighIncome
 region one typo,Middle East And North Africa Excluding High Icnome,,MiddleEastAndNorthAfricaExcludingHighIncome
@@ -13660,7 +13660,7 @@ region two typos,More advanced devekopd countries and territories,,DAC/MoreAdvan
 region two typos,East African Commyntiy,,EastAfricanCommunity
 region two typos,East Asia And Pacific Excluding gih Income,,EastAsiaAndPacificExcludingHighIncome
 region two typos,Europe And Central ssia Exvluding High Income,,EuropeAndCentralAsiaExcludingHighIncome
-region two typos,Grou o 7,,GroupOf7
+region two typos,Grou o 7,,groups/G7
 region two typos,"jaryana, Delhi & Chandigsrh",,HaryanaDelhiChandigarh
 region two typos,Latin America And Caribbean Excludin High Ibcome,,LatinAmericaAndCaribbeanExcludingHighIncome
 region two typos,Middle East And North Afrrica Excluding High Icnome,,MiddleEastAndNorthAfricaExcludingHighIncome
@@ -22428,6 +22428,26 @@ companies,General Motors,,figi/BBG001SM1DK6
 companies,General Electric,,figi/BBG001S5PVD5
 companies,Standard Chartered,,figi/BBG001S63D38
 companies,Tata Motors,,figi/BBG001S84X02
+companies,3M,,figi/BBG001S5T7X2
+companies,AT&T,,figi/BBG001S5VWH2
+companies,AT&T Inc,,figi/BBG001S5VWH2
+companies,BP,,figi/BBG001S61CN0
+companies,BP plc,,figi/BBG001S61CN0
+companies,BP Public Limited Company,,figi/BBG001S61CN0
+companies,Amazon,,figi/BBG001S5PQL7
+companies,Parker Hannifin,,figi/BBG001S5V554
+companies,Wipro,,figi/BBG001S854M1
+companies,Siemens Aktiengesellschaft,,figi/BBG001S69GV4
+companies,Volkswagen Aktiengesellschaft,,figi/BBG001S6MP58
+companies,SAP Societas Europaea,,figi/BBG001S6RK27
+companies,Alphabet Inc. (Class A),,figi/BBG009S39JY5
+companies,Canon Ltd,,figi/BBG001S5YD27
+companies,Nokia Corporation,,figi/BBG001S67PX4
+companies,Danone SA,,figi/BBG001S67TP5
+companies,Merck KGaA,,
+companies,Siemens Ltd,,
+companies,Bayer Corporation,,
+companies,Canon GmbH,,
 nothing: companies and charities,Acme Ltd,,
 nothing: companies and charities,Acme Corporation,,
 nothing: companies and charities,Globex,,
@@ -22478,7 +22498,6 @@ nothing: companies and charities,Royal Dutch Shell,,
 nothing: companies and charities,Equity Bank,,
 nothing: companies and charities,Safaricom,,
 nothing: companies and charities,Infosys,,
-nothing: companies and charities,Wipro,,
 nothing: companies and charities,Alibaba,,
 nothing: companies and charities,Tencent,,
 nothing: companies and charities,Baidu,,

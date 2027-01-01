@@ -133,10 +133,10 @@ Few of these are linked to the region that contains them, so use `entity_type="g
 
 | Module | Coverage |
 |---|---|
-| `org.companies` | Corporations and subsidiaries |
-| `org.governments` | Government bodies and agencies |
+| `org.companies` | 498 large companies, about half of them in the United States |
+| `org.governments` | 1,224 agencies of the donors in the lists of the OECD, such as JICA and USAID. Bodies outside development aid are missing |
 | `org.institutions` | Donors, lenders and international institutions, such as UNICEF, the World Bank and the Gates Foundation |
-| `org.political_parties` | Political parties of the United States and Puerto Rico, from the list of the Federal Election Commission |
+| `org.political_parties` | 81 political parties of the United States and Puerto Rico, from the list of the Federal Election Commission |
 | `org.data_sources` | Statistical data sources and publishers |
 | `org.channels` | OECD CRS channels of delivery (446 codes, English and French names). Loads only on request |
 
@@ -146,6 +146,16 @@ the code of a donor and `wb:ids:counterpart` that of a lender in the World Bank'
 statistics. The International Organization for Migration (IOM) and the UN Office for
 Project Services (UNOPS) have an `oecd:agency` code, because the OECD lists them under
 the pooled funds of the UN.
+
+The list of organizations is short. The European Parliament, the European Central Bank, the
+UN Security Council and the International Court of Justice are missing, for example, and so
+are most companies. Add what your data needs with
+[`from_records()` or `augment()`](../how-to/bring-your-own-data.md).
+
+`EntityRecord.country_code` has the country of a company, a national agency or a party.
+That of a company is the country it is registered in, which can differ from that of its head
+office: Carnival Corporation is registered in Panama. International bodies and data sources
+have none.
 
 The UN, the EU, NATO, the OECD and other bodies with member countries belong to both
 domains. Their records are in `geo.continental_unions` and `geo.regions`, with the types

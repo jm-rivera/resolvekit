@@ -2,7 +2,7 @@
 
 `parse()` and `parse_bulk()` scan free text and link every mention of a pack-known entity to a canonical ID, with character offsets and a score — offline, no model download required.
 
-The bundled data has names in Arabic, Chinese, English, French, German, Italian, Japanese, Portuguese, Russian, Spanish and Swahili. It has none in Korean or Thai, so `parse()` finds nothing in such a text unless your own records have the names. Only the stored form of a name is found. The inflected forms in Russian "в Германии" or German "in den Vereinigten Staaten" are not.
+The bundled data has names in Arabic, Chinese, English, French, German, Italian, Japanese, Portuguese, Russian, Spanish and Swahili. It has none in Korean or Thai, so `parse()` finds nothing in such a text unless your own records have the names. Only the stored form of a name is found. The inflected forms in Russian "в Германии" or German "in den Vereinigten Staaten" are not. `correct_spelling=True` finds some of them, such as "Австрии" (Austria), and not others, such as "Германии".
 
 A name links whatever it means in the sentence. "Michael Jordan" gives Jordan, "the governor of Georgia" the country, and "Lebanon, New Hampshire" and "Cuba Road" give Lebanon and Cuba. The score does not show this. If your text has many names of people, streets or towns, find the places with a model for named entities and link those, as in [Extract entities with your own NER front-end](extract-entities-with-your-own-ner.md).
 
@@ -107,7 +107,25 @@ result.dropped_spans
 # [('and', 'code_case_mismatch'), ('in', 'deny_list')]
 ```
 
-The `reason` is one of `short_input`, `sentinel`, `word_boundary`, `below_threshold` (matched, but its score is under the abstain floor), `deny_list` (a common word, a [word in a text in capitals](#text-in-capitals), a [code of two letters](#codes) in a sentence, a [name typed as the ordinary word](#names-that-are-ordinary-words), or a [name that agencies of several countries share](#names-that-national-agencies-share)), `code_case_mismatch` (code-channel candidate rejected for wrong case), `continent_excluded` (a continent or a union such as the European Union), `lookup_failed` (a timeout or store error ended the lookup, or came before it), `capability_failed` (your own capability failed), `capability_rejected` (your own capability rejected the text), or `spelling_unconfirmed` (a correction did not lead to the entity it was found for).
+The `reason` is one of `short_input`, `sentinel`, `word_boundary`, `below_threshold` (matched, but its score is under the abstain floor), `deny_list` (a common word, a [word in a text in capitals](#text-in-capitals), a [code of two letters](#codes) in a sentence, a [name typed as the ordinary word](#names-that-are-ordinary-words), or a [name that agencies of several countries share](#names-that-national-agencies-share)), `code_case_mismatch` (code-channel candidate rejected for wrong case), `continent_excluded` (a [continent](#continents)), `lookup_failed` (a timeout or store error ended the lookup, or came before it), `capability_failed` (your own capability failed), `capability_rejected` (your own capability rejected the text), or `spelling_unconfirmed` (a correction did not lead to the entity it was found for).
+
+## Continents
+
+`parse()` leaves out Africa, Asia, Europe and the other continents, and `dropped_spans` lists them with the reason `continent_excluded`. Name their type to link them:
+
+```python
+import resolvekit as rk
+
+text = "Aid to Africa and Kenya."
+[e.surface for e in rk.parse(text)]
+# ['Kenya']
+
+types = ["geo.continent", "geo.country"]
+[e.surface for e in rk.parse(text, context={"entity_types": types})]
+# ['Africa', 'Kenya']
+```
+
+Regions such as Latin America and unions such as the European Union link without it.
 
 ## Names that are ordinary words
 
@@ -297,10 +315,10 @@ list(df.columns)
 ```python
 import resolvekit as rk
 
-for e in rk.parse("trade between Türkiye and Turkiye"):
+for e in rk.parse("trade between Perú and Bresil"):
     print(e.surface, e.entity_id, e.is_spelling_correction)
-# Türkiye country/TUR False
-# Turkiye country/TUR True
+# Perú country/PER False
+# Bresil country/BRA True
 ```
 
 This covers names of four or more letters in every loaded pack, including letters such as "ø", "ł" and "đ". Umlauts lose their dots, so "Zurich" is found and "Zuerich" is not. In Arabic, the name of a country, or a name of several words, is found without the hamza of its alefs, with "ه" for "ة" and "ي" for "ى", and with or without vowel marks. The ending "ً" and a final "ّ" stay, because they tell other words from a name: "كوبًا" (a cup) is not Cuba. When the text also equals a stored name, that name wins. A stored name that overlaps the unaccented one wins too, unless the stored name is only a part of it.

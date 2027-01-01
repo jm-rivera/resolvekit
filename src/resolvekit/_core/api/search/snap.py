@@ -60,6 +60,9 @@ type _Identity = tuple[str | None, str]
 # An alpha-2 code in capitals. In small letters it is mostly an ordinary word.
 _ISO2 = re.compile("[A-Z]{2}")
 
+# A whole number that is written with a decimal part of zeros.
+_WHOLE_NUMBER = re.compile(r"\A(-?[0-9]+)\.0+\Z")
+
 # The default ``max_distance``. A caller who passes a larger one has asked for
 # loose matches, so only the score floor applies.
 _DEFAULT_MAX_DISTANCE = 0.5
@@ -215,10 +218,16 @@ def _as_text(value: str) -> str:
     return straighten_punctuation(composed.casefold())
 
 
+def _as_number(text: str) -> str:
+    """Return "3" for "3.0", as pandas writes whole numbers in a column with a gap."""
+    return _WHOLE_NUMBER.sub(r"\1", text)
+
+
 def _equal_candidate(query: str, candidates: list[str]) -> str | None:
     """Return the candidate, as written, that is the same text as *query*.
 
-    An identical one comes before one in other capitals.
+    An identical one comes before one in other capitals, and that one before "3" for
+    "3.0".
 
     Raises:
         TypeError: If a candidate is neither text nor a number.
@@ -228,11 +237,12 @@ def _equal_candidate(query: str, candidates: list[str]) -> str | None:
         (candidate, label)
         for candidate in candidates
         if (label := coerce_lookup_input(candidate)) is not None
-        and _as_text(label) == text
+        and _as_number(_as_text(label)) == _as_number(text)
     ]
     if not text or not equal:
         return None
-    return next((each for each, label in equal if label == query), equal[0][0])
+    # The closest one, and the first of those that are as close.
+    return min(equal, key=lambda item: (item[1] != query, _as_text(item[1]) != text))[0]
 
 
 def _equal_match(

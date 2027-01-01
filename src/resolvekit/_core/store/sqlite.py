@@ -13,7 +13,15 @@ import time
 import weakref
 from bisect import bisect_left
 from collections import defaultdict
-from collections.abc import Callable, Collection, Generator, Iterable, Iterator, Mapping
+from collections.abc import (
+    Callable,
+    Collection,
+    Generator,
+    Iterable,
+    Iterator,
+    Mapping,
+    Sequence,
+)
 from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from datetime import date
@@ -82,8 +90,9 @@ class SQLiteTuning:
     One instance is shared across all stores opened by a single Resolver.
 
     Attributes:
-        pool_size: Number of pooled connections per store. Reduce to 1 for
-            single-threaded notebooks; raise for highly concurrent workloads.
+        pool_size: Number of pooled connections per store. One is enough for a
+            single thread. More than the default seldom helps, because Python
+            runs one thread at a time.
         cache_size_mb: SQLite page cache size of each connection in megabytes
             (``PRAGMA cache_size``).
         mmap_size_mb: Memory-mapped I/O window in megabytes (``PRAGMA mmap_size``).
@@ -186,28 +195,33 @@ def _empty_word_slot(_word: str) -> list[bool]:
     return []
 
 
-def _group_rows_by_entity(
-    rows: Iterable[sqlite3.Row], key: str = "entity_id"
-) -> dict[str, list[sqlite3.Row]]:
-    """Group rows by entity_id into a dict of lists."""
-    grouped: dict[str, list[sqlite3.Row]] = defaultdict(list)
-    for row in rows:
-        grouped[row[key]].append(row)
-    return grouped
+def _read_at_once(
+    conn: sqlite3.Connection, columns: str, source: str, parameters: Sequence[object]
+) -> list[list[Any]]:
+    """Return the rows of ``SELECT {columns} FROM {source}``, read as one value.
+
+    ``sqlite3`` releases the interpreter lock for each row that it reads. With
+    several threads, waiting for the lock again can take longer than the search.
+    """
+    (rows,) = conn.execute(
+        f"SELECT json_group_array(json_array({columns})) FROM {source}", parameters
+    ).fetchone()
+    return json.loads(rows)
 
 
 def _read_name_rows(
     conn: sqlite3.Connection, entity_ids: list[str], expression: str | None = None
-) -> Iterator[sqlite3.Row]:
+) -> Iterator[list[Any]]:
     """Yield the names of *entity_ids*, or only those matching *expression*."""
     source, match, parameters = "names n", "", ()
     if expression is not None:
         source, match = _MATCHING_NAMES, "f.value_norm MATCH ? AND"
         parameters = (expression,)
     for chunk in _chunked(entity_ids, _BULK_CHUNK_SIZE):
-        yield from conn.execute(
-            f"SELECT {_NAME_COLUMNS} FROM {source} WHERE {match}"
-            f" n.entity_id IN ({','.join('?' * len(chunk))})",
+        yield from _read_at_once(
+            conn,
+            _NAME_COLUMNS,
+            f"{source} WHERE {match} n.entity_id IN ({','.join('?' * len(chunk))})",
             (*parameters, *chunk),
         )
 
@@ -374,14 +388,14 @@ def _matching_rows(
 ) -> list[int]:
     """Return the rows of the names that hold *phrase*, or the first of too many."""
     source = _MATCHING_NAMES if condition else "names_fts f"
-    return [
-        row[0]
-        for row in conn.execute(
-            f"SELECT f.rowid FROM {source} WHERE f.value_norm MATCH ? {condition}"
-            " LIMIT ?",
-            (phrase.expression, *phrase.parameters, _SUGGEST_MATCH_JOIN_MAX),
-        )
-    ]
+    rows = _read_at_once(
+        conn,
+        "name",
+        f"(SELECT f.rowid AS name FROM {source} WHERE f.value_norm MATCH ?"
+        f" {condition} LIMIT ?)",
+        (phrase.expression, *phrase.parameters, _SUGGEST_MATCH_JOIN_MAX),
+    )
+    return [name for (name,) in rows]
 
 
 def _suggest_type_clause(
@@ -1669,25 +1683,31 @@ class SQLiteEntityStore(EntityStore):
                 check_deadline(deadline)
                 if len(matches) <= limit:
                     # So few names cannot belong to more entities than the limit.
-                    rows = conn.execute(
-                        f"SELECT {_NAME_COLUMNS} FROM names n {join}"
+                    rows = _read_at_once(
+                        conn,
+                        _NAME_COLUMNS,
+                        f"names n {join}"
                         f" WHERE n.rowid IN ({','.join('?' * len(matches))}) {clause}",
                         (*matches, *parameters),
-                    ).fetchall()
+                    )
                 else:
                     # Reading f.value_norm would fetch each names row again.
                     match_rank, priority = phrase.rank("n.value_norm")
-                    rows = conn.execute(
-                        f"SELECT {_NAME_COLUMNS}, {match_rank}, f.rank"
-                        f" FROM {_MATCHING_NAMES} {join}"
+                    rows = _read_at_once(
+                        conn,
+                        # JSON would round the rank to 15 digits.
+                        f"{_NAME_COLUMNS}, {match_rank}, printf('%!.17g', f.rank)",
+                        f"{_MATCHING_NAMES} {join}"
                         f" WHERE f.value_norm MATCH ? {clause} {condition}",
                         (*priority, expression, *parameters, *phrase.parameters),
-                    ).fetchall()
+                    )
             except sqlite3.DatabaseError:
                 logger.debug("FTS5 MATCH failed for expression: %s", expression)
                 return None
 
-        grouped = _group_rows_by_entity(rows)
+        grouped: dict[str, list[list[Any]]] = defaultdict(list)
+        for row in rows:
+            grouped[row[1]].append(row)
         entity_ids = list(grouped)
         if len(entity_ids) > limit:
             # The order of _search_suggest_fts().
@@ -1696,7 +1716,7 @@ class SQLiteEntityStore(EntityStore):
                 entity_ids,
                 key=lambda entity_id: (
                     min(row[4] for row in grouped[entity_id]),
-                    min(row[5] for row in grouped[entity_id]),
+                    min(float(row[5]) for row in grouped[entity_id]),
                     entity_id,
                 ),
             )
@@ -1732,7 +1752,7 @@ class SQLiteEntityStore(EntityStore):
         entity_ids: list[str],
         query_norm: str,
         deadline: float | None,
-    ) -> Iterable[sqlite3.Row]:
+    ) -> Iterable[list[Any]]:
         """Return name rows of *entity_ids*, limited to index matches when cheap.
 
         An entity can have dozens of names in other languages. Reading only the

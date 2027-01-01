@@ -145,6 +145,17 @@ def _period_text(period: Period) -> str:
     )
 
 
+def _asked(record: ByodRecord, link_on: Sequence[str]) -> str:
+    """Return the values of a row that ``augment()`` looks up, in brackets."""
+    codes = {**record.codes, **(record.lookup_codes or {})}
+    values = {
+        key: record.canonical_name if key == "name" else codes.get(key)
+        for key in link_on
+    }
+    shown = ", ".join(f"{key}={value!r}" for key, value in values.items() if value)
+    return f" ({shown})" if shown else ""
+
+
 def _listed(values: Sequence[str]) -> str:
     listed = ", ".join(values[:_LISTED_VALUES])
     if (left := len(values) - _LISTED_VALUES) > 0:
@@ -542,19 +553,22 @@ def _run_build(
                         row_index,
                         None,
                         result.status,
-                        f"no single entity to link to ({result.status}): "
-                        f"{result.message}",
+                        f"no single entity to link to ({result.status})"
+                        f"{_asked(record, resolved_link_on)}: {result.message}",
                     )
                 )
             elif result.status == "ambiguous":
                 ambiguous += 1
                 errors.append(
-                    f"record {row_index}: Multiple entities match: "
-                    f"{_listed(result.candidates)}"
+                    f"record {row_index}{_asked(record, resolved_link_on)}: "
+                    f"Multiple entities match: {_listed(result.candidates)}"
                 )
             else:
                 skipped += 1
-                errors.append(f"record {row_index}: {result.message}")
+                errors.append(
+                    f"record {row_index}{_asked(record, resolved_link_on)}: "
+                    f"{result.message}"
+                )
 
         for creating in created.values():
             problems += _lost_values(

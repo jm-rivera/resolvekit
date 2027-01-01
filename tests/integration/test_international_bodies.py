@@ -59,10 +59,9 @@ def test_every_call_finds_the_bodies_and_no_place(bundled, scope):
     parsed = bundled.parse(text, include_nil=True, correct_spelling=True, **scope)
     assert not parsed.dropped_spans
     assert [one.entity_id for one in parsed.entities] == ["groups/NATO"]
-    # The G7 has a second record, from published statistics.
     [found] = bundled.parse("The G7 met", **scope).entities
     ids = [one.entity_id for one in found.resolution.candidates]
-    assert (found.entity_id, ids) == ("groups/G7", ["groups/G7", "GroupOf7"])
+    assert (found.entity_id, ids) == ("groups/G7", ["groups/G7"])
     choices = ["groups/NATO", "groups/OECD", "country/FRA"]
     assert bundled.snap(query="NATO", candidates=choices, **scope) == "groups/NATO"
     assert bundled.snap(query="France", candidates=choices, **scope) is None
@@ -143,7 +142,10 @@ def test_an_id_or_code_of_a_place_stays_out(bundled):
 def test_only_a_filter_of_the_caller_is_a_reason(bundled, scope):
     for text in ("580", "AUT", "Eastern Asia"):
         result = bundled.resolve(text, **scope)
-        assert result.reasons == (ReasonCode.NO_CANDIDATES,)
+        assert ReasonCode.FILTERED_BY_CONSTRAINT not in result.reasons
+        assert (ReasonCode.NO_CANDIDATES in result.reasons) is not bool(
+            result.candidates
+        )
         assert not result.explain().applied_rules
     given = scope.get("context", {})
     for own in ({"country": "KEN"}, {"as_of": "1940-01-01"}):

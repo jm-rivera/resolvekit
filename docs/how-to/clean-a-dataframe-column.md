@@ -250,7 +250,8 @@ summary = result.summary()
 
 detail = result.unnest()
 # pd.DataFrame with the index of df and the columns:
-# status, entity_id, score, pack_id, query_text, match_tier, is_spelling_correction
+# status, entity_id, score, pack_id, query_text, match_tier, is_spelling_correction,
+# match_reason
 ```
 
 `blank` counts the rows without text, and `ignored` the texts that [`Corrections`](reconcile-a-column-with-review.md) ignores. They are not part of `no_match`. In the frame of `unnest()`, a blank row has the status `no_match` and no `query_text`, so this counts the other rows without a match:
@@ -279,13 +280,13 @@ df["iso3"] = result.to("iso3")
 
 ### Limit the time spent
 
-`timeout=` sets a budget in seconds for the whole column. Rows not reached in time are errors, so combine it with `on_error="null"` or `"keep"` to get the rows that were:
+`timeout=` sets a budget in seconds for the whole column. Rows not reached in time are errors, so combine it with `on_error="warn"` to get the rows that were. A warning counts the others and names some of them:
 
 ```python
-iso3 = rk.bulk(df["country"], to="iso3", timeout=30, on_error="null")
+iso3 = rk.bulk(df["country"], to="iso3", timeout=30, on_error="warn")
 ```
 
-With `to=None`, each unfinished row in `.source` has the reason `timeout`. In a polars expression the budget applies to each batch that Polars passes in: the whole column, or one group in a grouped or windowed expression.
+With `on_error="null"` the unfinished rows are `None` without a warning, like a row with no match. With `to=None`, each unfinished row in `.source` has the reason `timeout`. In a polars expression the budget applies to each batch that Polars passes in: the whole column, or one group in a grouped or windowed expression.
 
 ### Control per-row errors with `on_error`
 

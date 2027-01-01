@@ -26,7 +26,9 @@ names:
     fr: ["Organisation du Traité de l'Atlantique Nord", OTAN]
   # Latin America and the Caribbean, Q72829598, so that its name is not read as part of
   # the name of ECLAC. As in the UN's M49 list, https://unstats.un.org/unsd/methodology/m49/.
+  # The World Bank writes its region without "the".
   m49/419:
+    en: [Latin America & Caribbean, Latin America and Caribbean]
     es: [América Latina y el Caribe]
     fr: [Amérique latine et Caraïbes, Amérique latine et les Caraïbes]
   EuropeanUnion:  # European Union, Q458
@@ -389,3 +391,57 @@ names:
   org/oecd:agency:USA:1:  # https://www.usaid.gov
     es: [Agencia de los Estados Unidos para el Desarrollo Internacional]
     fr: ["Agence des États-Unis pour le développement international"]
+  # Companies: the short names that a search in the longer name does not find, and the
+  # names in English of companies with another legal form. A language model chose them.
+  figi/BBG001S5T7X2:  # 3M Company
+    en: [3M]
+  figi/BBG001S5VWH2:  # AT&T Inc.
+    en: [AT&T]
+  figi/BBG001S61CN0:  # BP P.L.C.
+    en: [BP]
+  figi/BBG001S6W7N7:  # HP Inc.
+    en: [HP]
+  figi/BBG001S695T1:  # Pepsico, Inc.
+    en: [PepsiCo]
+  figi/BBG001S6NTK2:  # Nike, Inc.
+    en: [Nike]
+  figi/BBG001S69RM0:  # E.ON SE
+    en: [E.ON]
+  figi/BBG001S6Q5D9:  # Autozone, Inc.
+    en: [AutoZone]
+  figi/BBG001S854M1:  # WIPRO LIMITED
+    en: [Wipro]
+  figi/BBG001S7QGH9:  # Eni SpA
+    en: [Eni]
+  figi/BBG00KXRCDQ9:  # Cigna Corporation
+    en: [Cigna]
+  figi/BBG001SH3BV7:  # Byd Company Limited
+    en: [BYD]
+  figi/BBG001SQJP21:  # Jbs S/A
+    en: [JBS]
+  figi/BBG001SCCPJ1:  # Lkq Corporation
+    en: [LKQ]
+  figi/BBG001S6HYW5:  # AXIS BANK LIMITED
+    en: [Axis Bank]
+  figi/BBG001SNB5Q4:  # Air China Limited
+    en: [Air China]
+  figi/BBG001S5V554:  # Parker-Hannifin Corporation
+    en: [Parker Hannifin]
+  figi/BBG001S5PQL7:  # Amazon.com, Inc.
+    en: [Amazon]
+  figi/BBG001S5W4C8:  # Schlumberger N.V.
+    en: [Schlumberger Limited]
+  figi/BBG001SD31N7:  # Novartis AG
+    en: [Novartis Ltd]
+  figi/BBG001SD12S2:  # Roche Holding AG
+    en: [Roche Ltd, Roche Holding Ltd]
+  figi/BBG001SCHTR9:  # Zurich Insurance Group AG
+    en: [Zurich Insurance Group Ltd]
+  figi/BBG001SDFZX8:  # Lonza Group AG
+    en: [Lonza Group Ltd]
+  figi/BBG001S68TR2:  # Credit Suisse Group AG
+    en: [Credit Suisse Group Ltd]
+  figi/BBG001S843M4:  # R o b e r t B o s c h S t i f t u n g Gesellschaft mit beschränkter Haftung
+    en: [Robert Bosch Stiftung GmbH, Bosch Stiftung]
+  figi/BBG001S77RY7:  # L'AIR LIQUIDE SOCIETE ANONYME POUR L'ETUDE ET L'EXPLOITATION DES PROCEDES GEORGES CLAUDE
+    en: [Air Liquide S.A.]

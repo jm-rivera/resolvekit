@@ -115,6 +115,7 @@ class SuggestCandidate:
             punctuation included. Always False when the query has none.
         ranked: Whether the pack lists the entity type in its ``ranked_types``.
         ended: Whether the entity no longer exists.
+        is_code: Whether *matched_value* is a code of the entity, not a name.
         _store: Store holding the entity, for the few callers that need the
             full record.
     """
@@ -134,6 +135,7 @@ class SuggestCandidate:
     literal_match: bool = False
     ranked: bool = False
     ended: bool = False
+    is_code: bool = False
     _store: EntityStore | None = field(default=None, repr=False, compare=False)
 
     @property

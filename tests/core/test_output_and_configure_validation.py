@@ -159,24 +159,13 @@ class TestDispatchPivotDidYouMean:
         with pytest.raises(UnknownCodeSystemError):
             dispatch_pivot(entity, "iso33")
 
-    def test_typo_hint_contains_did_you_mean(self) -> None:
+    def test_typo_error_suggests_iso3(self) -> None:
         from resolvekit._core.model.entity_attributes import dispatch_pivot
 
         entity = self._make_entity()
         with pytest.raises(UnknownCodeSystemError) as exc_info:
             dispatch_pivot(entity, "iso33")
-        err = exc_info.value
-        assert err.hint is not None
-        assert "did you mean" in err.hint.lower()
-
-    def test_typo_hint_suggests_iso3(self) -> None:
-        from resolvekit._core.model.entity_attributes import dispatch_pivot
-
-        entity = self._make_entity()
-        with pytest.raises(UnknownCodeSystemError) as exc_info:
-            dispatch_pivot(entity, "iso33")
-        err = exc_info.value
-        assert "iso3" in err.hint
+        assert "'iso3'" in str(exc_info.value)
 
     def test_available_list_no_duplicates(self) -> None:
         """The available list passed to the error must not contain duplicates."""

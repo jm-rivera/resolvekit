@@ -82,6 +82,21 @@ def test_same_accuracy_still_contains_a_regression():
     with pytest.raises(QualityError, match="typo"):
         loaded.assert_no_regressions()
 
+    # So does an answer that was missing and becomes a wrong one.
+    ferns = [Case("Fern Tools", expected="company/A17", id="known miss")]
+    ferns += [Case("Aster Boats", expected="company/A17", id="alias")]
+    with (
+        companies(capabilities=[ExactMatching()]) as baseline,
+        companies() as candidate,
+    ):
+        worse = Dataset(pack_id="custom", cases=ferns).compare(
+            baseline=baseline, candidate=candidate
+        )
+    assert worse.baseline.metrics.false_assignments == 0
+    assert worse.candidate.metrics.false_assignments == 1
+    with pytest.raises(QualityError, match="known miss"):
+        worse.assert_no_regressions()
+
     # A comparison that holds all the rows again in its changes still loads.
     paired["changes"] = [c.model_dump(mode="json") for c in comparison.changes]
     assert Comparison.model_validate_json(json.dumps(paired)) == comparison
@@ -171,6 +186,14 @@ def test_match_rules_reach_the_call_and_the_contract():
     unruled = Dataset(cases=[Case("x", expected=NoMatch(), id="a")])
     ruled = Dataset(cases=[Case("x", expected=NoMatch(), id="a", min_tier="fts")])
     assert unruled.contract.options != ruled.contract.options
+    off = Dataset(cases=[Case("x", expected=NoMatch(), id="a", prefer_types=None)])
+    with companies() as resolver:
+        for other, name in ((ruled, "min_tier"), (off, "prefer_types")):
+            with pytest.raises(IncompleteEvidenceError, match=rf"\({name} in .*'a'\)"):
+                Comparison.from_reports(
+                    baseline=unruled.evaluate(resolver),
+                    candidate=other.evaluate(resolver),
+                )
     assert Case("x", expected=NoMatch(), prefer_types="fund").id == (
         Case("x", expected=NoMatch(), prefer_types=["fund"]).id
     )
@@ -285,6 +308,8 @@ def test_missing_gold_and_engine_errors_are_independent():
                 cases=[Case("weather balloon", expected=NoMatch(), id="error")]
             ).evaluate(resolver)
     assert missing.rows[0].observed.status is Status.RESOLVED
+    for printed in (missing, Comparison(baseline=missing, candidate=missing)):
+        assert "company/nonexistent" in str(printed)
     with pytest.raises(IncompleteEvidenceError, match=r"absent.*gold entity"):
         missing.assert_passed()
     assert failed.rows[0].observed.status is Status.ERROR

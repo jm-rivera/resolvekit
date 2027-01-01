@@ -395,6 +395,27 @@ def test_the_written_file_gives_the_same_answers(tmp_path):
     assert Corrections.from_csv(tmp_path / "written.csv") == first
 
 
+@pytest.mark.parametrize(
+    "text",
+    [
+        "value,cand_1_id,cand_2_id,chosen,note,reviewed_by,-\n"
+        "Congo,country/COD,country/COG,country/COG,agreed,Ana,-5\n"
+        "Mars,,,ignore,,,\n",
+        "value;chosen;reviewed_by\n",
+        # A crosswalk has the answer in another column.
+        "value,entity_id,reviewed_by\nCongo,country/COG,Ana\n",
+    ],
+)
+def test_writing_a_file_again_keeps_the_columns_of_the_reviewer(tmp_path, text):
+    path = tmp_path / "corrections.csv"
+    answers = read(tmp_path, text)
+    answers.to_csv(path)
+    assert path.read_text("utf-8-sig") == text.replace("entity_id", "chosen")
+    assert answers == Corrections.from_csv(path)
+    # They are no part of the answers, which a recipe holds.
+    assert "Ana" not in str(answers.rows)
+
+
 def test_a_recipe_and_a_bundle_keep_the_answers(tmp_path):
     corrections = read(tmp_path, CONTEXTS + "Kenya,,,,IGNORE\n")
     spec = ResolverSpec(

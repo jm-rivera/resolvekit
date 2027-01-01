@@ -118,8 +118,8 @@ def _with_another_legal_form(
 ) -> list[tuple[str, float, int]]:
     """Search without the legal form, since "Danone Ltd" may be stored as "Danone SAS".
 
-    "BP Ltd" is BP P.L.C., so the banks and agencies called "BP" are left out. All the
-    hits stay when none is a company, to be listed as candidates.
+    "BP Ltd" is BP P.L.C., so the banks and agencies called "BP" are left out. When
+    nothing is left, all the hits stay, to be listed as candidates.
     """
     keys = name_keys(ctx.query)
     names = [name for key in keys if (name := without_legal_form(key)) != key]
@@ -137,7 +137,7 @@ def _with_another_legal_form(
             entity.entity_type,
         )
     ]
-    return [(eid, score, rank) for rank, (eid, score) in enumerate(kept, 1)]
+    return [(eid, score, rank) for rank, (eid, score) in enumerate(kept, 1)] or hits
 
 
 def _in_scope(entity_id: str, ctx: GenerationContext) -> bool:

@@ -20,7 +20,7 @@
 | organization, region: as stored | the canonical names of the bundled organizations and regions. Records can share a name, so some labels cannot be reached. | the record |
 | organization, region: one typo, two typos, last word cut, word missing | the names above, changed at random | the same record |
 | word replaced, word added | the names above, with a word of another name | nothing |
-| companies | short names of listed companies | the company, from ResolveKit and checked by hand |
+| companies | short names of listed companies, and names with a legal form that is not stored | the company, from ResolveKit and checked by hand. Nothing for the legal form of another company |
 | nothing: words | words of Tatoeba sentences in six languages | nothing |
 | nothing: cities | places from GeoNames | nothing |
 | nothing: names of people | first names and surnames of the US Census of 1990 | nothing |

@@ -70,8 +70,11 @@ import pandas as pd
 import pooch
 
 from resolvekit import Resolver
-from resolvekit._core.model import MatchTier, ResolutionResult
-from resolvekit._core.util.normalization import straighten_punctuation
+from resolvekit._core.model import MatchTier, ReasonCode, ResolutionResult
+from resolvekit._core.util.normalization import (
+    straighten_punctuation,
+    without_accents,
+)
 from resolvekit._shared.sources import other_meanings
 from resolvekit._shared.sources.other_meanings import text_key
 from resolvekit.calibration.adapters._cldr_source import (
@@ -223,7 +226,8 @@ def parts_of_names(texts: Iterable[str]) -> Meanings:
     """Return the organization that each text gives as part of its name.
 
     "Apple" is left out, because it is Apple Inc. also when it is listed. So is a text
-    that is part of several names, because it gives none of them.
+    that is part of several names, because it gives none of them. Part of the name of a
+    party counts, although it needs a country.
     """
 
     def answers(texts: list[str], listed: frozenset[str]) -> Meanings:
@@ -232,9 +236,12 @@ def parts_of_names(texts: Iterable[str]) -> Meanings:
             Resolver.from_modules(module_ids=_ORG) as resolver,
         ):
             return {
-                text: {result.entity_id}
+                text: _answers(result)
                 for text, result in zip(texts, resolver.bulk(texts), strict=True)
-                if result.entity_id is not None
+                if (
+                    result.entity_id is not None
+                    or ReasonCode.AMBIGUOUS_WITHOUT_COUNTRY in result.reasons
+                )
                 and result.match_tier in _INEXACT
                 and not result.is_spelling_correction
             }
@@ -574,16 +581,18 @@ def build(cache: Path | None) -> dict[str, Any]:
     candidates = set().union(*kinds.values())
     keys = {text_key(text) for text in candidates}
     same_key = {text for text in (*languages, *misspelt) if text_key(text) in keys}
-    # An apostrophe can keep a text from being corrected: "Taian" is, and "Tai'an" is not.
-    without_apostrophe = {
+    # A mark can keep a text from being corrected, and the list covers both spellings:
+    # "Taian" is corrected, and "Tai'an" is not. Neither is "começa", but "comeca" is.
+    without_marks = {
         text: plain
         for text in candidates
         if (plain := straighten_punctuation(text).replace("'", "")) != text
     }
-    answers = corrected(
-        candidates.union(same_key, without_apostrophe.values()), frozenset()
-    )
-    for text, plain in without_apostrophe.items():
+    without_marks |= {
+        word: plain for word in accepted if (plain := without_accents(word)) != word
+    }
+    answers = corrected(candidates.union(same_key, without_marks.values()), frozenset())
+    for text, plain in without_marks.items():
         if plain in answers:
             answers[text] = answers.get(text, set()) | answers[plain]
     parts = parts_of_names(kinds["words"] | kinds["places"] | first_names)

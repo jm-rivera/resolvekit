@@ -12,6 +12,14 @@ from resolvekit._core.store import EntityStore
 from resolvekit._core.store.name_index import WHOLE_NAME, writes_whole_name
 from resolvekit._core.util.normalization import TextNormalizer
 
+# The shipped modules hold publisher codes in these systems that are also
+# countries, agencies or common words: "807" is North Macedonia's ISO number and
+# UNEP's donor code. Their shipped rows resolve only when the caller names the
+# system; user data in the same systems still matches bare text.
+EXPLICIT_CODE_SYSTEMS = frozenset(
+    {"oecd:provider", "wb:ids:counterpart", "fec:party", "elstat"}
+)
+
 _LEGACY_NORMALIZER = TextNormalizer()
 
 # Text this short may be an ordinary word ("in", "no") or a cut-off code.
@@ -47,6 +55,8 @@ def names_with_parts(
 ) -> dict[str, bool]:
     """Return each name and code of *entity*, and whether most of its words may do.
 
+    The codes of ``EXPLICIT_CODE_SYSTEMS`` are left out: "TEA" is not the Tea Party.
+
     That holds for names in *languages* and those without a language. A name in
     another language has to be typed in full, because which of its words are common is
     not known. "Organización de las Naciones Unidas" is the UN and also begins the
@@ -58,7 +68,11 @@ def names_with_parts(
         for name in entity.names
         if not name.lang or name.lang in languages
     )
-    names.update((code.value_norm, True) for code in entity.codes)
+    names.update(
+        (code.value_norm, True)
+        for code in entity.codes
+        if code.system not in EXPLICIT_CODE_SYSTEMS
+    )
     return names | {entity.canonical_name_norm: True}
 
 

@@ -2,10 +2,9 @@
 
 from __future__ import annotations
 
-import logging
 import unicodedata
 from functools import partial
-from itertools import chain
+from itertools import chain, permutations
 from typing import TYPE_CHECKING, Literal
 
 if TYPE_CHECKING:
@@ -19,6 +18,7 @@ if TYPE_CHECKING:
 from resolvekit._core._retrieval_health import record_retrieval_failure
 from resolvekit._core.api.query.context import _normalize_domain
 from resolvekit._core.engine.multi_runner import scoped
+from resolvekit._core.engine.suggest_rank import sort_key
 from resolvekit._core.model.query import ResolutionContext
 from resolvekit._core.model.result import (
     CandidateEvidenceSummary,
@@ -46,7 +46,8 @@ _LEVELS: dict[MatchClass, int] = {
 # With this, a search reads as many names of a domain as it can.
 _WIDER_TOP_K = 100
 
-logger = logging.getLogger(__name__)
+# Three words have six orders, and each one is a search.
+_MOST_WORDS_REORDERED = 3
 
 
 class SuggestFlow:
@@ -131,7 +132,7 @@ class SuggestFlow:
         # The other forms are those in which resolve() looks a name up.
         if all(c.match_class is MatchClass.FUZZY for c in candidates):
             plain = plain_text(raw)
-            forms = [(plain,), *other_forms(plain)]
+            forms = [(plain,), *other_forms(plain), _reordered(plain)]
             for form in dict.fromkeys(chain.from_iterable(forms)):
                 text = self._normalized(form)
                 if not text or text == query_norm:
@@ -143,6 +144,14 @@ class SuggestFlow:
                 text = self._normalized(plain)
                 if not candidates and text and text != query_norm:
                     query_norm, candidates = text, find(query_norm=text, top_k=top_k)
+        candidates = self._with_code(
+            raw,
+            candidates,
+            top_k=top_k,
+            entity_types=entity_types,
+            deadline=deadline,
+            packs=pack_filter,
+        )
         capabilities = self.capabilities
         if candidates and capabilities is not None and capabilities.reranks(None):
             # The order depends on top_k, so the wider search only adds to the first.
@@ -194,12 +203,49 @@ class SuggestFlow:
 
         return results
 
+    def _with_code(
+        self,
+        text: str,
+        candidates: list[SuggestCandidate],
+        *,
+        top_k: int,
+        entity_types: frozenset[str] | None,
+        packs: frozenset[str] | None,
+        deadline: float | None,
+    ) -> list[SuggestCandidate]:
+        """Put the entities whose code is the text before the other candidates.
+
+        "CHE" is Switzerland, and also the start of an old name of Czechia.
+        """
+        query, context = self._query_preparer.prepare_query(
+            text, ResolutionContext(), packs
+        )
+        owners = self._runner.suggest_code(
+            query, context, entity_type_prefixes=entity_types, deadline=deadline
+        )
+        if not owners:
+            return candidates
+        named = {candidate.entity_id: candidate for candidate in candidates}
+        codes = {
+            owner.entity_id: min(owner, named.get(owner.entity_id, owner), key=sort_key)
+            for owner in owners
+        }
+        return list({**codes, **named, **codes}.values())[:top_k]
+
     def _normalized(self, text: str) -> str:
         """Return *text* normalized, or an empty text if nothing is left of it."""
         try:
             return self._query_preparer.normalize(text).normalized
         except NormalizationError:
             return ""
+
+
+def _reordered(text: str) -> tuple[str, ...]:
+    """Return *text* with its words in each other order: "States United"."""
+    words = text.split()
+    if not 1 < len(words) <= _MOST_WORDS_REORDERED:
+        return ()
+    return tuple(" ".join(order) for order in permutations(words))
 
 
 def _rerank(
@@ -225,7 +271,6 @@ def _rerank(
             deadline=deadline,
         )
     except TimeoutError:
-        logger.warning("suggest() ran out of time for its rerankers")
         record_retrieval_failure(ReasonCode.TIMEOUT)
         return list(found.values())
     if ranking.failed is not None:
@@ -245,13 +290,15 @@ def _level(candidate: SuggestCandidate) -> int:
 
 def _summary(candidate: SuggestCandidate) -> CandidateSummary:
     tier = None  # No tier stands for the start of a name.
-    if candidate.exact_match:
+    if candidate.is_code:
+        tier = MatchTier.EXACT_CODE
+    elif candidate.exact_match:
         tier = MatchTier.EXACT_NAME
     elif candidate.match_class is MatchClass.FUZZY:
         tier = MatchTier.FUZZY
     evidence = CandidateEvidenceSummary(
         source_name="suggest",
-        matched_field="name",
+        matched_field="code" if candidate.is_code else "name",
         matched_value=candidate.matched_value,
     )
     return CandidateSummary(

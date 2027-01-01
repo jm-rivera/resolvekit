@@ -3,11 +3,13 @@
 import sqlite3
 from collections.abc import Callable, Iterator
 from datetime import date
+from functools import partial
 from pathlib import Path
 from random import Random
 
 import pytest
 
+from resolvekit import Resolver
 from resolvekit._core.linking import BaseNormalizer
 from resolvekit._core.store.interface import EntityStore
 from resolvekit._core.store.merging import MergingCompositeStore, OverlayPolicy
@@ -132,6 +134,41 @@ def test_many_targets_take_few_queries(
         assert 0 < len(statements) <= _COUNT // 100
     finally:
         store.close()
+
+
+def test_suggest_reads_many_names_at_once(monkeypatch: pytest.MonkeyPatch) -> None:
+    """``sqlite3`` gives other threads the interpreter lock at each row."""
+    rows: list[object] = []
+
+    class Cursor(sqlite3.Cursor):
+        def __next__(self) -> object:
+            row = super().__next__()
+            rows.append(row)
+            return row
+
+        def fetchone(self) -> object:
+            row = super().fetchone()
+            rows.append(row)
+            return row
+
+        def fetchall(self) -> list[object]:
+            found = super().fetchall()
+            rows.extend(found)
+            return found
+
+    class Connection(sqlite3.Connection):
+        def execute(self, *args) -> sqlite3.Cursor:
+            return self.cursor(Cursor).execute(*args)
+
+    monkeypatch.setattr(
+        sqlite3, "connect", partial(sqlite3.connect, factory=Connection)
+    )
+    records = [{"id": f"a/{n}", "name": f"Harbour {n}"} for n in range(1000)]
+    with Resolver.from_records(records, id="id", name="name", cache=False) as resolver:
+        resolver.suggest("harb")
+        rows.clear()
+        assert len(resolver.suggest("harbo")) == 10
+        assert 0 < len(rows) < 100
 
 
 def test_reads_of_ids_leave_nothing_out(store: EntityStore) -> None:

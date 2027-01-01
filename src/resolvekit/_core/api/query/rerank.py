@@ -138,6 +138,17 @@ class Ranking:
         self.said.append((name, _describe(by_id)))
         kept = [c for c in question.candidates if by_id[c.entity_id] is not None]
         kept.sort(key=lambda c: by_id[c.entity_id] or 0.0, reverse=True)
+        gone = {entity_id for entity_id, score in by_id.items() if score is None}
+        if gone:
+            # A reranker that filters has not judged the candidates after its limit.
+            # The answer so far stays, because scores of others do not decide on it.
+            gone |= {
+                c.entity_id
+                for c in self.candidates
+                if c.pack_id in question.domains
+                and c.entity_id not in by_id
+                and c != self.answer
+            }
         # Each candidate goes to a place that its level had, so that the candidates
         # of other levels, and those not seen, stay where they are.
         waiting: dict[int, list[CandidateSummary]] = {}
@@ -146,11 +157,9 @@ class Ranking:
         self.candidates = tuple(
             waiting[self.levels[c.entity_id]].pop() if c.entity_id in by_id else c
             for c in self.candidates
-            if by_id.get(c.entity_id, 0.0) is not None
+            if c.entity_id not in gone
         )
-        answer_gone = (
-            self.answer is not None and by_id.get(self.answer.entity_id, 0.0) is None
-        )
+        answer_gone = self.answer is not None and self.answer.entity_id in gone
         if answer_gone or not self.candidates:
             self._withdraw(name, "")
 

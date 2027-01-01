@@ -161,6 +161,7 @@ class OpenCapabilities:
 
         if bound.capability.overrides_stored and "match" not in kinds:
             raise TypeError(f"{bound.path} sets overrides_stored without a match()")
+        logged: set[type[Exception]] = set()
         return [
             BoundMethod(
                 bound,
@@ -171,8 +172,10 @@ class OpenCapabilities:
                     kind,
                     getattr(opened, f"{kind}_bulk"),
                     is_closed,
+                    logged,
                 ),
                 is_closed,
+                logged,
             )
             for kind in kinds
         ]

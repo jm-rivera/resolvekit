@@ -25,6 +25,26 @@ The highest score comes first. Scores can be any numbers, or True and False. Equ
 
 In `suggest()`, a score moves a candidate only among those that match the text equally well: a full name, the start of a name, or a name with the same number of wrong letters. "Belguim" still suggests Belgium first, although Belgium is not in `OURS`. In the other methods, a score cannot move a guess above an exact match.
 
+### Use counts of clicks
+
+A score outranks the order that matching gave, however small the difference. With raw counts, a country with 40 clicks that matched through an old name comes before one with 30 that matched through its usual name. `question.candidates` is in the order of matching, so take the place of each candidate into the score:
+
+```python
+from math import log1p
+
+CLICKS = {"country/VEN": 40, "country/USA": 30}
+
+
+class Clicks(Capability):
+    def rerank(self, question):
+        return [
+            3 * log1p(CLICKS.get(c.entity_id, 0)) - place
+            for place, c in enumerate(question.candidates)
+        ]
+```
+
+A larger factor than 3 gives the clicks more weight. Choose it with your own search logs.
+
 ## Choose the answer
 
 Scores put candidates in order. They do not choose the answer. "Congo" names two countries, so `resolve("Congo")` stays ambiguous until you return a `Match`:
@@ -64,14 +84,14 @@ If you take out the candidate that was the answer, the text has no match. If you
 | --- | --- |
 | `question.text` | the text as typed |
 | `question.candidates` | what was found, with the candidates that may be the answer first |
-| `question.exact_matches` | the candidates that have the text as a full name |
+| `question.exact_matches` | the candidates that have the text as a full name or a code |
 | `question.answer` | the candidate that is the answer so far, or None |
 | `question.context` | the filters and hints of the call or the row |
 | `question.is_prefix` | True in `suggest()`, where the text may be half typed |
 
 Each candidate has `entity_id`, `canonical_name`, `matched_name`, `entity_type`, `match_tier`, `score` and `entity`. `matched_name` is the name that the text matched: "Zairre" finds Democratic Republic of the Congo through "Zaire". `score` is None in `suggest()`. `entity` is the full record, and is read when you first use it.
 
-You receive at most `candidate_limit` candidates (100), and every exact match. Set `candidate_limit` on your class to change that. In each domain, `suggest()` reads at most 500 entities with a word that starts with the text, and the misspelt names among the 100 closest, whatever the limit. Records added with `augment()` have their own 500. The candidates after the limit stay behind the others, and are not taken out. In `parse()`, you receive only those candidates of your own `search()` that the result lists, which are at most ten.
+You receive at most `candidate_limit` candidates (100), and every exact match. Set `candidate_limit` on your class to change that. In each domain, `suggest()` reads at most 500 entities with a word that starts with the text, and the misspelt names among the 100 closest, whatever the limit. Records added with `augment()` have their own 500. The candidates after the limit stay behind the others. If you take one out with `None`, those after the limit go too, except the answer so far (`question.answer`). A class that filters should set a high limit, such as 1,000. With a low one, `suggest()` can leave out allowed entities, or show others when you kept all that you received. In `parse()`, you receive only those candidates of your own `search()` that the result lists, which are at most ten.
 
 ## When you are asked
 
@@ -173,7 +193,7 @@ class NoParties(Capability):
 
 ## When a reranker fails
 
-`suggest()` logs the error and shows the order that it had without rerankers. It does the same when the `timeout` runs out. In `resolve()`, `bulk()` and `parse()` the text gets an error, because answers would otherwise change when a service is down.
+`suggest()` logs the error and shows the order that it had without rerankers. The log has the traceback of the first error of each class, and one line for each later one. If the `timeout` runs out before a reranker starts, the first order stands too, with a warning. ResolveKit cannot interrupt a reranker that is running: `suggest()` waits for it and uses its scores. Set a timeout on the client that calls your model, so that a slow service does not hold up the search box. In `resolve()`, `bulk()` and `parse()` the text gets an error, because answers would otherwise change when a service is down.
 
 ## Test a reranker
 

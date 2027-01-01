@@ -48,6 +48,7 @@ _WORLD_REGION_CASES = [
         "M.49 sub-region (exact canonical name)",
     ),
     ("Latin America", "m49/419", "M.49 sub-region (Latin America alias)"),
+    ("Latin America & Caribbean", "m49/419", "World Bank spelling"),
     ("MENA", "undata-geo/G00152000", "MENA acronym"),
     (
         "Middle East and North Africa",
@@ -126,7 +127,8 @@ def test_build_region_aliases_contribution_produces_expected_names(
     )
     assert "Latin America" in alias_map.get("undata-geo/G00138200", [])
     assert "MENA" in alias_map.get("undata-geo/G00152000", [])
-    assert "Western Europe" in alias_map.get("undata-geo/G00130000", [])
+    # Western Europe is a part of this region, and has a record of its own.
+    assert "undata-geo/G00130000" not in alias_map
     assert "Northern Africa" in alias_map.get("undata-geo/G01100210", [])
 
     # South Asia already has its canonical name and is not in the YAML.

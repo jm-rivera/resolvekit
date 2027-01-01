@@ -90,7 +90,7 @@ Republic. A state comes first when its whole name is typed, as in
 
 ## Tolerate typos
 
-When no name begins with the text or holds it, `suggest()` looks for the text in the other forms in which [`resolve()` reads a name](../explanation/how-resolution-works.md#candidate-generation): "N Kor" gives North Korea, "St Luc" Saint Lucia, and "The Belize" Belize.
+When no name begins with the text or holds it, `suggest()` looks for the text in the other forms in which [`resolve()` reads a name](../explanation/how-resolution-works.md#candidate-generation): "N Kor" gives North Korea, "St Luc" Saint Lucia, and "The Belize" Belize. A label such as "(country)" stays part of the text. The two or three words of a name can also be in another order, as in "States United".
 
 With `fuzzy="auto"` (the default), `suggest()` runs fuzzy matching on the
 bundled tiers — countries, regions, continental unions, and orgs — where the
@@ -111,7 +111,9 @@ need sixteen. Two typos in a whole name, as in "Gemrnay", need six. Two letters 
 changed places are one typo. If no such name is found, the list is empty.
 
 Some formal and former names, such as "Transjordan" for Jordan, match only as a whole,
-also when misspelt. While one of them is typed, the list can be empty until its last letters.
+also when misspelt. A name in a language that the data do not have, such as the Dutch
+"Zwitserland", is found only as a misspelt name of another language. While such a name
+is typed, the list can be empty until its last letters.
 
 `fuzzy_score` is the raw RapidFuzz `partial_ratio` (0–100), set only on fuzzy
 matches. It's a similarity score, not a calibrated score — don't threshold
@@ -241,6 +243,40 @@ r.suggest("EU", top_k=1)[0].canonical_name
 The same rule is why `suggest("niger")` returns Niger — the exact name — ahead
 of the more-populous Nigeria, which only starts with those letters.
 
+## Codes
+
+The entity whose code is the text comes before all others, by the rules of
+[`resolve()`](../explanation/how-resolution-works.md#candidate-generation). An ISO code
+counts in capitals, so "CHE" suggests Switzerland first and "che" suggests Czechia
+("Chequia"). `matched_name` holds the code:
+
+```python
+s = r.suggest("CHE", top_k=1)[0]
+print(s.canonical_name, s.matched_name)
+# Switzerland CHE
+```
+
+## Set a time limit
+
+`timeout` is a budget in seconds for one call. When it runs out, `suggest()` returns what
+it has found, which can be an empty list, with a `ResolvekitWarning`. `timeout=0` returns
+an empty list without one. Python shows a warning once for each line of code. A service
+that counts the calls that ran out of time can turn this warning into an error, once at
+startup:
+
+```python
+import warnings
+
+from resolvekit import ResolvekitWarning
+
+warnings.filterwarnings("error", message="suggest", category=ResolvekitWarning)
+
+try:
+    found = r.suggest("germ", timeout=0.05)
+except ResolvekitWarning:
+    found = None  # Count it, and leave the list on the screen as it is.
+```
+
 ## Put your own entries first
 
 A class with a `rerank()` method changes the order, for example to show the
@@ -285,8 +321,8 @@ r.suggest("")      # []
 r.suggest("   ")   # []
 ```
 
-Handle the empty list as "no suggestions yet" — there's no status to check and
-no exception to catch.
+Handle the empty list as "no suggestions yet". An empty list from a call that ran out of
+[time](#set-a-time-limit) comes with a warning.
 
 ## Next
 

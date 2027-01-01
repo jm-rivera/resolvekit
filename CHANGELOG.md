@@ -8,7 +8,49 @@
 
 **Geography and groups** now include 86 World Bank high-income economies and 43 least developed countries after Lao PDR's graduation. Czechoslovakia, East Germany and Yugoslavia have dated regional and UN memberships. M49 searches ignore political links between countries to avoid counting overseas territories in two regions. The OECD DAC source lists, government names, geographic regions and data sources have been refreshed.
 
+**Fixed.** Names with a French or Spanish article, such as "la France", "les États-Unis" and "Kenya (le)", with "(country)" behind them, as in "Micronesia (country)", and with an exclamation or question mark, such as "Kenya!", are found. "NO!" is Norway, as "NO" is. `suggest()` finds a name of two or three words in another order, such as "States United".
+
+**Fixed.** A result with the reason `no_candidates` has no candidates. The reason is `weak_spelling_correction` when the text has too many wrong letters for the names listed, as in "Mumbai" with Dubai, and `partial_name` when the names listed only share words with it, as in "United Nations Volunteers" with the United Nations.
+
+**Fixed.** `snap()` reads "3.0" as "3", which is how pandas writes a column of whole numbers with a gap as text. It gave None.
+
+**Fixed.** `assert_no_regressions()` fails when a case that had no answer gets a wrong one, and `regressions` counts it.
+
+**Fixed.** If `rerank()` takes out a candidate with `None`, the candidates after its `candidate_limit` are left out too. `suggest()` showed them. Set a high `candidate_limit` on a class that filters.
+
 **Fixed.** `resolve()` and `bulk()` find a stored name behind an asterisk, a dagger or a raised digit at its end when the text as typed has no exact match. With organizations loaded, "Egypt*", "Peru*", "Mexico*", "South Korea*" and "Indonesia*" were ambiguous between the country and an agency. A code does not count, so "KEN¹" and "CO²" still give no match. `Corrections` for the text as typed come first, and then those for the text without the marks. "Congo (the) *" gave DR Congo and is now ambiguous, as "Congo (the)" is.
+
+**Fixed.** `resolve()` no longer takes part of a longer name for the name of another record. "Middle East, North Africa, Afghanistan & Pakistan" gave the World Bank's group without high-income countries, and "East Asia and Pacific" gave the like. "European Molecular Biology Laboratory" gave its bioinformatics institute.
+
+**Fixed.** Fewer corrections give another record. "北塞浦路斯" and "北キプロス" (Northern Cyprus) gave Cyprus, "Servië" a Peruvian agency and "UN DPO" the UN Development Coordination Office. They give no match.
+
+**Fixed.** The World Bank's "Latin America & Caribbean" is a name of the UN region Latin America and the Caribbean. It gave the OECD's code for regional aid when only places were loaded. "Western Europe" is no longer a name of Northern, Southern and Western Europe, so `parse()` for regions does not link it there. The Japanese names of Åland and North Macedonia and the short Arabic name of Czechia are added. The Japanese one of Åland gave Poland.
+
+**Fixed.** `group()`, `groups()` and `within()` ignore "the", words for members and a space in an abbreviation. "the EU", "ASEAN members", "members of ASEAN", "OECD countries" and "G 7" gave an error, while "NATO members" worked. The names that `GroupNotFoundError` suggests are now found with and without these words.
+
+**Fixed.** `suggest()` puts the country whose ISO code is typed in capitals first. "CHE" offered Czechia, "GB" Guernsey and "ZAF" nothing. Other codes count where `resolve()` reads them.
+
+**Fixed.** `suggest()` warns when it runs out of time. It gave a short or empty list without a sign. It uses the scores of a reranker that answers late, because it has waited for them. It dropped them.
+
+**Fixed.** `rk.reset()` lets the module-level calls that other threads have in progress finish, and the last one closes the resolver. Some of them raised `ResolverClosedError`.
+
+**Changed.** The log has the traceback of a failed capability once for each class of error, and one line for each later failure.
+
+**Changed behaviour.** A company with a legal form of another language is no match, and the stored company is a candidate. "Merck KGaA" gave Merck & Co., Inc., which is another company, and "Siemens Ltd" gave Siemens AG. Forms of one language still stand for each other, so "Canon Ltd" gives Canon Inc., and so does any form for a name stored without one, as in "Danone Ltd". This applies to your own organizations too: a record "Danone SAS" matches "Danone SA" and no longer "Danone Ltd" or "Danone NV".
+
+**Fixed.** The letters of a legal form no longer allow more typing mistakes in the name before it. "AIC Inc" gave AGC Inc.
+
+**Fixed.** `country_code` was `None` for companies and national agencies. It has the country that a company is registered in, or the donor country of an agency. `country` in the context still does not leave out companies.
+
+**Fixed.** "3M", "AT&T", "BP", "HP", "Amazon", "PepsiCo", "Parker Hannifin" and other short names of companies are found. So are legal forms in full, such as "Siemens Aktiengesellschaft" and "SAP Societas Europaea", and a class of shares, as in "Alphabet Inc. (Class A)". `parse()` does not link "3M", "BP", "HP" and "Amazon", which mostly mean something else in a sentence. It links "3M Company", "BP P.L.C." and names in your own data.
+
+**Fixed.** The codes of US parties in the data of the Federal Election Commission are no names. "TEA" gave the Tea Party, and "ACE" and "NON" gave parties too. They still match with `from_system="fec:party"`.
+
+**Fixed.** Countries have 215 more names. They are names that the UN, Unicode CLDR, the World Bank and other publishers use, such as "Lao" and "Pitcairn Group of Islands", and names in Russian, Portuguese and Arabic. "Turkiye" is one of them, so it is no longer marked as a spelling correction. A name of up to three letters matches with a capital, as in "Lao", and not in small letters. `resolve()`, `bulk()` and `snap()` read "Is" at the end of a name as "Is.", as in "Cook Is" and "Marshall Is".
+
+**Fixed.** `suggest()` no longer offers Türkiye for "ES" or Bermuda for "at". The stored names "estroict de Sibyle", "Atlantic/Bermuda", "ISO 3166-1:AN" and 12 more labels, old spellings and names of other things are gone.
+
+**Changed.** The two records of the G7 are one, `groups/G7`. The ID `GroupOf7` gives it. `suggest("g7")` showed both.
 
 **Fixed.** The context keys `country` and `parent_ids` both apply when a call has both. With `country="KE"` and the parent Western Europe, "France" matched, because one of the two was enough.
 
@@ -35,6 +77,26 @@
 **Changed behaviour.** `snap()` gives the candidate that `resolve()` finds. It had rules of its own, and gave a candidate for words such as "united", "city" and "Bangkok". The list still decides between entities that `resolve()` cannot tell apart: "Virgin Islands" with one of the two in the list is that one, and "Embu" is the only record of yours in the list that has the word. A part of a name matches if a search finds it in no other loaded name, such as "Papua". A misspelling that `resolve()` does not correct, such as "Gbon" or "USSA", now gives `None`. Pass a `max_distance` above 0.5 for the closest candidate.
 
 **Fixed.** `parse()` finds an Arabic name written without its hamza, as `resolve()` does. "اسبانيا" and "المانيا" gave nothing. It also finds names in the joined letters of text from a PDF. The parts of a name with decomposed accents are no longer read as a name of their own: "Secrétariat des Nations Unies" gave the UN, and gives its secretariat.
+
+**Fixed.** `parse()` links Africa, Asia, Europe and the other continents when `entity_types` in the context names `geo.continent`. It never did. Without that it still leaves them out, and the guide now says so.
+
+**Added.** `BulkResult.unnest()` has the column `match_reason`, with the reason code of each row. An answer from `Corrections` reads `capability_match`, or `capability_rejected` for a text marked `IGNORE`. Its `match_tier` is `exact_code`, as for a code in the text.
+
+**Fixed.** `Corrections.to_csv()` keeps every column of the file that `from_csv()` read, such as the name of the reviewer. It wrote only the columns that `from_csv()` reads, so writing over the review file lost the others. A file of `Crosswalk.to_csv()` keeps its added columns too, with `chosen` in place of `entity_id`, and a note or context column added to it now counts.
+
+**Changed behaviour.** The text of `UnknownCodeSystemError` and `UnknownOutputError` names what was probably meant, so that a log line shows it: "ISO3" and "alpha3" suggest `iso3`, and "country_code" suggests `iso3` and `iso2`. The names were only in `.hint`, or missing.
+
+**Changed behaviour.** The errors of `augment()` give the values that were looked up beside the position of its row, as in `record 1 (name='Siemens Ltd'): No match for any link key`.
+
+**Fixed.** A result with the status `error` prints its reason, such as `timeout`, and `Resolver.profile` can be pickled. The warning of `bulk(to=, on_error="warn")` counts the rows that ran out of time apart from other errors. The guide to cleaning a column recommends that setting for `timeout=`. It recommended `"null"`, which gives no warning.
+
+**Removed.** `python -m resolvekit.evals check` has no `--baseline`. It required that every case passes, as `check` does without it, so it failed a report against itself. `compare baseline.json candidate.json` allows cases that failed before.
+
+**Fixed.** Threads that share a resolver slow `suggest()` down much less. For a mix of texts on the bundled data, it stays at about 300 calls a second on 1, 4 and 16 threads. It fell from 275 to 81 and 47. The guide to deploying a resolver says which texts still lose speed, and when to use worker processes.
+
+**Changed.** `resolve()` and `bulk()` take 10 to 20% less time for new texts, with the same answers.
+
+**Fixed.** `print()` of an evaluation report or comparison lists the expected IDs that the data lacks, for which `assert_passed()` and `assert_no_regressions()` refuse it. The error for reports with different contracts names the arguments and a case, such as `min_tier`, in place of "options".
 
 **Fixed.** `parse()` links "Island" as Iceland where common words around it are German, Danish, Norwegian or Swedish. It never did, unless the word was in capitals. Beside common English words it is still the ordinary word.
 

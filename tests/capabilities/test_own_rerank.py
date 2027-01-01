@@ -12,7 +12,11 @@ import numpy as np
 import pytest
 
 from resolvekit import Resolver
-from resolvekit._core.errors import AmbiguousResolutionError, ResolutionError
+from resolvekit._core.errors import (
+    AmbiguousResolutionError,
+    ResolutionError,
+    ResolvekitWarning,
+)
 from resolvekit._core.model import CandidateSummary, MatchTier, ReasonCode
 from resolvekit.capabilities import (
     Candidate,
@@ -300,6 +304,28 @@ def test_the_limit_cuts_guesses_and_no_exact_match(many):
         assert ids(result) == [c.entity_id for c in looks.asked[-1].candidates[:-11:-1]]
 
 
+def test_a_reranker_that_takes_out_lets_nothing_unseen_through(many):
+    allowed = {"co/S000", "co/S059"}
+
+    def only(question):
+        return [0 if c.entity_id in allowed else None for c in question.candidates]
+
+    with many.variant(capabilities=[Rerank(only, candidate_limit=5)]) as resolver:
+        assert set(suggested(resolver, "Cobalt F", top_k=10)) <= allowed
+    with many.variant(capabilities=[Rerank(only, candidate_limit=1000)]) as resolver:
+        assert set(suggested(resolver, "Cobalt F", top_k=10)) == allowed
+
+    # A choice that the filter did not see stands.
+    chain = [
+        Rerank(lambda q: Match(id=q.candidates[-1].entity_id), name="first"),
+        Rerank(lambda q: [None], name="last", candidate_limit=1),
+    ]
+    with many.variant(capabilities=chain) as resolver:
+        chosen = resolver.resolve("Cobalt Ferry").entity_id
+        assert chosen == chain[0].asked[0].candidates[-1].entity_id
+        assert chain[1].asked[0].candidates != chain[0].asked[0].candidates[-1:]
+
+
 def test_a_preference_applies_to_what_the_rerankers_left(many):
     assert many.resolve("Twin", prefer_types="bank").is_ambiguous
     with many.variant(capabilities=[Rerank(without("co/T008"))]) as resolver:
@@ -395,6 +421,18 @@ def test_an_invalid_answer_is_a_failure(base, answer, caplog):
         assert suggested(resolver, "con") == suggested(base, "con")
 
 
+def test_a_failure_that_repeats_logs_one_traceback(base, caplog):
+    def down(question):
+        raise ConnectionError("model server down")
+
+    with base.variant(capabilities=[Rerank(down, name="mine")]) as resolver:
+        for text in ("c", "co", "con"):
+            assert suggested(resolver, text) == suggested(base, text)
+    logged = [r for r in caplog.records if "'mine'" in r.getMessage()]
+    assert [bool(r.exc_info) for r in logged] == [True, False, False]
+    assert all("ConnectionError" in r.getMessage() for r in logged)
+
+
 @pytest.mark.parametrize(
     "form", [np.array, iter, tuple], ids=["numpy", "iter", "tuple"]
 )
@@ -453,14 +491,22 @@ def test_a_score_does_not_bring_a_worse_spelling_forward(base):
         assert suggested(resolver, "belguim")[0] == "country/BEL"
 
 
-def test_suggest_shows_the_first_order_when_time_runs_out(base):
+def test_suggest_uses_a_late_reply_and_asks_no_other_reranker(base):
+    plain = suggested(base, "con")
+
     def slow(question):
         time.sleep(1.1)
-        return Match(id=question.candidates[-1].entity_id)
+        return Match(id=plain[-1])
 
     with base.variant(capabilities=[Rerank(slow)]) as resolver:
-        expected = suggested(base, "con")
-        assert suggested(resolver, "con", timeout=1) == expected
+        # The caller has waited for the reply.
+        assert suggested(resolver, "con", timeout=1) == [plain[-1], *plain[:-1]]
+    rerankers = [Rerank(slow), Rerank(without(plain[0]))]
+    with (
+        base.variant(capabilities=rerankers) as resolver,
+        pytest.warns(ResolvekitWarning),
+    ):
+        assert suggested(resolver, "con", timeout=1) == plain
 
 
 class Home(Capability):

@@ -240,7 +240,7 @@ Return the closest matching candidate from a caller-supplied list, as written th
 
 `snap` is for constrained matching: you already know the valid options and want to map a messy input onto one of them. It differs from `resolve`, which searches the full installed catalog.
 
-A candidate that equals the query is the answer, without a look-up. Letter case, spaces, quotation marks around the text, full-width letters and the form of an apostrophe or dash do not count. This holds for labels that name nothing, such as "Other", and for `"Congo"` in `["Congo", "DR Congo"]`. Of several equal candidates, an identical one is returned, or else the first. `max_distance` does not apply. A filter in `domain` or `context` still does: a candidate gives `None` if it is the ID, a code or a name only of entities outside it. With `to=`, the answer is `None` when the candidate names no entity or several.
+A candidate that equals the query is the answer, without a look-up. Letter case, spaces, quotation marks around the text, full-width letters and the form of an apostrophe or dash do not count, and "3.0" equals "3". This holds for labels that name nothing, such as "Other", and for `"Congo"` in `["Congo", "DR Congo"]`. Of several equal candidates, an identical one is returned, or else the first. `max_distance` does not apply. A filter in `domain` or `context` still does: a candidate gives `None` if it is the ID, a code or a name only of entities outside it. With `to=`, the answer is `None` when the candidate names no entity or several.
 
 **Parameters**
 
@@ -335,7 +335,7 @@ Return one group, such as the EU or the UN's "Africa".
 
 | Name | Meaning |
 |---|---|
-| `name` | A name, abbreviation or entity ID, in any case. Spelling is not corrected. The entity ID of a region, such as the one that `resolve_id("Africa")` returns, opens the group of that region. |
+| `name` | A name, abbreviation or entity ID, in any case. "the" and words for members can stand around it, as in "the EU" and "members of ASEAN", and "G 7" is read as "G7". Spelling is not corrected. The entity ID of a region, such as the one that `resolve_id("Africa")` returns, opens the group of that region. |
 | `source` | A publisher (`"OECD"`), a published list (`"World Bank income groups"`) or a list ID. |
 | `as_of` | The date to read the members on, as a `date`, a `numpy.datetime64` or an ISO string. Default: today. A year, a month or a week raises `ValueError`, also as a `numpy.datetime64`. A group with fixed members ignores it with a `ResolvekitWarning`. |
 
@@ -613,7 +613,7 @@ Remove cached module data from disk.
 rk.reset() -> None
 ```
 
-Close and discard the process default. The next lookup outside an override constructs a fresh one via `Resolver.auto()`.
+Close and discard the process default. The next lookup outside an override constructs a fresh one via `Resolver.auto()`. Module-level calls that other threads have in progress still finish, and the last one closes the resolver. A resolver, view or Polars expression obtained before does not work afterwards. A group does.
 
 ---
 
@@ -708,7 +708,7 @@ Return a ranked typeahead suggestion list for `prefix`. Delegates to [`Resolver.
 | `to` | Output code system or name variant for the `display` field (`"iso3"`, `"name:fr"`), or an attribute. An unknown name raises [`UnknownOutputError`](#unknownoutputerror). `None` renders `display` from `canonical_name`. |
 | `fuzzy` | `"auto"` (default), `"always"`, or `"never"`. |
 | `context` | Hints for your own [rerankers](../how-to/rerank-candidates.md), as `{"hints": {...}}`. |
-| `timeout` | Per-call time budget in seconds. Exceeding it returns partial results. The first text in Arabic letters reads the Arabic words of the data, which can overrun the budget: about two seconds with 100,000 Arabic names. `0` returns `[]`. `None` = the resolver's `default_timeout`, if set. |
+| `timeout` | Per-call time budget in seconds. Exceeding it returns partial results, which can be an empty list, with a `ResolvekitWarning`. A [reranker](../how-to/rerank-candidates.md#when-a-reranker-fails) that is running is not interrupted. The first text in Arabic letters reads the Arabic words of the data, which can overrun the budget: about two seconds with 100,000 Arabic names. `0` returns `[]`. `None` = the resolver's `default_timeout`, if set. |
 
 **Returns** — `list[SuggestionResult]`, sorted best-first, length at most `top_k`. Never raises a verdict; an empty list means no suggestions.
 
@@ -941,7 +941,7 @@ Frozen Pydantic model. Domain-neutral entity representation.
 | `relations` | `list[RelationRecord]` | Relations to other entities (containment, membership). |
 | `attributes` | `dict[str, str | int | float | bool]` | Your own attribute columns, and `centroid_lat` and `centroid_lon` of the bundled countries. |
 | `prominence` | `float | None` | Weight from 0 to 1 that ranks entities with the same name. `None` in your own data. |
-| `country_code` | `str | None` | ISO alpha-2 code of the country that a place or organization is in, or a subdivision code that starts with it. `None` in your own data. |
+| `country_code` | `str | None` | ISO alpha-2 code of the country that a place is in, or a subdivision code that starts with it. For a company it is the country it is registered in, for a national agency the donor country, and for a party the United States or Puerto Rico. `None` for international bodies, foundations, lotteries, data sources and your own data. |
 | `valid_from`, `valid_until` | `date | None` | The first day on which the entity is valid, and the first day on which it no longer is. Records of your own get them from [`valid_from=` and `valid_until=`](../how-to/bring-your-own-data.md#records-with-dates). |
 
 **Convenience properties**
@@ -1098,7 +1098,7 @@ from resolvekit import ResolutionContext
 | `as_of` | `date | None` | Resolve against entities valid at this date. Give a `date`, a `datetime`, a `numpy.datetime64` or an ISO string. A time of day is left out. A number, a year, a month or a week raises `ValueError`. For your own records, see [Records with dates](../how-to/bring-your-own-data.md#records-with-dates). |
 | `entity_types` | `frozenset[str] | None` | Restrict to specific entity types (e.g. `{"geo.country"}`), with their subtypes. `"geo"` and `"org"` stand for every type that `domain=` finds with that name. Must be a collection. A bare string, a blank type and a renamed type raise `ValueError`. An empty collection is no filter. A type that no loaded module has raises a `ResolvekitWarning`. |
 | `parent_ids` | `list[str] | None` | Restrict to entities contained within these parent IDs, which leaves out the parents themselves, by the same rule as [`within()`](resolver.md): a territory is within its sovereign's country, but not within that country's regions, unions or statistical groups. Validity dates of containment links are ignored. The ID or the name of a group, such as `"EuropeanUnion"` or `"NATO"`, stands for its members on `as_of`, or today. The name of a region follows the rule of [`within()`](resolver.md#what-the-name-of-a-region-means), and its ID means the entity with that ID. An `as_of` before the published list starts raises `GroupCoverageError`, except in `suggest()`, which does not filter by context. A country ID such as `"country/KEN"` also excludes the national aid agencies of other donors. Multilateral agencies and other organizations are still matched. A group whose source does not allow every use gives a [`GroupTermsWarning`](#grouptermswarning), except in `suggest()`. |
-| `country` | `str | None` | ISO 3166-1 country code hint — alpha-2 (`"US"`) or alpha-3 (`"USA"`). Restricts places to the country itself and what is inside it, and chooses between national agencies with the same name. With `parent_ids` as well, a place has to pass both. A code that no loaded country has matches no place. `"UK"`, `"EL"` and `"UAE"` stand for `"GB"`, `"GR"` and `"AE"`, and withdrawn codes such as `"YU"` for the country that had them. |
+| `country` | `str | None` | ISO 3166-1 country code hint — alpha-2 (`"US"`) or alpha-3 (`"USA"`). Restricts places to the country itself and what is inside it, and chooses between national agencies with the same name. It does not leave out companies: compare `entity.country_code` for that. With `parent_ids` as well, a place has to pass both. A code that no loaded country has matches no place. `"UK"`, `"EL"` and `"UAE"` stand for `"GB"`, `"GR"` and `"AE"`, and withdrawn codes such as `"YU"` for the country that had them. |
 | `attributes` | `dict` | Restrict to records whose stored attributes equal these values. A list accepts any of its values. A Series or an array has one value for each row, so only `bulk()` takes it, and one lookup raises `ValueError`. A record without the attribute does not pass. |
 | `hints` | `dict` | Values for your own [capabilities](#capability), each a text, a number or a boolean. They restrict nothing by themselves. A key that no capability declares in `hint_keys` raises [`UnknownContextKeyError`](#unknowncontextkeyerror). |
 
@@ -1140,7 +1140,7 @@ Frozen dataclass. Returned by `bulk()` when `to=None`.
 |---|---|---|
 | `.summary()` | `ResolutionSummary` | Counts of the rows. `total` is the sum of `resolved`, `ambiguous`, `no_match`, `error`, `blank` (rows without text) and `ignored` (texts that [`Corrections`](#corrections), or a [`Capability`](#capability) with `overrides_stored`, settled as naming no entity). `corrected` counts the resolved rows whose spelling was corrected, and is part of `resolved`. |
 | `.failures` | `BulkResult` | Sub-result with the rows that were not resolved. Rows that `summary()` counts as `blank` or `ignored` are left out. A pandas column keeps its index. |
-| `.unnest()` | `pd.DataFrame | pl.DataFrame | list[dict]` | Flatten `source` into columns: `status`, `entity_id`, `score`, `pack_id`, `query_text`, `match_tier`, `is_spelling_correction`. The last two are `None` and `False` for a row that was not resolved. A row that `summary()` counts as `blank` has the status `no_match` and no `query_text`. A pandas result keeps the index of `values`. |
+| `.unnest()` | `pd.DataFrame | pl.DataFrame | list[dict]` | Flatten `source` into columns: `status`, `entity_id`, `score`, `pack_id`, `query_text`, `match_tier`, `is_spelling_correction`, `match_reason`. The tier is `None` for a row that was not resolved. `match_reason` is the [reason code](#resolutionresult) of every row, such as `capability_match` for an answer from [`Corrections`](#corrections). A row can have several, separated by `"; "`. A row that `summary()` counts as `blank` has the status `no_match` and no `query_text`. A pandas result keeps the index of `values`. |
 | `.to(target, *, on_no_value="warn", fill_value=None)` | native shape | The column that `bulk(to=target)` gives, without resolving again. `target` is a name or a fallback list. The policies given to `bulk()` hold, so a row that `on_ambiguous="best"` settled gives its value. The warning counts only matches without a value. Raises [`ResolverClosedError`](#resolverclosederror) when the resolver is closed or gone, as after unpickling. |
 | `.to_list()` | `list` | Convert `values` to a plain Python list. |
 | `.to_pandas()` | `pd.Series` | Convert to pandas. Raises `ImportError` if pandas isn't installed. |
@@ -1318,7 +1318,7 @@ Returned by [`Resolver.augment(..., return_report=True)`](resolver.md#resolverau
 | `minted` | `int` | Rows that matched no entity and were created as new entities (`on_miss="mint"`). |
 | `skipped` | `int` | Rows that matched no entity and were dropped (`on_miss="skip"`). |
 | `ambiguous` | `int` | Rows where the link key matched more than one entity. |
-| `errors` | `list[str]` | One message for each skipped and ambiguous row, such as `"record 2: No match for any link key"`. Rows are counted from 0. |
+| `errors` | `list[str]` | One message for each skipped and ambiguous row, such as `"record 2 (name='Atlantis'): No match for any link key"`. Rows are counted from 0. |
 
 !!! warning "Heads up"
     `augment` requires a single-domain base. `link_on` accepts **code systems** (`iso3`, `dcid`,
@@ -1406,7 +1406,7 @@ A [`Capability`](#capability) that holds the answers a person has checked. Its a
 |---|---|
 | `Corrections(answers, *, strict=True)` | Takes a dictionary from each text to an entity ID, or to [`Reject(reason)`](#reject) for a text that names no entity. |
 | `Corrections.from_csv(path, *, strict=True)` | Reads a file that [`BulkResult.to_review()`](#bulkresult) wrote and a person filled in. Raises `ValueError` for a file that it cannot follow, and names the row or the column. Warns with the number of rows that have a note or text in an added column but no choice. Files that `Crosswalk.to_csv()` wrote in earlier versions can be read too. |
-| `.to_csv(path)` | Writes the answers to a file that `from_csv` reads. |
+| `.to_csv(path)` | Writes the answers to a file that `from_csv` reads. Answers from `from_csv` keep every column of their file, such as one for the reviewer. Rows without a choice are not written. A recipe or bundle does not keep the columns that `from_csv` ignores. |
 | `.rows` | The answers, as dictionaries with the columns of the file. |
 | `len(corrections)` | The number of answers. |
 
@@ -1450,7 +1450,7 @@ One text that a [`Capability`](#capability) is asked about. Import it from `reso
 | `candidates` | `tuple[CandidateSummary, ...]` | For `rerank()`: what was found, in the order of `ResolutionResult.candidates`. Empty for the other methods. |
 | `answer` | `CandidateSummary \| None` | For `rerank()`: the candidate that is the answer so far. |
 | `is_prefix` | `bool` | Whether the question comes from `suggest()`, where the text may be half typed. |
-| `exact_matches` | `tuple[CandidateSummary, ...]` | The candidates that have the text as a full name, ignoring case, accents and punctuation. |
+| `exact_matches` | `tuple[CandidateSummary, ...]` | The candidates that have the text as a full name or a code, ignoring case, accents and punctuation. |
 
 ---
 
@@ -1948,7 +1948,7 @@ from resolvekit import UnknownOutputError  # or: from resolvekit.errors import U
 | `.token` | `str` | The unrecognised token. |
 | `.available` | `list[str]` | All the names that `to=` accepts, or an empty list when the name is known but does not fit. |
 
-Carries `.hint` with the nearest names, which ignores letter case: `"ISO3"` suggests `iso3`. The hint lists every name when none is near. For a locale such as `"name:fr-FR"` it gives the token to use, `name:fr`, and for a language it lists those of the loaded names.
+The message gives the names that the unknown one could stand for: `"ISO3"` and `"alpha3"` suggest `iso3`. Without one, it lists all names. For a locale such as `"name:fr-FR"`, `.hint` gives the token to use, `name:fr`, and for a language it lists those of the loaded names.
 
 ### `UnknownCodeSystemError(ValueError, ResolverError)` { #unknowncodesystemerror }
 
@@ -1963,7 +1963,7 @@ from resolvekit import UnknownCodeSystemError  # or: from resolvekit.errors impo
 | `.system` | `str` | The requested code system name. |
 | `.available` | `list[str]` | Code system, attribute and pivot names available in the relevant scope. |
 
-Carries `.hint` with the nearest names, which ignores letter case: `"ISO3"` suggests `iso3`. If a bundled module that is not loaded has the system, the hint names the module, such as `org.channels` for `from_system="oecd:channel"`.
+The message gives the names that the unknown one could stand for, or lists all code systems. If a bundled module that is not loaded has the system, `.hint` names the module, such as `org.channels` for `from_system="oecd:channel"`.
 
 ### `OutputMissingError(ResolverError)` { #outputmissingerror }
 

@@ -93,13 +93,16 @@ class WordLists(NamedTuple):
     ``terms`` are close to a country name. ``unaccented`` equal a stored name
     without its accents. ``name_words`` are names of bundled organizations and
     groups of countries, each with the entities holding it, that link only in
-    their stored capitals. ``place_words`` are names of bundled places, each with the
+    their stored capitals. ``other_uses`` are names of bundled organizations that mostly
+    mean something else in a sentence, such as "3M", with the same, and never link.
+    ``place_words`` are names of bundled places, each with the
     entities holding it, that are ordinary words unless their last word has a capital.
     """
 
     terms: frozenset[str]
     unaccented: frozenset[str]
     name_words: dict[str, frozenset[str]]
+    other_uses: dict[str, frozenset[str]]
     place_words: dict[str, frozenset[str]]
     digest: str
 
@@ -109,17 +112,16 @@ def load_word_lists() -> WordLists:
     """Read the shipped word lists once."""
     payload = _read_exclusions()
     lists = json.loads(payload)
+
+    def owners(words: dict[str, list[str]]) -> dict[str, frozenset[str]]:
+        return {word: frozenset(entity_ids) for word, entity_ids in words.items()}
+
     return WordLists(
         terms=frozenset(lists["terms"]),
         unaccented=frozenset(lists["unaccented"]),
-        name_words={
-            word: frozenset(entity_ids)
-            for word, entity_ids in lists["name_words"]["words"].items()
-        },
-        place_words={
-            word: frozenset(entity_ids)
-            for word, entity_ids in lists["place_words"].items()
-        },
+        name_words=owners(lists["name_words"]["words"]),
+        other_uses=owners(lists["other_uses"]),
+        place_words=owners(lists["place_words"]),
         digest=hashlib.sha256(payload).hexdigest(),
     )
 

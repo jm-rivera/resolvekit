@@ -1,0 +1,534 @@
+# The country that each company in the packs is registered in, by ISO 3166-1 alpha-2
+# code. That can be another country than that of its head office: Carnival Corporation
+# is registered in Panama.
+#
+# Source: the property incorporatedInPlace of Data Commons, https://datacommons.org/.
+# Where a comment says that Data Commons has another country or none, a language model
+# gave the country from its own knowledge, and no person has checked it.
+countries:
+  AE:
+  - figi/BBG001SHJKW9  # First Abu Dhabi Bank PJSC
+  AU:
+  - figi/BBG001S5YBT2  # BHP GROUP LIMITED
+  - figi/BBG001S6VFV1  # COMMONWEALTH BANK OF AUSTRALIA
+  - figi/BBG001S63RB8  # WESTPAC BANKING CORPORATION
+  - figi/BBG001SK7S58  # WORLEY LIMITED
+  BM:
+  - figi/BBG001S5SGJ9  # Jardine Matheson Holdings Limited; SG in Data Commons
+  BR:
+  - figi/BBG001SQJP21  # Jbs S/A
+  CA:
+  - figi/BBG001T2PJV8  # Cenovus Energy Inc
+  - figi/BBG001S5ZW24  # ONEX CORPORATION
+  - figi/BBG001S601L7  # Power Corporation of Canada
+  - figi/BBG001S6JJQ3  # Stantec Inc.
+  - figi/BBG001S7XWH6  # Sun Life Financial Inc
+  CH:
+  - figi/BBG001SCX147  # ABB Ltd
+  - figi/BBG001S68TR2  # Credit Suisse Group AG; not in Data Commons
+  - figi/BBG001SDFZX8  # Lonza Group AG
+  - figi/BBG001SD31N7  # Novartis AG
+  - figi/BBG001SD12S2  # Roche Holding AG
+  - figi/BBG001STLRP3  # TE Connectivity Ltd.; US in Data Commons
+  - figi/BBG001SCHTR9  # Zurich Insurance Group AG
+  CN:
+  - figi/BBG001S78DS4  # Agricultural Bank Of China Limited
+  - figi/BBG001SNB5Q4  # Air China Limited
+  - figi/BBG001SHNVX9  # Aluminum Corporation Of China Limited
+  - figi/BBG001SH9R19  # Anhui Conch Cement Company Limited
+  - figi/BBG001V06D61  # Bbmg Corporation; HK in Data Commons
+  - figi/BBG001SJW7T3  # Boe Technology Group Co., Ltd.
+  - figi/BBG001SH3BV7  # Byd Company Limited
+  - figi/BBG001SB8BF3  # China Eastern Airlines Corporation Limited; not in Data Commons
+  - figi/BBG00BL5KNS7  # China Energy Engineering Corporation Limited; not in Data Commons
+  - figi/BBG001S9FQV9  # China Merchants Bank Co., Ltd.
+  - figi/BBG001SJ6W44  # China Pacific Insurance (Group) Co., Ltd.
+  - figi/BBG001T0LLT4  # China Railway Group Limited
+  - figi/BBG001S5W4D7  # CHINA SOUTHERN AIRLINES COMPANY LIMITED; not in Data Commons
+  - figi/BBG001SL5QW2  # China United Network Communications Limited; not in Data Commons
+  - figi/BBG001SJW9Q2  # China Vanke Co., Ltd.
+  - figi/BBG001SF22Q8  # Chn Energy Investment Group Co., Ltd; not in Data Commons
+  - figi/BBG001T9HP20  # Chongqing Zhifei Biological Products Co., Ltd.
+  - figi/BBG012JM3KT6  # Dongguan Rural Commercial Bank Co., Ltd.; not in Data Commons
+  - figi/BBG001SHP5G3  # Gemdale Corporation
+  - figi/BBG001SJWSX2  # Gree Electric Appliances, Inc. Of Zhuhai
+  - figi/BBG001S7M9D3  # Greenland Holdings Corporation Limited
+  - figi/BBG001S7MSR6  # Haier Smart Home Co., Ltd.
+  - figi/BBG001T6NTC0  # Hangzhou Hikvision Digital Technology Co., Ltd.; not in Data Commons
+  - figi/BBG001SJWCY6  # Hisense Home Appliances Group Co., Ltd.
+  - figi/BBG001SDF010  # Huaneng Power International,Inc.
+  - figi/BBG001S78S10  # Industrial And Commercial Bank Of China Limited
+  - figi/BBG001S8SRZ1  # Inner Mongolia Yili Industrial Group Co., Ltd.
+  - figi/BBG001TCRPK2  # Isoftstone Information Technology (Group) Co., Ltd.; not in Data Commons
+  - figi/BBG001Y11ZB6  # Longi Green Energy Technology Co., Ltd.
+  - figi/BBG001SNWS63  # Metallurgical Corporation Of China Ltd.
+  - figi/BBG001SN4SP3  # Midea Group Co., Ltd.
+  - figi/BBG001TC2HD5  # Muyuan Foods Co., Ltd.
+  - figi/BBG001SJWP68  # New Hope Liuhe Co., Ltd.
+  - figi/BBG001S7MT76  # Ningbo Joyson Electronic Corp.
+  - figi/BBG001SJWM47  # Ping An Bank Co., Ltd.
+  - figi/BBG001SSTHG9  # Ping An Insurance (Group) Company of China, Ltd.
+  - figi/BBG001SRBPM5  # Poly Developments And Holdings Group Co., Ltd.
+  - figi/BBG001SMPRT0  # Shanghai Electric Group Company Limited
+  - figi/BBG001S6H576  # Shanghai Pudong Development Bank Co., Ltd.
+  - figi/BBG001SCZDD9  # Suning.Com Co.,Ltd.
+  - figi/BBG001SL0ST7  # Tcl Technology Group Corporation
+  - figi/BBG001SRC1W6  # Weichai Power Co., Ltd.
+  - figi/BBG001T8HS99  # Wens Foodstuff Group Co., Ltd.
+  - figi/BBG001S9F7D1  # Yankuang Energy Group Company Limited
+  - figi/BBG001TFZ478  # Yonghui Superstores Co., Ltd.
+  - figi/BBG001SJWT15  # ZTE Corporation
+  CW:
+  - figi/BBG001S5W4C8  # Schlumberger N.V.; not in Data Commons
+  DE:
+  - figi/BBG001S8J8Q3  # adidas AG
+  - figi/BBG001S5XGR4  # Allianz SE
+  - figi/BBG001S5SYB8  # BASF SE
+  - figi/BBG001S67NP8  # Bayer AG
+  - figi/BBG001S67WQ7  # COMMERZBANK AG
+  - figi/BBG001S99KC0  # DEUTSCHE BANK AG
+  - figi/BBG001SDCST2  # Deutsche Post AG
+  - figi/BBG001S5T4S5  # Deutsche Telekom AG
+  - figi/BBG001S69RM0  # E.ON SE
+  - figi/BBG001S9NDP6  # Fresenius Medical Care AG & Co. KGaA
+  - figi/BBG001S68KS0  # HeidelbergCement AG
+  - figi/BBG001S68L17  # Henkel AG & Co. KGaA
+  - figi/BBG001S72847  # Infineon Technologies AG
+  - figi/BBG001S843M4  # R o b e r t B o s c h S t i f t u n g Gesellschaft mit beschränkter Haftung; not in Data Commons
+  - figi/BBG001S699S4  # Rheinmetall AG
+  - figi/BBG001S6RK27  # SAP SE
+  - figi/BBG001S69GV4  # Siemens AG
+  - figi/BBG001S68D88  # thyssenkrupp AG
+  - figi/BBG00ZVC67X3  # Vitesco Technologies Group AG; not in Data Commons
+  - figi/BBG001S6MP58  # VOLKSWAGEN AG
+  DK:
+  - figi/BBG001S5NDG4  # A.P. Møller og Hustru Chastine Mc-Kinney Møllers Fond Til Almene Formaal; not in Data Commons
+  ES:
+  - figi/BBG001S6GQ80  # BANCO SANTANDER SA
+  FI:
+  - figi/BBG001SL8JB8  # KONE Oyj
+  - figi/BBG001SLD3K7  # Neste Oyj
+  - figi/BBG001S67PX4  # Nokia Oyj
+  - figi/BBG00LTS7N75  # Nordea Bank Abp; SE in Data Commons
+  FR:
+  - figi/BBG001SBRR21  # AIR FRANCE - KLM
+  - figi/BBG001S68RJ5  # ALSTOM
+  - figi/BBG001S7KG67  # ATOS SE
+  - figi/BBG001S68XM8  # AXA
+  - figi/BBG001S67SB2  # BNP PARIBAS
+  - figi/BBG001S5YH82  # BOUYGUES
+  - figi/BBG001SK0SG3  # BUREAU VERITAS
+  - figi/BBG001S67W78  # CAPGEMINI
+  - figi/BBG001S67WC2  # CARREFOUR
+  - figi/BBG001S9HD19  # COMPAGNIE DE SAINT-GOBAIN
+  - figi/BBG001S67TP5  # DANONE
+  - figi/BBG001S68CZ0  # EIFFAGE
+  - figi/BBG001S6GDL4  # ENGIE
+  - figi/BBG001S63ND5  # ESSILORLUXOTTICA
+  - figi/BBG001S68852  # FAURECIA
+  - figi/BBG001S77RY7  # L'AIR LIQUIDE SOCIETE ANONYME POUR L'ETUDE ET L'EXPLOITATION DES PROCEDES GEORGES CLAUDE
+  - figi/BBG001S694D1  # L'OREAL
+  - figi/BBG001S641T5  # LVMH MOET HENNESSY LOUIS VUITTON
+  - figi/BBG001S8C6V8  # ORANGE
+  - figi/BBG001S698L3  # PUBLICIS GROUPE S.A.
+  - figi/BBG001SCSQN7  # SANOFI
+  - figi/BBG001S67MN2  # SCHNEIDER ELECTRIC SE
+  - figi/BBG001S689C2  # SODEXO
+  - figi/BBG006S9TZ98  # SPIE SA
+  - figi/BBG001S69BL6  # TELEPERFORMANCE SE
+  - figi/BBG001S67Y74  # TOTALENERGIES SE
+  - figi/BBG001S69SH4  # VALEO
+  - figi/BBG001SFJRV9  # VEOLIA ENVIRONNEMENT
+  - figi/BBG001S6HY00  # VINCI
+  GB:
+  - figi/BBG00SSQFPR9  # AON GLOBAL LIMITED; US in Data Commons
+  - figi/BBG001S60Z87  # ASSOCIATED BRITISH FOODS PLC
+  - figi/BBG001S615R1  # BAE SYSTEMS PLC
+  - figi/BBG001S61CN0  # BP P.L.C.
+  - figi/BBG00L7XVP49  # CUSHMAN & WAKEFIELD PLC; US in Data Commons
+  - figi/BBG001S6TB61  # Diageo PLC
+  - figi/BBG0027J63X7  # EVRAZ PLC
+  - figi/BBG001SGNPK8  # GSK PLC
+  - figi/BBG001SDJ4R0  # INTERCONTINENTAL HOTELS GROUP PLC
+  - figi/BBG001S6DP85  # KINGFISHER PLC
+  - figi/BBG001SP2LL9  # LIBERTY GLOBAL PLC; US in Data Commons
+  - figi/BBG001S8N824  # National Grid PLC
+  - figi/BBG001S95ZD0  # RECKITT BENCKISER GROUP PLC
+  - figi/BBG001S634G4  # ROLLS-ROYCE HOLDINGS PLC
+  - figi/BBG001S63CT2  # SERCO GROUP PLC
+  - figi/BBG001S63D38  # STANDARD CHARTERED PLC
+  - figi/BBG001S63LX7  # UNILEVER PLC
+  IE:
+  - figi/BBG001SCXK90  # ACCENTURE PUBLIC LIMITED COMPANY; US in Data Commons
+  - figi/BBG001S61NK9  # CRH PUBLIC LIMITED COMPANY; GB in Data Commons
+  - figi/BBG001S5WZ84  # Johnson Controls International PLC; not in Data Commons
+  - figi/BBG00GVR8YR8  # LINDE PUBLIC LIMITED COMPANY; US in Data Commons
+  - figi/BBG001SJ2WX6  # SMURFIT KAPPA GROUP PUBLIC LIMITED COMPANY
+  - figi/BBG001SHY2Q9  # WILLIS TOWERS WATSON PUBLIC LIMITED COMPANY; US in Data Commons
+  IL:
+  - figi/BBG001SDZCG6  # TEVA PHARMACEUTICAL INDUSTRIES LIMITED
+  IN:
+  - figi/BBG001S82SG8  # APOLLO HOSPITALS ENTERPRISE LIMITED
+  - figi/BBG001S6HYW5  # AXIS BANK LIMITED
+  - figi/BBG00BS2CNC3  # BANDHAN BANK LIMITED
+  - figi/BBG001S9R6F8  # BANK OF BARODA
+  - figi/BBG001S8QR74  # CANARA BANK
+  - figi/BBG001S83DZ9  # GRASIM INDUSTRIES LIMITED
+  - figi/BBG001SDQ0S9  # HCL TECHNOLOGIES LIMITED
+  - figi/BBG001S8J4N5  # HDFC BANK LIMITED
+  - figi/BBG001S5VCX8  # ICICI BANK LIMITED
+  - figi/BBG001SKFSQ6  # INDIAN BANK
+  - figi/BBG001S83WJ5  # KOTAK MAHINDRA BANK LIMITED; not in Data Commons
+  - figi/BBG001S83XT2  # LARSEN AND TOUBRO LIMITED
+  - figi/BBG001S84HH9  # RELIANCE INDUSTRIES LIMITED
+  - figi/BBG001S843K6  # SAMVARDHANA MOTHERSON INTERNATIONAL LIMITED
+  - figi/BBG001S8ZYV2  # STATE BANK OF INDIA
+  - figi/BBG001S73WG0  # SUN PHARMACEUTICAL INDUSTRIES LIMITED
+  - figi/BBG001S84X02  # TATA MOTORS LIMITED
+  - figi/BBG001SGT6M2  # TECH MAHINDRA LIMITED
+  - figi/BBG001S854M1  # WIPRO LIMITED
+  IT:
+  - figi/BBG001S68DX0  # ASSICURAZIONI GENERALI SPA
+  - figi/BBG001S7QGH9  # Eni SpA
+  JE:
+  - figi/BBG001SDK0P8  # GLENCORE PLC; GB in Data Commons
+  JP:
+  - figi/BBG001S6G2Y4  # AEON CO., LTD.
+  - figi/BBG001S5Z9C4  # AGC INC.
+  - figi/BBG001S6FV53  # AISIN CORPORATION
+  - figi/BBG001S6BFZ9  # ALPS ALPINE CO., LTD.
+  - figi/BBG001S6B6P0  # ASAHI KASEI CORPORATION
+  - figi/BBG001S6BBP9  # BRIDGESTONE CORPORATION
+  - figi/BBG001S6FLL7  # BROTHER INDUSTRIES, LTD.
+  - figi/BBG001S5YD27  # CANON INC.
+  - figi/BBG001S622H8  # DAI NIPPON PRINTING CO., LTD.
+  - figi/BBG001S6FK57  # DAIKIN INDUSTRIES, LTD.
+  - figi/BBG001S6B590  # DAIWA HOUSE INDUSTRY CO., LTD.
+  - figi/BBG001S6BG50  # DENSO CORPORATION
+  - figi/BBG001SDV6G3  # DENTSU GROUP INC.
+  - figi/BBG001S7F0R5  # EAST JAPAN RAILWAY COMPANY
+  - figi/BBG001S3FBF3  # ENEOS HOLDINGS, INC.
+  - figi/BBG001S82FV9  # FAST RETAILING CO., LTD.
+  - figi/BBG001S5RSN9  # FUJIKURA LTD.
+  - figi/BBG001S6BFF1  # FUJITSU LIMITED
+  - figi/BBG001S5R121  # FURUKAWA ELECTRIC CO.,LTD.
+  - figi/BBG001S6D9N4  # HITACHI, LTD.
+  - figi/BBG001S628X7  # HONDA MOTOR CO., LTD.
+  - figi/BBG001S6BJJ9  # HOYA CORPORATION
+  - figi/BBG001S6FSY8  # ISUZU MOTORS LIMITED
+  - figi/BBG001S5NB14  # ITOCHU CORPORATION
+  - figi/BBG001S87PK4  # JAPAN TOBACCO INC.
+  - figi/BBG001SBJHY7  # JFE HOLDINGS, INC.
+  - figi/BBG001S6FM35  # JTEKT CORPORATION
+  - figi/BBG001S60LK4  # KAWASAKI HEAVY INDUSTRIES, LTD.
+  - figi/BBG001S7FG90  # KDDI CORPORATION
+  - figi/BBG001S6BCF8  # KOBE STEEL, LTD.
+  - figi/BBG001S6BDL9  # KOMATSU LTD.
+  - figi/BBG001S6FC37  # KONICA MINOLTA, INC.
+  - figi/BBG001S6BDS2  # KUBOTA CORPORATION
+  - figi/BBG001S6BGF9  # KYOCERA CORPORATION
+  - figi/BBG001S69ZC3  # LIXIL CORPORATION
+  - figi/BBG001S5NMX5  # MARUBENI CORPORATION
+  - figi/BBG001S6FV62  # MAZDA MOTOR CORPORATION
+  - figi/BBG001S6FM80  # MINEBEA MITSUMI INC.
+  - figi/BBG001S81QM6  # MITSUBISHI ELECTRIC CORPORATION
+  - figi/BBG001S77PM4  # MITSUI & CO., LTD.
+  - figi/BBG001S6FRV3  # MURATA MANUFACTURING CO.,LTD.
+  - figi/BBG001S5WQW7  # NEC CORPORATION
+  - figi/BBG001S6LFT5  # NIDEC CORPORATION
+  - figi/BBG001S6BC95  # NIPPON STEEL CORPORATION
+  - figi/BBG001S6C2L2  # NIPPON TELEGRAPH AND TELEPHONE CORPORATION
+  - figi/BBG001S6BGR6  # NISSAN MOTOR CO., LTD.
+  - figi/BBG001S6FTJ3  # NOK CORPORATION
+  - figi/BBG001SG9CL2  # Pilot Corporation; not in Data Commons
+  - figi/BBG001SK9WZ4  # RECRUIT HOLDINGS CO.,LTD.
+  - figi/BBG001S6DMR1  # RICOH COMPANY,LTD.
+  - figi/BBG001S6GB56  # SECOM CO., LTD.
+  - figi/BBG001SLFYY2  # SEIKO EPSON CORPORATION
+  - figi/BBG001S6BFP0  # SHARP CORPORATION
+  - figi/BBG00MJLWHJ1  # SOFTBANK CORP.
+  - figi/BBG001S82FT2  # SOFTBANK GROUP CORP.
+  - figi/BBG001SJPDG2  # SOHGO SECURITY SERVICES CO.,LTD.
+  - figi/BBG001S629P4  # SONY GROUP CORPORATION
+  - figi/BBG001S6BHX7  # SUBARU CORPORATION
+  - figi/BBG001S5RBB9  # SUMITOMO CORPORATION
+  - figi/BBG001S6FG47  # SUMITOMO ELECTRIC INDUSTRIES, LTD.
+  - figi/BBG001S69M50  # SUZUKI MOTOR CORPORATION
+  - figi/BBG001S62G78  # TAKEDA PHARMACEUTICAL COMPANY LIMITED
+  - figi/BBG001S6BFQ9  # TDK CORPORATION
+  - figi/BBG001S6BJN4  # TOPPAN INC.
+  - figi/BBG001S63H57  # TORAY INDUSTRIES,INC.
+  - figi/BBG001S6DNY1  # TOSHIBA CORPORATION
+  - figi/BBG001S6FVJ8  # TOYODA GOSEI CO., LTD.
+  - figi/BBG001S6C9X4  # TOYOTA BOSHOKU CORPORATION
+  - figi/BBG001S6FHL6  # TOYOTA INDUSTRIES CORPORATION
+  - figi/BBG001S6BGT4  # TOYOTA MOTOR CORPORATION
+  - figi/BBG001S6FY84  # TOYOTA TSUSHO CORPORATION
+  - figi/BBG001S6JGL4  # TRANSCOSMOS INC.
+  - figi/BBG001S95ZJ4  # WEST JAPAN RAILWAY COMPANY
+  - figi/BBG001S6FVF2  # YAMAHA MOTOR CO., LTD.
+  KR:
+  - figi/BBG001S6JKB6  # Hyundai Motor Company
+  - figi/BBG001SKG0B2  # LG Electronics Inc.
+  - figi/BBG001SBGDZ8  # Lotte Shopping Co., Ltd.; not in Data Commons
+  - figi/BBG001S6K037  # Samsung Electronics Co., Ltd.
+  KY:
+  - figi/BBG001SBC2J4  # Fresh Del Monte Produce Inc.; US in Data Commons
+  LR:
+  - figi/BBG001S5RMJ7  # Royal Caribbean Cruises Ltd.; US in Data Commons
+  MX:
+  - figi/BBG001SDG7X9  # Alfa, S.A.B. de C.V.
+  - figi/BBG001SF7FT1  # Banco Inbursa, S.A., Institución de Banca Múltiple, Grupo Financiero Inbursa, F/125; not in Data Commons
+  - figi/BBG001S6RP99  # Fomento Económico Mexicano, S.A.B. de C.V.
+  NL:
+  - figi/BBG001S5WMP4  # Koninklijke KPN N.V.
+  - figi/BBG001S6PFZ4  # Randstad N.V.
+  - figi/BBG0078ZLDH8  # Stellantis N.V.; not in Data Commons
+  PA:
+  - figi/BBG001S5PL01  # Carnival Corporation; US in Data Commons
+  SE:
+  - figi/BBG001S69HN1  # AB SKF
+  - figi/BBG001S66J50  # ASSA ABLOY AB
+  - figi/BBG001S5TDF9  # Atlas Copco AB
+  - figi/BBG001S77WN8  # SANDVIK AB
+  - figi/BBG001S6R959  # Securitas AB
+  US:
+  - figi/BBG001S5T7X2  # 3M Company
+  - figi/BBG001S5N9M6  # Abbott Laboratories
+  - figi/BBG0025Y4RZ3  # Abbvie Inc.
+  - figi/BBG001S5N9B8  # ABM Industries Incorporated
+  - figi/BBG001SNNWL7  # Acadia Healthcare Company, Inc.
+  - figi/BBG001SD2SB2  # Advance Auto Parts, Inc.
+  - figi/BBG001SKTTF1  # Aecom
+  - figi/BBG009KG1741  # Albertsons Companies, Inc.
+  - figi/BBG009S39JY5  # Alphabet Inc.
+  - figi/BBG001S5PQL7  # Amazon.com, Inc.
+  - figi/BBG001SZYYL4  # AMC Entertainment Holdings, Inc.
+  - figi/BBG005P7Q907  # American Airlines Group Inc.
+  - figi/BBG001S5P034  # American Express Company
+  - figi/BBG001S5NJG1  # American International Group, Inc.
+  - figi/BBG001S5NSK6  # Amphenol Corporation
+  - figi/BBG00ZNLTFL2  # Apollo Global Management, Inc.; not in Data Commons
+  - figi/BBG001S5N8V8  # Apple Inc.
+  - figi/BBG001V0NR70  # Aramark
+  - figi/BBG001S5ND74  # Archer-Daniels-Midland Company
+  - figi/BBG001S5VWH2  # AT&T Inc.
+  - figi/BBG001S9YRV6  # Autoliv, Inc.
+  - figi/BBG001S82KF6  # Automatic Data Processing, Inc.
+  - figi/BBG001S6Q5D9  # Autozone, Inc.
+  - figi/BBG001S8S6R6  # Avis Budget Group, Inc.
+  - figi/BBG00GBVBK60  # Baker Hughes Company
+  - figi/BBG001S5P0Y0  # Bank of America Corporation
+  - figi/BBG001S5SWL1  # Bath & Body Works, Inc.
+  - figi/BBG001S5P1K3  # Baxter International Inc.
+  - figi/BBG001S5P374  # Becton, Dickinson and Company
+  - figi/BBG001S902J2  # Berkshire Hathaway Inc.
+  - figi/BBG001T6B4W6  # Berry Global Group, Inc.
+  - figi/BBG001S5P285  # Best Buy Co., Inc.
+  - figi/BBG002VZ69Q9  # Bloomin' Brands, Inc.
+  - figi/BBG001S7F4D2  # Borgwarner Inc.
+  - figi/BBG001S63L94  # Boston Scientific Corporation
+  - figi/BBG001S5RFV8  # Brinker International, Inc.
+  - figi/BBG004S641P3  # Burlington Stores, Inc.
+  - figi/BBG0074Q3NL5  # Caesars Entertainment, Inc.
+  - figi/BBG001S65PV8  # Capital One Financial Corporation
+  - figi/BBG001S7PC34  # Cardinal Health, Inc.
+  - figi/BBG00RP5HZM1  # Carrier Global Corporation
+  - figi/BBG001S5PHZ2  # Casey's General Stores, Inc.
+  - figi/BBG001S5PJ06  # Caterpillar Inc.
+  - figi/BBG001SC2D27  # Cbre Group, Inc.
+  - figi/BBG001S6T7Q8  # Centene Corporation
+  - figi/BBG001T3TDG2  # Charter Communications, Inc.
+  - figi/BBG001S67ZC5  # Chevron Corporation
+  - figi/BBG001SP50B3  # Chipotle Mexican Grill, Inc.
+  - figi/BBG00KXRCDQ9  # Cigna Corporation
+  - figi/BBG001S7CRG1  # Cintas Corporation
+  - figi/BBG001S6HC62  # Cisco Systems, Inc.
+  - figi/BBG001S72ZG4  # Citigroup Inc.
+  - figi/BBG001S5STN6  # Cognizant Technology Solutions Corporation
+  - figi/BBG001S5PXL2  # Comcast Corporation
+  - figi/BBG00RCNQMY2  # Concentrix Corporation
+  - figi/BBG001S5TZM2  # Conocophillips
+  - figi/BBG001S5RLH1  # Corning Incorporated
+  - figi/BBG001S9KRQ7  # Costco Wholesale Corporation
+  - figi/BBG001S5PK03  # Cracker Barrel Old Country Store, Inc.
+  - figi/BBG001S5Q9M3  # Cummins Inc.
+  - figi/BBG001S5QBD8  # CVS Health Corporation
+  - figi/BBG001SRW699  # Dana Incorporated
+  - figi/BBG001S5QGT0  # Danaher Corporation
+  - figi/BBG001S5QM08  # Darden Restaurants, Inc.
+  - figi/BBG001SB5DZ0  # Davita Inc.
+  - figi/BBG001S5QFF7  # Deere & Company
+  - figi/BBG00DW3SZT0  # Dell Technologies Inc.
+  - figi/BBG001SPT759  # Delta Air Lines, Inc.
+  - figi/BBG001SK2651  # Dick's Sporting Goods, Inc.
+  - figi/BBG001T5BM30  # Dollar General Corporation
+  - figi/BBG001S6ZGL6  # Dollar Tree, Inc.
+  - figi/BBG001S5QCP3  # Dominion Energy, Inc.
+  - figi/BBG001S5QL46  # Dover Corporation
+  - figi/BBG001S5QNR7  # Duke Energy Corporation
+  - figi/BBG00FN64XV6  # Dxc Technology Company
+  - figi/BBG001S5QRB5  # Ecolab Inc.
+  - figi/BBG001SF2288  # Edwards Lifesciences Corp
+  - figi/BBG001S6KBQ8  # Elevance Health, Inc.
+  - figi/BBG001S5QVT7  # Emerson Electric Co.
+  - figi/BBG001S5Q5B3  # Encompass Health Corporation
+  - figi/BBG001SDHNW4  # Energy Transfer LP
+  - figi/BBG001SKDJH8  # Epam Systems, Inc.
+  - figi/BBG001V05TN8  # Exp World Holdings, Inc.
+  - figi/BBG001S69V32  # Exxon Mobil Corporation
+  - figi/BBG001S5R3M5  # Fedex Corporation
+  - figi/BBG001S8SWQ0  # Fidelity National Financial, Inc.
+  - figi/BBG001S5R6Q4  # Fiserv, Inc.
+  - figi/BBG001S5Q738  # Fluor Corporation
+  - figi/BBG001S5XMR1  # Foot Locker, Inc.
+  - figi/BBG001S5TZ33  # Ford Motor Company
+  - figi/BBG001S5RHP1  # General Dynamics Corporation
+  - figi/BBG001S5PVD5  # General Electric Company
+  - figi/BBG001SM1DK6  # General Motors Company
+  - figi/BBG001S5RNH7  # Genuine Parts Company
+  - figi/BBG00YDGX9Z1  # Gxo Logistics, Inc.
+  - figi/BBG001S5RS59  # Halliburton Company
+  - figi/BBG001SMCKB8  # Hanesbrands Inc.
+  - figi/BBG001T8NTY2  # HCA Healthcare, Inc.
+  - figi/BBG001T5WP21  # Healthcare Services Group Inc
+  - figi/BBG011N571V5  # Hertz Global Holdings, Inc.
+  - figi/BBG0078W3NP4  # HEWLETT PACKARD ENTERPRISE COMPANY
+  - figi/BBG0058KMH49  # Hilton Worldwide Holdings Inc.
+  - figi/BBG001S5X1N1  # Honeywell International Inc.
+  - figi/BBG001S6W7N7  # HP Inc.
+  - figi/BBG001S5S1X6  # Humana Inc.
+  - figi/BBG001S5RSZ6  # Huntington Ingalls Industries, Inc.
+  - figi/BBG001SFNHB8  # Hyatt Hotels Corporation
+  - figi/BBG001S5NBT4  # Icahn Enterprises L.P.
+  - figi/BBG001S5SDX0  # Illinois Tool Works Inc.
+  - figi/BBG001S5SF65  # Intel Corporation
+  - figi/BBG001SHR928  # International Business Machines Corporation
+  - figi/BBG00333FZ54  # Iqvia Holdings Inc.
+  - figi/BBG001S7RB70  # Jabil Inc.
+  - figi/BBG019C1BQS3  # Jacobs Solutions Inc.; not in Data Commons
+  - figi/BBG001S5SHQ9  # Johnson & Johnson
+  - figi/BBG001SCLGS1  # Jones Lang Lasalle Incorporated
+  - figi/BBG001S8CRC3  # Jpmorgan Chase & Co.
+  - figi/BBG001S5SLZ0  # Kimberly-Clark Corporation
+  - figi/BBG001TG2YZ5  # Kinder Morgan Inc
+  - figi/BBG001S6PW05  # KKR & Co. Inc.
+  - figi/BBG001S71NV5  # Kohl's Corporation
+  - figi/BBG012W99DS1  # Kyndryl Holdings, Inc.
+  - figi/BBG001S5S0N9  # L3harris Technologies, Inc.
+  - figi/BBG001S7RX54  # Laboratory Corporation of America Holdings
+  - figi/BBG001SJCGP9  # Las Vegas Sands Corp.
+  - figi/BBG001T60092  # Lear Corporation
+  - figi/BBG001SKW6M9  # Leidos Holdings, Inc.
+  - figi/BBG001SCCPJ1  # Lkq Corporation
+  - figi/BBG001S7PS57  # Lockheed Martin Corporation
+  - figi/BBG001S5SVL3  # Lowe's Companies, Inc.
+  - figi/BBG001S5Q8G2  # Lumen Technologies, Inc.
+  - figi/BBG001S6KRW6  # Macy's, Inc.
+  - figi/BBG001S5SYW5  # Manpowergroup Inc.
+  - figi/BBG001S78K44  # Marriott International, Inc.
+  - figi/BBG001S5T7M4  # Marsh & McLennan Companies, Inc.
+  - figi/BBG001S8F8P8  # McKesson Corporation
+  - figi/BBG001S5TC52  # Merck & Co., Inc.
+  - figi/BBG001SQCQC5  # Meta Platforms, Inc.
+  - figi/BBG001S5T3R8  # Metlife, Inc.
+  - figi/BBG001S6BYT5  # MGM Resorts International
+  - figi/BBG001S787B5  # Microchip Technology Inc
+  - figi/BBG001S6P675  # Micron Technology, Inc.
+  - figi/BBG001S5TD05  # Microsoft Corporation
+  - figi/BBG001SBGSZ5  # Mohawk Industries, Inc.
+  - figi/BBG001SHHZJ3  # Mondelez International, Inc.
+  - figi/BBG001S9V5Z3  # Morgan Stanley
+  - figi/BBG001S9FBR7  # NCR Corporation
+  - figi/BBG001S5TSW7  # Newell Brands Inc.
+  - figi/BBG001S5TKX3  # Newmont Corporation
+  - figi/BBG001S6NTK2  # Nike, Inc.
+  - figi/BBG001S7BDN5  # Nordstrom, Inc.
+  - figi/BBG001S5TP26  # Northrop Grumman Corporation
+  - figi/BBG001S78TL6  # O'Reilly Automotive, Inc.
+  - figi/BBG001S5VR10  # Omnicom Group Inc.
+  - figi/BBG001S5SJG6  # Oracle Corporation
+  - figi/BBG00RP60LN7  # Otis Worldwide Corporation
+  - figi/BBG001S5V1S8  # Paccar Inc
+  - figi/BBG001S5V554  # Parker-Hannifin Corporation
+  - figi/BBG001S695T1  # Pepsico, Inc.
+  - figi/BBG001S5V466  # Pfizer Inc.
+  - figi/BBG001STP9N1  # Philip Morris International Inc.
+  - figi/BBG00286S4P7  # Phillips 66
+  - figi/BBG001S5VC13  # PPG Industries, Inc.
+  - figi/BBG001S97MM7  # Prudential Financial, Inc.
+  - figi/BBG001S5TH79  # Public Storage
+  - figi/BBG001S6VS70  # Qualcomm Incorporated
+  - figi/BBG001S5VH85  # Quanta Services, Inc.
+  - figi/BBG001S9GX43  # Quest Diagnostics Incorporated
+  - figi/BBG001S5X5Q9  # Raytheon Technologies Corporation
+  - figi/BBG001S6PX49  # Regeneron Pharmaceuticals Inc
+  - figi/BBG001S5VRS1  # Ross Stores, Inc.
+  - figi/BBG001S5VK15  # Ryder System, Inc.
+  - figi/BBG001S6SHG8  # Ryman Hospitality Properties, Inc.
+  - figi/BBG001SDLP09  # Salesforce, Inc.
+  - figi/BBG001SMLRT4  # Select Medical Holdings Corporation
+  - figi/BBG001SBVZ73  # Sempra Energy
+  - figi/BBG007DHGNK2  # Snowflake Inc.
+  - figi/BBG001S5SXC9  # Southwest Airlines Co.
+  - figi/BBG001S5WHT1  # Stanley Black & Decker, Inc.
+  - figi/BBG001S72KH6  # Starbucks Corporation
+  - figi/BBG001S5RLD5  # State Street Corporation
+  - figi/BBG001S8FR03  # Stryker Corporation
+  - figi/BBG001S5WJS8  # Sysco Corporation
+  - figi/BBG001SKR9Y6  # T-Mobile Us, Inc.
+  - figi/BBG001SC0K41  # Target Corporation
+  - figi/BBG001S70FY0  # Tenet Healthcare Corporation
+  - figi/BBG001S8GM94  # Tenneco Inc.; not in Data Commons
+  - figi/BBG001SQKGD7  # Tesla, Inc.
+  - figi/BBG001SLR3C1  # Texas Roadhouse, Inc.
+  - figi/BBG001S5P6Q6  # The Bank of New York Mellon Corporation
+  - figi/BBG001S5P0V3  # The Boeing Company
+  - figi/BBG001S8PZK2  # The Brink's Company
+  - figi/BBG001S71Q75  # The Cheesecake Factory Incorporated
+  - figi/BBG001S5SMQ8  # The Coca-Cola Company
+  - figi/BBG001S8L5H6  # The Estee Lauder Companies Inc
+  - figi/BBG001S5RNN0  # The Gap Inc
+  - figi/BBG001SC07Z6  # The Goldman Sachs Group Inc
+  - figi/BBG001S5RQ62  # The Goodyear Tire & Rubber Company
+  - figi/BBG001S5RTW7  # The Home Depot Inc
+  - figi/BBG001S6RLK5  # The Interpublic Group of Companies Inc
+  - figi/BBG005CPNTR1  # The Kraft Heinz Company
+  - figi/BBG001S5SN40  # The Kroger Co
+  - figi/BBG00R24W7Y1  # The Odp Corporation; not in Data Commons
+  - figi/BBG001S5V947  # The PNC Financial Services Group Inc
+  - figi/BBG001S5V4L9  # The Procter & Gamble Company
+  - figi/BBG001S5V509  # The Progressive Corporation
+  - figi/BBG001S5W2F9  # The Sherwin-Williams Company
+  - figi/BBG001S5WQ93  # The TJX Companies Inc
+  - figi/BBG001S5R103  # The Travelers Companies Inc
+  - figi/BBG001S5QHF3  # The Walt Disney Company
+  - figi/BBG001S7HBX2  # The Wendy's Company
+  - figi/BBG001S5WS08  # Thermo Fisher Scientific Inc.
+  - figi/BBG001S7K017  # Tractor Supply Company
+  - figi/BBG001SDZPT3  # Trinet Group, Inc.
+  - figi/BBG001S5YYC0  # Truist Financial Corporation
+  - figi/BBG001S7YNS3  # Ttec Holdings, Inc.
+  - figi/BBG001S871D5  # Tyson Foods, Inc.
+  - figi/BBG001S6T8C1  # U.S. Bancorp
+  - figi/BBG00FWQ4W44  # Ulta Beauty, Inc.
+  - figi/BBG001SQ87W0  # United Airlines Holdings, Inc.
+  - figi/BBG001S7B0Y1  # United Natural Foods, Inc.
+  - figi/BBG001SDGSH1  # United Parcel Service, Inc.
+  - figi/BBG001S6WCJ1  # Unitedhealth Group Incorporated
+  - figi/BBG001SF21Q0  # Universal Health Services, Inc.
+  - figi/BBG001S5X8K9  # Valero Energy Corporation
+  - figi/BBG001S67QY1  # Verizon Communications Inc.
+  - figi/BBG00Y52JV51  # Viatris Inc.
+  - figi/BBG001S6TFZ0  # Vmware, Inc.
+  - figi/BBG001S5XBY7  # Walgreens Boots Alliance, Inc.
+  - figi/BBG001S5XH92  # Walmart Inc.
+  - figi/BBG011386VG3  # Warner Bros. Discovery, Inc.
+  - figi/BBG001S5XH47  # Waste Management, Inc.
+  - figi/BBG001S5XF23  # Wells Fargo & Company
+  - figi/BBG001S5XD28  # Western Digital Corporation
+  - figi/BBG008NXC581  # Westrock Company
+  - figi/BBG001S5XFS5  # Whirlpool Corporation
+  - figi/BBG001SJW3C0  # Xpo Logistics, Inc.
+  - figi/BBG001S7JQ30  # Yum Brands, Inc.
+  - figi/BBG00B8N0HH0  # YUM CHINA HOLDINGS, INC.

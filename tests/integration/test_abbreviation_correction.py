@@ -52,6 +52,12 @@ def test_usaid_is_an_exact_name(resolver: Resolver, query: str) -> None:
         "UK aid",
         "FEMA",
         "INAFI",
+        "UN DPO",
+        "Nora D",
+        # A word in Portuguese, without its accent.
+        "comeca",
+        # Serbia in Dutch, and one letter from an agency of Peru.
+        "Servi\u00eb",
     ],
 )
 def test_an_acronym_is_not_a_misspelt_abbreviation(
@@ -77,6 +83,10 @@ def test_usaid_is_not_a_country_without_organizations() -> None:
     ("query", "expected"),
     [
         ("Mexco", "country/MEX"),
+        # A space or an accent more or less leaves the acronym as it is.
+        ("DGGF1", "org/oecd:agency:NLD:15"),
+        ("C\u00c9DEAO", "undata-geo/G00500250"),
+        ("Europ\u00e9an Unin", "EuropeanUnion"),
         ("teh USA", "country/USA"),
         ("Valoe", "figi/BBG001S69SH4"),
         ("U.S.A", "country/USA"),

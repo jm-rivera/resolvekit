@@ -34,7 +34,8 @@ NARROW: Final = {code: chr(code - 0xFEE0) for code in range(0xFF01, 0xFF5F)}
 QUOTES: Final = (
     '"\uff02\u201c\u201d\u201e\u00ab\u00bb\u2039\u203a\u300c\u300d\u300e\u300f'
 )
-_STOPS: Final = ".,;:\u3001\u3002\uff0c\uff0e\uff1a\uff1b"
+_APOSTROPHES: Final = "'\u2019"
+_STOPS: Final = ".,;:!?\u3001\u3002\uff01\uff0c\uff0e\uff1a\uff1b\uff1f"
 _QUOTED: Final = re.compile(rf"[{QUOTES}]([^{QUOTES}]+)[{QUOTES}][{_STOPS}]*")
 _SINGLE_QUOTED: Final = re.compile(rf"['\u2018\u201a](.*\S.*)['\u2019][{_STOPS}]*")
 _END_STOP: Final = re.compile(rf"(?<=[^\s{_STOPS}])\s*[{_STOPS}]+$")
@@ -55,6 +56,14 @@ _ARTICLE: Final = re.compile(r"the\s+(?=\S)", re.IGNORECASE)
 _ARTICLE_AT_END: Final = re.compile(
     r"(?<=\S)\s*(?:,\s*the|\(\s*the\s*\))$", re.IGNORECASE
 )
+# The French and Spanish articles, in small letters: "la France", but not "La Paz".
+_FOREIGN_ARTICLE: Final = re.compile(
+    r"(?:(?:le|la|les|el|los|las)\s+|l['\u2019]\s*)(?=[^\W\d_])"
+)
+_FOREIGN_ARTICLE_AT_END: Final = re.compile(
+    r"(?<=\S)\s*(?:,\s*|\(\s*)(?P<article>le|la|les|el|los|las|l['\u2019])\s*\)?$"
+)
+_COUNTRY_LABEL: Final = re.compile(r"(?<=\S)\s*\(\s*country\s*\)$", re.IGNORECASE)
 # Without "the", a shorter text in small letters is an ordinary word: "the who".
 _SHORTEST_UNCAPITALIZED: Final = 4
 
@@ -69,8 +78,9 @@ _INITIALS: Final = re.compile(r"\b(?:[^\W\d_]\.){2,}")
 _AND: Final = re.compile(r"\s+and\s+|\s*&\s*", re.IGNORECASE)
 
 _ABBREVIATION: Final = re.compile(
-    # Without "a", a dotless i would count as the "i" of "is."
-    rf"\b((?ai:{'|'.join(ABBREVIATIONS)}))\.(?=\s|$)"
+    # Without "a", a dotless i would count as the "i" of "is.". With a capital, "Is" at
+    # the end of a name needs no full stop, as in "Cook Is" and "Falkland Is (Malvinas)".
+    rf"\b((?ai:{'|'.join(ABBREVIATIONS)})(?=\.)|(?<=\s)I[Ss](?=\s\(|$))\.?(?=\s|$)"
 )
 # What "S." can also stand for as the first word of a name.
 _SAINT: Final = (*SAINT_WORDS, "st.", "são")
@@ -84,6 +94,8 @@ _WRITTEN_SHORT: Final = {
 _SHORT_OR_LONG: Final = re.compile(
     rf"\b((?ai:{'|'.join(_WRITTEN_SHORT)}))\b\.?(?=\s|$)"
 )
+# "Alphabet Inc. (Class A)", in lists of shares.
+_SHARE_CLASS: Final = re.compile(r"(?<=\S)\s*\(class [a-c]\)$", re.IGNORECASE)
 _MOST_ABBREVIATIONS: Final = 3
 # "N Korea" and "N.Korea" for "N. Korea".
 _POINT_BEFORE_NAME: Final = re.compile(
@@ -134,8 +146,13 @@ def plain_text(text: str) -> str:
 
 
 def without_end_stop(text: str) -> str:
-    """Return *text* without a full stop, comma, colon or semicolon at its end."""
+    """Return *text* without the punctuation at its end: "Kenya." or "Kenya!"."""
     return _END_STOP.sub("", text)
+
+
+def without_country_label(text: str) -> str:
+    """Return *text* without "(country)" at its end, as in "Micronesia (country)"."""
+    return _COUNTRY_LABEL.sub("", text)
 
 
 def without_note_marks(text: str) -> str:
@@ -164,21 +181,30 @@ def name_and_short_name(text: str) -> tuple[str, str] | None:
 def other_forms(text: str) -> Iterator[tuple[str, ...]]:
     """Yield *text* as the same name is written elsewhere, the closest form first.
 
-    The forms differ in the article "the", in the order of a name such as "Korea
-    (Republic of)", in "&" for "and", in a Roman numeral for a number, in the full stops
-    of initials or at the end, in "St" for "Saint" and the like, and in common abbreviations with a
-    full stop. Each item holds the readings of one form, which are several for an
-    abbreviation such as "Is.", islands or island, or a first "S.", south or saint.
-    "Southern" is a later form than "south". "N Korea" is read as "N. Korea". A form is
-    only worth something when it is a stored name.
+    The forms differ in the article "the", or a French or Spanish one, in the order of
+    a name such as "Korea (Republic of)", in "&" for "and", in a Roman numeral for a
+    number, in the full stops of initials or at the end, in "St" for "Saint" and the
+    like, and in common abbreviations with a full stop. Each item holds the readings of
+    one form, which are several for an abbreviation such as "Is.", islands or island, or
+    a first "S.", south or saint. "Southern" is a later form than "south". "N Korea" is
+    read as "N. Korea". A form is only worth something when it is a stored name.
     """
     given = " ".join(text.split())
     seen = {given}
-    texts = dict.fromkeys((given, without_end_stop(given)))
-    for ordered in chain.from_iterable(map(_orders, texts)):
+    closed_text = without_end_stop(given)
+    without_class = _SHARE_CLASS.sub("", closed_text)
+    if without_class not in seen:
+        # The search below starts from this form too, but does not give it by itself.
+        seen.add(without_class)
+        yield (without_class,)
+    texts = dict.fromkeys((given, closed_text, without_class))
+    # Most of these are the same for most texts.
+    for ordered in dict.fromkeys(chain.from_iterable(map(_orders, texts))):
         closed = _SPACED_INITIALS.sub("", ordered)
-        for words in (ordered, closed, _INITIALS.sub(_without_stops, closed)):
-            for readings in ((words,), _short_or_long(words), *_written_out(words)):
+        without_stops = _INITIALS.sub(_without_stops, closed)
+        for words in dict.fromkeys((ordered, closed, without_stops)):
+            found = ((words,), _short_or_long(words), *_written_out(words))
+            for readings in dict.fromkeys(found):
                 # The same text without its full stop comes later.
                 ended = words == without_end_stop(words)
                 numerals = map(in_other_numerals, readings if ended else ())
@@ -236,6 +262,14 @@ def _orders(text: str) -> Iterator[str]:
     name = _ARTICLE_AT_END.sub("", text)
     if name != text:
         yield f"the {name}"
+    elif ended := _FOREIGN_ARTICLE_AT_END.search(text):
+        name = text[: ended.start()]
+        article = ended["article"]
+        yield (
+            f"{article}{name}"
+            if len(article) == 2 and article[1] in _APOSTROPHES
+            else f"{article} {name}"
+        )
     inverted = _INVERTED.fullmatch(name)
     if inverted is not None:
         opening = inverted["after"] or inverted["within"]
@@ -243,6 +277,8 @@ def _orders(text: str) -> Iterator[str]:
             name = f"{opening} {inverted['name']}"
             yield name
     name = _ARTICLE.sub("", name, count=1) if _ARTICLE.match(name) else name
+    if (article := _FOREIGN_ARTICLE.match(name)) and name[article.end()].isupper():
+        name = name[article.end() :]
     if len(name) >= _SHORTEST_UNCAPITALIZED or name.isupper():
         yield name
 
@@ -287,6 +323,8 @@ def _written_out(text: str) -> Iterator[tuple[str, ...]]:
     ]
     if not parts[0] and parts[1].casefold() == "s":
         choices[1] += _SAINT
+    if parts[-2] in ("Is", "IS"):
+        choices[-2] += (parts[-2],)  # A name can end in the word: "N. Tech IS".
     yield tuple(map("".join, product(*choices)))
     points = [at for at in range(1, len(parts), 2) if parts[at].casefold() in "nsew"]
     for at in points:
@@ -302,6 +340,7 @@ __all__ = [
     "said_by",
     "unwrapped",
     "without_closing_marks",
+    "without_country_label",
     "without_end_stop",
     "without_note_marks",
     "words_of",

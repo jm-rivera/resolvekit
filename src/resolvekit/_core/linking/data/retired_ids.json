@@ -208,6 +208,7 @@
   "undata-geo/G00500270": {"replacement": "groups/Eurozone"},
   "undata-geo/G00500280": {"replacement": "groups/EEA"},
   "undata-geo/G00500380": {"replacement": "groups/G7"},
+  "GroupOf7": {"replacement": "groups/G7", "codes": {"dcid": "GroupOf7"}},
   "undata-geo/G00500390": {"replacement": "groups/G20"},
   "undata-geo/G00500400": {"replacement": "groups/G77"},
   "undata-geo/G00406000": {"replacement": "groups/OECD"},
