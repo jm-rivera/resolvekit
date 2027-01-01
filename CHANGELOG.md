@@ -43,7 +43,7 @@
 
 **Fixed.** Countries have about 1,000 more names: those in traditional Chinese, such as "美國", formal names in German, Italian, Japanese and Portuguese, more names in Swahili, "عمان" for Oman, and former names such as "Tanganyika" and "Perse". `to="name:zh:Hant"` gives the traditional name of a country. `to="name:zh"` still gives the simplified one.
 
-**Fixed.** Continents and the sub-regions of UN M.49 have names in the eleven languages of the country names, such as "Afrique occidentale" for Western Africa. "南アメリカ" (South America) gave South Africa, and "Ostafrika" gave Costa Rica.
+**Fixed.** Continents and the sub-regions of UN M.49 have names in the eleven languages of the country names (Antarctica, which is also a country record, in eight), such as "Afrique occidentale" for Western Africa. "南アメリカ" (South America) gave South Africa, and "Ostafrika" gave Costa Rica.
 
 **Fixed.** "Papal State" is no longer a name of Vatican City, so "Papal States" gives no match.
 

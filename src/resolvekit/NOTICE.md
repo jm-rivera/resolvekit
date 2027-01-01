@@ -163,8 +163,8 @@ and reuse policy](https://ec.europa.eu/eurostat/about-us/policies/copyright).
   that are not present in Wikidata or CLDR. These are the lines marked
   `# UN-OCHA M49` in `builder/data/formal_names.yaml`. The other lists in that
   file say where their names come from: Wikidata (CC0), CLDR, or the section below.
-  The names of UN regions in Chinese, French, Russian and Spanish in
-  `builder/data/regions.yaml` are from the M49 page itself.
+  Most names of UN regions in Chinese, French, Russian and Spanish in
+  `builder/data/regions.yaml` are from the M49 page itself. Its header names the others.
 - **Upstream:** https://github.com/OCHA-DAP/hdx-python-country (UN M49 standard,
   https://unstats.un.org/unsd/methodology/m49/)
 - **License:** hdx-python-country library is MIT-licensed; the underlying M49
@@ -182,6 +182,10 @@ They are the section `whole_names` and the lists marked in the comments of that
 file. The formal names in German, Italian, Japanese and Portuguese were compared with
 the translations of Debian iso-codes, and no person has checked them. Nobody has
 compared the others with a source, and no file of those publishers was read for them.
+
+A language model also gave six names of UN regions in `builder/data/regions.yaml`: those of
+Southern Africa in Arabic, Italian and Swahili, of Middle Africa in Chinese, and of
+Micronesia in Japanese and Russian. No person has checked them.
 
 ## pycountry / Debian iso-codes
 
