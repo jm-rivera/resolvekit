@@ -533,6 +533,7 @@ names:
       - 拉丁美洲
   undata-geo/G00002230:  # Northern Ireland
     en:
+      # Shortens "Northern Ireland"
       - N. Ireland
   undata-geo/G00138200:  # Latin America: Low and middle income
     en:

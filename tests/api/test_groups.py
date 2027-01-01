@@ -262,10 +262,8 @@ def test_groups_by_name_source_and_member(geo):
     def ids(member, **options):
         return {group.id for group in geo.groups(member=member, **options)}
 
-    # By name, by ISO code, by ID and by numeric code.
-    assert (
-        ids("United States") == ids("USA") == ids("country/USA") == ids(840)  # type: ignore[arg-type]
-    )
+    # By name, by ISO code and by ID.
+    assert ids("United States") == ids("USA") == ids("country/USA")
     assert "groups/NATO" in ids("USA")
     assert "EuropeanUnion" not in ids("USA")
     assert "groups/AU" in ids("Nigeria")

@@ -151,9 +151,21 @@ def test_the_warning_counts_values_read_as_codes(birds: Resolver) -> None:
     corrections = Corrections({"finch": "custom/finch"})
     with birds.variant(capabilities=[*birds.capabilities, corrections]) as corrected:
         assert not notes(["finch", "Indigo Wren"], corrected)
-    with Resolver.lite() as places, pytest.warns(ResolvekitWarning) as caught:
-        assert places.bulk([12, 36], to="iso3") == ["DZA", "AUS"]
-    assert "2 rows read as a code: '12' read as Algeria" in _message(caught)
+    records = [{"name": "Lathe", "no": "12"}, {"name": "Press", "no": "36"}]
+    with Resolver.from_records(records, name="name", codes=["no"]) as machines:
+        assert notes([12, 36], machines) == [
+            "2 rows read as a code: '12' read as Lathe; '36' read as Press."
+        ]
+
+
+def test_the_warning_says_that_numbers_need_a_system() -> None:
+    with Resolver.lite() as places:
+        with pytest.warns(ResolvekitWarning) as caught:
+            assert places.bulk([12, "France"], to="iso3") == [None, "FRA"]
+        assert 'their system as from_system=, such as "iso_numeric"' in _message(caught)
+        with pytest.warns(ResolvekitWarning) as caught:
+            places.bulk([999], to="iso3", from_system="iso_numeric")
+        assert "from_system" not in _message(caught)
 
 
 def test_an_accepted_cause_is_not_counted(birds: Resolver) -> None:

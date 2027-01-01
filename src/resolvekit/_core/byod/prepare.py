@@ -390,6 +390,12 @@ def prepare_augment_pack(
             link_on=link_on,
             outcome=outcome,
         )
+        if outcome.shared_codes:
+            warn_user(
+                f"{table}: codes that another entity has or had: "
+                f"{len(outcome.shared_codes)}, such as in {outcome.shared_codes[0]}. "
+                "return_report=True gives them all in .errors"
+            )
         if outcome.unused_dates:
             warn_user(
                 f"{table}: {outcome.unused_dates} of {len(records)} rows have dates "

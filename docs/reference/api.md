@@ -374,7 +374,7 @@ List the groups that match every argument given. With no argument, list them all
 |---|---|
 | `name` | As in [`group`](#group). |
 | `source` | As in [`group`](#group). |
-| `member` | A country or other entity, by name, code or entity ID, or a publisher's own name or code for a line that is not a country, such as `"Indus Basin"`. Keeps the groups it is in on the date. `"CHI"` is the World Bank's line for the Channel Islands. A code that is also a code of a country in your data raises `AmbiguousResolutionError`. |
+| `member` | A country or other entity, by name, code of letters or entity ID, or a publisher's own name or code for a line that is not a country, such as `"Indus Basin"`. Keeps the groups it is in on the date. `"CHI"` is the World Bank's line for the Channel Islands. A code that is also a code of a country in your data raises `AmbiguousResolutionError`. |
 | `as_of` | As in [`group`](#group). Lists that start later are left out with a `ResolvekitWarning`. |
 | `reuse` | What the terms of the source must allow, as in [`Group.reuse`](#group-class). Groups in your own data have no terms and are left out. With `name` or `source`, a `ResolvekitWarning` names the lists that are left out and their terms. Any other value raises `ValueError`. |
 
@@ -943,7 +943,7 @@ Frozen Pydantic model. Domain-neutral entity representation.
 | `relations` | `list[RelationRecord]` | Relations to other entities (containment, membership). |
 | `attributes` | `dict[str, str | int | float | bool]` | Your own attribute columns, and `centroid_lat` and `centroid_lon` of the bundled countries. |
 | `prominence` | `float | None` | Weight from 0 to 1 that ranks entities with the same name. `None` in your own data. |
-| `country_code` | `str | None` | ISO alpha-2 code of the country that a place is in, or a subdivision code that starts with it. For a company it is the country it is registered in, for a national agency the donor country, for a statistics office or another public data source the country of its government, and for a party the United States or Puerto Rico. `None` for a place that two countries claim, such as Crimea, and for international bodies, foundations, lotteries, other data sources and your own data. |
+| `country_code` | `str | None` | ISO alpha-2 code of the country that a place is in, or a subdivision code that starts with it. For a company it is the country it is registered in, for a national agency the donor country, for a statistics office or another public data source the country of its government, and for a party the United States or Puerto Rico. A place that two countries claim has the one in its ISO 3166-2 code, such as Ukraine for Crimea. `None` for about 120 places, most of them former areas, and for international bodies, foundations, lotteries, other data sources and your own data. |
 | `valid_from`, `valid_until` | `date | None` | The first day on which the entity is valid, and the first day on which it no longer is. Records of your own get them from [`valid_from=` and `valid_until=`](../how-to/bring-your-own-data.md#records-with-dates). |
 
 **Convenience properties**
@@ -1320,7 +1320,7 @@ Returned by [`Resolver.augment(..., return_report=True)`](resolver.md#resolverau
 | `minted` | `int` | Rows that matched no entity and were created as new entities (`on_miss="mint"`). |
 | `skipped` | `int` | Rows that matched no entity and were dropped (`on_miss="skip"`). |
 | `ambiguous` | `int` | Rows where the link key matched more than one entity. |
-| `errors` | `list[str]` | One message for each skipped and ambiguous row, such as `"record 2 (name='Atlantis'): No match for any link key"`. Rows are counted from 0. |
+| `errors` | `list[str]` | One message for each skipped and ambiguous row, and for each code of a row that another entity has, or had before the row created a new one, such as `"record 2 (name='Atlantis'): No match for any link key"`. Rows are counted from 0. |
 
 !!! warning "Heads up"
     `augment` requires a single-domain base. `link_on` accepts **code systems** (`iso3`, `dcid`,

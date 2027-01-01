@@ -35,7 +35,6 @@ def test_snap_skips_missing_values_and_reads_numbers():
         candidates = [None, Decimal("sNaN"), 404, "France"]
         for query, found in (
             ("France", "France"),
-            ("Kenya", 404),
             (404, 404),
             (None, None),
         ):
@@ -44,7 +43,7 @@ def test_snap_skips_missing_values_and_reads_numbers():
             resolver.snap(query="France", candidates=["France", object()])
         unknown = {"entity_types": ["geo.countri"]}
         with pytest.warns(UserWarning, match=r"geo\.countri"):
-            resolver.snap(query=404, candidates=["Kenya"], context=unknown)
+            resolver.snap(query="Kenya", candidates=["France"], context=unknown)
 
 
 def test_snap_returns_the_candidate_that_the_query_equals():
@@ -381,6 +380,38 @@ def test_diagnostics_search_keeps_parent_country():
             "x/1": "US",
             "x/2": "CA",
         }
+
+
+def test_diagnostics_search_prefers_a_parent_in_the_country_of_the_place():
+    from resolvekit._core.model import EntityRecord, RelationRecord
+    from tests.conftest import MockEntityStore
+
+    def record(key: str, country: str | None, *parents: str) -> EntityRecord:
+        return EntityRecord(
+            entity_id=key,
+            entity_type="geo.city",
+            canonical_name=key.title(),
+            canonical_name_norm=key,
+            country_code=country,
+            relations=[
+                RelationRecord(relation_type="contained_in", target_id=parent)
+                for parent in parents
+            ],
+        )
+
+    places = [
+        record("naryn", "KG", "former uyezd", "naryn region"),
+        record("former uyezd", None),
+        record("naryn region", "KG"),
+    ]
+    store = MockEntityStore(
+        entities={place.entity_id: place for place in places},
+        names={"naryn": ["naryn"]},
+    )
+    runner = _two_pack_runner(store, MockEntityStore())
+    with Resolver(runner=runner, warm=False) as resolver:
+        hit = resolver.diagnostics.search("Naryn")[0]
+    assert hit.parent_name == "Naryn Region"
 
 
 def test_diagnostics_search_names_the_country_of_an_area_with_a_country_code():

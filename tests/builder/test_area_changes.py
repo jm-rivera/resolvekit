@@ -119,9 +119,16 @@ def test_a_place_gets_the_code_of_its_nearest_country(tmp_path: Path) -> None:
             "town": ["south"],
             "port": ["france", "caledonia"],
             "border": ["france", "spain"],
+            "disputed": ["claimed"],
+            "claimed": ["france", "spain"],
             "former": ["union"],
         },
     )
+
+    with closing(sqlite3.connect(places)) as db, db:
+        db.execute(
+            "INSERT INTO codes VALUES ('claimed', 'iso3166_2', 'ES-ML', 'es-ml')"
+        )
 
     area_changes.store_countries([places], countries)
 
@@ -132,5 +139,7 @@ def test_a_place_gets_the_code_of_its_nearest_country(tmp_path: Path) -> None:
         ("town", "NC"),
         ("port", "NC"),
         ("border", None),
+        ("disputed", "ES"),
+        ("claimed", "ES"),
         ("former", None),
     }

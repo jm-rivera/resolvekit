@@ -63,13 +63,16 @@ def derive_parent_context(
 
     if entity.country_code is not None and get_entity is not None:
         # The government of an agency says more than the place that it is in.
-        above = (
-            get_entity(relation.target_id)
+        above = [
+            parent
             for kind in ("subsidiary_of", "contained_in")
             for relation in entity.relations
             if relation.relation_type == kind
-        )
-        parent_name = next((one.canonical_name for one in above if one), None)
+            and (parent := get_entity(relation.target_id)) is not None
+        ]
+        # A former area of a place has no country.
+        above.sort(key=lambda one: parent_country not in (one.iso2, one.country_code))
+        parent_name = above[0].canonical_name if above else None
 
     if parent_country is None and get_entity is not None:
         # Follow the first contained_in / part_of relation to a country parent.

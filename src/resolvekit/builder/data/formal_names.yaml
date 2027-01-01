@@ -4369,13 +4369,13 @@ table_names:
   MNP:
   # UN Comtrade
   - N. Mariana Isds
-  # Short form
+  # Shortens "N. Mariana Isds", the name of UN Comtrade
   - N. Mariana
   NFK:
   # UN Comtrade
   - Norfolk Isds
   PNG:
-  # Shortens "Papua New Guinea"
+  # Shortens "Papua New Guinea" as UN Comtrade shortens "N. Mariana Isds"
   - Papua N. Guinea
   PRI:
   # World Bank

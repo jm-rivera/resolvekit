@@ -422,7 +422,6 @@
   "wikidataId/Q30898219": {"replacement": "wikidataId/Q1850", "module": "geo.admin1", "codes": {"dcid": "wikidataId/Q30898219", "wikidata": "Q30898219"}},
   "wikidataId/Q21713441": {"replacement": "wikidataId/Q1859950", "module": "geo.admin1", "codes": {"dcid": "wikidataId/Q21713441", "wikidata": "Q21713441"}},
   "wikidataId/Q18088065": {"replacement": "wikidataId/Q192176", "module": "geo.admin1", "codes": {"dcid": "wikidataId/Q18088065", "whosonfirstid": "85686369", "wikidata": "Q18088065"}},
-  "wikidataId/Q3317366": {"replacement": "wikidataId/Q193103", "module": "geo.admin1", "codes": {"dcid": "wikidataId/Q3317366", "whosonfirstid": "85674639", "wikidata": "Q3317366"}},
   "wikidataId/Q33225417": {"replacement": "wikidataId/Q1964569", "module": "geo.admin1", "codes": {"dcid": "wikidataId/Q33225417", "wikidata": "Q33225417"}},
   "wikidataId/Q1974": {"replacement": "wikidataId/Q1973", "module": "geo.admin1", "codes": {"dcid": "wikidataId/Q1974", "wikidata": "Q1974"}},
   "wikidataId/Q1979": {"replacement": "wikidataId/Q1978", "module": "geo.admin1", "codes": {"dcid": "wikidataId/Q1979", "wikidata": "Q1979"}},

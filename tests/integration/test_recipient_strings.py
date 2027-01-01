@@ -109,6 +109,6 @@ def test_continent_has_the_code_of_its_regional_recipient(
     assert region == f"geo.region/oecd:{code}"
 
 
-def test_bare_recipient_codes_keep_their_meaning(auto: Resolver) -> None:
-    assert auto.resolve_id("298") is None
-    assert auto.resolve_id("498") == "country/MDA"
+def test_bare_recipient_codes_find_nothing(auto: Resolver) -> None:
+    # 498 is also Moldova's ISO number.
+    assert [auto.resolve_id(code) for code in ("298", "498")] == [None, None]

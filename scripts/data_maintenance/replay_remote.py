@@ -356,7 +356,7 @@ def replay(destination: Path, inputs: Path | None = None) -> None:
         )
         for database in databases:
             rename_subdivision_codes(database)
-            correct_labels(database, changes["names"])
+        correct_labels(databases, changes["names"])
         add_areas(admin1, changes["areas"])
         with closing(sqlite3.connect(admin1)) as db, db:
             add_codes(

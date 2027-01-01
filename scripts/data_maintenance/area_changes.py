@@ -6,7 +6,7 @@
 
 import json
 import sqlite3
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterator, Mapping, Sequence
 from contextlib import closing
 from pathlib import Path
 from typing import Any
@@ -15,20 +15,34 @@ from resolvekit._core.linking.retired import retired_ids
 from resolvekit._core.util.normalization import TextNormalizer
 from resolvekit._packs.geo.pack import GEO_NORMALIZATION_PROFILE
 
+# Territories whose link to their country the pack of countries lacks.
+_TERRITORIES = {
+    "country/ALA": "country/FIN",
+    "country/BES": "country/NLD",
+    "country/CYM": "country/GBR",
+    "country/MNP": "country/USA",
+    "country/PRI": "country/USA",
+    "country/SJM": "country/NOR",
+    "country/VIR": "country/USA",
+}
+
 
 def _normalizer() -> TextNormalizer:
     return TextNormalizer(GEO_NORMALIZATION_PROFILE)
 
 
 def rename_subdivision_codes(database: Path) -> None:
-    """Move the ISO 3166-2 codes from ``iso2``, which is for countries, to their own system."""
+    """Move the ISO 3166-2 codes from ``iso2`` to their own system.
+
+    ``iso2`` is for countries, which these packs lack.
+    """
     with closing(sqlite3.connect(database)) as db, db:
-        subdivisions = "FROM codes WHERE system = 'iso2' AND value LIKE '%-%'"
         db.execute(
             "INSERT OR IGNORE INTO codes"
-            f" SELECT entity_id, 'iso3166_2', value, value_norm {subdivisions}"
+            " SELECT entity_id, 'iso3166_2', value, value_norm"
+            " FROM codes WHERE system = 'iso2' AND value LIKE '%-%'"
         )
-        db.execute(f"DELETE {subdivisions}")
+        db.execute("DELETE FROM codes WHERE system = 'iso2'")
 
 
 def add_areas(database: Path, areas: Sequence[Mapping[str, Any]]) -> None:
@@ -71,9 +85,9 @@ def add_areas(database: Path, areas: Sequence[Mapping[str, Any]]) -> None:
 
 
 def add_codes(db: sqlite3.Connection, codes: Mapping[tuple[str, str], str]) -> None:
-    """Add *codes*, which are by entity ID and system."""
+    """Add *codes*, which are by entity ID and system, in place of older ones."""
     db.executemany(
-        "INSERT INTO codes VALUES (?, ?, ?, ?)",
+        "INSERT OR REPLACE INTO codes VALUES (?, ?, ?, ?)",
         [
             (key, system, value, value.casefold())
             for (key, system), value in codes.items()
@@ -81,31 +95,45 @@ def add_codes(db: sqlite3.Connection, codes: Mapping[tuple[str, str], str]) -> N
     )
 
 
-def correct_labels(database: Path, labels: Mapping[str, str]) -> None:
-    """Replace the wrong canonical names of those of *labels* that *database* has."""
+def correct_labels(databases: Sequence[Path], labels: Mapping[str, str]) -> None:
+    """Replace the wrong canonical names of *labels*, and drop names of Wikipedia pages.
+
+    Raises:
+        ValueError: If no database has one of the IDs.
+    """
     normalize = _normalizer().normalize
-    with closing(sqlite3.connect(database)) as db, db:
-        for key, label in labels.items():
-            found = db.execute(
-                "SELECT canonical_name_norm FROM entities WHERE entity_id = ?", (key,)
-            ).fetchone()
-            if found is None:
-                continue
-            norm = normalize(label)
+    missing = set(labels)
+    for database in databases:
+        with closing(sqlite3.connect(database)) as db, db:
             db.execute(
-                "UPDATE entities SET canonical_name = ?, canonical_name_norm = ?"
-                " WHERE entity_id = ?",
-                (label, norm, key),
+                "DELETE FROM names WHERE name_kind != 'canonical'"
+                " AND (value LIKE 'Template:%' OR value LIKE 'Category:%')"
             )
-            db.execute(
-                "DELETE FROM names WHERE entity_id = ?"
-                " AND (value_norm = ? OR name_kind = 'canonical')",
-                (key, *found),
-            )
-            db.execute(
-                "INSERT INTO names VALUES (?, 'canonical', ?, ?, 'en', '', 1)",
-                (key, label, norm),
-            )
+            for key, label in labels.items():
+                found = db.execute(
+                    "SELECT canonical_name_norm FROM entities WHERE entity_id = ?",
+                    (key,),
+                ).fetchone()
+                if found is None:
+                    continue
+                missing.discard(key)
+                norm = normalize(label)
+                db.execute(
+                    "UPDATE entities SET canonical_name = ?, canonical_name_norm = ?"
+                    " WHERE entity_id = ?",
+                    (label, norm, key),
+                )
+                db.execute(
+                    "DELETE FROM names WHERE entity_id = ?"
+                    " AND (value_norm = ? OR name_kind = 'canonical')",
+                    (key, *found),
+                )
+                db.execute(
+                    "INSERT INTO names VALUES (?, 'canonical', ?, ?, 'en', '', 1)",
+                    (key, label, norm),
+                )
+    if missing:
+        raise ValueError(f"Labels of unknown places: {sorted(missing)}")
 
 
 def merge_retired(databases: Sequence[Path]) -> None:
@@ -158,7 +186,7 @@ def change_links(databases: Sequence[Path], rows: Sequence[Mapping[str, str]]) -
     A place that is also a city is in two databases.
 
     Raises:
-        ValueError: If a place or a parent is in no database, or a link to drop is absent.
+        ValueError: If a place or an added parent is in no database, or a link to drop is absent.
     """
     held: dict[Path, set[str]] = {}
     for database in databases:
@@ -166,7 +194,8 @@ def change_links(databases: Sequence[Path], rows: Sequence[Mapping[str, str]]) -
             held[database] = {
                 key for (key,) in db.execute("SELECT entity_id FROM entities")
             }
-    named = {key for row in rows for key in (row["entity_id"], row["parent"])}
+    named = {row["entity_id"] for row in rows}
+    named |= {row["parent"] for row in rows if row["change"] == "add"}
     if unknown := named.difference(*held.values()):
         raise ValueError(f"Links of unknown places: {sorted(unknown)}")
     for database in databases:
@@ -192,7 +221,10 @@ def change_links(databases: Sequence[Path], rows: Sequence[Mapping[str, str]]) -
 def store_countries(databases: Sequence[Path], countries: Path) -> None:
     """Give each place the ``country_code`` of the country that it is in.
 
-    A place gets none if several countries claim it, or if its country is a former one.
+    That is the country that the fewest links lead to, and a territory before the
+    country around it. Of several, such as Ukraine and Russia for a town in Crimea, it
+    is the one in the ISO 3166-2 code of the nearest area that has one. A place without
+    such a code, or in a former country, gets none.
 
     Args:
         databases: The packs of places.
@@ -205,7 +237,8 @@ def store_countries(databases: Sequence[Path], countries: Path) -> None:
                 " WHERE system = 'iso2' AND valid_until IS NULL"
             )
         )
-    parents: dict[str, set[str]] = {}
+    parents: dict[str, set[str]] = {key: {up} for key, up in _TERRITORIES.items()}
+    subdivisions: dict[str, str] = {}
     for database in (*databases, countries):
         with closing(sqlite3.connect(database)) as db:
             for place, parent in db.execute(
@@ -213,33 +246,54 @@ def store_countries(databases: Sequence[Path], countries: Path) -> None:
                 " WHERE relation_type = 'contained_in'"
             ):
                 parents.setdefault(place, set()).add(parent)
+            subdivisions.update(
+                db.execute(
+                    "SELECT entity_id, value FROM codes WHERE system = 'iso3166_2'"
+                )
+            )
     for database in databases:
         with closing(sqlite3.connect(database)) as db, db:
-            rows = []
-            for (place,) in db.execute("SELECT entity_id FROM entities").fetchall():
-                found = _nearest(place, parents, iso2)
-                if len(found) == 1:
-                    rows.append((*found, place))
+            keys = [key for (key,) in db.execute("SELECT entity_id FROM entities")]
+            found = {key: _country(key, parents, iso2, subdivisions) for key in keys}
             db.executemany(
                 """UPDATE entities
-                   SET attrs_json = json_set(coalesce(attrs_json, '{}'), '$.country_code', ?)
+                   SET attrs_json = json_set(
+                       coalesce(attrs_json, '{}'), '$.country_code', ?
+                   )
                    WHERE entity_id = ?""",
-                rows,
+                [(code, key) for key, code in found.items() if code],
             )
+            lacking = sum(code is None for code in found.values())
+            print(f"{database.parent.name}: {lacking} places without a country")
 
 
-def _nearest(
-    place: str, parents: Mapping[str, set[str]], iso2: Mapping[str, str]
-) -> set[str]:
-    """Return the codes of the countries that the fewest links lead to from *place*.
-
-    France is left out if Guadeloupe, which is inside it, is found too.
-    """
-    seen, level = {place}, {place}
-    while level:
-        level = {up for key in level for up in parents.get(key, ())} - seen
-        seen |= level
+def _country(
+    place: str,
+    parents: Mapping[str, set[str]],
+    iso2: Mapping[str, str],
+    subdivisions: Mapping[str, str],
+) -> str | None:
+    """Return the code of the country of *place*."""
+    for level in _levels(place, parents):
         if found := level & iso2.keys():
             around = {up for key in found for up in parents.get(key, ())}
-            return {iso2[key] for key in found - around}
-    return set()
+            claims = {iso2[key] for key in found - around}
+            break
+    else:
+        return None
+    if len(claims) == 1:
+        return claims.pop()
+    for level in _levels(place, parents):
+        codes = {subdivisions[key][:2] for key in level & subdivisions.keys()} & claims
+        if len(codes) == 1:
+            return codes.pop()
+    return None
+
+
+def _levels(place: str, parents: Mapping[str, set[str]]) -> Iterator[set[str]]:
+    """Yield *place*, then what it is in, then what that is in."""
+    seen, level = {place}, {place}
+    while level:
+        yield level
+        level = {up for key in level for up in parents.get(key, ())} - seen
+        seen |= level

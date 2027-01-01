@@ -26,6 +26,15 @@
 - The scoring model in `resolvekit.calibration`, with `label_examples(include_features=...)`. Curves that turn scores into probabilities stay.
 - `build_symspell_dictionary()` and `include_symspell` in `resolvekit.builder`, the spelling dictionaries in the packs, and the dependency `symspellpy`.
 
+**Changed behaviour.** Fewer texts are read as a code when `from_system=` is not given:
+
+- A number matches no country. `resolve("840")` gave the United States, and now needs `from_system="iso_numeric"`. A number does not say which list it is from: 112 is Belarus in ISO 3166 and the United Kingdom for the IMF, and 74 of the OECD's 179 recipient codes gave another country. The warning of `bulk()` and `result.explain()` say that a number needs its system. `suggest()`, `snap()` and `groups(member=...)` have no `from_system=`, so give them a name or an ID. The codes of your own records still match. Those that you add to countries and other places match as `iso_numeric` or in a system that is read without `from_system=`, as before.
+- The codes of radio (ITU), railways (UIC) and barcodes (GS1) match only with their system. "ARS" gave Saudi Arabia and "RC" China. "NIG" is Niger and "NGR" Nigeria, as in the Olympic codes. They were ambiguous.
+- The acronym of a national agency needs the country if the full name does. "MAG" gave the Ministry of Agriculture of Ecuador, and is now ambiguous until `context=` has the country. So are 67 others, such as "MOPC" and "DOE". "USDA", "GIZ" and "HMRC" match as before, and so do six that only one agency has, such as "HHS".
+- "TAF" and "Art" no longer match the Technical Assistance Facility and Artigiancassa.
+
+**Fixed.** `to="iso2"` gives only codes of countries. It gave "GB-LND" for London. The ISO 3166-2 codes of cities and provinces are in the system `iso3166_2`, so `to="iso3166_2"` and `from_system="iso3166_2"` read them.
+
 **Faster start.** The package has an index of the names in its default data, and each of the six large geographic packs comes with one. From the import to the first answer takes 0.5 seconds on a new machine and 0.3 seconds later. Other data, such as your own records, are indexed when first used, and the index is kept in the cache directory. The downloads of the large packs are 325 MB in all.
 
 **Data snapshot 2026.12** covers 263 country, territory and historical records. All 249 current ISO 3166-1 entries have alpha-2, alpha-3 and numeric codes. Twelve territories moved from `geo.admin1` to `geo.countries`. We replaced 64,865 geographic ID placeholders with language-tagged names across admin1–5 and cities. We added 5,158 administrative records, restored 83 Greek and three Yemeni parent links and supplied 4,825 city Wikidata codes and 4,431 missing coordinate pairs. We also linked 2,190 previously unanchored admin1–4 records to verified ancestors and removed four self-links. The snapshot also restores seven search keys and recomputes country and regional prominence. See the [reconciliation inventory](scripts/data_maintenance/snapshots/README.md) for sources and qualifications. Country names now include Swahili and use CLDR 49 and updated GeoNames and Wikidata aliases.
@@ -39,6 +48,8 @@
 - With `link_on=["code", "name"]`, a row with a code that no entity has linked by name to an entity with another code, and replaced its values. It now counts as unmatched, so `on_miss` applies. That includes a row with the right name and an outdated code that the data does not know, such as "ROM" for Romania. `link_on=["name"]` still links it.
 - Rows that link to one loaded entity and differ in a code or an attribute raise `RecordsError` with the code `conflicting_values`. The last code and the first attribute were kept. A table with one row for each country and year loaded before and now raises, so keep one year or give each year a column.
 - It warns when it leaves out a row that `on_miss` does not ask to leave out, such as a row whose name two entities have.
+- A code that an earlier `augment()` replaced no longer links a row by itself. A new record with a code that once belonged to another entity was merged into that entity, and is now a new entity with `on_miss="mint"`, with a warning. To link late rows with the old code, add a second key, as in `link_on=["code", "name"]`. The old code finds the last entity that had it until another one gets it.
+- It warns when a row gives its entity a code that another entity has, and `errors` in the report has a message for each such code. A look-up of the code then raised `AmbiguousResolutionError`, and nothing had said why.
 
 **Changed behaviour.** `on_ambiguous="best"` gives no value where nothing speaks for a candidate, and `bulk(to=...)` counts such rows in its warning:
 
@@ -162,13 +173,15 @@
 
 **Added.** Cities and administrative areas have 3,585 more names. Former names such as "Saigon", "Leningrad" and "Madras" are found, and so are provinces by their short names, such as "Kogi" for Kogi State. A city that has such a name and is nearly as well known comes first, as for "Lviv" and "Toyama". Pass `entity_types` to get the province. 36,513 places without coordinates have them now, such as Delhi, Moscow and Jakarta.
 
-**Changed.** Brittany and 93 other first-level areas had two records, and have one. The old IDs, such as `nuts/FRH`, give the record that stays. "Bungoma" and "Nandi" gave an empty record of these Kenyan counties, and "Kongo Central" was ambiguous.
+**Changed.** Brittany and 92 other first-level areas had two records, and have one. The old IDs, such as `nuts/FRH`, give the record that stays. "Bungoma" and "Nandi" gave an empty record of these Kenyan counties, and "Kongo Central" was ambiguous.
 
-**Added.** `geo.admin1` has 74 more first-level areas, from Wikidata. Among them are the Kenyan counties of Nyeri, Murang'a and Kirinyaga, the counties that Norway restored in 2024, and the new provinces and regions of Algeria, Angola and Mali. "Nyeri" and "Murang'a" gave a town.
+**Added.** `geo.admin1` has 74 more first-level areas, from Wikidata. Among them are the Kenyan counties of Nyeri, Murang'a and Kirinyaga, the counties that Norway restored in 2024, and the new provinces and regions of Algeria, Angola and Mali. With only `geo.admin1` loaded, "Nyeri" and "Murang'a" gave nothing. With the cities too, they still give the town, and `entity_types=["geo.admin1"]` gives the county.
 
-**Fixed.** Districts are linked to the province that they belong to now. About 240 had none, or a former one, such as those of Western North and Oti in Ghana and of South Ethiopia. The former provinces of Vietnam are inside the ones that they joined in 2025, so their districts are found there too.
+**Fixed.** About 250 districts had no province, or a former one, and have a link to the present one. Among them are those of Western North and Oti in Ghana and of South Ethiopia. The former provinces of Vietnam are inside the ones that they joined in 2025, so their districts are found there too. In the new regions of Algeria, Angola, Mali and the Palestinian Territories, some districts and most towns still have only the former region or the country.
 
-**Fixed.** Every place in the modules of cities and administrative areas has the `country_code` of its country, without the modules in between. It was `None`, and a result showed no country if the area above the place was not loaded.
+**Fixed.** Places in the modules of cities and administrative areas have the `country_code` of their country, without the modules in between. It was `None`, and a result showed no country if the area above the place was not loaded. About 120 have none, most of them former areas. A place in a territory with its own code, such as Puerto Rico, has that code.
+
+**Added.** 62 first-level areas that had no ISO 3166-2 code have it, such as the provinces of Nepal and the regions that Ghana created in 2019.
 
 **Fixed.** Wrong names of areas: Saladin in Iraq was shown as "Diyala Governorate", Kayes in Mali as "Nioros Region", and two regions of Australia as "Australian Capital Territory" and "South Australia". Places in Puerto Rico and New Mexico with an accent had broken letters, as in "CataÃ±o".
 
@@ -396,7 +409,7 @@
 
 **Fixed.** The Soviet Union has the seat in the United Nations until 24 December 1991 and Russia from then on, and Serbia and Montenegro has it from 1 November 2000 until 3 June 2006 and Serbia from then on. `group("UN", as_of="1975-12-31")` used to list Russia. Egypt and Syria count as one member from 21 February 1958 to 13 October 1961, when they were the United Arab Republic. The Council of Europe lists Serbia and Montenegro until 3 June 2006, and the least developed countries include South Yemen from 1975 until 1990.
 
-**Fixed.** `from_system="m49"` and `to="m49"` work for the 249 countries, for 10 former entries of ISO 3166-1, for the World and for the continents. `"004"` and `"4"` are Afghanistan, `"001"` is the World, and `"002"` is Africa. The continent Antarctica has no M49 number, and `"010"` is the country. Only the subregions had their numbers. A number without `from_system` is read as before, as an ISO code.
+**Fixed.** `from_system="m49"` and `to="m49"` work for the 249 countries, for 10 former entries of ISO 3166-1, for the World and for the continents. `"004"` and `"4"` are Afghanistan, `"001"` is the World, and `"002"` is Africa. The continent Antarctica has no M49 number, and `"010"` is the country. Only the subregions had their numbers.
 
 **Added.** Labels of the Penn World Table, the Maddison Project, the Correlates of War project, UN Comtrade and the World Bank for countries and former countries, such as "D.R. of the Congo", "U.R. of Tanzania: Mainland", "Democratic Republic Congo", "Democratic Republic of Korea", "Korea, Dem. Rep.", "Former USSR", "Fmr Yugoslavia" and "German Federal Republic". Former names of today's countries, such as "Nyasaland", "British Guiana", "New Hebrides" and "Бирма". "North Yemen" and "Yemen Arab Republic" are Yemen, whose ISO code they kept.
 
@@ -533,7 +546,7 @@ An agreement, such as GATT or NAFTA, is still a `geo.region`. 30 lists of countr
 
 **Fixed.** `bulk()` and `group_of()` raise `ValueError` if the values and a column in `context=` or `as_of=` are pandas `Series` with different indexes. They used to pair the rows by position without a warning, so a sorted or filtered column gave rows the context of others. Pass the column as `.to_numpy()` to pair by position.
 
-**Changed behaviour.** The warning of `bulk(to=)` counts the rows that were read as a code, such as "IT" as Italy in a column that also holds names, and numbers, such as 12 as Algeria. Pass `from_system=` if the column holds codes.
+**Changed behaviour.** The warning of `bulk(to=)` counts the rows that were read as a code, such as "IT" as Italy in a column that also holds names, and numbers that are codes in your own data. Pass `from_system=` if the column holds codes.
 
 **Changed.** `bulk()` and `parse_bulk()` take the column as their first argument, as in `rk.bulk(df["country"], to="iso3")`. This includes `rk.to(...).bulk()` and the methods of `Resolver`. `values=` still works.
 
@@ -699,7 +712,7 @@ An agreement, such as GATT or NAFTA, is still a `geo.region`. 30 lists of countr
 
 **Changed behaviour.** The `context=` of `suggest()` takes only `hints`, for your own rerankers. Filters in it did not change the suggestions, and now raise `TypeError`. `SuggestCase` in `resolvekit.evals` no longer takes `context`, and a dataset JSON with it on a suggest case raises `ValueError`. Remove them, and narrow the suggestions with `domain=` or `entity_type=`.
 
-**Changed behaviour.** A code that several places own is now ambiguous when `from_system=` is not given. `resolve("76")` used to return Norway, whose railway code is 76, and now lists Norway and Brazil, whose ISO numeric code is 076. Of the 31 ISO numeric codes below 100, 20 gave another country without their leading zeros, as in a column of integers. Pass `from_system="iso_numeric"` for such a column. The printed result and `AmbiguousResolutionError` name the systems that settle it, unless both owners have the code in the same system, as with "61". A country still wins over a region inside a country. `snap()` returns `None` when two of its candidates own the code. ISO codes in their standard form, such as "076", "GB" and "BRA", keep their answers, and so does a code with one owner. Of the 4,003 codes in the bundled geographic data, 35 no longer resolve on their own, such as "61" and "NIG".
+**Changed behaviour.** A code that several places own is now ambiguous when `from_system=` is not given, unless one of them is a country and the others are regions inside it. The printed result and `AmbiguousResolutionError` name the systems that settle it. `snap()` returns `None` when two of its candidates own the code. "ANT" was the ISO code of the Netherlands Antilles and is the Olympic code of Antigua and Barbuda. It used to give the first, and now lists both.
 
 **Changed behaviour.** `attributes` in `context=` filters by stored attributes in every domain, including your own records. `resolve("Enrolment", context={"attributes": {"sex": "Female"}})` used to ignore the filter, and now accepts only a record with that value. A list accepts any of its values. A record without the attribute does not match, and a name that no loaded record has raises a `UserWarning`.
 

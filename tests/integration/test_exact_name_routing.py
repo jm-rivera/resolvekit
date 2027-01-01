@@ -177,8 +177,7 @@ def test_every_canonical_name_matches_exactly(bundled, module):
         ("Pakitan", {"country": "BD"}, None),
         # Iran's Olympic code is also a name of Eritrea.
         ("IRI", {"country": "IR"}, "country/IRN"),
-        # The store holds these codes as "36" and "q142".
-        ("036", {"country": "AU"}, "country/AUS"),
+        # The store holds this code as "q142".
         ("wikidata:Q142", {"country": "FR"}, "country/FRA"),
         # Agencies that only have the text inside a long title do not tie with it.
         ("Southern Africa", None, "m49/018"),

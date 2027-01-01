@@ -174,10 +174,10 @@ class TestNumericCoercionResolveId:
 
     def test_int_resolves_usa(self, resolver: Any) -> None:
         """840 is the iso_numeric code of the USA."""
-        assert resolver.resolve_id(840) == "country/USA"
+        assert resolver.resolve_id(840, from_system="iso_numeric") == "country/USA"
 
     def test_integral_float_resolves_usa(self, resolver: Any) -> None:
-        assert resolver.resolve_id(840.0) == "country/USA"
+        assert resolver.resolve_id(840.0, from_system="iso_numeric") == "country/USA"
 
     def test_none_returns_none(self, resolver: Any) -> None:
         assert resolver.resolve_id(None) is None
@@ -200,15 +200,14 @@ class TestNumericCoercionResolveId:
     def test_module_level_resolve_id_int(self) -> None:
         import resolvekit as rk
 
-        assert rk.resolve_id(840) == "country/USA"
+        assert rk.resolve_id(840, from_system="iso_numeric") == "country/USA"
 
     def test_module_level_resolve_id_integral_float(self) -> None:
         import resolvekit as rk
 
-        assert rk.resolve_id(840.0) == "country/USA"
+        assert rk.resolve_id(840.0, from_system="iso_numeric") == "country/USA"
 
     def test_resolver_int_coercion_consistent_with_string(self, resolver: Any) -> None:
-        # Both resolve through iso_numeric
-        r_str = resolver.resolve("840", to=None)
-        r_int = resolver.resolve(840, to=None)
+        r_str = resolver.resolve("840", to=None, from_system="iso_numeric")
+        r_int = resolver.resolve(840, to=None, from_system="iso_numeric")
         assert r_int.entity_id == r_str.entity_id

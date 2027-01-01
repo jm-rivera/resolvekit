@@ -142,7 +142,7 @@ def test_an_id_or_code_of_a_place_stays_out(bundled):
 
 @pytest.mark.parametrize("scope", SCOPES)
 def test_only_a_filter_of_the_caller_is_a_reason(bundled, scope):
-    for text in ("580", "AUT", "Eastern Asia"):
+    for text in ("AUT", "Eastern Asia"):
         result = bundled.resolve(text, **scope)
         assert ReasonCode.FILTERED_BY_CONSTRAINT not in result.reasons
         assert (ReasonCode.NO_CANDIDATES in result.reasons) is not bool(

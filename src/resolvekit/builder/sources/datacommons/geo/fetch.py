@@ -64,14 +64,22 @@ def fetch_raw_chunk(
         parents = parents_f.result()
         aliases = aliases_f.result()
 
-    # Generic isoCode also carries subdivision codes (e.g. NL-CW).
-    # These are not country alpha-2 codes, even when no alternative is supplied.
+    # Generic isoCode has the codes of countries and, with a hyphen, those of
+    # subdivisions, such as "GB-LND". A country such as Curacao has both, and keeps
+    # the first kind.
     for eid, rows in codes.items():
         if types.get(eid) == PLACE_TYPE_COUNTRY:
             codes[eid] = [
                 row
                 for row in rows
                 if row["code_system"] != "isoCode" or len(row["code_value"]) == 2
+            ]
+        else:
+            codes[eid] = [
+                {**row, "code_system": "iso3166_2"}
+                if row["code_system"] == "isoCode" and "-" in row["code_value"]
+                else row
+                for row in rows
             ]
 
     # A fallback can have the same spelling in several languages. Only
