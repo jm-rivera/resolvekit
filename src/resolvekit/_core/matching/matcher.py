@@ -279,6 +279,7 @@ class NameMatcher:
     def __init__(self, catalogue: Catalogue) -> None:
         self._catalogue = catalogue
         self._facts = _read_facts()
+        self._own_names: dict[int, bool] = {}
 
     @cached_property
     def _shared_names(self) -> frozenset[int]:
@@ -293,6 +294,19 @@ class NameMatcher:
             for record in (catalogue.owner(row)[0],)
             if catalogue.home(record) == country and catalogue.rules(record).national
         )
+
+    def _has_full_name_of_its_own(self, record: int) -> bool:
+        """Whether a full name of a national body identifies it, or it has none."""
+        if (known := self._own_names.get(record)) is None:
+            full = [
+                words
+                for name in self._catalogue.names_of(record)
+                if len(words := split_words(name)) > 1
+            ]
+            known = self._own_names[record] = not full or any(
+                self._identifies(words, record, "", is_whole=True) for words in full
+            )
+        return known
 
     def find(self, text: str, scope: Scope, codes: Iterable[CodeHit] = ()) -> Decision:
         """Decide what *text* names among the records of *scope*."""
@@ -1193,14 +1207,17 @@ class NameMatcher:
         text: str,
         *,
         is_whole: bool,
-        elsewhere: bool,
+        elsewhere: bool = False,
     ) -> bool:
         """Whether a name of a national body identifies it without its country.
 
         With *elsewhere*, the caller names another country. "National Science
         Foundation" is then a body of that country, and "Peace Corps" is not.
 
-        If one of its names needs the country, so do its translations. Initials do not.
+        If one of its names needs the country, so do its translations. Its initials
+        need it if each of its full names does: "MAG" could be any "Ministry of
+        Agriculture", and "USDA" is that of the United States. A few initials that only
+        one body has, such as "HHS", are listed as names that identify it.
         """
         home = self._catalogue.home(record)
         facts = self._facts.get(" ".join(words), frozenset())
@@ -1222,14 +1239,16 @@ class NameMatcher:
             or (elsewhere and self._is_generic(words, home))
         ):
             return False
-        if is_whole and (len(words) == 1 or record not in self._shared_names):
-            return True
+        if is_whole and len(words) == 1:
+            return self._has_full_name_of_its_own(record)
         parts = (
             words[i:j]
             for i in range(len(words))
             for j in range(i + 1, min(len(words), i + 4) + 1)
         )
-        if any(self._catalogue.names_country(part, home) for part in parts):
+        if (is_whole and record not in self._shared_names) or any(
+            self._catalogue.names_country(part, home) for part in parts
+        ):
             return True
         return any(
             self._catalogue.word_use(word).national == 1

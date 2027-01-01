@@ -114,10 +114,6 @@ class TestContextHintBehavior:
             ("us", "country/USA"),
             ("in", "country/IND"),
             ("no", "country/NOR"),
-            # A hint admits uppercase single letters, the ITU/UIC casing.
-            ("A", "country/AUT"),
-            ("I", "country/ITA"),
-            ("F", "country/FRA"),
             # Capitals resolve with or without a hint.
             ("US", "country/USA"),
             # "chad" has 4 characters, above the short-alpha limit of 3, so the

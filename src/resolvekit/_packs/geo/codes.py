@@ -4,6 +4,7 @@ import re
 from typing import Final, NamedTuple
 
 from resolvekit._core.engine import CodeOwner, CodeQuery
+from resolvekit._core.linking.exact_code import iso_numeric_lookup_value
 from resolvekit._core.store import EntityStore
 from resolvekit._core.util.iso_codes import FORMER_ISO3
 from resolvekit._packs.geo.short_input import short_input_blocked
@@ -26,14 +27,25 @@ _SHAPES: Final = (
     _Shape("wikidata", re.compile(r"(?:wikidata:)?q\d+")),
     _Shape("iso2", re.compile(r"[a-z]{2}")),
     _Shape("iso3", re.compile(r"[a-z]{3}")),
-    _Shape("iso_numeric", re.compile(r"\d{3}")),
     _Shape("iso3166_2", re.compile(r"[a-z]{2}-[a-z0-9]{1,3}")),
 )
 
 
-# Code systems of the texts for which no shape finds an owner. These hold structured
-# identifiers (ISO / IOC / ITU / UN M49 / GS1 / UIC / WIPO / dcid / wikidata)
-# whose values never collide with ordinary name queries.
+# Code systems whose shipped codes match only with from_system=, because a text has
+# such a code by chance. A number does not say which list it is from: "112" is Belarus
+# in ISO 3166 and the United Kingdom for the IMF. "ARS" is Saudi Arabia only as a radio
+# code. Codes that the caller added in these systems match.
+_NEEDS_SYSTEM: Final = frozenset(
+    {
+        "iso_numeric",
+        "itulettercode",
+        "gs1countrycode",
+        "uicnumericalcountrycode",
+        "uicalphabeticalcountrycode",
+    }
+)
+
+# Code systems of the texts for which no shape finds an owner.
 #
 # FIPS 10-4 is left out, because its two letters are read as an ISO code or an
 # abbreviation: "SW" would be Sweden and "WA" Namibia. Its codes match with
@@ -44,28 +56,19 @@ _SHAPES: Final = (
 # whosOnFirstId, quoraTopicId, swedishNationalEncyclopediaId) with word-like
 # values. swedishNationalEncyclopediaId "georgia" is on the US state geoId/13, and
 # matching it would hide the name of country/GEO.
-# Apart from FIPS, keep this set in sync with the resolution-worthy systems in
-# builder/sources/datacommons/geo/mappings.py.
-_OTHER_SYSTEMS: Final = frozenset(
-    {
-        "dcid",
-        "wikidata",
-        "iso2",
-        "iso3",
-        "iso_numeric",
-        "iso3166_2",
-        "geonames",
-        "undata",
-        "undata:coo",
-        "undata:counterpart",
-        OLYMPIC_SYSTEM,
-        "itulettercode",
-        "gs1countrycode",
-        "uicnumericalcountrycode",
-        "uicalphabeticalcountrycode",
-        "wipost3id",
-    }
-)
+_OTHER_SYSTEMS: Final = _NEEDS_SYSTEM | {
+    "dcid",
+    "wikidata",
+    "iso2",
+    "iso3",
+    "iso3166_2",
+    "geonames",
+    "undata",
+    "undata:coo",
+    "undata:counterpart",
+    OLYMPIC_SYSTEM,
+    "wipost3id",
+}
 
 
 def find_codes(asked: CodeQuery) -> list[CodeOwner]:
@@ -82,12 +85,44 @@ def find_codes(asked: CodeQuery) -> list[CodeOwner]:
             continue
         for value in _stored_forms(system, raw, key):
             if owners := store.lookup_code(system, value):
-                return [CodeOwner(entity_id, system) for entity_id in owners]
+                found = [CodeOwner(entity_id, system) for entity_id in owners]
+                if (
+                    system == "iso3"
+                    and key.upper() in FORMER_ISO3
+                    and not store.lookup_user_code(system, key)
+                ):
+                    # "ANT" was the Netherlands Antilles, and is Antigua and Barbuda's
+                    # Olympic code. Neither is the one that a text must mean.
+                    found += [
+                        CodeOwner(entity_id, OLYMPIC_SYSTEM)
+                        for entity_id in store.lookup_code(OLYMPIC_SYSTEM, key)
+                        if entity_id not in owners
+                    ]
+                return found
+    # The data has ISO numbers without the zeros in front.
+    keys = dict.fromkeys((key, iso_numeric_lookup_value(key)))
     owners = [
         CodeOwner(entity_id, system)
-        for entity_id, system in store.lookup_code_any(key)
-        if system in _OTHER_SYSTEMS
+        for value in keys
+        for entity_id, system in store.lookup_code_any(value)
+        if system in _OTHER_SYSTEMS and (value == key or system == "iso_numeric")
     ]
+    read = [
+        owner
+        for owner in owners
+        if owner.system not in _NEEDS_SYSTEM
+        or any(owner.entity_id in store.lookup_user_code(owner.system, v) for v in keys)
+    ]
+    if not read and key.isdecimal():
+        # Another list than those found here can be meant, such as the OECD's.
+        asked.say("A number is read as a code only if from_system= names its system.")
+    elif not read and owners:
+        systems = " or ".join(sorted({repr(owner.system) for owner in owners}))
+        asked.say(
+            f"{raw.strip()!r} is read as a code only if the call names its system, "
+            f"such as from_system={systems}."
+        )
+    owners = read
     if _is_code_of_another_place(key, store):
         added = store.lookup_user_code(OLYMPIC_SYSTEM, key)
         kept = [
@@ -111,9 +146,6 @@ def _stored_forms(system: str, raw: str, key: str) -> tuple[str, ...]:
     if system == "wikidata":
         item = key.removeprefix("wikidata:")
         return item, item[1:]
-    if system == "iso_numeric":
-        # The data has no zeros in front.
-        return key, key.lstrip("0") or "0"
     if system == "iso3166_2":
         return key, key.upper()
     return (key,)
