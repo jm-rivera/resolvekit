@@ -254,6 +254,16 @@ class EntityStore(ABC):
             for eid, entity in self.bulk_get_entities(list(entity_ids)).items()
         }
 
+    def ids_with_other_type(
+        self, entity_ids: set[str], types: frozenset[str]
+    ) -> set[str]:
+        """Return those of *entity_ids* that have one of *types* in another module.
+
+        Two of resolvekit's modules can hold one place under different types. Its
+        record has the type of the first.
+        """
+        return set()
+
     def _attributes_by_id(
         self, entity_ids: set[str]
     ) -> Iterable[tuple[str, Mapping[str, AttributeValue]]]:

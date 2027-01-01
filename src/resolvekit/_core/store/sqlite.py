@@ -775,21 +775,28 @@ class SQLiteEntityStore(EntityStore):
         ]
 
     def _read_entity_column(self, column: str, entity_ids: set[str]) -> dict[str, str]:
-        values: dict[str, str] = {}
+        return dict(self._read_rows("entities", column, entity_ids))
+
+    def _read_rows(
+        self, table: str, column: str, entity_ids: set[str]
+    ) -> list[tuple[str, str]]:
+        """Return the ID and *column* of each row of *table* with one of the IDs."""
+        values: list[tuple[str, str]] = []
         if not entity_ids:
             return values
         with self._connection() as conn:
             if len(entity_ids) >= _SCAN_FROM_IDS:
                 cursor = conn.cursor()
                 cursor.row_factory = None
-                rows = cursor.execute(f"SELECT entity_id, {column} FROM entities")
-                return {eid: value for eid, value in rows if eid in entity_ids}
+                rows = cursor.execute(f"SELECT entity_id, {column} FROM {table}")
+                return [(eid, value) for eid, value in rows if eid in entity_ids]
             # Sorted, so that neighbouring chunks read neighbouring pages.
             for chunk in _chunked(sorted(entity_ids), _NARROW_CHUNK_SIZE):
                 placeholders = ",".join("?" * len(chunk))
-                values.update(
-                    conn.execute(
-                        f"SELECT entity_id, {column} FROM entities"
+                values.extend(
+                    (eid, value)
+                    for eid, value in conn.execute(
+                        f"SELECT entity_id, {column} FROM {table}"
                         f" WHERE entity_id IN ({placeholders})",
                         chunk,
                     )

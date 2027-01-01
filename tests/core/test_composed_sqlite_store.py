@@ -19,6 +19,7 @@ from pathlib import Path
 
 import pytest
 
+from resolvekit import Resolver
 from resolvekit._core.datapack import (
     NORMALIZER_VERSION,
     DataPackLoader,
@@ -265,6 +266,53 @@ def test_resolvekits_own_modules_can_hold_the_same_place(
         compose_base_module_store(domain="geo", loaded_packs=[own, city, area])
     assert error.value.right_module_id == "acme.places"
     assert error.value.overlapping_entity_ids == ["nuts/DE212"]
+
+
+def test_within_lists_a_place_of_two_modules_for_either_type(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("RESOLVEKIT_CACHE_DIR", str(tmp_path / "cache"))
+    bavaria = ("nuts/DE2", "geo.admin1", "Bavaria")
+    packs = [
+        _make_datapack(
+            tmp_path / module_id,
+            module_id=module_id,
+            entity_rows=entity_rows,
+            relation_rows=[("nuts/DE212", "contained_in", "nuts/DE2")],
+            shipped=True,
+        )
+        for module_id, entity_rows in (
+            ("geo.admin3", [bavaria, ("nuts/DE212", "geo.admin3", "Munich")]),
+            (
+                "geo.cities",
+                [("nuts/DE212", "geo.city", "Munich"), ("lyon", "geo.city", "Lyon")],
+            ),
+        )
+    ]
+    with (
+        Resolver.from_datapacks(datapack_paths=packs) as resolver,
+        # An overlay puts another store around the composed one.
+        resolver.augment(
+            [{"name": "Munich", "alias": "Minga"}],
+            link_on=["name"],
+            add_aliases="alias",
+        ) as augmented,
+    ):
+        for one in (resolver, augmented):
+            for kind in ("geo.admin3", "geo.city"):
+                found = one.within("nuts/DE2", entity_type=kind)
+                assert [place.entity_id for place in found] == ["nuts/DE212"]
+            assert one.within("nuts/DE2", entity_type="geo.admin1") == []
+
+    # The first domain that holds an ID gives its record, and so its types.
+    office = _make_datapack(
+        tmp_path / "office",
+        module_id="acme.offices",
+        entity_rows=[("nuts/DE212", "org.office", "Our office")],
+        domain="org",
+    )
+    with Resolver.from_datapacks(datapack_paths=[office, *packs]) as resolver:
+        assert resolver.within("nuts/DE2", entity_type="geo.city") == []
 
 
 def test_cache_hit_returns_identical_entity_set(

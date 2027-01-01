@@ -80,6 +80,24 @@ class StoreView:
             types.update(store.entity_types_by_id(remaining))
         return types
 
+    def ids_with_other_type(
+        self, entity_ids: set[str], types: frozenset[str]
+    ) -> set[str]:
+        """Return those of *entity_ids* that have one of *types* in another module.
+
+        Two of resolvekit's modules can hold one place under different types. Its
+        record has the type of the first.
+        """
+        found: set[str] = set()
+        remaining = entity_ids
+        for i, (_, store) in enumerate(self._stores, 1):
+            if not remaining:
+                break
+            found |= store.ids_with_other_type(remaining, types)
+            if i < len(self._stores):
+                remaining = remaining - store.entity_types_by_id(remaining).keys()
+        return found
+
     def canonical_names_by_id(self, entity_ids: set[str]) -> dict[str, str]:
         """Return the name of each entity. Missing and retired IDs are left out."""
         names: dict[str, str] = {}

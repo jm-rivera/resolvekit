@@ -188,6 +188,7 @@ class ContainmentAPI:
         elif entity_type is not None:
             types = self._runner.entity_types_by_id(found)
             found = {eid for eid, kind in types.items() if has_type(kind, entity_type)}
+            found |= self._runner.ids_with_other_type(types.keys() - found, entity_type)
         return sorted(found)
 
     def _countries_among(self, entity_ids: set[str]) -> set[str]:
