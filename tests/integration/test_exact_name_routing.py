@@ -657,6 +657,10 @@ def test_spelling_correction_flag_survives_copies_and_caches(bundled):
         # "Republic of" can stand before any country, and not behind it.
         ("Republic of Dominica", "country/DMA", False),
         ("Dominica Republic", "country/DOM", True),
+        ("Dominica, Republic of", "country/DMA", False),
+        ("Dominica (Republic)", "country/DMA", False),
+        ("France, République", "country/FRA", False),
+        ("Malta (Repubblica)", "country/MLT", False),
         # What a table or a sentence adds to the name.
         ("France (country)", "country/FRA", False),
         ("Kenya 1", "country/KEN", False),
@@ -756,6 +760,8 @@ def test_country_typed_without_accents_is_a_correction(bundled, text, expected):
         # "DR" is Doctor only where that gives a name.
         ("Dr Congo", "country/COD"),
         ("DR (Dominican Republic)", "country/DOM"),
+        # Two countries have the short name, and one the full one.
+        ("Congo (Republic of the Congo)", "country/COG"),
         # A name with its short name or its initials.
         ("U.S. Agency for International Development (USAID)", "org/oecd:agency:USA:1"),
         ("Banque africaine de d\u00e9veloppement (BAD)", "org/oecd:provider:913"),

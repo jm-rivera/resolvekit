@@ -133,6 +133,7 @@ _PLACES = [
     ("house", "House", "geo.city"),
     ("english", "English", "geo.city"),
     ("nice", "Nice", "geo.city"),
+    ("goma", "Goma", "geo.city"),
     ("district", "1", "geo.admin2"),
     ("quebec", "Québec", "geo.admin1"),
     ("montreal", "Montréal", "geo.city"),
@@ -157,7 +158,11 @@ _LARGE_TOWNS = {
     *("menatown", "irena", "desa", "orsk1", "orsk2", "karachi"),
     *("saopaulo", "sanantonio", "dubai", "basel", "nice"),
 }
-_VILLAGES = {"village", "sanantoniotexas", "bale"}
+_PROMINENCE = {
+    **dict.fromkeys(("village", "sanantoniotexas", "bale"), 0.1),
+    "goma": 0.166,  # as in the module of cities
+    **dict.fromkeys(_LARGE_TOWNS, 1.0),
+}
 _ORGS = [
     ("irena", "IRENA"),
     ("desa1", "DESA"),
@@ -184,7 +189,7 @@ def paths() -> Iterator[dict[str, str]]:
                     "name": name,
                     "type": kind,
                     "alias": "Bâle" if i == "basel" else None,
-                    "prominence": 1.0 if i in _LARGE_TOWNS else 0.1 * (i in _VILLAGES),
+                    "prominence": _PROMINENCE.get(i, 0.0),
                     "iso2": _ISO2.get(i),
                 }
                 for i, name, kind in _PLACES
@@ -514,10 +519,12 @@ def test_parse_reads_capitals_as_an_acronym(places):
         ("Rua do Rosario, 1", []),
         # The text says where the place is.
         ("born in House, Texas", ["geo/house", "geo/texas"]),
+        ("In House, Texas", ["geo/house", "geo/texas"]),
         ("12 Opera House, Texas", ["geo/texas"]),
         # A city with the name of a word.
         ("We flew to Nice.", ["geo/nice"]),
         ("a nice hotel", []),
+        ("Fighting reached Goma.", ["geo/goma"]),
         # "QC" is not Quezon City here.
         ("12 Rue X, Montréal, QC", ["geo/montreal"]),
         ("12 Rue X, Vancouver, BC", ["geo/vancouver", "geo/bc"]),

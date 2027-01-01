@@ -441,7 +441,10 @@ class NameMatcher:
         it. "Dominica Republic" is the Dominican Republic. "Republic of" can stand before
         any country, so "Republic of Dominica" is Dominica.
         """
-        first = split_words(text)[:1]
+        words = split_words(text)
+        if _BREAK.search(text) or words[-1] in _LINKS:
+            return None  # "Dominica, Republic of" is "Republic of Dominica".
+        first = words[:1]
         if not all(
             match.unsaid and split_words(match.name)[:1] == first
             for match in decided.matches
@@ -495,8 +498,10 @@ class NameMatcher:
             yield _Reading(split_words(parts[0]), also=split_words(parts[1]))
         if bracket and not (parts and text.startswith(parts[0])):
             rest = split_words(f"{text[: bracket.start()]} {text[bracket.end() :]}")
-            if rest:
-                yield _Reading(rest, also=split_words(bracket[1]))
+            inside = split_words(bracket[1])
+            # "Congo (Republic of the Congo)" has one name, the full one.
+            if rest and not {*rest} <= {*inside}:
+                yield _Reading(rest, also=inside)
         last = words[-1]
         if len(words) > 1 and len(last) > 3 and last not in LEGAL_FAMILY:
             full = [form for form in LEGAL_FAMILY if form.startswith(last)]
@@ -1079,7 +1084,7 @@ class NameMatcher:
             return any(
                 ("before_country", "") in self._said_of([form, *link])
                 for form in behind
-                for link in ([], ["of"])
+                for link in ([], *([word] for word in FUNCTION_WORDS))
             )
         if words[-len(name) :] != name or forms.isdisjoint(before):
             return True
@@ -1176,23 +1181,18 @@ class NameMatcher:
     def _without_description(self, name: str, class_: str, home: str | None) -> str:
         """Return *name* without what it adds about itself, as in "FSD Africa (FSDA)".
 
-        After a dash stands a description if it has the country: "Caixa Geral de
+        After a dash stands a description if the name has its country: "Caixa Geral de
         Depósitos - Portuguese Public Bank". Otherwise it is a part of the body before
         the dash, except in the name of a company.
         """
         if described := _DESCRIPTION.search(name):
             name = name[: described.start()]
         if dash := _DASH.search(name):
-            before, after = (
-                any(self._catalogue.begins_like_country(w, home) for w in part)
-                if home
-                else False
-                for part in (
-                    split_words(name[: dash.start()]),
-                    split_words(name[dash.end() :]),
-                )
+            has_country = home is not None and any(
+                self._catalogue.begins_like_country(word, home)
+                for word in split_words(name)
             )
-            if class_ == "company" or (after and not before):
+            if class_ == "company" or has_country:
                 return name[: dash.start()]
         return name
 
@@ -1212,7 +1212,7 @@ class NameMatcher:
         """Whether a name of a national body identifies it without its country.
 
         With *elsewhere*, the caller names another country. "National Science
-        Foundation" is then a body of that country, and "Peace Corps" is not.
+        Foundation" is then a body of that country, and "Statistics Canada" is not.
 
         If one of its names needs the country, so do its translations. Its initials
         need it if each of its full names does: "MAG" could be any "Ministry of

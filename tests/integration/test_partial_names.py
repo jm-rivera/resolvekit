@@ -251,10 +251,13 @@ def test_a_text_with_a_word_more_or_less_lists_the_name(
 def test_a_national_agency_is_found_without_the_description_behind_its_name(
     resolvers: dict[str, Resolver],
 ) -> None:
-    text = "Caixa Geral de Dep\u00f3sitos"  # "- Portuguese Public Bank"
-    for context in (None, {"country": "PT"}):
-        found = resolvers["org"].resolve_id(text, context=context)
-        assert found == "org/oecd:agency:PRT:21"
+    for text, agency in (
+        ("Caixa Geral de Dep\u00f3sitos", 21),  # "- Portuguese Public Bank"
+        ("Banco Portugu\u00eas de Fomento", 22),  # "- Development Bank"
+    ):
+        for context in (None, {"country": "PT"}):
+            found = resolvers["org"].resolve_id(text, context=context)
+            assert found == f"org/oecd:agency:PRT:{agency}"
 
 
 @pytest.fixture(scope="module")

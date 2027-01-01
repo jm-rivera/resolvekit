@@ -36,7 +36,7 @@ from typing import TYPE_CHECKING
 
 from resolvekit._core.errors_base import ResolvekitWarning
 from resolvekit._core.linking.containment import COUNTRY_TYPE
-from resolvekit._core.matching.words import KINDS
+from resolvekit._core.matching.words import FUNCTION_WORDS
 from resolvekit._core.util.iso_codes import iso2_to_iso3
 
 if TYPE_CHECKING:
@@ -64,11 +64,12 @@ _AFTER_NAME = re.compile(
     re.IGNORECASE,
 )
 # What a department is for, behind its name: "State Department of Commerce".
+_UNITS = frozenset({"department", "ministry", "office", "bureau"})
 _TOPIC = re.compile(r"[^\S\r\n]+of[^\S\r\n]+(?:the[^\S\r\n]+)?(?=[A-Z])")
 # What stands between a place and the area that it is in: "Milano (MI)".
 _BEFORE_AREA = re.compile(r",[^\S\r\n]*|[^\S\r\n]*\([^\S\r\n]*")
 # The word or number before the last word of a name, as in "High Street, Somerset".
-_IN_LONGER_NAME = re.compile(r"(?:\b[A-Z][\w'\u2019-]*|\d)[^\S\r\n]+$")
+_IN_LONGER_NAME = re.compile(r"(\b[A-Z][\w'\u2019-]*|\d)[^\S\r\n]+$")
 
 
 @dataclass(frozen=True)
@@ -710,9 +711,9 @@ def _drop_longer_names(document: Document) -> None:
         if (
             isinstance(outcome, _LinkedSpan)
             and _has_shipped_match(mention)
-            and hit.surface.split()[-1].casefold() in KINDS
+            and hit.surface.split()[-1].casefold() in _UNITS
             and (topic := _TOPIC.match(document.raw, hit.end))
-            and countries.isdisjoint(range(hit.end, topic.end()))
+            and countries.isdisjoint(range(hit.end, topic.end() + 1))
         ):
             mention.outcome = dropped_span(hit, "deny_list")
 
@@ -747,10 +748,7 @@ def _link_beside_area(document: Document, call: ParseCall) -> None:
         is_dropped = isinstance(place.outcome, DroppedSpan)
         is_short = is_place(area, area.result) and _is_area_code(area.hit.surface)
         if not (is_short or is_dropped) or (
-            is_dropped
-            and _IN_LONGER_NAME.search(
-                document.raw[max(0, place.hit.start - 50) : place.hit.start]
-            )
+            is_dropped and _is_in_longer_name(document.raw, place.hit.start)
         ):
             continue
         if call.expired(place.hit.pack_id):
@@ -770,6 +768,15 @@ def _link_beside_area(document: Document, call: ParseCall) -> None:
         _decide(place, result, call)
         if is_short and not is_inside:
             area.outcome = dropped_span(area.hit, "deny_list")
+
+
+def _is_in_longer_name(text: str, start: int) -> bool:
+    """Whether the word at *start* goes on a name or a number, as in "High Street".
+
+    "In" and "Near" have a capital only because a sentence starts there.
+    """
+    before = _IN_LONGER_NAME.search(text, max(0, start - 50), start)
+    return before is not None and before[1].casefold() not in FUNCTION_WORDS | {"near"}
 
 
 def _has_shipped_match(mention: _Mention) -> bool:

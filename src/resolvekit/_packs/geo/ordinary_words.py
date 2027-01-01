@@ -18,9 +18,10 @@ if TYPE_CHECKING:
 
     from resolvekit._core.model import EntityRecord
 
-# "Nice" and "Split" are well known, so with a capital they are the cities. The value
-# is near that of a city of 100,000 people.
+# The prominence from which a place is meant by a word with a capital. "Nice" and "Split"
+# have that of the first line, and "Goma" and "Salta" that of the second.
 _WELL_KNOWN: Final = 0.2
+_KNOWN: Final = 0.13  # for words that are not common
 
 
 class _Words(NamedTuple):
@@ -53,8 +54,9 @@ def is_ordinary_word(text: str, owners: Callable[[], Iterable[EntityRecord]]) ->
     if not (is_number or is_common or is_rare):
         return False
     places = [*owners()]
+    enough = _WELL_KNOWN if word in words.common else _KNOWN
     return all(place.entity_type in SMALL_PLACES for place in places) and (
         is_number
         or is_common
-        or all((place.prominence or 0) < _WELL_KNOWN for place in places)
+        or all((place.prominence or 0) < enough for place in places)
     )

@@ -111,6 +111,7 @@ def test_another_country_does_not_give_the_agency_of_a_common_name(auto):
         # No other country has one.
         ("Department for International Development", "org/oecd:agency:GBR:1"),
         # The text has the country, or the acronym of one agency.
+        ("International Development Research Centre", "org/oecd:agency:CAN:2"),
         ("US Department of Agriculture", "org/oecd:agency:USA:2"),
         ("USDA", "org/oecd:agency:USA:2"),
         ("Department of Agriculture (USDA)", "org/oecd:agency:USA:2"),
@@ -153,6 +154,8 @@ def test_a_name_that_one_agency_has_needs_no_country(auto, org, name, agency):
             "The State Department of the United States said so.",
             "org/oecd:agency:USA:11",
         ),
+        ("The State Department of USA said so.", "org/oecd:agency:USA:11"),
+        ("The Global Fund of Geneva said so.", "org/oecd:provider:1312"),
     ],
 )
 def test_parse_reads_the_country_beside_a_name_that_needs_it(auto, text, agency):
