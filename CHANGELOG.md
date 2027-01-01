@@ -26,6 +26,12 @@
 - The scoring model in `resolvekit.calibration`, with `label_examples(include_features=...)`. Curves that turn scores into probabilities stay.
 - `build_symspell_dictionary()` and `include_symspell` in `resolvekit.builder`, the spelling dictionaries in the packs, and the dependency `symspellpy`.
 
+**Changed behaviour.** `suggest()` offers fewer wrong names:
+
+- A name with its code, as in "Germany (DEU)" and "KEN - Kenya", is read as `resolve()` reads it. "Germany (DEU)" gave only the German Democratic Republic.
+- The name of a town that the data does not have is no longer read as the misspelt start of another name, or as a name with two typos. "London" gave the world, and "Paris" Pakistan. Some misspelt starts of names that are also towns, such as "Brai" for Brazil, give nothing until the next letter.
+- The acronym of a body of one country comes before places only if `resolve()` reads it as that body, as it does "CIDA". "Fin" left out Finland and listed ministries of finance.
+
 **Faster start.** The package has an index of the names in its default data, and each of the six large geographic packs comes with one. From the import to the first answer takes 0.5 seconds on a new machine and 0.3 seconds later. Other data, such as your own records, are indexed when first used, and the index is kept in the cache directory. The downloads of the large packs are 325 MB in all.
 
 **Data snapshot 2026.12** covers 263 country, territory and historical records. All 249 current ISO 3166-1 entries have alpha-2, alpha-3 and numeric codes. Twelve territories moved from `geo.admin1` to `geo.countries`. We replaced 64,865 geographic ID placeholders with language-tagged names across admin1–5 and cities. We added 5,158 administrative records, restored 83 Greek and three Yemeni parent links and supplied 4,825 city Wikidata codes and 4,431 missing coordinate pairs. We also linked 2,190 previously unanchored admin1–4 records to verified ancestors and removed four self-links. The snapshot also restores seven search keys and recomputes country and regional prominence. See the [reconciliation inventory](scripts/data_maintenance/snapshots/README.md) for sources and qualifications. Country names now include Swahili and use CLDR 49 and updated GeoNames and Wikidata aliases.

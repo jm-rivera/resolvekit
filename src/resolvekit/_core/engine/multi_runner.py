@@ -943,6 +943,39 @@ class MultiPackRunner:
             key=sort_key,
         )
 
+    def suggest_named(
+        self,
+        query: Query,
+        context: ResolutionContext,
+        *,
+        fuzzy: Literal["auto", "always", "never"] = "auto",
+        deadline: float | None = None,
+    ) -> list[SuggestCandidate]:
+        """Return what the whole text names, as ``resolve()`` reads it.
+
+        "Germany (DEU)" is no start of a name, and names Germany.
+        """
+        result = self.resolve(
+            query, context, trace_sink=NullTraceSink(), deadline=deadline
+        )
+        if ReasonCode.TIMEOUT in result.reasons:
+            record_retrieval_failure(ReasonCode.TIMEOUT)
+        named = (
+            result.candidates[:1]
+            if result.is_resolved and not result._is_partial
+            else result.candidates
+            if result.status is ResolutionStatus.AMBIGUOUS
+            else ()
+        )
+        found = [
+            self._runners[summary.pack_id]._suggested_name(
+                summary, query.raw_text, fuzzy
+            )
+            for summary in named
+            if summary.pack_id
+        ]
+        return [candidate for candidate in found if candidate is not None]
+
     def _may_hold_types(self, pack_id: str, context: ResolutionContext) -> bool:
         """Whether a pack can hold the requested entity types.
 

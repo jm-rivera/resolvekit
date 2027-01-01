@@ -17,6 +17,7 @@ from functools import lru_cache
 from itertools import accumulate, chain, compress, islice, pairwise, repeat
 from typing import TYPE_CHECKING, Final, NamedTuple
 
+from resolvekit._core.matching import NATIONAL_TYPES, is_town_word
 from resolvekit._core.model.result import MatchClass
 from resolvekit._core.store.name_index import WHOLE_NAME
 from resolvekit._core.util.normalization import (
@@ -280,12 +281,13 @@ def lexical_candidate(
 
 def sort_key(
     c: SuggestCandidate,
-) -> tuple[int, int, int, int, bool, float, int, int, str]:
-    """Return an ascending 9-tuple sort key for *c*.
+) -> tuple[int, int, int, int, bool, float, bool, int, int, str]:
+    """Return an ascending 10-tuple sort key for *c*.
 
     Lower is better.  The tuple is:
     ``(match_class_rank, literal_match_rank, exact_match_rank, typo_count, ended,
-    -weighted_prominence, name_kind_rank, len(matched_value_norm), entity_id)``
+    -weighted_prominence, whole_name_rank, name_kind_rank, len(matched_value_norm),
+    entity_id)``
 
     ``literal_match_rank`` puts names holding the typed punctuation ahead of
     names that match without it, so "G-" offers "G-7" before "Germany".
@@ -294,7 +296,11 @@ def sort_key(
     full (``exact_match=True``) and 1 otherwise.  This lifts entities whose
     complete short name was typed (e.g. "EU", "NATO") above longer-named
     entities that merely *start with* those letters. A candidate from a ranked
-    tier with prominence below ``EXACT_MATCH_MIN_PROMINENCE`` loses the lift.
+    tier with prominence below ``EXACT_MATCH_MIN_PROMINENCE`` loses the
+    lift. So does a body of one country, because its name or acronym needs the country:
+    "FIN" is short for several ministries of finance. ``whole_name_rank`` puts it before
+    the others without prominence, and ``SuggestFlow`` puts it first if ``resolve()``
+    reads the text as that body.
 
     ``ended`` puts a state that no longer exists after the current places, unless its
     whole name was typed or theirs has more wrong letters.
@@ -306,8 +312,10 @@ def sort_key(
     The final ``entity_id`` field gives a total order so that equal inputs
     always produce the same sequence.
     """
-    exact_lift = c.exact_match and (
-        not c.ranked or c.prominence >= EXACT_MATCH_MIN_PROMINENCE
+    exact_lift = (
+        c.exact_match
+        and c.entity_type not in NATIONAL_TYPES
+        and (not c.ranked or c.prominence >= EXACT_MATCH_MIN_PROMINENCE)
     )
     whole_prominence = (
         c.matched_value == c.canonical_name or c.match_class is MatchClass.FUZZY
@@ -319,6 +327,7 @@ def sort_key(
         c.typo_count,
         c.ended,
         -c.prominence * (1.0 if whole_prominence else OTHER_NAME_PROMINENCE_SHARE),
+        c.ranked or not c.exact_match,
         c.name_kind_rank,
         len(c.matched_value_norm),
         c.entity_id,
@@ -744,10 +753,18 @@ class FuzzyMatch(NamedTuple):
         )
 
 
+@lru_cache(maxsize=1024)
 def _typos_accepted(query_text: str, *, whole: bool) -> int:
-    """Return how many typos the query may have, as a whole name or as the start."""
+    """Return how many typos the query may have, as a whole name or as the start.
+
+    A town whose name is typed right can be missing from the data. Its name may have
+    one typo as a whole name, and none as the start: "Lagos" can be Laos, and "Paris"
+    is not "Pakis".
+    """
     typed = len(query_text) - query_text.count(" ")
     typos = sum(typed >= letters for letters in _TYPO_LETTERS)
+    if is_town_word(query_text):
+        return min(typos, 1) if whole else 0
     return max(typos, 2) if whole and typed >= _TWO_TYPOS_WHOLE_NAME else typos
 
 
@@ -756,7 +773,8 @@ def is_misspelt_name(query_text: str, value_norm: str) -> bool:
 
     The start of any word in the name counts. One typo is accepted in a query of four
     letters or digits, two in one of eight, or of six for a whole name, and three in one
-    of sixteen. Two letters that changed places are one typo.
+    of sixteen. Two letters that changed places are one typo. The name of a town may
+    have one, and only as a whole name.
 
     Args:
         query_text: Query already passed through ``match_text``.
@@ -769,12 +787,15 @@ def is_misspelt_name(query_text: str, value_norm: str) -> bool:
             DamerauLevenshtein.distance(query_text, text, score_cutoff=typos) <= typos
         )
 
+    whole_typos = _typos_accepted(query_text, whole=True)
+    if not whole_typos:
+        return False
+    name = match_text(value_norm)
+    if is_close(name, whole_typos):
+        return True
     typos = _typos_accepted(query_text, whole=False)
     if not typos:
         return False
-    name = match_text(value_norm)
-    if is_close(name, _typos_accepted(query_text, whole=True)):
-        return True
     lengths = range(len(query_text) - typos, len(query_text) + typos + 1)
     return any(
         is_close(name[start : start + length], typos)

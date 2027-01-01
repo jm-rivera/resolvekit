@@ -328,7 +328,7 @@ def test_suggest_domain_gives_what_that_domain_alone_gives(
         for prefix in ("b", "c", "e", "ministry", "germny"):
             assert resolver.suggest(prefix, domain="geo") == alone.suggest(prefix)
     with Resolver.auto(domains=["org"]) as alone:
-        for prefix in ("ministry", "bank of", "germny"):
+        for prefix in ("ministry", "bank of", "germny", "DEU"):
             assert resolver.suggest(prefix, domain="org") == alone.suggest(prefix)
 
 
@@ -441,6 +441,70 @@ def test_suggest_prefers_typed_punctuation_in_bundled_data():
         assert resolver.suggest("U.", fuzzy="never")[0].entity_id == "country/USA"
 
 
+@pytest.mark.parametrize(
+    ("typed", "expected", "match_class"),
+    [
+        ("Germany (DEU)", "country/DEU", MatchClass.EXACT_PREFIX),
+        ("KEN - Kenya", "country/KEN", MatchClass.EXACT_PREFIX),
+        # Without its marks, it is the start of "India (incl. Sikkim)".
+        ("India (IN)", "country/IND", MatchClass.EXACT_PREFIX),
+        ("Armenia [ARM]", "country/ARM", MatchClass.EXACT_PREFIX),
+        ('"Germany (DEU)"', "country/DEU", MatchClass.EXACT_PREFIX),
+        ("Germany (DEU)*", "country/DEU", MatchClass.EXACT_PREFIX),
+        (
+            "\uff27\uff45\uff52\uff4d\uff41\uff4e\uff59 (\uff24\uff25\uff35)",
+            "country/DEU",
+            MatchClass.EXACT_PREFIX,
+        ),
+        ("Germny (DEU)", "country/DEU", MatchClass.FUZZY),
+    ],
+)
+def test_suggest_reads_a_name_with_its_code(
+    resolver: Resolver, typed: str, expected: str, match_class: MatchClass
+) -> None:
+    first = resolver.suggest(typed)[0]
+    assert (first.entity_id, first.match_class) == (expected, match_class)
+    literal = resolver.suggest(typed, fuzzy="never")
+    assert bool(literal) == (match_class is not MatchClass.FUZZY)
+    assert expected not in [
+        hit.entity_id for hit in resolver.suggest(typed, domain="org")
+    ]
+
+
+@pytest.mark.parametrize("typed", ["The Guinea", "Guinea (1)"])
+def test_a_name_in_another_form_keeps_the_longer_names(
+    resolver: Resolver, typed: str
+) -> None:
+    first, *others = [hit.entity_id for hit in resolver.suggest(typed)]
+    assert first == "country/GIN"
+    assert "country/GNB" in others
+
+
+def test_a_half_typed_second_part_offers_the_name_that_holds_it(
+    resolver: Resolver,
+) -> None:
+    hits = [hit.matched_name for hit in resolver.suggest("Core resources - de")]
+    assert hits[0] == "Core resources - developmental"
+    assert "Core resources" in hits
+
+
+@pytest.mark.parametrize("top_k", [1, 5])
+def test_suggest_puts_an_acronym_of_one_agency_first(
+    resolver: Resolver, top_k: int
+) -> None:
+    # "Cidade do Vaticano" starts with it.
+    assert resolver.suggest("cida", top_k=top_k)[0].matched_name == "CIDA"
+
+
+@pytest.mark.parametrize("typed", ["Fin", "fin", "FIN"])
+def test_suggest_puts_countries_before_acronyms_of_agencies(
+    resolver: Resolver, typed: str
+) -> None:
+    first, second = resolver.suggest(typed, top_k=2)
+    assert first.entity_id == "country/FIN"
+    assert second.matched_name == "FIN"
+
+
 def test_suggest_puts_an_institution_before_longer_names(resolver: Resolver) -> None:
     # The OECD's record holds its own name as an alias.
     results = resolver.suggest("World Health", top_k=1)
@@ -460,6 +524,9 @@ def test_suggest_puts_an_institution_before_longer_names(resolver: Resolver) -> 
         # Names that match only as a whole
         ("Trasnjordan", "country/JOR"),
         ("Dem. Rep. Cong", "country/COD"),
+        # Also names of towns
+        ("Canda", "country/CAN"),
+        ("Lagos", "country/LAO"),
     ],
 )
 def test_misspelt_starts_of_names_are_suggested(
@@ -475,6 +542,10 @@ def test_misspelt_starts_of_names_are_suggested(
         ("reunion", {"Japan", "Soviet Union"}),
         ("sao t", {"Angola", "Samoa", "United States"}),
         ("germny", {"Greece", "Guernsey"}),
+        # Towns that the default data does not have
+        ("London", {"World"}),
+        ("Paris", {"Pakistan", "BNP PARIBAS"}),
+        ("Lisboa", {"Guernsey"}),
     ],
 )
 @pytest.mark.parametrize("fuzzy", ["auto", "always"])
