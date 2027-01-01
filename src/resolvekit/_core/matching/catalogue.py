@@ -301,6 +301,14 @@ class Catalogue:
         segment, _, at = self._at(self._rows, row)
         return segment.text("name", at)
 
+    def names_of(self, record: int) -> Iterator[str]:
+        """Yield the names of a record."""
+        for one in (record, *self._older.get(record, ())):
+            segment, _, at = self._at(self._records, one)
+            owners = segment.arrays["row"]  # in order, as the names are filed by record
+            for row in range(bisect_left(owners, at), bisect_right(owners, at)):
+                yield segment.text("name", row)
+
     # Words
 
     def near_words(self, word: str) -> set[str]:

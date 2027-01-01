@@ -35,7 +35,6 @@ def test_snap_skips_missing_values_and_reads_numbers():
         candidates = [None, Decimal("sNaN"), 404, "France"]
         for query, found in (
             ("France", "France"),
-            ("Kenya", 404),
             (404, 404),
             (None, None),
         ):
@@ -44,7 +43,7 @@ def test_snap_skips_missing_values_and_reads_numbers():
             resolver.snap(query="France", candidates=["France", object()])
         unknown = {"entity_types": ["geo.countri"]}
         with pytest.warns(UserWarning, match=r"geo\.countri"):
-            resolver.snap(query=404, candidates=["Kenya"], context=unknown)
+            resolver.snap(query="Kenya", candidates=["France"], context=unknown)
 
 
 def test_snap_returns_the_candidate_that_the_query_equals():

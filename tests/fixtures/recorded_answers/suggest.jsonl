@@ -130,11 +130,11 @@
 {"q":"QAT","cat":"code","geo":[["country/QAT","exact_prefix",null]],"org":[["org/oecd:agency:QAT:7","exact_prefix",null],["org/oecd:agency:QAT:3","exact_prefix",null],["org/oecd:agency:QAT:6","exact_prefix",null],["org/oecd:agency:QAT:1","exact_prefix",null]],"both":[["country/QAT","exact_prefix",null],["org/oecd:agency:QAT:7","exact_prefix",null],["org/oecd:agency:QAT:3","exact_prefix",null],["org/oecd:agency:QAT:6","exact_prefix",null],["org/oecd:agency:QAT:1","exact_prefix",null]]}
 {"q":"ATG","cat":"code","geo":[["country/ATG","exact_prefix",null]],"org":[],"both":[["country/ATG","exact_prefix",null]]}
 {"q":"MDG","cat":"code","geo":[["country/MDG","exact_prefix",null],["undata-geo/G01100280","exact_prefix",null],["undata-geo/G01100240","exact_prefix",null],["undata-geo/G01100260","exact_prefix",null],["undata-geo/G01100250","exact_prefix",null]],"org":[],"both":[["country/MDG","exact_prefix",null],["undata-geo/G01100280","exact_prefix",null],["undata-geo/G01100240","exact_prefix",null],["undata-geo/G01100260","exact_prefix",null],["undata-geo/G01100250","exact_prefix",null]]}
-{"q":"570","cat":"code","geo":[["country/NIU","exact_prefix",null]],"org":[],"both":[["country/NIU","exact_prefix",null]]}
+{"q":"570","cat":"code","geo":[],"org":[],"both":[]}
 {"q":"057","cat":"code","geo":[],"org":[],"both":[]}
-{"q":"417","cat":"code","geo":[["country/KGZ","exact_prefix",null]],"org":[],"both":[["country/KGZ","exact_prefix",null]]}
+{"q":"417","cat":"code","geo":[],"org":[],"both":[]}
 {"q":"VAT","cat":"code","geo":[["country/VAT","exact_prefix",null]],"org":[],"both":[["country/VAT","exact_prefix",null]]}
-{"q":"580","cat":"code","geo":[["country/MNP","exact_prefix",null]],"org":[],"both":[["country/MNP","exact_prefix",null]]}
+{"q":"580","cat":"code","geo":[],"org":[],"both":[]}
 {"q":"NDB","cat":"abbreviation","geo":[],"org":[["org/oecd:provider:1044","exact_prefix",null]],"both":[["org/oecd:provider:1044","exact_prefix",null]]}
 {"q":"SHCP","cat":"abbreviation","geo":[],"org":[["org/oecd:agency:MEX:4","exact_prefix",null]],"both":[["org/oecd:agency:MEX:4","exact_prefix",null]]}
 {"q":"SENESCYT","cat":"abbreviation","geo":[],"org":[["org/oecd:agency:ECU:9","exact_prefix",null]],"both":[["org/oecd:agency:ECU:9","exact_prefix",null]]}

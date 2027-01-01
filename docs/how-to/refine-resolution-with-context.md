@@ -137,7 +137,7 @@ rk.resolve_id(name, context={"parent_ids": ["country/CZE"]})
 # 'org/oecd:agency:CZE:9'
 ```
 
-Multilateral agencies and other organizations are still matched. So is a national agency with a name of its own, such as "Department for International Development" or "USDA", with any `country`. Part of a name does not match an agency of another country. A name that you add to an agency with `augment()` needs no country.
+Multilateral agencies and other organizations are still matched. So is a national agency with a name of its own, such as "Department for International Development" or "USDA", with any `country`. An acronym follows the full name: "MAG", for the Ministry of Agriculture and Livestock of Ecuador, is ambiguous until the context names Ecuador. Six acronyms that only one agency has, such as "HHS", match without it. Part of a name does not match an agency of another country. A name that you add to an agency with `augment()` needs no country.
 
 Companies match with any `country` too, because a company works in many countries. To accept only those of the country, compare `country_code`, which is the country that a company is registered in:
 
