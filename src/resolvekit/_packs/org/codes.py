@@ -4,9 +4,16 @@ import re
 from typing import Final
 
 from resolvekit._core.engine import CodeOwner, CodeQuery
-from resolvekit._core.engine.name_lookup import EXPLICIT_CODE_SYSTEMS
 from resolvekit._core.linking.record_links import shared_code_owners
 from resolvekit._shared.codes import identifier_owners
+
+# The shipped modules hold publisher codes in these systems that are also
+# countries, agencies or common words: "807" is North Macedonia's ISO number and
+# UNEP's donor code. Their shipped rows resolve only when the caller names the
+# system; user data in the same systems still matches bare text.
+_EXPLICIT_CODE_SYSTEMS: Final = frozenset(
+    {"oecd:provider", "wb:ids:counterpart", "fec:party", "elstat"}
+)
 
 _WIKIDATA: Final = re.compile(r"q\d+")
 
@@ -53,7 +60,7 @@ def _matches_bare_text(entity_id: str, system: str, asked: CodeQuery) -> bool:
     does not find UNEP. A code the caller added always matches.
     """
     shipped_code_matches = (
-        system not in EXPLICIT_CODE_SYSTEMS
+        system not in _EXPLICIT_CODE_SYSTEMS
         and not shared_code_owners(asked.store.get_entity(entity_id), system)
     )
     return shipped_code_matches or entity_id in asked.store.lookup_user_code(

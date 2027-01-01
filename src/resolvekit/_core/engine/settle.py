@@ -27,7 +27,6 @@ from resolvekit._core.model import (
     ReasonCode,
     ResolutionResult,
     ResolutionStatus,
-    RetrievalSummary,
     ScoreSummary,
 )
 from resolvekit._core.model.capability_answers import Reranking
@@ -257,9 +256,6 @@ def _reordered(result: ResolutionResult, reranking: Reranking) -> ResolutionResu
         if c.entity_id not in gone
         and c.match_tier in EXACT_TIERS
         and not c.is_spelling_correction
-    )
-    reordered._corrected_names = tuple(
-        c for c in result._corrected_names if c.entity_id not in reranking.taken_out
     )
     return reordered
 
@@ -568,9 +564,6 @@ def _with_evidence(
             matched_value=hit.value,
             match_tier=hit.tier,
         )
-        retrieval = RetrievalSummary(
-            best_source=hit.capability, best_raw_score=evidence.raw_score
-        )
         won = decided.entity_id == hit.entity_id and decided.match_tier is hit.tier
         score = (won and decided.score) or hit.reported_score
         scores = ScoreSummary(raw_score=score, calibrated_score=score)
@@ -579,7 +572,6 @@ def _with_evidence(
             found = Candidate(
                 entity_id=hit.entity_id,
                 sources=[evidence],
-                retrieval=retrieval,
                 scores=scores,
             )
             found._set_origin_pack_id(hit.pack_id)
@@ -587,6 +579,5 @@ def _with_evidence(
             continue
         known.sources = [evidence, *known.sources]
         if won:
-            known.retrieval = retrieval
             known.scores = scores
     return full

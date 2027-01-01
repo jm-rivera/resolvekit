@@ -33,6 +33,7 @@ from resolvekit._core.model import (
     ReasonCode,
     ResolutionContext,
 )
+from resolvekit._core.model.query import _SpanContext
 from resolvekit._core.registry import DomainPack, SuggestRules
 from resolvekit._core.store import EntityStore
 from resolvekit._core.store.interface import SuggestEntity
@@ -107,9 +108,19 @@ class PackRunner:
         def replacements(system: str, code: str) -> list[str]:
             return [eid for _, eid in self._view.owners_after_retirement(system, code)]
 
-        return self.pack.find_codes(
+        owners = self.pack.find_codes(
             CodeQuery(query, context, self._store, replacements)
         )
+        if not owners or not isinstance(context, _SpanContext):
+            return owners
+        # parse() leaves out codes such as "AU" for Australia. A code counts in a
+        # mention only if its owner has the type of a record that parse() found.
+        types = self._store.entity_types_by_id({owner.entity_id for owner in owners})
+        return [
+            owner
+            for owner in owners
+            if types.get(owner.entity_id) in context.detected_types
+        ]
 
     def exact_code_matches(
         self,
@@ -311,11 +322,7 @@ class PackRunner:
         from resolvekit._core.engine import suggest_rank
 
         store = self._store
-        if (
-            not fold_for_match(query_norm)
-            or store is None
-            or entity_type_prefixes == frozenset()
-        ):
+        if not fold_for_match(query_norm) or entity_type_prefixes == frozenset():
             return {}
 
         try:

@@ -105,7 +105,7 @@ class Match(NamedTuple):
         return cls(
             tuple(dict.fromkeys(one.entity_id for one in found)),
             ambiguous=True,
-            exact=_UNCLEAR.isdisjoint(result.reasons)
+            exact=ReasonCode.CAPABILITY_CONFLICT not in result.reasons
             and all(
                 one.match_tier in EXACT_TIERS and not one.is_spelling_correction
                 for one in found
@@ -129,10 +129,6 @@ class Match(NamedTuple):
         )
 
 
-# The candidates may be incomplete, or capabilities disagree about them.
-_UNCLEAR = frozenset(
-    {ReasonCode.AMBIGUOUS_INCOMPLETE_EVIDENCE, ReasonCode.CAPABILITY_CONFLICT}
-)
 # The match() of a capability named an entity.
 _NAMED = frozenset(
     {

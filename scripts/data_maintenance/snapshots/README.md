@@ -207,16 +207,6 @@ successful replay, follow [the release procedure](../../../data-releases.md)
 to prepare assets and sync the manifest. Compare against the previous
 release using the retention check before publishing.
 
-## Name collisions
-
-The wheel includes `_packs/geo/data/name_redirects.json`. Its 947 pairs are
-verified Wikidata redirects (owl:sameAs) whose current destination
-already owns the same normalized name. They include the historical ID
-Q12712755 for Yoko, now Q2600586. If both match a query, exact name search prefers the active destination
-before truncating candidates. The original codes and IDs continue to work.
-A missing destination, explicit geographic, historical or language context,
-or a type restriction excluding the target preserves access to the old match.
-
 ## Country regions
 
 `refresh_country_regions` applies the region rules in
@@ -334,7 +324,7 @@ statements are CC0. See the package notice for Data Commons attribution.
 `build_optional_phrases.py` finds before country names in `geo.countries`, such
 as "republic of", with a reason for each rejection. Claude decided them on
 23 December 2026 and no person has checked them yet. The script writes
-`src/resolvekit/_packs/geo/data/optional_phrases.json`.
+`src/resolvekit/_core/matching/data/optional_phrases.json`.
 
 ## Spelling exclusions
 
@@ -356,7 +346,7 @@ languages and the trade bloc in capitals.
 
 ## Texts with another meaning
 
-`build_other_meanings.py` writes `src/resolvekit/_shared/data/other_meanings.json`,
+`build_other_meanings.py` writes `src/resolvekit/_core/matching/data/other_meanings.json`,
 the texts that `resolve()` does not correct to another entity. Run it again when the
 bundled names or the matching change, after `scripts.release.sync_manifest`. It takes a
 few minutes and prints the words that the review does not decide, and every other listed

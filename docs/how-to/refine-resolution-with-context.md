@@ -157,7 +157,7 @@ rk.resolve_id("Green Party", context={"country": "US"})
 # 'politicalParty/GreenParty'
 ```
 
-The names that need their country are in [`national_names.json`](https://github.com/jm-rivera/resolvekit/blob/main/src/resolvekit/_packs/org/data/national_names.json). A language model sorted them, and no person has checked them.
+The names that need their country are in [`national_names.json`](https://github.com/jm-rivera/resolvekit/blob/main/src/resolvekit/_core/matching/data/national_names.json). A language model sorted them, and no person has checked them.
 
 ## Use country names in context
 

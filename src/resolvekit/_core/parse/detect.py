@@ -58,7 +58,6 @@ class _LinkedSpan(NamedTuple):
     tie_rank: int
     is_spelling_correction: bool = False
     # An aid agency that data lists under the name of the place it belongs to.
-    yields_to_place: bool = False
 
 
 def arbitrate_cross_pack(
@@ -206,11 +205,6 @@ def _pick_winner(a: _LinkedSpan, b: _LinkedSpan) -> _LinkedSpan:
         corrected, stored = (a, b) if a.is_spelling_correction else (b, a)
         if stored_name_wins(stored, corrected):
             return stored
-
-    if (a.start, a.end) == (b.start, b.end) and a.yields_to_place != b.yields_to_place:
-        other = b if a.yields_to_place else a
-        if other.result._is_governed:
-            return other
 
     if not (a.is_spelling_correction or b.is_spelling_correction):
         longer, shorter = (a, b) if a.end - a.start >= b.end - b.start else (b, a)

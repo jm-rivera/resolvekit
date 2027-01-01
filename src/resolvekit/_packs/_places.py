@@ -28,8 +28,5 @@ small_place_scope = partial(index_scope, _SMALL_ENTITY_TYPE_PREFIXES)
 # Bodies with member countries. They are organizations too.
 BODY_TYPES: frozenset[str] = frozenset({"geo.organization", "geo.continental_union"})
 
-# Groups and statistical aggregates.
-GROUP_TYPES: frozenset[str] = BODY_TYPES | {"geo.region"}
-
 # "South America" in a text rarely means the continent as a mention.
 UNREPORTED_PLACES: frozenset[str] = frozenset({"geo.continent"})

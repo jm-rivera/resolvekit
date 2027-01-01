@@ -73,30 +73,6 @@ class MatchPolicy:
             get_entity: Reads a record by pack and entity ID, for candidates that
                 do not carry their type.
         """
-        decided = self._decide(result, get_entity)
-        if result._before_yield is None:
-            return decided
-        # A place in capitals yielded to a match in another domain. It does so
-        # only for a match these rules accept.
-        place = result._before_yield.model_copy(
-            update={"query_text": result.query_text}
-        )
-        place._pack_failures = result._pack_failures
-        place._cause = result._cause
-        other = self._decide(place, get_entity)
-        if not self._accepts(winning_match(result)):
-            rule = self._refusal(result, other)
-        elif chosen := self._prefers(other, over=decided, get_entity=get_entity):
-            rule = _preference(chosen, other, decided)
-        else:
-            return decided
-        # A tie broken for the place can already name the match it yielded to.
-        other._applied_rules = tuple(dict.fromkeys((rule, *other._applied_rules)))
-        return other
-
-    def _decide(
-        self, result: ResolutionResult, get_entity: _GetEntity
-    ) -> ResolutionResult:
         if self.preferred and (result.is_ambiguous or is_exact(result)):
             result = self._break_tie(result, get_entity)
         if self.weakest is not None and result.status is not ResolutionStatus.ERROR:
@@ -110,8 +86,6 @@ class MatchPolicy:
 
         For a misspelt name, the corrected text has to match exactly.
         """
-        if ReasonCode.AMBIGUOUS_INCOMPLETE_EVIDENCE in result.reasons:
-            return result  # A second preferred match may not have been found.
         if ReasonCode.CAPABILITY_CONFLICT in result.reasons:
             return result  # An entity type does not show which answer is right.
         if ReasonCode.AMBIGUOUS_WITHOUT_COUNTRY in result.reasons:
@@ -119,7 +93,6 @@ class MatchPolicy:
         exact = result._explicit_candidates or (
             *filter(is_exact, result.candidates),
             *result._unlisted_exact,
-            *result._corrected_names,
         )
         winners = [
             (c, preference)
@@ -155,7 +128,6 @@ class MatchPolicy:
         )
         resolved._explicit_candidates = ()
         resolved._unlisted_exact = ()
-        resolved._corrected_names = ()
         rivals = _ids(exact, besides=winner.entity_id) or _ids(
             result.candidates, besides=winner.entity_id
         )
@@ -186,39 +158,6 @@ class MatchPolicy:
             f"{preference} replaced {result.entity_id} by a tie between {_ids(tied)}.",
         )
         return changed
-
-    def _prefers(
-        self, other: ResolutionResult, *, over: ResolutionResult, get_entity: _GetEntity
-    ) -> str | None:
-        """Return the preference that answers *other* and not *over*, if one does."""
-
-        def preferred(
-            match: ResolutionResult | CandidateSummary, pack_id: str | None
-        ) -> str | None:
-            if match.entity_id is None:
-                return None
-            entity = get_entity(pack_id, match.entity_id)
-            if entity is None:
-                return None
-            return self._preference_for(pack_id, entity.entity_type)
-
-        if not self.preferred or preferred(over, over.pack_id):
-            return None
-        if other.is_resolved:
-            return preferred(other, other.pack_id)
-        if not over.is_resolved:
-            return None
-        return next(
-            filter(
-                None,
-                (
-                    preferred(c, c.pack_id or other.pack_id)
-                    for c in other.candidates
-                    if is_exact(c)
-                ),
-            ),
-            None,
-        )
 
     def _preference_for(
         self, pack_id: str | None, entity_type: str | None
@@ -253,10 +192,8 @@ class MatchPolicy:
         accepted = result.is_resolved and self._accepts(winning_match(result))
         missed = result.status is ResolutionStatus.NO_MATCH
         # Whether something is left to choose from, seen or not.
-        hidden = self._could_hide_match(result)
-        open_ended = hidden or any(
-            c.entity_id not in result._rejected_ids for c in kept
-        )
+        hidden = bool(result._unlisted_exact)
+        open_ended = hidden or bool(kept)
         if len(kept) == len(result.candidates) and (
             accepted or missed or (result.is_ambiguous and (kept or hidden))
         ):
@@ -311,7 +248,7 @@ class MatchPolicy:
             )
             found = _ids(refused)
         if match is None:
-            tier, corrected = result._incomplete_tier or result.match_tier, False
+            tier, corrected = result.match_tier, False
         else:
             tier, corrected = match.match_tier, match.is_spelling_correction
         left = (
@@ -326,15 +263,6 @@ class MatchPolicy:
             f"The result is {left}."
         )
 
-    def _could_hide_match(self, result: ResolutionResult) -> bool:
-        """Whether a match the tier would accept is missing from the candidates."""
-        if result._unlisted_exact:
-            return True
-        return ReasonCode.AMBIGUOUS_INCOMPLETE_EVIDENCE in result.reasons and (
-            match_tier_rank(result._incomplete_tier or MatchTier.EXACT_CODE)
-            >= match_tier_rank(self.weakest)
-        )
-
 
 # Reasons for a near miss that are about its best candidate.
 _REFUSALS: Final = frozenset({ReasonCode.BELOW_THRESHOLD, *REFUSALS})
@@ -346,15 +274,6 @@ def _ids(candidates: Iterable[CandidateSummary], *, besides: str | None = None) 
     shown = ", ".join(ids[:MAX_RESULT_CANDIDATES])
     hidden = len(ids) - MAX_RESULT_CANDIDATES
     return f"{shown} and {hidden} more" if hidden > 0 else shown
-
-
-def _preference(rule: str, chosen: ResolutionResult, over: ResolutionResult) -> str:
-    """Say that *rule* chose one answer to a text over another."""
-    rivals = over.entity_id or _ids(over.candidates, besides=chosen.entity_id)
-    if chosen.is_resolved:
-        return f"{rule} chose {chosen.entity_id} over {rivals}."
-    tied = _ids(filter(is_exact, chosen.candidates), besides=over.entity_id)
-    return f"{rule} replaced {rivals} by a tie between {tied}."
 
 
 def _described(candidate: CandidateSummary, get_entity: _GetEntity) -> CandidateSummary:

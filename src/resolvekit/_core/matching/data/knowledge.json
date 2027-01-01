@@ -119,5 +119,17 @@
   "aktiebolag": "ab"
  },
  "directions": "north south east west northern southern eastern western northeast northwest southeast southwest northeastern northwestern southeastern southwestern upper lower nord sud est ouest norte sur este oeste",
- "kinds": "agency association authority bank bureau center commission committee company cooperative council department directorate facility foundation fund initiative institute institution ministry office organization partnership program project secretariat service society trust union university unspecified"
+ "kinds": "agency association authority bank bureau center commission committee company cooperative council department directorate facility foundation fund initiative institute institution ministry office organization partnership program project secretariat service society trust union university unspecified",
+ "ambiguous_words": [
+  "islands",
+  "based",
+  "фирма",
+  "биржа",
+  "bioma",
+  "sfida"
+ ],
+ "ambiguous_codes": [
+  "CHI",
+  "BUR"
+ ]
 }

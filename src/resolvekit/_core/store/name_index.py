@@ -7,8 +7,6 @@ composed store, and the spelling dictionary.
 import sqlite3
 from typing import Final
 
-from rapidfuzz.distance import OSA
-
 from resolvekit._core.util.normalization import match_text
 
 # The kind of a name that matches only as a whole, such as a formal or former name. Its
@@ -33,14 +31,3 @@ def is_one_word(value_norm: str) -> bool:
     "haute-volta" is two words.
     """
     return " " not in match_text(value_norm)
-
-
-def writes_whole_name(text_norm: str, value_norm: str) -> bool:
-    """Tell whether a text is the whole name, or has one wrong letter in several words.
-
-    Accents, apostrophes and hyphens do not count: "haute volta" is "haute-volta".
-    """
-    text, value = match_text(text_norm), match_text(value_norm)
-    if is_one_word(value):
-        return text == value
-    return OSA.distance(text, value, score_cutoff=1) <= 1

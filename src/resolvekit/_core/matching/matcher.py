@@ -9,7 +9,7 @@ from __future__ import annotations
 import heapq
 import itertools
 import re
-from collections import Counter
+from collections import Counter, defaultdict
 from collections.abc import Callable, Iterable, Iterator, Set
 from dataclasses import dataclass, field, replace
 from enum import Enum, auto
@@ -58,6 +58,7 @@ from resolvekit._core.util.name_forms import (
 from resolvekit._core.util.name_words import number_in_digits
 
 _PRICES: Final[dict[str, float]] = load_data("prices.json")
+_KNOWLEDGE: Final = load_data("knowledge.json")
 _NATIONAL_CLASSES: Final = frozenset(
     CLASS_OF_TYPE.get(name, "other") for name in NATIONAL_TYPES
 )
@@ -205,17 +206,32 @@ class _Hit(NamedTuple):
     completed: str = ""
 
 
+def load_other_meanings() -> dict[str, list[str]]:
+    """Return the texts that name something else than the record they resemble."""
+    return load_data("other_meanings.json")["texts"]
+
+
 @cache
 def _read_facts() -> dict[str, frozenset[tuple[str, str]]]:
     """Return what is listed of each text: the kind of fact, and its country."""
-    listed: dict[str, dict[str, list[str]]] = load_data("facts.json")
-    facts: dict[str, set[tuple[str, str]]] = {}
-    for kind, by_country in listed.items():
-        for country, texts in by_country.items():
-            for text in texts:
-                facts.setdefault(" ".join(split_words(text)), set()).add(
-                    (kind, country)
-                )
+    facts: defaultdict[str, set[tuple[str, str]]] = defaultdict(set)
+
+    def add(kind: str, texts: Iterable[str], country: str = "") -> None:
+        for text in texts:
+            facts[" ".join(split_words(text))].add((kind, country))
+
+    for kind, texts in load_other_meanings().items():
+        add(f"other_meaning/{kind}", texts)
+    national = load_data("national_names.json")
+    for kind in ("identifies", "needs_country"):
+        for country, texts in national[kind].items():
+            add(kind, texts, country)
+    optional = load_data("optional_phrases.json")
+    add("before_country", optional["phrases"])
+    for one in optional["exceptions"]:
+        add("never_behind_phrase", one["names"])
+    add("ambiguous_word", _KNOWLEDGE["ambiguous_words"])
+    add("ambiguous_code", _KNOWLEDGE["ambiguous_codes"])
     return {text: frozenset(kinds) for text, kinds in facts.items()}
 
 
@@ -419,7 +435,7 @@ class NameMatcher:
     def _is_ordinary(self, word: str) -> bool:
         """Whether the word is listed as having a meaning of its own."""
         return any(
-            kind == "word" or kind.startswith("other")
+            kind.startswith(("other_meaning", "ambiguous"))
             for kind, _ in self._facts.get(word, ())
         )
 
@@ -750,6 +766,7 @@ class NameMatcher:
             refusal = Refusal.NAME_OF_ITS_OWN
         elif (
             price + small > agree
+            or (class_ == "country" and not self._takes_phrase(words, theirs))
             or (stops and not hit.missing)
             or (lacks_accents and not scope.folds)
         ):
@@ -792,6 +809,19 @@ class NameMatcher:
             lacks_accents=lacks_accents,
         )
 
+    def _takes_phrase(self, words: list[str], name: list[str]) -> bool:
+        """Whether what the text has before the name of a country can stand there.
+
+        "Republic of" can, but "State of Georgia" is not the country.
+        """
+        before = words[: -len(name)]
+        if words[-len(name) :] != name or LIGHT_WORDS["country"].isdisjoint(before):
+            return True
+        return ("before_country", "") in self._said_of(before) and (
+            "never_behind_phrase",
+            "",
+        ) not in self._said_of(name)
+
     def _is_repeat(self, record: int, text: str, words: list[str]) -> bool:
         """Whether the text has the country in *words* twice, or also its code."""
         rest = Counter(split_words(text)) - Counter(words)
@@ -822,7 +852,7 @@ class NameMatcher:
         if reading.price:
             return True  # "Merck KGaA" is not "Merck"
         words, initials = reading.words, _written_content(name)
-        if initials == name and ("other_code", "") in self._said_of(words):
+        if initials == name and ("ambiguous_code", "") in self._said_of(words):
             return True  # other publishers have the code for another place
         if re.sub(r"^[Tt]he ", "", text).isupper():
             return False
@@ -876,7 +906,7 @@ class NameMatcher:
             for kind, country in facts
             if country == home or kind == "needs_country"
         }
-        if "identifies_alone" in listed:
+        if "identifies" in listed:
             return True
         if "needs_country" in listed or len("".join(words)) < 3:
             return False

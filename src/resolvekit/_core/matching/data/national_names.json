@@ -181,6 +181,8 @@
       "Ministère de la santé",
       "Ministère des affaires étrangères",
       "Ministère des finances",
+      "National Bank",
+      "National Development Bank",
       "Police",
       "Regional Governments and Municipalities",
       "Universities"
@@ -1238,7 +1240,8 @@
       "Department for Work and Pensions",
       "Department of Energy and Climate Change",
       "Department of Health and Social Care",
-      "Gouvernement Ecossais"
+      "Gouvernement Ecossais",
+      "Home Office"
     ],
     "GRC": [
       "Ministry of Citizen Protection",

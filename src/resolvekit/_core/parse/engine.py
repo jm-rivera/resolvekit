@@ -697,7 +697,6 @@ def _link(mentions: list[_Mention], call: ParseCall) -> None:
             if mention.hit.lookup_text is not None:
                 # Only the punctuation or an "&" for "and" differs.
                 text = mention.hit.lookup_text
-                context = context.model_copy(update={"detected_names": ()})
             result = _match(text, context, call)
             _decide(mention, result, call, built_in=True)
             _combine(mention, answers, call)

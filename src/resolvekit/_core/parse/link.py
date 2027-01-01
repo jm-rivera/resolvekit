@@ -25,7 +25,6 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
-from resolvekit._core.engine.name_lookup import has_user_alias_hit
 from resolvekit._core.parse.automaton import _SHORT_ALPHA_MAX_LEN
 
 if TYPE_CHECKING:
@@ -167,7 +166,6 @@ def gate_span(
         detected_types=entity_types,
         ctx_cache=ctx_cache,
         pack_ids=frozenset({hit.pack_id}),
-        detected_names=hit.stored_names,
     )
     if (
         not blocked
@@ -328,11 +326,6 @@ def finish_span(
         entity_id=result.entity_id,
         entity_type=entity_type,
         tie_rank=policy.tie_rank,
-        yields_to_place=result._named_after is not None
-        and not any(
-            has_user_alias_hit(candidate, backend._runner.store_for_domain(hit.pack_id))
-            for candidate in result.candidates
-        ),
     )
 
 
@@ -354,10 +347,7 @@ def is_common_name(
     result = span.result
     if ReasonCode.AMBIGUOUS_WITHOUT_COUNTRY in result.reasons:
         return True
-    if result.status is ResolutionStatus.NO_MATCH or any(
-        has_user_alias_hit(candidate, backend._runner.store_for_domain(hit.pack_id))
-        for candidate in result.candidates
-    ):
+    if result.status is ResolutionStatus.NO_MATCH or result._names_own_record:
         return False
     if result.is_ambiguous:
         is_common = backend._parse_policy_for(hit.pack_id).is_common_name
@@ -419,12 +409,10 @@ def _record_failures(
     result: ResolutionResult,
     failures: list[tuple[str, tuple[ReasonCode, ...]]],
 ) -> None:
-    from resolvekit._core.model.result import ReasonCode, ResolutionStatus
+    from resolvekit._core.model.result import ResolutionStatus
 
     failures.extend(result._pack_failures)
-    if (
-        result.status is ResolutionStatus.ERROR and not result._pack_failures
-    ) or ReasonCode.AMBIGUOUS_INCOMPLETE_EVIDENCE in result.reasons:
+    if result.status is ResolutionStatus.ERROR and not result._pack_failures:
         failures.append((pack_id, result.reasons))
 
 
@@ -434,21 +422,18 @@ def _intern_context(
     detected_types: frozenset[str],
     ctx_cache: dict,
     pack_ids: frozenset[str],
-    detected_names: tuple[str, ...] = (),
 ) -> ResolutionContext:
     """Reuse the validated scope of repeated mentions within one call."""
     from resolvekit._core.model.query import _SpanContext
 
     key = (
         pack_ids,
-        detected_names,
         detected_types,
         base_context._cache_key() if base_context else None,
     )
     if key not in ctx_cache:
         ctx_cache[key] = _SpanContext(
             detected_packs=pack_ids,
-            detected_names=detected_names,
             detected_types=detected_types,
             **(base_context.model_dump() if base_context else {}),
         )._with_scopes(base_context._scopes if base_context else None)

@@ -74,7 +74,7 @@ MANIFEST_PATH = PROJECT_ROOT / "src" / "resolvekit" / "_data" / "manifest.json"
 DATA_ROOT = PROJECT_ROOT / "src" / "resolvekit" / "_data"
 BUILDER_DATA = PROJECT_ROOT / "src" / "resolvekit" / "builder" / "data"
 NATIONAL_NAMES_PATH = (
-    PROJECT_ROOT / "src/resolvekit/_packs/org/data/national_names.json"
+    PROJECT_ROOT / "src/resolvekit/_core/matching/data/national_names.json"
 )
 
 # How the names of ministries and offices begin, as ``text_key`` writes them.

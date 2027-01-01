@@ -46,7 +46,6 @@ from resolvekit._core.model import (
     ResolutionContext,
     ResolutionResult,
     ResolutionStatus,
-    RetrievalSummary,
     ScoreSummary,
 )
 from resolvekit._core.store import EntityStore, SQLiteEntityStore
@@ -456,6 +455,13 @@ class NameMatching:
             if match.is_exact
         )
         result._is_partial = resolved and best.is_partial
+        result._names_own_record = any(match.is_own for match in matches)
+        result._candidate_preview_complete = len(matches) <= MAX_RESULT_CANDIDATES
+        result._calibrated_scores = tuple(
+            (match.pack_id, match.entity_id, candidate.scores.calibrated_score)
+            for match, candidate in zip(matches, candidates, strict=True)
+            if self._runners[match.pack_id].pack.calibrator is not None
+        )
         if best.country_named:
             result._named_after = f"country/{best.country_named}"
         if as_of := search.context.as_of:
@@ -518,11 +524,6 @@ class NameMatching:
         candidate = Candidate(
             entity_id=match.entity_id,
             sources=[evidence],
-            retrieval=RetrievalSummary(
-                best_source=evidence.source_name,
-                best_raw_score=score,
-                signals=evidence.signals,
-            ),
             scores=ScoreSummary(raw_score=score, calibrated_score=fitted),
         )
         candidate._set_origin_pack_id(match.pack_id)

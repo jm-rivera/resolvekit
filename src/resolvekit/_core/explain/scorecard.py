@@ -2,14 +2,11 @@
 
 from __future__ import annotations
 
-from datetime import datetime
 from enum import StrEnum
 from typing import TYPE_CHECKING, Any, override
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from resolvekit._core.explain.events import EventType
-from resolvekit._core.explain.feature_text import describe_features
 from resolvekit._core.explain.helpers import filter_rules, source_notes
 from resolvekit._core.model import (
     Candidate,
@@ -29,12 +26,7 @@ if TYPE_CHECKING:
 
 # The longest lists that a scorecard holds.
 _MAX_ALTERNATIVES = 5
-_MAX_FEATURES = 8
 _MAX_EVIDENCE = 6
-
-_GENERATION_EVENTS = frozenset(
-    {EventType.CANDIDATES_GENERATED, EventType.CANDIDATES_MERGED}
-)
 
 
 class Verbosity(StrEnum):
@@ -44,8 +36,8 @@ class Verbosity(StrEnum):
         MINIMAL: The decision: the query, status, entity, score, match tier,
             reasons, hints, deciding source, pack, capability answers and applied
             rules.
-        STANDARD: Also the sources, constraints, features and evidence text of
-            each candidate, and the alternatives.
+        STANDARD: Also the sources and evidence text of each candidate, and the
+            alternatives.
         FULL: Also the trace events and timing.
     """
 
@@ -84,24 +76,6 @@ class SourceContribution(BaseModel):
     signals: dict[str, float] = Field(default_factory=dict)
 
 
-class ConstraintSummary(BaseModel):
-    """Summary of a constraint check.
-
-    Attributes:
-        name: Constraint name
-        passed: Whether constraint passed
-        severity: "hard" or "soft"
-        reason: Explanation if failed
-    """
-
-    model_config = ConfigDict(frozen=True)
-
-    name: str = Field(..., min_length=1)
-    passed: bool | None = Field(default=None)
-    severity: str = Field(default="soft")
-    reason: str | None = Field(default=None)
-
-
 class CandidateScorecard(BaseModel):
     """Per-candidate breakdown in the scorecard.
 
@@ -112,8 +86,6 @@ class CandidateScorecard(BaseModel):
         score: How strong the evidence for this candidate is, from 0 to 1
         rank: Ranking position (1-based)
         sources: How each source contributed
-        constraints: Constraint check results
-        key_features: Selected informative features
         evidence_text: Short human-readable strings explaining why this
             candidate matched (e.g. "matched canonical name exactly").
             At most 6 entries, ordered by informativeness.
@@ -125,8 +97,6 @@ class CandidateScorecard(BaseModel):
     score: float | None = Field(default=None, ge=0.0, le=1.0)
     rank: int = Field(..., ge=1)
     sources: list[SourceContribution] = Field(default_factory=list)
-    constraints: list[ConstraintSummary] = Field(default_factory=list)
-    key_features: dict[str, Any] = Field(default_factory=dict)
     evidence_text: list[str] = Field(default_factory=list, max_length=6)
 
 
@@ -134,13 +104,11 @@ class PipelineTiming(BaseModel):
     """How long the traced replay took.
 
     Attributes:
-        generation_ms: Time in which the searched domains generated candidates
         total_ms: Time of the whole replay
     """
 
     model_config = ConfigDict(frozen=True)
 
-    generation_ms: float | None = Field(default=None, ge=0.0)
     total_ms: float | None = Field(default=None, ge=0.0)
 
 
@@ -332,10 +300,7 @@ class ScorecardBuilder:
                     for e in trace_events
                 ]
             if total_ms is not None:
-                timing = PipelineTiming(
-                    generation_ms=_generation_ms(trace_events or []),
-                    total_ms=total_ms,
-                )
+                timing = PipelineTiming(total_ms=total_ms)
 
         applied_rules = [*result._applied_rules, *result._out_of_date]
         if ReasonCode.FILTERED_BY_CONSTRAINT in result.reasons:
@@ -383,17 +348,13 @@ class ScorecardBuilder:
         """Build scorecard for the winning candidate."""
         if self._verbosity == Verbosity.MINIMAL:
             return CandidateScorecard(entity_id=entity_id, score=result.score, rank=1)
-        sources, constraints, key_features, evidence_text = (
-            self._extract_candidate_details(result, full_candidate, summary)
-        )
+        sources, evidence_text = self._describe(result, full_candidate, summary)
 
         return CandidateScorecard(
             entity_id=entity_id,
             score=result.score,
             rank=1,
             sources=sources,
-            constraints=constraints,
-            key_features=key_features,
             evidence_text=evidence_text,
         )
 
@@ -419,9 +380,7 @@ class ScorecardBuilder:
             full_candidate = self._find_candidate(
                 candidates, result, summary.entity_id, summary.pack_id, winner_pack_id
             )
-            sources, constraints, key_features, evidence_text = (
-                self._extract_candidate_details(result, full_candidate, summary)
-            )
+            sources, evidence_text = self._describe(result, full_candidate, summary)
 
             alternatives.append(
                 CandidateScorecard(
@@ -429,8 +388,6 @@ class ScorecardBuilder:
                     score=summary.score,
                     rank=rank,
                     sources=sources,
-                    constraints=constraints,
-                    key_features=key_features,
                     evidence_text=evidence_text,
                 )
             )
@@ -514,20 +471,15 @@ class ScorecardBuilder:
         known_packs.update(p for p in (pack_id, matches[0].pack_id) if p is not None)
         return matches[0] if len(known_packs) <= 1 else None
 
-    def _extract_candidate_details(
+    def _describe(
         self,
         result: ResolutionResult,
         full_candidate: Candidate | None,
         summary: CandidateSummary | None,
-    ) -> tuple[
-        list[SourceContribution], list[ConstraintSummary], dict[str, Any], list[str]
-    ]:
-        """Extract source contributions, constraints, features, and evidence text.
+    ) -> tuple[list[SourceContribution], list[str]]:
+        """Return what found a candidate, and why it matched in words.
 
-        Prefers full candidate data when available, falls back to summary.
-
-        Returns:
-            4-tuple of (sources, constraints, key_features, evidence_text).
+        A summary has less than a full candidate, and is used if there is no other.
         """
         if full_candidate:
             sources = [
@@ -540,52 +492,17 @@ class ScorecardBuilder:
                 )
                 for ev in full_candidate.sources
             ]
-            constraints = [
-                ConstraintSummary(
-                    name=co.constraint_name,
-                    passed=co.passed,
-                    severity=str(co.severity),
-                    reason=co.reason,
-                )
-                for co in full_candidate.constraint_outcomes
-            ]
-            features_dict = (
-                full_candidate.features.to_dict() if full_candidate.features else {}
-            )
-            key_features = self._extract_key_features(features_dict)
-            # Imported here because core.engine imports this package.
-            from resolvekit._core.engine.tier_utils import (
-                SPELLING_EDITS_SIGNAL,
-                is_spelling_correction,
-            )
-
-            exact = [
+            built_in = (
                 ev
                 for ev in full_candidate.sources
-                if ev.match_tier is MatchTier.EXACT_NAME
-                and not ev.signals.get(SPELLING_EDITS_SIGNAL)
-                and not _is_capability_answer(ev, result)
-            ]
-            evidence_text = describe_features(
-                features_dict,
-                exact_name=bool(exact),
-                name=next((ev.matched_value for ev in exact if ev.matched_value), None),
+                if not _is_capability_answer(ev, result)
             )
-            correction = None
-            if is_spelling_correction(full_candidate):
-                correction = next(
-                    (
-                        ev.matched_value
-                        for ev in full_candidate.sources
-                        if ev.signals.get(SPELLING_EDITS_SIGNAL, 0) > 0
-                        and ev.matched_value
-                    ),
-                    None,
-                )
-            if correction is not None:
-                evidence_text.insert(0, f'Spelling corrected to "{correction}"')
-            evidence_text = [*evidence_text, *full_candidate._notes][:_MAX_EVIDENCE]
-            return sources, constraints, key_features, evidence_text
+            text = [
+                line
+                for ev in built_in
+                if (line := _say_match(ev.match_tier, ev.matched_value))
+            ]
+            return sources, [*text, *full_candidate._notes][:_MAX_EVIDENCE]
 
         if summary:
             sources = [
@@ -596,64 +513,23 @@ class ScorecardBuilder:
                 )
                 for ev in summary.top_evidence
             ]
-            features_dict = dict(summary.key_features)
-            key_features = self._extract_key_features(features_dict)
-            # The evidence of a summary has no tier, so it cannot say which name.
-            evidence_text = describe_features(
-                features_dict,
-                exact_name=summary.match_tier is MatchTier.EXACT_NAME
-                and not any(
-                    _is_capability_answer(ev, result) for ev in summary.top_evidence
-                ),
-            )
-            return sources, [], key_features, evidence_text
+            if any(_is_capability_answer(ev, result) for ev in summary.top_evidence):
+                return sources, []
+            line = _say_match(summary.match_tier, summary.matched_name)
+            return sources, [line] if line else []
 
-        return [], [], {}, []
-
-    def _extract_key_features(self, features: dict[str, Any]) -> dict[str, Any]:
-        """Extract the most informative features.
-
-        Prioritizes:
-        - Boolean features that are True
-        - High-magnitude floats
-        - Non-None values
-        """
-        if not features:
-            return {}
-
-        def informativeness_score(value: Any) -> float:
-            if isinstance(value, bool):
-                return 10.0 if value else 1.0
-            if isinstance(value, int | float):
-                return abs(float(value)) + 0.5
-            return 0.1
-
-        scored = [
-            (key, value, informativeness_score(value))
-            for key, value in features.items()
-            if key != "schema_version" and value is not None
-        ]
-        scored.sort(key=lambda x: x[2], reverse=True)
-
-        return {key: value for key, value, _ in scored[:_MAX_FEATURES]}
+        return [], []
 
 
-def _generation_ms(trace_events: list[TraceEvent]) -> float | None:
-    """Return the time in which the domains generated candidates.
-
-    A domain starts with its normalized query. Its search ends with the last event
-    about candidates, because the sources that rerank run after the merge.
-    """
-    spans: list[tuple[datetime, datetime]] = []
-    for event in trace_events:
-        if event.event_type is EventType.QUERY_NORMALIZED:
-            spans.append((event.timestamp, event.timestamp))
-        elif spans and event.event_type in _GENERATION_EVENTS:
-            spans[-1] = (spans[-1][0], event.timestamp)
-    if not spans:
-        return None
-    # The clock can be set back during a search.
-    return sum(max(0.0, (end - begin).total_seconds()) for begin, end in spans) * 1000
+def _say_match(tier: MatchTier | None, name: str | None) -> str | None:
+    """Say what the text matched, if a code, a name or a correction did."""
+    if tier is MatchTier.EXACT_CODE:
+        return "matched code exactly"
+    if tier is MatchTier.EXACT_NAME:
+        return f'matched name "{name}" exactly' if name else "matched name exactly"
+    if tier is MatchTier.FUZZY and name:
+        return f'Spelling corrected to "{name}"'
+    return None
 
 
 def _is_capability_answer(

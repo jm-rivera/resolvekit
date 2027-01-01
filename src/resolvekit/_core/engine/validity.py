@@ -55,7 +55,6 @@ def ruled_out_by_date(
             "reasons": (ReasonCode.FILTERED_BY_CONSTRAINT,),
         }
     )
-    ruled_out._rejected_ids = result._rejected_ids | named
     ruled_out._out_of_date = tuple(notes)
     return ruled_out
 

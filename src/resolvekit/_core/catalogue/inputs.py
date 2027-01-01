@@ -40,9 +40,3 @@ def observe_artifacts(uses: Sequence[ArtifactUse]) -> Iterator[None]:
         _artifacts.reset(token)
     for file in files.values():
         file.assert_unchanged()
-
-
-def observed_artifact(path: str) -> ArtifactFile | None:
-    """Return the observation made by the loader that supplied this path."""
-    files = _artifacts.get()
-    return files.get(Path(path).absolute()) if files else None

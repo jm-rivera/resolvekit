@@ -54,11 +54,6 @@ def select_ambiguous_candidate(
         return None
     if result._explicit_candidates:
         raise code_collision_error(result._explicit_candidates)
-    if ReasonCode.AMBIGUOUS_INCOMPLETE_EVIDENCE in result.reasons:
-        raise AmbiguousResolutionError(
-            candidates=result.candidates,
-            hint="Exact-match evidence is incomplete. Refine the query or select an entity ID explicitly.",
-        )
     if policy == "raise":
         raise _ambiguous_error(result)
     guess = result.best_candidate
