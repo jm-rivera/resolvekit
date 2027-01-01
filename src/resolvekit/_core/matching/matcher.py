@@ -1196,6 +1196,7 @@ class NameMatcher:
         """Return the places far better known than those written most like the text.
 
         People leave out accents, so "Sao Paulo" is not the village stored like that.
+        "San Antonio, Texas" is not a place with the state in its name.
         """
         rules, prominence = self._catalogue.rules, self._catalogue.prominence
         if any(
@@ -1208,7 +1209,8 @@ class NameMatcher:
             for match in all_
             if match not in closest
             and rules(match.record).is_place
-            and prominence(match.record) >= least
+            and prominence(match.record) >= least > 0
+            and (match.lacks_accents or match.with_area)
             and not match.corrections
             and not (match.lacks_accents and accents(text))
         ]
