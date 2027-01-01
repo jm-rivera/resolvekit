@@ -272,6 +272,7 @@ class NameMatching:
             corrects=any(one.spelling for one in methods) and not whole_only,
             completes=any(one.parts for one in methods) and not whole_only,
             folds=any(one.spelling for one in methods),
+            exact_only=not any(one.parts or one.spelling for one in methods),
             deadline=search.deadline,
         )
 

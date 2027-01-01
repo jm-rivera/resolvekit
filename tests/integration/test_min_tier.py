@@ -60,7 +60,7 @@ def by_domains(request, resolver) -> Iterator[Resolver]:
 # min_tier: what each tier accepts
 
 
-@pytest.mark.parametrize("tier", ["exact", "acronym", "fts"])
+@pytest.mark.parametrize("tier", ["exact", "fts"])
 @pytest.mark.parametrize("text", ["France", "FRA", "Norfund"])
 def test_codes_names_and_aliases_meet_every_tier(resolver, text, tier):
     default = resolver.resolve(text)
@@ -68,7 +68,7 @@ def test_codes_names_and_aliases_meet_every_tier(resolver, text, tier):
     assert resolver.resolve(text, min_tier=tier) == default
 
 
-@pytest.mark.parametrize("tier", ["exact", "acronym", "fts"])
+@pytest.mark.parametrize("tier", ["exact", "fts"])
 @pytest.mark.parametrize(
     ("text", "expected"),
     [
@@ -265,7 +265,6 @@ def test_name_inside_a_longer_one_does_not_stop_a_correction(by_domains):
 def test_full_text_match_needs_the_fts_tier(resolver):
     assert resolver.resolve_id(FULL_TEXT) == "country/SVK"
     assert resolver.resolve_id(FULL_TEXT, min_tier="fts") == "country/SVK"
-    assert resolver.resolve_id(FULL_TEXT, min_tier="acronym") is None
     assert resolver.resolve_id(FULL_TEXT, min_tier="exact") is None
 
 
@@ -310,14 +309,13 @@ def _apply(result, **rules):
 
 @pytest.mark.parametrize(
     ("tier", "left"),
-    [("exact", ["a"]), ("acronym", ["a", "b"]), ("fts", ["a", "b", "c"])],
+    [("exact", ["a"]), ("fts", ["a", "c"])],
 )
 def test_ambiguous_result_keeps_only_accepted_candidates(tier, left):
     decision = _decision(
         ResolutionStatus.AMBIGUOUS,
         _candidate("e", MatchTier.EXACT_NAME, corrected=True),
         _candidate("a", MatchTier.EXACT_NAME),
-        _candidate("b", MatchTier.ACRONYM),
         _candidate("c", MatchTier.FTS),
         _candidate("d", MatchTier.FUZZY),
         reasons=(ReasonCode.AMBIGUOUS_LOW_GAP,),
@@ -672,7 +670,6 @@ def test_preference_changes_no_resolved_match(resolver):
         (MatchTier.EXACT_NAME, False, True),
         (MatchTier.EXACT_CODE, False, True),
         (MatchTier.EXACT_NAME, True, False),
-        (MatchTier.ACRONYM, False, False),
         (MatchTier.FTS, False, False),
     ],
 )

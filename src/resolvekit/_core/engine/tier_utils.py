@@ -10,21 +10,16 @@ from resolvekit._core.model import (
 )
 
 _PRIORITY: dict[MatchTier, int] = {
-    MatchTier.EXACT_CODE: 5,
-    MatchTier.EXACT_NAME: 4,
-    MatchTier.ACRONYM: 3,
+    MatchTier.EXACT_CODE: 4,
+    MatchTier.EXACT_NAME: 3,
     MatchTier.FTS: 2,
     MatchTier.FUZZY: 1,
     # Below a part of a name, so that a suggestion never counts as evidence for
     # the text as typed and never reaches ``min_tier``.
     MatchTier.SUGGESTED: 1,
-    MatchTier.FALLBACK: 0,
 }
 
 EXACT_TIERS = frozenset({MatchTier.EXACT_CODE, MatchTier.EXACT_NAME})
-
-# Tiers that name an entity by its own code, name or acronym, as typed.
-LITERAL_TIERS = EXACT_TIERS | {MatchTier.ACRONYM}
 
 # The signal of a match by another spelling. Its value is the number of letters changed.
 SPELLING_EDITS_SIGNAL = "spelling_edits"
@@ -47,7 +42,7 @@ def match_strength(tier: MatchTier | None, *, corrected: bool) -> int:
     """Rank a match by its reported tier for comparison across packs.
 
     A spelling correction ranks with full-text search in every pack, so score
-    decides between the two. Any code, name or acronym as typed is stronger.
+    decides between the two. Any code or name as typed is stronger.
     """
     return match_tier_rank(MatchTier.FTS if corrected else tier)
 

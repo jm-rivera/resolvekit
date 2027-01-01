@@ -71,8 +71,7 @@ class ParseScope:
     Attributes:
         packs: The packs to detect over, in order.
         context: The caller's hints and filters.
-        min_score: The caller's minimum score, or None for the
-            threshold of each pack.
+        min_score: The caller's minimum score, or None for any.
     """
 
     packs: list[str]

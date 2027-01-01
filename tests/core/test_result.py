@@ -40,10 +40,8 @@ class TestMatchTier:
 
         assert MatchTier.EXACT_CODE == "exact_code"
         assert MatchTier.EXACT_NAME == "exact_name"
-        assert MatchTier.ACRONYM == "acronym"
         assert MatchTier.FTS == "fts"
         assert MatchTier.FUZZY == "fuzzy"
-        assert MatchTier.FALLBACK == "fallback"
 
 
 class TestCandidateSummary:

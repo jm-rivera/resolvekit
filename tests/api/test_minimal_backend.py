@@ -267,7 +267,7 @@ def test_unattributed_third_party_search_preserves_bare_id_hydration() -> None:
                             CandidateEvidence(
                                 entity_id=entity_id,
                                 source_name="legacy",
-                                match_tier=MatchTier.FALLBACK,
+                                match_tier=MatchTier.FUZZY,
                             )
                         ],
                         scores=ScoreSummary(raw_score=1.0, calibrated_score=0.9),

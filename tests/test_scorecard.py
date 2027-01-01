@@ -642,7 +642,7 @@ def test_scorecard_does_not_assign_shared_id_evidence_to_the_wrong_pack(
                 entity_id="same/0",
                 source_name="full_org",
                 raw_score=1.0,
-                match_tier=MatchTier.FALLBACK,
+                match_tier=MatchTier.FUZZY,
             )
         ],
         scores=ScoreSummary(raw_score=1.0, calibrated_score=0.9),

@@ -222,9 +222,9 @@ def finish_span(
         hit: The detected mention.
         result: Its match.
         backend: The resolver, as a ``ParseBackend``.
-        min_score: Minimum calibrated score for RESOLVED.  ``None``
-            uses the pack's built-in threshold (the resolver applies it).
-        include_nil: When False, below-threshold spans return ``DroppedSpan``
+        min_score: Minimum score for RESOLVED.  ``None`` accepts
+            every match.
+        include_nil: When False, spans that were not linked return ``DroppedSpan``
             with ``reason="below_threshold"``; when True, they return a
             ``_LinkedSpan`` with ``status=NO_MATCH``.
         asked_types: The types that the caller names. A mention of one of them is
@@ -243,8 +243,6 @@ def finish_span(
     if failures is not None:
         _record_failures(hit.pack_id, result, failures)
 
-    # The resolver has applied the pack's threshold, so the caller's threshold
-    # can only be stricter.
     refused = (
         min_score is not None
         and result.score is not None

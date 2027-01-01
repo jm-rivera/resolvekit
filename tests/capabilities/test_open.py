@@ -122,6 +122,9 @@ def test_all_family_selections():
                 assert candidate.resolve_id("Astar Marine") == (
                     "company/A17" if fuzzy else None
                 )
+                assert candidate.resolve_id("Aster Marine Ltd") == (
+                    "company/A17" if full_text or fuzzy else None
+                )
         assert baseline.resolve_id("Astar Marine") == "company/A17"
 
 

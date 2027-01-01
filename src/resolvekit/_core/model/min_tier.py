@@ -11,11 +11,10 @@ from resolvekit._core.model.result import (
     ResolutionResult,
 )
 
-type MinTier = Literal["exact", "acronym", "fts"]
+type MinTier = Literal["exact", "fts"]
 
 _WEAKEST_ACCEPTED: dict[str, MatchTier] = {
     "exact": MatchTier.EXACT_NAME,
-    "acronym": MatchTier.ACRONYM,
     "fts": MatchTier.FTS,
 }
 

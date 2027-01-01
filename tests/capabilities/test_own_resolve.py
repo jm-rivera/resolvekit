@@ -1038,7 +1038,7 @@ def test_min_tier_asks_for_no_suggestion(world):
         inexact(match, calls=calls),
     ]
     with world.base.variant(capabilities=selection) as resolver:
-        for min_tier in ("fts", "acronym", "exact"):
+        for min_tier in ("fts", "exact"):
             for text in (UNKNOWN, world.typo, world.unclear):
                 result = resolver.resolve(text, min_tier=min_tier)
                 built = world.base.resolve(text, min_tier=min_tier)

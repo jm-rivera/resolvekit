@@ -223,11 +223,7 @@ def _each[T](
 
 @dataclass(frozen=True, slots=True)
 class ExactMatching(Capability):
-    """Look up eligible stored codes, names and aliases.
-
-    Weaker candidates are not looked up, so they cannot make an exact match
-    ambiguous. With ``min_tier="exact"`` on a call, they can.
-    """
+    """Match codes, and names and aliases that have the words of the text."""
 
     type: Literal["exact_matching"] = field(
         default="exact_matching", init=False, repr=False
@@ -236,7 +232,7 @@ class ExactMatching(Capability):
 
 @dataclass(frozen=True, slots=True)
 class FullTextSearch(Capability):
-    """Retrieve candidates through the domain's full-text index."""
+    """Match names that have more or fewer words than the text."""
 
     type: Literal["full_text_search"] = field(
         default="full_text_search", init=False, repr=False
@@ -245,7 +241,7 @@ class FullTextSearch(Capability):
 
 @dataclass(frozen=True, slots=True)
 class FuzzyMatching(Capability):
-    """Enable the domain's approximate retrieval and reranking together."""
+    """Match misspelt names, and names typed without their accents."""
 
     type: Literal["fuzzy_matching"] = field(
         default="fuzzy_matching", init=False, repr=False
@@ -254,7 +250,7 @@ class FuzzyMatching(Capability):
 
 @dataclass(frozen=True, slots=True)
 class DefaultMatching(Capability):
-    """Use each target pack's current default matching recipe."""
+    """Use the three methods together, which is the default."""
 
     type: Literal["default_matching"] = field(
         default="default_matching", init=False, repr=False

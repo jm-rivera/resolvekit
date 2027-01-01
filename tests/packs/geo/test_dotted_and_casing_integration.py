@@ -344,7 +344,6 @@ def test_organization_with_the_name_wins_over_the_town(with_orgs):
     ("text", "rules", "expected"),
     [
         ("OSTRA", {}, "org/relief"),
-        ("OSTRA", {"min_tier": "acronym"}, "org/relief"),
         ("OSTRA", {"min_tier": "exact"}, "org/relief"),
         ("OSTRA", {"prefer_types": "geo.city"}, "geo/ostra"),
         ("IRENA", {"min_tier": "exact"}, "org/irena"),

@@ -29,7 +29,7 @@ def shortened_starts(word: str) -> set[str]:
     return one | {start} | {x[:i] + x[i + 1 :] for x in one for i in range(len(x))}
 
 
-def _letter_runs(word: str) -> list[list[str]]:
+def letter_runs(word: str) -> list[list[str]]:
     """Return each letter of *word* with up to three letters before it."""
     padded = f"^^^{word}$"
     return [[padded[i - n : i + 1] for n in range(4)] for i in range(3, len(padded))]
@@ -66,7 +66,7 @@ def bits_as_a_name(word: str) -> float:
     """Return the bits that spell *word* in the way the words of the catalogue are."""
     runs, before, kinds = _run_counts()
     total = 0.0
-    for letter in _letter_runs(word):
+    for letter in letter_runs(word):
         chance = _UNSEEN_LETTER
         for run in letter:
             if seen := before.get(run[:-1]):

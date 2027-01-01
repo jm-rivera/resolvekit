@@ -15,6 +15,7 @@ from collections.abc import Callable, Iterable, Iterator, Set
 from dataclasses import dataclass, field, replace
 from enum import Enum, auto
 from functools import cache
+from operator import itemgetter
 from typing import Final, NamedTuple
 
 from rapidfuzz.distance import OSA
@@ -66,6 +67,7 @@ _NATIONAL_CLASSES: Final = frozenset(
     CLASS_OF_TYPE.get(name, "other") for name in NATIONAL_TYPES
 )
 _MAX_AREA_WORDS: Final = 6
+_CONJUNCTIONS: Final = frozenset({"and", "&", "et", "y", "e", "und", "og", "ja"})
 _MAX_LEADING_COUNTRY: Final = 3
 _MAX_MISSPELT: Final = 3
 _MAX_CORRECTIONS: Final = 64
@@ -156,6 +158,7 @@ class Scope:
         corrects: Whether misspelt names match.
         completes: Whether the start of a name matches.
         folds: Whether a name matches without its accents.
+        exact_only: Whether a name must have the words of the text, and no others.
         deadline: The monotonic time at which the search stops.
     """
 
@@ -169,6 +172,7 @@ class Scope:
     corrects: bool = True
     completes: bool = True
     folds: bool = True
+    exact_only: bool = False
     deadline: float | None = None
 
 
@@ -426,6 +430,8 @@ class NameMatcher:
         placed = split_words(place)
         codes = place.rsplit(maxsplit=1)[-1].isupper() or place.islower()
         for i in range(max(1, len(placed) - _MAX_AREA_WORDS), len(placed)):
+            if _joins(reversed(placed[:i])):
+                continue
             for areas in self._chains(placed[i:], codes):
                 yield _Reading(placed[:i], areas)
         for i in range(1, min(_MAX_LEADING_COUNTRY + 1, len(words))):
@@ -434,11 +440,13 @@ class NameMatcher:
                 for record in self._catalogue.areas(words[:i])
                 if self._catalogue.rules(record).name == COUNTRY_TYPE
             )
-            if countries:
+            if countries and not _joins(words[i:]):
                 yield _Reading(words[i:], [countries])
 
     def _chains(self, words: list[str], codes: bool) -> Iterator[list[frozenset[int]]]:
         """Yield the ways to read *words* as an area, or as one in a larger one."""
+        if _joins(words) or _joins(reversed(words)):
+            return
         for i in range(1, len(words) + 1):
             first = self._catalogue.areas(words[:i], codes=codes)
             if first and i == len(words):
@@ -538,12 +546,19 @@ class NameMatcher:
     def _begun(self, reading: _Reading) -> Iterator[_Hit]:
         """Yield the longer names that begin with the text."""
         bodies = {class_: content(reading.words, class_) for class_ in CLASSES}
+        shortest: dict[str, dict[int, int]] = {}
         for row, class_ in self._catalogue.named("begins", bodies):
-            rest = self._content_of(row, class_)[len(bodies[class_]) :]
-            if len(rest) < 2 or not self._is_closer_to_another(
-                row, class_, bodies[class_]
-            ):
-                yield _Hit(row, class_, rest)
+            body = bodies[class_]
+            words = self._content_of(row, class_)
+            length, rest = len(words), words[len(body) :]
+            if len(rest) > 1:
+                # A shorter name of another record with these words is closer.
+                if class_ not in shortest:
+                    shortest[class_] = self._shortest_with(tuple(body), class_)
+                record = self._catalogue.owner(row)[0]
+                if any(r != record and n < length for r, n in shortest[class_].items()):
+                    continue
+            yield _Hit(row, class_, rest)
         cut = {
             class_: body[:-1]
             for class_, body in bodies.items()
@@ -555,16 +570,17 @@ class NameMatcher:
             if word != last and word.startswith(last):
                 yield _Hit(row, class_, rest, completed=word)
 
-    def _is_closer_to_another(self, row: int, class_: str, body: list[str]) -> bool:
-        """Whether a shorter name of another record has every word of *body*."""
+    def _shortest_with(self, body: tuple[str, ...], class_: str) -> dict[int, int]:
+        """Return the two records whose names hold *body* in the fewest words."""
         catalogue = self._catalogue
-        record, length = catalogue.owner(row)[0], len(self._content_of(row, class_))
-        shared = set.intersection(*(set(catalogue.rows_with(word)) for word in body))
-        return any(
-            catalogue.owner(other)[0] != record
-            and len(self._content_of(other, class_)) < length
-            for other in shared
-        )
+        lengths: dict[int, int] = {}
+        for row in set.intersection(*(set(catalogue.rows_with(w)) for w in body)):
+            record, length = (
+                catalogue.owner(row)[0],
+                len(self._content_of(row, class_)),
+            )
+            lengths[record] = min(length, lengths.get(record, length))
+        return dict(heapq.nsmallest(2, lengths.items(), key=itemgetter(1)))
 
     def _one_off(self, reading: _Reading) -> Iterator[tuple[_Reading, _Hit]]:
         """Yield the names of three words or more that differ by a slip in one."""
@@ -802,6 +818,7 @@ class NameMatcher:
         shown = name.split(maxsplit=1)[-1] if reading.cut_first else name
         lacks_accents = accents(text) != accents(shown)
         small = 0 if class_ == "country" else _letters_of_function_words(words, theirs)
+        is_exact = not price and not corrections and _said(words) == _said(theirs)
         refusal = None
         if not all(
             self._is_in(record, area, words, text)
@@ -837,6 +854,7 @@ class NameMatcher:
             & {*words} - {*theirs}
             or (stops and not hit.missing)
             or (lacks_accents and not scope.folds)
+            or (scope.exact_only and not is_exact)
         ):
             refusal = Refusal.TOO_DIFFERENT
         elif (
@@ -865,7 +883,7 @@ class NameMatcher:
             corrections=corrections,
             refusal=refusal,
             with_area=bool(reading.areas),
-            is_exact=not price and not corrections and _said(words) == _said(theirs),
+            is_exact=is_exact,
             is_partial=bool(missing),
             is_own=own,
             is_main=catalogue.is_main(hit.row),
@@ -1332,6 +1350,13 @@ def _difference(match: Match) -> float:
     if not match.agree:
         return math.inf
     return (match.price + _PRICES["near_letter"] * match.unlike) / match.agree
+
+
+def _joins(words: Iterable[str]) -> bool:
+    """Whether *words* begin with "and", so that they add to what is beside them."""
+    return not _CONJUNCTIONS.isdisjoint(
+        itertools.takewhile(FUNCTION_WORDS.__contains__, words)
+    )
 
 
 def _most_slips(typed: str, meant: str) -> int:

@@ -85,6 +85,8 @@ def test_table_labels_do_not_resolve(resolvers: dict[str, Resolver]) -> None:
             "undata-geo/G00152000",
         ),
         ("geo", "East Asia and Pacific", "undata-geo/G00154000"),
+        # "and" adds a place, and does not say where the first one lies.
+        ("geo", "South-Eastern Asia and the", "m49/035"),
         ("geo", "Republic of Cabo", "country/CPV"),
         # A legal form is not a misspelt "IDA", and no part of the name.
         ("org", "World Bank, Inc.", "undata-geo/G00700300"),

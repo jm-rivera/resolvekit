@@ -108,9 +108,9 @@ class SuggestionResult(BaseModel):
 class ResolutionStatus(StrEnum):
     """Explicit resolution status - never None."""
 
-    RESOLVED = "resolved"  # One entity matched above the threshold
+    RESOLVED = "resolved"  # One entity matched
     AMBIGUOUS = "ambiguous"  # Multiple plausible matches
-    NO_MATCH = "no_match"  # No candidates found or all below threshold
+    NO_MATCH = "no_match"  # No name matched
     ERROR = "error"  # Internal error during resolution
 
 
@@ -119,12 +119,10 @@ class MatchTier(StrEnum):
 
     EXACT_CODE = "exact_code"
     EXACT_NAME = "exact_name"
-    ACRONYM = "acronym"
     FTS = "fts"
     FUZZY = "fuzzy"
     # The search() of a capability proposed the entity.
     SUGGESTED = "suggested"
-    FALLBACK = "fallback"
 
 
 class ReasonCode(StrEnum):
