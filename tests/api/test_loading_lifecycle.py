@@ -143,20 +143,21 @@ def test_all_stores_open_before_factories(
     connections, close_calls = tracked_handles
     factory_calls = []
 
-    def create_geo():
-        factory_calls.append("geo")
-        assert [store._db_path.parent for store in connections] == [
-            custom,
-            geo,
-            overlay,
-        ]
-        assert not close_calls
-        raise RuntimeError("no pack")
+    class NoPack:
+        def __init__(self):
+            factory_calls.append("geo")
+            assert [store._db_path.parent for store in connections] == [
+                custom,
+                geo,
+                overlay,
+            ]
+            assert not close_calls
+            raise RuntimeError("no pack")
 
     monkeypatch.setattr(
         pack_loader,
         "get_pack_factory",
-        lambda domain: create_geo if domain == "geo" else None,
+        lambda domain: NoPack if domain == "geo" else None,
     )
     if corrupt:
         # Bypass the artifact checksum so the failure comes from opening the store.

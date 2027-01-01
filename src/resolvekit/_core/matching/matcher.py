@@ -788,8 +788,11 @@ class NameMatcher:
 
         stops = theirs[-1] != words[-1] and (
             _stops_early(words, text)
-            # "Write In" and "The Bahamas, The"
-            or theirs[-1] in FUNCTION_WORDS - {*words, "the"}
+            # "Write In" is not "Write".
+            or (
+                theirs[-1] in FUNCTION_WORDS - {*words, "the"}
+                and {*theirs} - {*words} <= FUNCTION_WORDS
+            )
         )
         if stops:
             price += _PRICES["missing_word"]
@@ -1091,8 +1094,10 @@ class NameMatcher:
         rank = max(catalogue.rules(match.record).rank for match in matches)
         # What the caller added is no less likely than what was there.
         added = {match.record for match in matches if match.is_own}
-        if len(added) == len(matches):
+        all_added = len(added) == len(matches)
+        if all_added:
             added = set()
+            all_added = all(match.code_system is None for match in matches)
         # "Nato" can be the town, whose name is written so, as well as NATO.
         is_written_so = any(
             match.name == text and catalogue.rules(match.record).rank == rank
@@ -1103,7 +1108,7 @@ class NameMatcher:
             for match in matches
             if match.record in added
             or catalogue.rules(match.record).rank == rank
-            or (match.name == text and not is_written_so)
+            or (match.name == text and (all_added or not is_written_so))
         ]
         matches.sort(key=lambda m: (-catalogue.prominence(m.record), not m.is_main))
         rules = [catalogue.rules(match.record) for match in matches]
@@ -1171,7 +1176,11 @@ class NameMatcher:
             check_deadline(scope.deadline)
             forms = [word]
             if not catalogue.word_use(word).known and len(word) > 2:
-                near = ((OSA.distance(word, w), w) for w in catalogue.near_words(word))
+                near = [(OSA.distance(word, w), w) for w in catalogue.near_words(word)]
+                # "Taiw" is sooner a start of "Taiwan" than "Thai" with two slips.
+                starts = [(d, w) for d, w in near if d == 2 and w.startswith(word)]
+                if starts:
+                    near = [(d, w) for d, w in near if d == 1] + starts
                 forms = [
                     w
                     for d, w in sorted(near)

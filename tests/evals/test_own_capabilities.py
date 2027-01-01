@@ -383,7 +383,7 @@ def test_open_mentions_are_asked_together_and_shared_by_both_arms():
     dataset = Dataset(
         cases=[
             mention("FK and others", "FK", agency, id=1, domain="org"),
-            mention("Sent to MF", "MF", None, id=2, domain="org"),
+            ParseCase("Sent to JD", expected=[], id=2, domain="org"),
             mention("Then FK again", "FK", agency, id=3, domain="org"),
         ]
     )
@@ -393,7 +393,7 @@ def test_open_mentions_are_asked_together_and_shared_by_both_arms():
         baseline.variant(capabilities=[*selection, PreferTypes("org.agency")]) as other,
     ):
         comparison = dataset.compare(baseline=baseline, candidate=other)
-    assert calls == [["FK", "MF"]]
+    assert calls == [["FK", "JD"]]
     for report in (comparison.baseline, comparison.candidate):
         assert [row.passed for row in report.rows] == [True] * 3
         assert [row.observed.capabilities for row in report.rows] == [

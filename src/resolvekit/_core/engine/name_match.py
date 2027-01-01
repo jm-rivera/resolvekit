@@ -116,7 +116,9 @@ def _own_names(store: EntityStore) -> set[tuple[str, str]] | None:
     user = store._user_store() if isinstance(store, SQLiteEntityStore) else store
     if user is store:
         return None
-    return set() if user is None else {(row[0], row[1]) for row in user.iter_names()}
+    if user is None:
+        return set()
+    return {(row[1], row[-1]) for row in user.iter_names(with_name_meta=True)}
 
 
 def _segment_of(store: EntityStore, names: Mapping[str, frozenset[str]]) -> Segment:
@@ -598,6 +600,8 @@ def _why_ambiguous(decision: Decision) -> ReasonCode:
 
 def _why_refused(match: Match) -> ReasonCode:
     refusal = match.refusal or Refusal.TOO_DIFFERENT
+    if refusal is Refusal.NAME_OF_ITS_OWN and not match.corrections:
+        return ReasonCode.PARTIAL_NAME
     return _REASON_OF_REFUSAL.get(refusal, ReasonCode.PARTIAL_NAME)
 
 

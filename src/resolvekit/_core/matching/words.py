@@ -60,6 +60,8 @@ _WORD: Final = re.compile(r"[^\W_]+")
 _INITIALS: Final = re.compile(
     r"\b[^\W\d_](?:\.[^\W\d_])+\b\.?|\b(?:[^\W\d_]\.\s?){2,}|\b(?:[A-Z] )+[A-Z]\b"
 )
+# The letters of "C&A" and "AT and T" are no words.
+_JOINED_LETTERS: Final = re.compile(r"([A-Z]{1,2})(?: ?& ?| and )([A-Z])")
 # "Eq. Guinea", "Cayman Is." and "Falkland Is (Malvinas)".
 _SHORT: Final = re.compile(
     rf"\b(?i:({'|'.join(_ABBREVIATIONS)}))\.(?=\s|$|\W)|(?<=\w\s)I[sS](?=\s*(?:$|[(,]))"
@@ -88,6 +90,8 @@ def split_words(text: str) -> list[str]:
 def _split(text: str) -> tuple[str, ...]:
     joined = _POINT.sub("p", _DECIMAL.sub("0p", text))
     joined = _LAST_ZEROS.sub(lambda m: f"p{m[1]}" if m[1] else "", joined)
+    if letters := _JOINED_LETTERS.fullmatch(joined.strip()):
+        joined = "".join(letters.groups())
     joined = _SHORT.sub(_written_out, joined)
     joined = _INITIALS.sub(lambda m: re.sub(r"[.\s]", "", m[0]) + " ", joined)
     folded = _POSSESSIVE.sub("s", fold_for_match(joined))

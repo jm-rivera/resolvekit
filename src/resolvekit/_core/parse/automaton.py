@@ -841,11 +841,10 @@ class PackAutomaton:
                         lookup_text = min(stored)
             else:
                 stored_names = self._accented_names(rows)
-                # Several stored names are looked up together, so none is preferred.
-                if lookup_text is None and [name] == [
-                    straighten_punctuation(n) for n in stored_names
-                ]:
-                    lookup_text = stored_names[0]
+                same = [n for n in stored_names if straighten_punctuation(n) == name]
+                # Several names with other marks are looked up together.
+                if lookup_text is None and len(same) == 1:
+                    [lookup_text] = same
             if (
                 self._ampersands
                 and PUNCTUATION.search(surface)

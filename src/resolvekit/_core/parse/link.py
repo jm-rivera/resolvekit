@@ -338,8 +338,8 @@ def is_common_name(
     """Whether the text of a mention is a common word that data lists as a name.
 
     One kind is the name of a national agency that leads to no single one, such as
-    "ministry of health" without the country. Another is the name of a country that
-    data also gives to its agency. The third is the name of a small place in capitals,
+    "ministry of health" without the country. Another is the name of a loaded country
+    that data also gives to its agency. The third is the name of a small place in capitals,
     which is sooner an acronym: "SWIFT".
     """
     from resolvekit._core.model.result import MatchTier, ReasonCode, ResolutionStatus
@@ -347,14 +347,18 @@ def is_common_name(
     result = span.result
     if ReasonCode.AMBIGUOUS_WITHOUT_COUNTRY in result.reasons:
         return True
-    if result.status is ResolutionStatus.NO_MATCH or result._names_own_record:
+    if result.status is ResolutionStatus.NO_MATCH:
         return False
     if result.is_ambiguous:
+        if result._names_own_record:
+            return False
         is_common = backend._parse_policy_for(hit.pack_id).is_common_name
         candidates = {candidate.entity_id for candidate in result.candidates}
         return is_common is not None and is_common(hit.entity_ids, candidates)
-    if result._named_after is not None:
-        return True
+    if (country := result._named_after) is not None and not result._names_own_record:
+        for pack_id in backend._runner.available_packs:
+            if backend._runner.store_for_domain(pack_id).get_entity(country):
+                return True
     is_acronym = backend._parse_policy_for(span.pack_id).is_sooner_acronym
     return (
         is_acronym is not None

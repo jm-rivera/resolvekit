@@ -164,9 +164,11 @@ def register() -> Iterator[Resolver]:
         ("Mbagathi Rat Clinic", "Mbagathi Road Clinic", "PARTIAL_NAME"),
         ("Vitamin A", "Vitamin C", "PARTIAL_NAME"),
         ("Ward E Clinic", "Ward A Clinic", "PARTIAL_NAME"),
-        ("Ward II Clinic", "Ward A Clinic", "PARTIAL_NAME"),
-        # Both letters are also an "and".
-        ("Block E", "Block I", "PARTIAL_NAME"),
+        ("Ward II Clinic", "Ward A Clinic", "OTHER_NUMBER"),
+        # "I" is a number, and "E" is an "and" in some languages.
+        ("Block E", "Block I", "OTHER_NUMBER"),
+        ("Ruiru Hospital I", "Ruiru Hospital", "OTHER_NUMBER"),
+        ("Ruiru Hospital II", "Ruiru Hospital", "OTHER_NUMBER"),
         ("Ward E Annex", "Ward A and B Annex", "PARTIAL_NAME"),
         # "E" is "and" only for an "and" in the name.
         ("Kibera E School", "Kibera School", "PARTIAL_NAME"),
@@ -202,8 +204,6 @@ def test_a_name_with_another_word_is_another_record(
         ("Mt. Elgon Dept Clinik", "Mount Elgon Department Clinic"),
         ("Mount Kenya Clinik", "Mt Kenya Clinic"),
         ("Phase V Ofice", "Phase 5 Office"),
-        ("Ruiru Hospital I", "Ruiru Hospital"),
-        ("Ruiru Hospital II", "Ruiru Hospital"),
     ],
 )
 def test_words_of_the_name_still_match(

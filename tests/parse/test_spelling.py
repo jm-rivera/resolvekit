@@ -441,11 +441,9 @@ def test_region_beats_the_agency_listed_under_its_name() -> None:
                 ("Türkiye", "geo/tur", False),
                 ("Turkiye", "geo/tur", True),
             ]
-            for rows in (
-                opened.parse("CYPRUS").entities,
-                [opened.resolve("CYPRUS")],
-            ):
-                assert [row.entity_id for row in rows] == ["geo/cyp"]
+            assert opened.resolve_id("CYPRUS") == "geo/cyp"
+            # In a sentence, a region in capitals can be an acronym.
+            assert not opened.parse("CYPRUS").entities
             # The caller gave the agency this name on purpose, so either may be meant.
             agency = "org/oecd:agency:CYP:1"
             [own] = opened.parse("Ownland")
