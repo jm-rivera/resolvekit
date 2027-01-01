@@ -128,6 +128,16 @@ class MockEntityStore(EntityStore):
     def bulk_get_entities(self, entity_ids: list[str]) -> dict[str, EntityRecord]:
         return {eid: e for eid in entity_ids if (e := self.get_entity(eid))}
 
+    def get_relations(
+        self, entity_id: str, relation_type: str | None = None
+    ) -> list[str]:
+        entity = self._entities.get(entity_id)
+        return [
+            relation.target_id
+            for relation in (entity.relations if entity is not None else ())
+            if relation_type in (None, relation.relation_type)
+        ]
+
     def get_reverse_relations(
         self,
         target_id: str,

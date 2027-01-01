@@ -27,11 +27,13 @@ from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from resolvekit._core.linking.containment import COUNTRY_RELATION
 from resolvekit._core.util.normalization import TextNormalizer
 from resolvekit.builder.containment import build_containment_contribution
 from resolvekit.builder.country_geonames_aliases import (
     build_geonames_country_aliases_contribution,
 )
+from resolvekit.builder.country_links import country_links
 from resolvekit.builder.entity_validity import build_entity_validity_contribution
 from resolvekit.builder.formal_names import (
     COUNTRY_ENTITY_TYPE,
@@ -54,6 +56,7 @@ from resolvekit.builder.pipeline.contribution import (
     GraphContribution,
     apply_contribution,
     name_row,
+    relation_row,
 )
 from resolvekit.builder.pipeline.geo_staging import canonical_staging_db
 from resolvekit.builder.source_files import (
@@ -390,6 +393,34 @@ def _build_region_filter_contribution(db_path: Path) -> GraphContribution:
     return GraphContribution(entity_ids_to_delete=ids)
 
 
+def _build_country_link_contribution(db_path: Path) -> GraphContribution:
+    """Link each city and administrative area to its country."""
+    with connect_sqlite(db_path) as conn:
+        types = dict(conn.execute("SELECT entity_id, entity_type FROM entities"))
+        parents: dict[str, list[str]] = {}
+        for place, parent in conn.execute(
+            "SELECT entity_id, target_id FROM relations"
+            " WHERE relation_type = 'contained_in'"
+        ):
+            parents.setdefault(place, []).append(parent)
+    links = country_links(
+        [
+            place
+            for place, kind in types.items()
+            if kind == "geo.city" or kind.startswith("geo.admin")
+        ],
+        parents=parents,
+        countries={
+            place for place, kind in types.items() if kind == COUNTRY_ENTITY_TYPE
+        },
+    )
+    return GraphContribution(
+        relations=[
+            relation_row(place, COUNTRY_RELATION, country) for place, country in links
+        ]
+    )
+
+
 # Enrichers by the entity_type they target. An enricher runs only if that type is
 # in the database, and enrichers under one key run in list order.
 #
@@ -414,6 +445,7 @@ _ENRICHERS: dict[str, list[EnricherFn]] = {
         build_group_contribution,
         build_containment_contribution,
         build_geonames_country_aliases_contribution,
+        _build_country_link_contribution,
         build_removed_name_contribution,
     ],
     REGION_ENTITY_TYPE: [

@@ -69,7 +69,7 @@ Some country names match only as a whole: formal names in Arabic, Chinese, Frenc
 **Names in capitals** — text of 4 to 10 characters in capitals may be an acronym, so a place that only resembles it is refused: `"DENVR"` does not match Denver. When the text is the name of a loaded city, admin1 or admin2, it matches as in title case, and `"NEW YORK"` and `"DENVER"` resolve. There are four exceptions:
 
 - A country, region, group, loaded organization or custom entity with the same name wins, also in `snap()`. `"MENA"` is the region. An organization or custom entity with the text as a code wins too: if `"DENVER"` is the code of a warehouse in your data, it is the warehouse. The same applies to `"Denver"`, because a code comes before a name.
-- Names found only at admin3 to admin5 are refused, because many acronyms are also the name of a village.
+- Names found only at admin3 to admin5 are refused, because many acronyms are also the name of a village. Places as well known as a city of a million people are not refused, so `"KARACHI"` and `"MADRID"` match.
 - Names typed without their accents are refused: `"NASA"` does not match Naşa, and `"MEDELLIN"` does not match Medellín. `"ALMERIA"` gives no match, although Algeria is one typing error away.
 - `parse()` reads such text as an acronym.
 
@@ -238,7 +238,7 @@ result.candidates[0].entity_id     # org/oecd:agency:HRV:29
 
 *Added in v0.1.3.*
 
-When two candidates have similar feature scores, a prominence difference in the data can tip the decision toward resolved. "Paris" without context would otherwise tie or produce ambiguity between Paris, France and Paris, Texas; with the remote geo data loaded (admin1 through cities), the city-level prominence score — derived from Data Commons population counts — gives Paris, France a gap wide enough to resolve cleanly.
+When two candidates have similar feature scores, a prominence difference in the data can tip the decision toward resolved. "Paris" without context would otherwise tie or produce ambiguity between Paris, France and Paris, Texas; with the remote geo data loaded (admin1 through cities), the city-level prominence score — the number of Wikipedia and other Wikimedia pages about the city, or an estimate from its population — gives Paris, France a gap wide enough to resolve cleanly.
 
 This only affects cases where one candidate is substantially more prominent than the rest. Names whose candidates still score close together — "Congo" (two countries, at 0.941 and 0.934), "Springfield" (many US cities with no dominant one) — stay `AMBIGUOUS` regardless. The behavior is:
 
@@ -246,7 +246,7 @@ This only affects cases where one candidate is substantially more prominent than
 - **Genuinely ambiguous names stay `AMBIGUOUS`** — prominence doesn't force a wrong answer; it only resolves when the gap is real.
 
 !!! note
-    Prominence-based resolution of city names like "Paris" requires the remote geo data packs. Call `rk.download("geo.cities")` once and use `Resolver.from_modules(module_ids=["geo.countries", "geo.cities"])`. Country-level prominence is part of the bundled data.
+    Prominence-based resolution of city names requires the remote geo data packs. Download each pack once, for example with `rk.download("geo.cities")`, or all of them with `rk.download_all()`. `geo.cities` is enough for cities. Those that are also administrative areas, such as Paris and Munich, are in it too. Country-level prominence is part of the bundled data.
 
 ## The explain() scorecard
 

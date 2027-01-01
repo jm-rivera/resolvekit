@@ -47,6 +47,47 @@ codes stay unchanged. Normalize the full country tier together, then compute
 region scores from distinct reachable countries with the existing builder.
 A region without a country signal receives the builder's zero score.
 
+`place-ranks-2026-12.csv.gz` has the Wikidata sitelink count of each city and
+administrative area of the optional packs, or its population if it has no count. The
+populations are the latest `Count_Person` of public Data Commons. Both were read on
+31 December 2026. `replay_remote` turns them into prominence with
+`compute_place_prominence`. A place with neither gets 0.
+The count belongs to the Wikidata item of the ID or of the Wikidata code, or to the item
+that this one was merged into. 6,049 places have neither ID nor code. Theirs comes from
+the item with the same FIPS code (P774, P882) or NUTS code (P605), and for Prague,
+Innsbruck and Klagenfurt from the item of the city. Two records of
+one item and one name, such as `geoId/0613077` and `wikidataId/Q2050926` for
+Chilcoot-Vinton, are the same place. About 3,000 of them have the count 0, so that the record
+with the official code ranks above its double, or for merged items the record of the
+item that remains.
+
+`place-names-2026-12.csv.gz` has 13,583 Wikidata labels and 73,895 other English
+names, read on 31 December 2026,
+that `replay_remote` adds to the places of the optional packs. 8,675 are
+the English label of a place that lacked it, such as "Lombardy". The others are the
+label in an official language of the country, where the packs had that name for
+another place only. "القاهرة" was the name of a village in Yemen and not of Cairo.
+Labels with brackets are left out. The other names are English alternative labels. 948
+add "City" to a name of the place, such as "Kisumu City", where no other place has them.
+72,947 have a comma, such as "Cambridge, Ontario". Several places can share one. They match only as a whole, because
+"Roswell, Mexico" is a part of "Roswell, New Mexico". These are left out:
+
+- names with a digit, an empty part, or more than four parts
+- names whose last part is no stored name of an area that the place is linked to, such as "Fargo, AK"
+  for a place in Arkansas
+- names made of names of countries or of first-level areas of the country, such as "Luxembourg, Belgium"
+  and "California, Maryland", because a text can list both
+- names that end in a country, such as "Berlin, USA", where `resolve()` gives another place or several
+  for the first part in that country
+
+`city-areas-2026-12.txt.gz` has the IDs of the 12,812 administrative areas that public Data
+Commons also types as `City`, read on 31 December 2026. `replay_remote` copies their records to
+`geo.cities`, with the type `geo.city`. In a random sample of 40 that have a large city of
+GeoNames, 38 were the city or its municipality. Al Hoceima is a province, and Yangshuo a county.
+
+`replay_remote` also links each place to its country with `in_country`, as
+`builder/country_links.py` derives it from the `contained_in` links of all packs.
+
 The seven compatibility spellings lost during the preceding refresh are
 nonpreferred aliases. The revised French spelling remains available. US-GU
 is also indexed as an ISO subdivision code.
@@ -84,8 +125,9 @@ issuer and share-class identities.
 
 From this checkout, use the same uv-managed Python 3.12.14 on Linux as CI
 (SQLite 3.53.1). The replay verifies the compressed and unpacked October
-inputs, applies the territory migration, both label passes and the inventory,
-rebuilds the search indexes and compares every output with package metadata.
+inputs, applies the territory migration, both label passes and the inventory, and
+adds the names, country links and prominence of places. It rebuilds the search
+indexes and compares every output with package metadata.
 It creates a **new** cache directory only on success.
 
 The replay needs the IDs of countries and continental unions as owners of

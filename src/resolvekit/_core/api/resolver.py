@@ -1875,7 +1875,9 @@ class Resolver:
 
         Reverse-walks ``contained_in`` edges from the resolved container with a
         visited-set (the geographic graph is a DAG, in which the Americas contain
-        South America).
+        South America). Without a limit on the depth it follows ``in_country`` edges
+        too, which link a place to its country when the areas in between are not
+        loaded.
         Results are deduped and sorted by ``entity_id`` (so minted regions sort in
         numeric ``m49/*`` order, NOT geographic order).
 

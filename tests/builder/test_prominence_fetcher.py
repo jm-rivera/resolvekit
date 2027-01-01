@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-import math
 import sqlite3
 from pathlib import Path
 from unittest.mock import MagicMock, patch
@@ -11,6 +10,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from resolvekit.builder.sources.datacommons.geo.prominence import (
+    compute_place_prominence,
     compute_prominence,
     fetch_population,
 )
@@ -18,73 +18,37 @@ from resolvekit.builder.sources.wikidata.sitelinks import fetch_sitelinks_by_qid
 from scripts.build import enrich_prominence
 
 
-def test_sitelinks_only_normalization() -> None:
-    result = compute_prominence(sitelinks={"a": 100, "b": 25}, populations={})
-    assert result == {"a": 1.0, "b": 0.0}
+def test_sitelinks_are_normalized() -> None:
+    assert compute_prominence(sitelinks={"a": 100, "b": 40, "c": 0}) == {
+        "a": 1.0,
+        "b": 0.4,
+        "c": 0.0,
+    }
+    assert compute_prominence(sitelinks={"a": 100}) == {"a": 0.5}
+    assert compute_prominence(sitelinks={}) == {}
 
 
-def test_population_only_normalization() -> None:
-    result = compute_prominence(
-        sitelinks={},
-        populations={"a": 1_000_000, "b": 100, "c": 1},
+def test_a_place_with_only_a_population_ranks_among_places_with_sitelinks() -> None:
+    ranks = compute_place_prominence(
+        ["town", "unknown"],
+        sitelinks={"town": 44, "london": 357, "turkiye": 434},
+        populations={"village": 312, "deserted": 0, "largest": 40_000_000},
     )
-    assert set(result) == {"a", "b", "c"}
-    assert result["a"] == pytest.approx(1.0)
-    assert result["c"] == pytest.approx(0.0)
-    assert 0.0 < result["b"] < 1.0
-    # log10 values: a=6, b≈2, c=log10(2)≈0.301
-    log_a = math.log10(1_000_000 + 1)
-    log_b = math.log10(100 + 1)
-    log_c = math.log10(1 + 1)
-    denom = log_a - log_c
-    assert result["b"] == pytest.approx((log_b - log_c) / denom)
 
-
-def test_sitelinks_beats_population_on_collision() -> None:
-    result = compute_prominence(
-        sitelinks={"a": 50},
-        populations={"a": 100, "b": 10},
-    )
-    assert "a" in result
-    assert "b" in result
-    # A single-entity bucket gives 0.5.
-    assert result["a"] == pytest.approx(0.5)
-    assert result["b"] == pytest.approx(0.5)
-
-
-def test_sitelinks_beats_population_two_sitelink_entities() -> None:
-    result = compute_prominence(
-        sitelinks={"a": 100, "c": 10},
-        populations={"a": 999, "b": 50},
-    )
-    assert set(result) == {"a", "b", "c"}
-    # a and c come from the sitelinks bucket, not population.
-    assert result["a"] == pytest.approx(1.0)
-    assert result["c"] == pytest.approx(0.0)
-    assert result["b"] == pytest.approx(0.5)
-
-
-def test_empty_inputs_return_empty() -> None:
-    assert compute_prominence(sitelinks={}, populations={}) == {}
-
-
-def test_degenerate_sitelinks_bucket_emits_half() -> None:
-    result = compute_prominence(sitelinks={"a": 100}, populations={})
-    assert result == {"a": 0.5}
-
-
-def test_degenerate_population_bucket_emits_half() -> None:
-    result = compute_prominence(sitelinks={}, populations={"a": 500_000})
-    assert result == {"a": 0.5}
-
-
-def test_output_clipped_to_unit_interval() -> None:
-    result = compute_prominence(
-        sitelinks={"a": 100, "b": 25, "c": 75},
-        populations={},
-    )
-    for v in result.values():
-        assert 0.0 <= v <= 1.0
+    assert sorted(ranks, key=lambda place: ranks[place]) == [
+        "unknown",
+        "deserted",
+        "village",
+        "town",
+        "largest",
+        "london",
+        "turkiye",
+    ]
+    assert (ranks["unknown"], ranks["deserted"], ranks["turkiye"]) == (0.0, 0.0, 1.0)
+    # A scale of its own for each type would give the highest of each 1.0.
+    assert compute_place_prominence([], sitelinks={"village": 38}, populations={}) == {
+        "village": pytest.approx(38 / 434)
+    }
 
 
 _SPARQL_TARGET = "resolvekit.builder.sources.wikidata.sitelinks.sparql_request"
@@ -212,7 +176,11 @@ def test_enrichment_stops_at_a_failed_bucket_and_keeps_the_others(
             )
         )
 
-    assert json.loads(cache_path.read_text()) == {"geo.city": {"city/A": 0.5}}
+    assert json.loads(cache_path.read_text()) == {
+        "geo.city": compute_place_prominence(
+            ["city/A"], sitelinks={}, populations={"city/A": 10.0}
+        )
+    }
     conn = sqlite3.connect(db_path)
     stored = {row[0] for row in conn.execute("SELECT attrs_json FROM entities")}
     conn.close()
