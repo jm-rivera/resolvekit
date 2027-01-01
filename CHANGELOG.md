@@ -28,6 +28,12 @@
 - The scoring model in `resolvekit.calibration`, with `label_examples(include_features=...)`. Curves that turn scores into probabilities stay.
 - `build_symspell_dictionary()` and `include_symspell` in `resolvekit.builder`, the spelling dictionaries in the packs, and the dependency `symspellpy`.
 
+**Changed behaviour.** `suggest()` offers fewer wrong names:
+
+- A name with its code, as in "Germany (DEU)" and "KEN - Kenya", is read as `resolve()` reads it. "Germany (DEU)" gave only the German Democratic Republic.
+- The name of a town that the data does not have is no longer read as the misspelt start of another name, or as a name with two typos. "London" gave the world, and "Paris" Pakistan. Some misspelt starts of names that are also towns, such as "Brai" for Brazil, give nothing until the next letter.
+- The acronym of a body of one country comes before places whose name starts with the same letters only if `resolve()` reads it as that body, as it does "CIDA". "Fin" left out Finland and listed ministries of finance.
+
 **Changed behaviour.** Fewer texts are read as a code when `from_system=` is not given:
 
 - A number matches no country. `resolve("840")` gave the United States, and now needs `from_system="iso_numeric"`. A number does not say which list it is from: 112 is Belarus in ISO 3166 and the United Kingdom for the IMF, and 74 of the OECD's 179 recipient codes gave another country. The warning of `bulk()` and `result.explain()` say that a number needs its system. `suggest()`, `snap()` and `groups(member=...)` have no `from_system=`, so give them a name or an ID. The codes of your own records still match. Those that you add to countries and other places match as `iso_numeric` or in a system that is read without `from_system=`, as before.

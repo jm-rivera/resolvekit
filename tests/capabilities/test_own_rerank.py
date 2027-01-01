@@ -208,10 +208,10 @@ def test_a_reranker_of_one_domain_leaves_the_others(both):
 
 
 def test_the_limit_counts_only_the_domains_of_the_reranker(both):
-    # Most names that start with "bank" are of organizations.
+    # Most names with a word that starts with "social" are of organizations.
     looks = Rerank(lambda _: None, candidate_limit=10)
     with both.variant(capabilities=[ForDomain("geo", [looks])]) as resolver:
-        resolver.suggest("bank")
+        resolver.suggest("social")
         assert len(looks.asked[-1].candidates) == 10
 
 

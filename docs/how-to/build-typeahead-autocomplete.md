@@ -90,7 +90,9 @@ Republic. A state comes first when its whole name is typed, as in
 
 ## Tolerate typos
 
-When no name begins with the text or holds it, `suggest()` looks for the text in the other forms in which [`resolve()` reads a name](../explanation/how-resolution-works.md#candidate-generation): "N Kor" gives North Korea, "St Luc" Saint Lucia, and "The Belize" Belize. A label such as "(country)" stays part of the text. The two or three words of a name can also be in another order, as in "States United".
+When no name begins with the text or holds it, `suggest()` looks for the text in the other forms in which [`resolve()` reads a name](../explanation/how-resolution-works.md#candidate-generation): "N Kor" gives North Korea, "St Luc" Saint Lucia, and "The Belize" Belize. The two or three words of a name can also be in another order, as in "States United".
+
+A text can also say more than a name, as in "Germany (DEU)", "KEN - Kenya" and "France (1)". If `resolve()` reads the name and its second part as one entity, `suggest()` offers that entity first. Only a name that holds both parts as typed comes before it: "Core resources - dev" gives "Core resources - developmental". Names that are only similar to the text, such as East Germany, are then left out.
 
 With `fuzzy="auto"` (the default), `suggest()` runs fuzzy matching on the
 bundled tiers — countries, regions, continental unions, and orgs — where the
@@ -109,6 +111,12 @@ In a fuzzy match, the text is a misspelt name, or the misspelt start of a name o
 word in it. One typo needs at least four letters or digits, two need eight, and three
 need sixteen. Two typos in a whole name, as in "Gemrnay", need six. Two letters that
 changed places are one typo. If no such name is found, the list is empty.
+
+The name of a town can be right and missing from the loaded data. A text of one word that
+is in the name of a town can have one typo, and only as a whole name. "Lagos" suggests
+Laos, and "London" and "Paris" suggest nothing without the module `geo.cities`. "Brai",
+the start of Brazil with a wrong letter and also a town, suggests nothing until the next
+letter.
 
 Some formal and former names, such as "Transjordan" for Jordan, match only as a whole,
 also when misspelt. A name in a language that the data do not have, such as the Dutch
@@ -194,7 +202,7 @@ language.
 
 | `match_class` | Meaning |
 |---|---|
-| `exact_prefix` | the display/name starts with the query |
+| `exact_prefix` | the name starts with the query, or the query is the name with a code or a mark beside it |
 | `token_prefix` | a word inside the name starts with the query |
 | `infix` | the query appears inside a word of the name |
 | `fuzzy` | a RapidFuzz near-match (typo tolerance) |
@@ -242,6 +250,10 @@ r.suggest("EU", top_k=1)[0].canonical_name
 
 The same rule is why `suggest("niger")` returns Niger — the exact name — ahead
 of the more-populous Nigeria, which only starts with those letters.
+
+The acronym of a body of one country, such as a ministry, comes before places whose name
+starts with the same letters only if `resolve()` reads it as that body. "cida" suggests the Canadian International Development Agency, and
+"fin" suggests Finland before the ministries whose acronym is FIN.
 
 ## Codes
 
