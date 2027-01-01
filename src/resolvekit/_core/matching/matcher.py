@@ -598,8 +598,9 @@ class NameMatcher:
             body = bodies[class_]
             words = self._content_of(row, class_)
             length, rest = len(words), words[len(body) :]
-            if len(rest) > 1:
-                # A shorter name of another record with these words is closer.
+            if len(rest) > 1 and not self._catalogue.is_own(row):
+                # A shorter name of another record with these words is closer. "Busia"
+                # can mean each of the caller's own records that begin with it.
                 if class_ not in shortest:
                     shortest[class_] = self._shortest_with(tuple(body), class_)
                 record = self._catalogue.owner(row)[0]

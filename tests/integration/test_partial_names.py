@@ -415,6 +415,8 @@ def test_records_of_your_own_match_on_the_first_words() -> None:
         "SAS Institute",
         "First Bank of Kisumu",
         "Kibera Girls Secondary School - Nairobi",
+        "Busia Clinic",
+        "Busia Girls Secondary School",
     ]
     data = [{"name": name} for name in names]
     with Resolver.from_records(data, name="name", domain="org") as resolver:
@@ -432,3 +434,6 @@ def test_records_of_your_own_match_on_the_first_words() -> None:
         assert resolver.resolve_id("Kibera Girls Secondary School") is not None
         assert resolver.resolve_id("The") is None
         assert resolver.resolve_id("Institute") is None
+        shared = resolver.resolve("Busia")  # the shorter name is no closer
+        assert shared.is_ambiguous
+        assert len(shared.candidates) == 2
