@@ -3,7 +3,7 @@
 import re
 from collections.abc import Iterator
 from functools import lru_cache
-from itertools import chain, product
+from itertools import chain, pairwise, product
 from operator import itemgetter
 from typing import Final
 
@@ -98,7 +98,11 @@ _SHORT_OR_LONG: Final = re.compile(
 _SHARE_CLASS: Final = re.compile(r"(?<=\S)\s*\(class [a-c]\)$", re.IGNORECASE)
 _MOST_ABBREVIATIONS: Final = 3
 # "Peoples' Republic" and "People Republic" for "People's Republic".
-_PEOPLES: Final = re.compile(r"\b(people)(?:s['\u2019]?)?(?=\s\w)", re.IGNORECASE)
+_PEOPLES: Final = re.compile(
+    r"\b(people)(?:s['\u2019]?)?(?=\s(?:dem(?:ocratic)?|rep(?:ublic)?|socialist)\b)",
+    re.IGNORECASE,
+)
+_AFTER_PEOPLES: Final = frozenset({"democratic", "republic", "socialist"})
 # "N Korea" and "N.Korea" for "N. Korea".
 _POINT_BEFORE_NAME: Final = re.compile(
     r"(?<![\w.'\u2019])([nsewNSEW])(?:\.\s*|\s+)(?=[^\W\d_]{2})"
@@ -117,8 +121,6 @@ _SAME_WORD: Final = {
     **dict.fromkeys(SAINT_WORDS, "south"),
     "&": "and",
     "&amp;": "and",
-    # "People's", whose apostrophe does not count.
-    "people": "peoples",
 }
 _LEFT_OUT: Final = frozenset({"the", "of"})
 # The words in small letters that do not say themselves.
@@ -248,7 +250,12 @@ def words_of(text: str) -> tuple[list[re.Match[str]], list[str]]:
     ask ``resolve()``.
     """
     words = [*_KEY_WORD.finditer(text)]
-    return words, [*map(_says, map(itemgetter(0), words))]
+    says = [*map(_says, map(itemgetter(0), words))]
+    for at, (word, after) in enumerate(pairwise(says)):
+        # "People Republic" for "People's Republic", whose apostrophe does not count.
+        if word == "people" and after in _AFTER_PEOPLES:
+            says[at] = "peoples"
+    return words, says
 
 
 def said_by(text: str) -> list[str]:

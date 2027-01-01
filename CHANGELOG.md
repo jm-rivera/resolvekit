@@ -18,7 +18,7 @@
 
 **Changed behaviour.** `parse()` links fewer parts of longer names:
 
-- "ETH Zurich" gave Ethiopia and "TKM College" Turkmenistan. A country code of three letters before a capitalized word does not link, except "USA". In capitals, "SUR" beside another word is the Spanish and French word, and not Suriname.
+- "ETH Zurich" gave Ethiopia.
 - "St Vincent's Hospital" gave Saint Vincent, "Beth Israel Deaconess Medical Center" Israel, and "Swedish Institute of Space Physics" the Swedish Institute.
 - "Northern Cyprus" gave Cyprus, which `resolve()` does not.
 - "Nueva Jersey" gave Jersey and "Nuevo México" Mexico. The Spanish, French, Portuguese, Italian and German names of some other areas are left out too, such as "Colombie-Britannique".

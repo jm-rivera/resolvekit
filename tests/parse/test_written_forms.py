@@ -85,6 +85,7 @@ def test_parse_keeps_the_full_stop_of_a_stored_abbreviation():
         ("Hong Kong - China", "Hong Kong|China"),
         ("Kenya|Hong Kong/China|Mali", "Kenya|Hong Kong|China|Mali"),
         ("Talks opened in the South of Sudan.", "Sudan"),
+        ("We the Peoples of the United Nations", "United Nations"),
     ],
 )
 def test_parse_joins_no_other_words_to_a_name(resolver, text, surfaces):
