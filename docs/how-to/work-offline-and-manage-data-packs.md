@@ -149,7 +149,7 @@ You can also set the directory with an environment variable — useful in CI or 
 RESOLVEKIT_CACHE_DIR=/data/resolvekit/packs
 ```
 
-The cache directory also holds two things that resolvekit makes itself: the combined database of your modules, and the [index of names](../explanation/how-resolution-works.md#the-index-of-names) of the bundled modules and of your own data. If the directory is read-only, each process builds them in memory.
+The cache directory also holds two things that resolvekit makes itself: the combined database of your modules, and the [index of names](../explanation/how-resolution-works.md#the-index-of-names) of your own data and of selections of modules that come without one. If the directory is read-only, each process builds them in memory.
 
 ### Auto-download
 

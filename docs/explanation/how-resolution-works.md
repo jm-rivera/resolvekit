@@ -110,7 +110,7 @@ Corrections to names in your own data stay as they are. `parse(correct_spelling=
 
 ### The index of names
 
-The matcher reads an index of all names. For the data in the package, resolvekit builds it when a resolver first needs it and keeps it in the [cache folder](../how-to/work-offline-and-manage-data-packs.md), under `names`. Later processes read that file. The large geographic packs come with their index. By default, a background thread opens the index while your program starts. Call [`rk.warm()`](../reference/api.md#warm) or [`Resolver.warm()`](../reference/resolver.md#resolverwarm) to wait for it, or pass `warm=False` to open it with the first query.
+The matcher reads an index of all names. The package has one for its default data, and the large geographic packs come with theirs. For other data, such as your own records, resolvekit builds it when a resolver first needs it and keeps it in the [cache folder](../how-to/work-offline-and-manage-data-packs.md), under `names`. Later processes read that file. By default, a background thread opens the index while your program starts. Call [`rk.warm()`](../reference/api.md#warm) or [`Resolver.warm()`](../reference/resolver.md#resolverwarm) to wait for it, or pass `warm=False` to open it with the first query.
 
 ## Point-in-time filter (as_of)
 

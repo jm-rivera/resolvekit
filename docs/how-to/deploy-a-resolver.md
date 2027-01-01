@@ -102,7 +102,7 @@ Threads can make `suggest()` slower, because each search passes control between 
 
 ## Run in a read-only container
 
-The bundled data and bundles up to 64 MB open without a writable directory. The default resolver combines its modules into one database, builds an index of their names, and keeps both in the cache directory if it can. Otherwise it builds them in memory at each start, which takes about a second longer. To avoid that, open the resolver once when you build the image, with `RESOLVEKIT_CACHE_DIR` set to a directory of the image, and set the same variable in the container.
+The bundled data and bundles up to 64 MB open without a writable directory. The default resolver combines its modules into one database and keeps it in the cache directory if it can. Otherwise it builds the database in memory at each start. To avoid that, open the resolver once when you build the image, with `RESOLVEKIT_CACHE_DIR` set to a directory of the image, and set the same variable in the container.
 
 A combination of modules larger than 64 MB needs the cache directory or the temporary directory. If neither has room, the error says how much is needed. Databases in memory need SQLite 3.36 or later, which `sqlite3.sqlite_version` shows. With an older version, the temporary directory is used.
 

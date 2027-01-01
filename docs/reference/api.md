@@ -653,7 +653,7 @@ r = Resolver.auto(warm=False)
 r = Resolver.from_modules(module_ids=["geo.countries", "geo.admin1"], warm=False)
 ```
 
-The first process builds the index and keeps it under `<cache-dir>/names/` (see [`configure(cache_dir=...)`](#configure)), and later processes read it from there. The large geographic packs come with a prepared index. resolvekit builds a new one when the data or its version changes. If the cache directory is read-only, each process builds its own.
+The default data and the large geographic packs come with a prepared index. For other data, the first process builds the index and keeps it under `<cache-dir>/names/` (see [`configure(cache_dir=...)`](#configure)), and later processes read it from there. resolvekit builds a new one when the data or its version changes. If the cache directory is read-only, each process builds its own.
 
 ---
 
