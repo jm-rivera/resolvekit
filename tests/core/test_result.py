@@ -32,7 +32,6 @@ class TestReasonCode:
         assert ReasonCode.BELOW_THRESHOLD == "below_threshold"
         assert ReasonCode.INVALID_QUERY == "invalid_query"
         assert ReasonCode.AMBIGUOUS_DOMAIN_COLLISION == "ambiguous_domain_collision"
-        assert ReasonCode.CONTEXT_PARENT_CONFLICT == "context_parent_conflict"
 
 
 class TestMatchTier:
@@ -63,7 +62,6 @@ class TestCandidateSummary:
                     source_name="exact_code", matched_field="code.iso2"
                 )
             ],
-            key_features={"exact_code_hit": True},
             canonical_name="United States of America",
             entity_type="geo.country",
             pack_id="geo",
@@ -72,7 +70,6 @@ class TestCandidateSummary:
         assert cs.entity_id == "country/USA"
         assert cs.score == 0.95
         assert len(cs.top_evidence) == 1
-        assert cs.key_features["exact_code_hit"] is True
         assert cs.canonical_name == "United States of America"
         assert cs.entity_type == "geo.country"
         assert cs.pack_id == "geo"

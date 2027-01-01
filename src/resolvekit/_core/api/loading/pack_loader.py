@@ -22,11 +22,18 @@ _CALIBRATOR: Final = "calibrator_path"
 
 
 def _takes(factory: type, parameter: str) -> bool:
-    """Whether the constructor of a pack has a parameter."""
-    parameters = inspect.signature(factory).parameters
-    return parameter in parameters or any(
-        one.kind is inspect.Parameter.VAR_KEYWORD for one in parameters.values()
-    )
+    """Whether the constructor of a pack has a parameter, or passes it to its base."""
+    for one in factory.__mro__:
+        if "__init__" not in vars(one):
+            continue
+        parameters = inspect.signature(one.__init__).parameters
+        if parameter in parameters:
+            return True
+        if all(
+            p.kind is not inspect.Parameter.VAR_KEYWORD for p in parameters.values()
+        ):
+            return False
+    return False
 
 
 def _domain_availability(

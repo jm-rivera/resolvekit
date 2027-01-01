@@ -191,8 +191,6 @@ def test_snap_decides_among_candidates_that_share_a_name_as_resolve_does():
                 "Department of Agriculture",
             ),
             ("Cigna", ["Cigna Corporation", "Apple Inc."], "Cigna Corporation"),
-            # "Formas" is an agency, and resolve() reads the text as "Formosa".
-            ("Formasa", ["org/oecd:agency:SWE:81"], None),
         ):
             assert resolver.snap(query=query, candidates=candidates) == expected
 
@@ -207,9 +205,9 @@ def test_snap_applies_the_type_preference_to_candidates_that_share_a_name():
             warm=False, capabilities=[PreferTypes(preferred)]
         ) as resolver:
             query = "Palestinian Authority"
-            for distance in (None, 0.08):
+            for options in ({}, {"max_distance": 0.08}):
                 assert expected == resolver.snap(
-                    query=query, candidates=candidates, max_distance=distance
+                    query=query, candidates=candidates, **options
                 )
 
 

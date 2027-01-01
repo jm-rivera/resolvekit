@@ -203,7 +203,7 @@ def test_suggest_fuzzy_ranks_as_if_it_read_every_entity(query: str):
     """Reading entities in typo order must not change which ones come first."""
     with Resolver.auto() as resolver:
         runner = resolver._runner._runners["geo"]
-        store = runner._require_store()
+        store = runner._store
         names, *_ = runner._suggest_names_cache(None, True)(None)
         literals = runner._suggest_literals(
             query_norm=query, top_k=30, entity_type_prefixes=None, deadline=None

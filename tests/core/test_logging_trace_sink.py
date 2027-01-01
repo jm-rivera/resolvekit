@@ -14,8 +14,8 @@ from resolvekit._core.explain.events import EventType, TraceEvent
 
 def _make_event(
     *,
-    event_type: EventType = EventType.CANDIDATES_GENERATED,
-    source: str | None = "fts",
+    event_type: EventType = EventType.CONSTRAINT_APPLIED,
+    source: str | None = "org_type_constraint",
     data: dict | None = None,
 ) -> TraceEvent:
     return TraceEvent(
@@ -35,8 +35,8 @@ def test_logging_sink_text_format(caplog: pytest.LogCaptureFixture) -> None:
 
     assert len(caplog.records) == 1
     msg = caplog.records[0].message
-    assert "[fts]" in msg
-    assert "candidates_generated" in msg
+    assert "[org_type_constraint]" in msg
+    assert "constraint_applied" in msg
     assert "count=3" in msg
 
 
@@ -62,8 +62,8 @@ def test_logging_sink_json_format(caplog: pytest.LogCaptureFixture) -> None:
     assert len(caplog.records) == 1
     msg = caplog.records[0].message
     parsed = json.loads(msg)
-    assert parsed["event_type"] == "candidates_generated"
-    assert parsed["source"] == "fts"
+    assert parsed["event_type"] == "constraint_applied"
+    assert parsed["source"] == "org_type_constraint"
     assert parsed["data"] == {"count": 3}
     assert "timestamp" in parsed
     datetime.fromisoformat(parsed["timestamp"])

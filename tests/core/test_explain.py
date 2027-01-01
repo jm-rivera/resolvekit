@@ -5,12 +5,7 @@ class TestEventTypes:
     def test_event_type_enum(self):
         from resolvekit._core.explain.events import EventType
 
-        assert EventType.QUERY_NORMALIZED == "query_normalized"
-        assert EventType.CANDIDATES_GENERATED == "candidates_generated"
-        assert EventType.CANDIDATES_MERGED == "candidates_merged"
         assert EventType.CONSTRAINT_APPLIED == "constraint_applied"
-        assert EventType.FEATURES_EXTRACTED == "features_extracted"
-        assert EventType.SCORED == "scored"
         assert EventType.DECIDED == "decided"
 
 
@@ -19,12 +14,12 @@ class TestTraceEvent:
         from resolvekit._core.explain.events import EventType, TraceEvent
 
         event = TraceEvent(
-            event_type=EventType.CANDIDATES_GENERATED,
-            source="exact_code",
+            event_type=EventType.CONSTRAINT_APPLIED,
+            source="org_type_constraint",
             data={"count": 1, "entity_ids": ["country/USA"]},
         )
-        assert event.event_type == EventType.CANDIDATES_GENERATED
-        assert event.source == "exact_code"
+        assert event.event_type == EventType.CONSTRAINT_APPLIED
+        assert event.source == "org_type_constraint"
         assert event.data["count"] == 1
         assert event.timestamp is not None
 
@@ -34,7 +29,7 @@ class TestTraceEvent:
         from resolvekit._core.explain.events import EventType, TraceEvent
 
         event = TraceEvent(
-            event_type=EventType.QUERY_NORMALIZED,
+            event_type=EventType.NOTE,
             data={"normalized": "usa"},
         )
         assert isinstance(event.timestamp, datetime)
@@ -49,22 +44,22 @@ class TestTraceSink:
 
         sink.emit(
             TraceEvent(
-                event_type=EventType.QUERY_NORMALIZED,
+                event_type=EventType.NOTE,
                 data={"normalized": "usa"},
             )
         )
         sink.emit(
             TraceEvent(
-                event_type=EventType.CANDIDATES_GENERATED,
-                source="exact_code",
+                event_type=EventType.CONSTRAINT_APPLIED,
+                source="org_type_constraint",
                 data={"count": 1},
             )
         )
 
         events = sink.get_events()
         assert len(events) == 2
-        assert events[0].event_type == EventType.QUERY_NORMALIZED
-        assert events[1].event_type == EventType.CANDIDATES_GENERATED
+        assert events[0].event_type == EventType.NOTE
+        assert events[1].event_type == EventType.CONSTRAINT_APPLIED
 
     def test_null_sink_discards_events(self):
         from resolvekit._core.explain.events import EventType, TraceEvent
@@ -73,7 +68,7 @@ class TestTraceSink:
         sink = NullTraceSink()
         sink.emit(
             TraceEvent(
-                event_type=EventType.QUERY_NORMALIZED,
+                event_type=EventType.NOTE,
                 data={},
             )
         )
@@ -85,7 +80,7 @@ class TestTraceSink:
         from resolvekit._core.explain.sink import MemoryTraceSink
 
         sink = MemoryTraceSink()
-        sink.emit(TraceEvent(event_type=EventType.QUERY_NORMALIZED, data={}))
+        sink.emit(TraceEvent(event_type=EventType.NOTE, data={}))
         assert len(sink.get_events()) == 1
 
         sink.clear()

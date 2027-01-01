@@ -632,7 +632,7 @@ class TestFromRecordsOrgDomain:
             result = resolver.resolve("C&A Foundation")
             assert {c.entity_id for c in result.candidates} == {"org/one", "org/two"}
 
-    def test_alias_shared_with_country_code_is_ambiguous(self, tmp_path: Path) -> None:
+    def test_a_country_code_comes_before_an_alias(self, tmp_path: Path) -> None:
         geo = _write_geo_base(tmp_path, include_ecuador=True)
         records = [{"name": "European Commission", "alias": "EC"}]
         org = build_byod_pack(
@@ -646,8 +646,8 @@ class TestFromRecordsOrgDomain:
         )
         with Resolver.from_datapacks(datapack_paths=[geo, org.pack_dir]) as resolver:
             result = resolver.resolve("EC")
-            assert result.is_ambiguous
-            assert {c.entity_id for c in result.candidates} == {"geo/ECU", "org/0"}
+            assert [c.entity_id for c in result.candidates] == ["geo/ECU", "org/0"]
+            assert result.entity_id == "geo/ECU"
 
     @pytest.mark.parametrize("legacy", [False, True])
     def test_augment_links_punctuated_name(self, tmp_path: Path, legacy: bool) -> None:

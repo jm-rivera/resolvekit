@@ -119,6 +119,7 @@ class Match:
     is_exact: bool = False  # the text has the words of the name, and no others
     stops_early: bool = False
     lacks_accents: bool = False  # or has others
+    lacks_country: bool = False  # the name begins with a country that is not said
     is_partial: bool = False  # the name has more words
     is_own: bool = False  # the caller gave the record this name
     is_main: bool = False  # this is the canonical name
@@ -815,6 +816,7 @@ class NameMatcher:
             else None,
             stops_early=stops,
             lacks_accents=lacks_accents,
+            lacks_country=kind is NameKind.WITHOUT_COUNTRY,
         )
 
     def _takes_phrase(self, words: list[str], name: list[str]) -> bool:
@@ -900,6 +902,10 @@ class NameMatcher:
         rows = self._catalogue.bag(words)
         return any(self._catalogue.owner(row)[0] == record for row, _ in rows)
 
+    def _alone_has_name(self, record: int, words: list[str]) -> bool:
+        rows = self._catalogue.bag(words)
+        return {self._catalogue.owner(row)[0] for row, _ in rows} == {record}
+
     def _identifies(
         self, words: list[str], record: int, text: str, *, is_whole: bool
     ) -> bool:
@@ -916,13 +922,13 @@ class NameMatcher:
         }
         if "identifies" in listed:
             return True
-        if "needs_country" in listed or len("".join(words)) < 3:
-            return False
         if any(
-            self._has_name(record, split_words(initials))
+            self._alone_has_name(record, split_words(initials))
             for initials in _INITIALS_IN_BRACKETS.findall(text)
         ):
             return True
+        if "needs_country" in listed or len("".join(words)) < 3:
+            return False
         if is_whole and (len(words) == 1 or record not in self._shared_names):
             return True
         parts = (
@@ -1300,6 +1306,8 @@ def _stops_early(words: list[str], text: str) -> bool:
 def _likeness(text: str, match: Match) -> int:
     """Return how closely a text is written like the name, 0 for the same."""
     if match.lacks_accents:
+        return 5
+    if match.lacks_country:
         return 4
     same = (
         str.casefold,

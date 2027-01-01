@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 import pytest
 
 from resolvekit import Resolver
-from resolvekit._core.model import EntityRecord, RelationRecord
+from resolvekit._core.model import CodeRecord, EntityRecord, RelationRecord
 from resolvekit._core.model.result import (
     CandidateSummary,
     ReasonCode,
@@ -140,7 +142,7 @@ def test_a_city_is_told_apart_by_its_region_and_the_code_of_its_country(
     iso2: str,
 ) -> None:
     def record(
-        entity_id: str, kind: str, name: str, parent: str | None = None, **fields: str
+        entity_id: str, kind: str, name: str, parent: str | None = None, **fields: Any
     ) -> EntityRecord:
         links = [
             RelationRecord(relation_type="contained_in", target_id=one)
@@ -156,7 +158,12 @@ def test_a_city_is_told_apart_by_its_region_and_the_code_of_its_country(
         )
 
     entities = [
-        record("country/USA", "geo.country", "United States", iso2=iso2),
+        record(
+            "country/USA",
+            "geo.country",
+            "United States",
+            codes=[CodeRecord(system="iso2", value=iso2, value_norm=iso2.lower())],
+        ),
         record("region/Texas", "geo.admin1", "Texas", "country/USA"),
         record("city/Paris_TX", "geo.city", "Paris", "region/Texas"),
         record("city/Paris_FR", "geo.city", "Paris", country_code="FR"),

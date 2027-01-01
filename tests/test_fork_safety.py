@@ -110,19 +110,19 @@ def test_child_forked_while_accented_names_are_read(monkeypatch) -> None:
         warm=False,
     ) as resolver:
         store = resolver._runner.store_for_domain("geo")
-        read = store.iter_names
+        read = store.bulk_get_entities
         reading, forked = threading.Event(), threading.Event()
 
-        def iter_names(**options):
+        def bulk_get_entities(entity_ids):
             reading.set()
             assert forked.wait(timeout=30)
-            return read(**options)
+            return read(entity_ids)
 
-        monkeypatch.setattr(store, "iter_names", iter_names)
+        monkeypatch.setattr(store, "bulk_get_entities", bulk_get_entities)
         reader = threading.Thread(target=resolver.resolve_id, args=("Lodz",))
         reader.start()
         assert reading.wait(timeout=30)
-        monkeypatch.setattr(store, "iter_names", read)
+        monkeypatch.setattr(store, "bulk_get_entities", read)
 
         try:
             answer = _run_in_child(lambda: resolver.resolve_id("Lodz"))

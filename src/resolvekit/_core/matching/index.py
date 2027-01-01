@@ -383,8 +383,6 @@ class _Homes:
     def _home(self, record: EntityRecord, parents: list[str]) -> str:
         if home := _home_of_id(record.entity_id):
             return home
-        if home := _HOMES.get(record.entity_type):
-            return home
         seen, todo = {record.entity_id}, list(parents)
         while todo:
             parent = todo.pop(0)
@@ -393,7 +391,7 @@ class _Homes:
             if parent not in seen and not parent.startswith("undata"):
                 seen.add(parent)
                 todo += self._parents(parent)
-        return ""
+        return _HOMES.get(record.entity_type, "")
 
 
 def _parent_ids(record: EntityRecord) -> list[str]:
