@@ -307,6 +307,7 @@ def test_organizations_of_one_country_have_its_code() -> None:
         "Carnival Corporation": "PA",  # Where it is registered.
         "Japan International Cooperation Agency": "JP",
         "Libertarian Party": "US",
+        "UK Office for National Statistics": "GB",
         "UNICEF": None,
     }
     with Resolver.auto(domains=["org"]) as resolver:

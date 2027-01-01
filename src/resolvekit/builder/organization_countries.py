@@ -1,8 +1,8 @@
 """Give each organization that belongs to one country its ``country_code``.
 
-A national agency has the country of its donor, a political party that of its list, and a
-company the country that ``builder/data/company_countries.yaml`` says it is registered in.
-International bodies have none.
+A national agency has the country of its donor and a political party that of its list.
+``builder/data/company_countries.yaml`` has the country that a company is registered in,
+and the one whose government a data source belongs to. International bodies have none.
 """
 
 from __future__ import annotations
@@ -35,26 +35,33 @@ _CountryCode = Annotated[str, Field(pattern=r"^[A-Z]{2}$")]
 
 
 class _CompanyCountries(SourceModel):
-    """``company_countries.yaml``: the IDs of the companies by country."""
+    """``company_countries.yaml``: the IDs of companies and data sources by country."""
 
     countries: dict[_CountryCode, tuple[EntityId, ...]]
+    data_sources: dict[_CountryCode, tuple[EntityId, ...]]
 
     @model_validator(mode="after")
     def _check(self) -> Self:
-        listed = [one for ids in self.countries.values() for one in ids]
+        sections = self.countries, self.data_sources
+        listed = [one for by in sections for ids in by.values() for one in ids]
         if problems := repeated_id_problems(_COMPANY_COUNTRIES_YAML.name, listed):
             raise ValueError("; ".join(problems))
         return self
 
 
 def load_company_countries() -> dict[str, str]:
-    """Return the alpha-2 code of the country of each company, by entity ID.
+    """Return the alpha-2 code of the country of each listed body, by entity ID.
 
     Raises:
         SourceFileError: If the file breaks a rule. It holds every problem found.
     """
-    countries = read_source(_COMPANY_COUNTRIES_YAML, _CompanyCountries).countries
-    return {company: code for code, ids in countries.items() for company in ids}
+    source = read_source(_COMPANY_COUNTRIES_YAML, _CompanyCountries)
+    return {
+        entity_id: code
+        for by_country in (source.countries, source.data_sources)
+        for code, ids in by_country.items()
+        for entity_id in ids
+    }
 
 
 def build_country_contributions(
@@ -77,7 +84,7 @@ def build_country_contributions(
             " codes.entity_id = entities.entity_id AND system = 'fec:party')"
             " FROM entities ORDER BY entity_id"
         ).fetchall()
-    of_company = load_company_countries()
+    listed = load_company_countries()
     countries: dict[str, str] = {}
     problems = []
     for entity_id, entity_type, party in organizations:
@@ -87,7 +94,7 @@ def build_country_contributions(
         elif donor is not None:
             country = iso3_to_iso2(donor)  # None for a multilateral donor.
         else:
-            country = of_company.get(entity_id)
+            country = listed.get(entity_id)
         if country is not None:
             countries[entity_id] = country
         elif entity_type == "org.company":

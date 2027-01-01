@@ -60,6 +60,8 @@
 
 **Fixed.** Ministries and offices of donor countries have 340 more names in Spanish and French, such as "Ministerio de Hacienda" for Spain and "Ministère de l'Europe et des Affaires étrangères" for France. A name that several countries use needs the country in the context, as "Ministry of Finance" does.
 
+**Fixed.** 73 data sources that belong to a government, such as "UK Office for National Statistics", have the `country_code` of their country.
+
 **Changed.** The name of Saint Martin is "Saint Martin (French part)", and its names in French, German, Italian, Spanish and Swahili say so too. The shorter name also means Sint Maarten, and was ambiguous when read again.
 
 **Fixed.** Names with a French or Spanish article, such as "la France", "les États-Unis" and "Kenya (le)", with "(country)" behind them, as in "Micronesia (country)", and with an exclamation or question mark, such as "Kenya!", are found. "NO!" is Norway, as "NO" is. `suggest()` finds a name of two or three words in another order, such as "States United".

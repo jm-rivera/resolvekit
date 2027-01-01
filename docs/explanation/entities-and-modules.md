@@ -176,10 +176,11 @@ UN Security Council and the International Court of Justice are missing, for exam
 are most companies. Add what your data needs with
 [`from_records()` or `augment()`](../how-to/bring-your-own-data.md).
 
-`EntityRecord.country_code` has the country of a company, a national agency or a party.
+`EntityRecord.country_code` has the country of a company, a national agency, a party, and a
+statistics office or another public data source.
 That of a company is the country it is registered in, which can differ from that of its head
-office: Carnival Corporation is registered in Panama. International bodies and data sources
-have none.
+office: Carnival Corporation is registered in Panama. International bodies and other
+data sources have none.
 
 The UN, the EU, NATO, the OECD and other bodies with member countries belong to both
 domains. Their records are in `geo.continental_unions` and `geo.regions`, with the types
