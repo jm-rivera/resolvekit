@@ -50,7 +50,7 @@
 
 **Fixed.** The short name of a company is found before a footnote mark in brackets, as in "Cummins (1)". So is a former name beside the one of today, as in "Ceylon (now Sri Lanka)" and "Burma, now Myanmar".
 
-**Fixed.** Countries have about 1,250 more names: those in traditional Chinese, such as "美國", formal names in German, Italian, Japanese and Portuguese, more names in Swahili, "عمان" for Oman, and former names such as "Tanganyika" and "Perse". `to="name:zh:Hant"` gives the traditional name of a country. `to="name:zh"` still gives the simplified one.
+**Fixed.** Countries have about 1,200 more names: those in traditional Chinese, such as "美國", formal names in German, Italian, Japanese and Portuguese, more names in Swahili, "عمان" for Oman, and former names such as "Tanganyika" and "Perse". `to="name:zh:Hant"` gives the traditional name of a country. `to="name:zh"` still gives the simplified one.
 
 **Fixed.** Continents and the sub-regions of UN M.49 have names in the eleven languages of the country names (Antarctica, which is also a country record, in eight), such as "Afrique occidentale" for Western Africa. "南アメリカ" (South America) gave South Africa, and "Ostafrika" gave Costa Rica.
 
