@@ -10,6 +10,8 @@
   "geo.admin1": "place",
   "geo.admin2": "place",
   "geo.admin3": "place",
+  "geo.admin4": "place",
+  "geo.admin5": "place",
   "geo.city": "place",
   "org.company": "company",
   "geo.country": "country"
@@ -29,6 +31,8 @@
   "geo.admin1": 2,
   "geo.admin2": 2,
   "geo.admin3": 2,
+  "geo.admin4": 2,
+  "geo.admin5": 2,
   "geo.city": 2,
   "geo.group": 4
  },
@@ -62,6 +66,8 @@
   "geo.admin1": -4,
   "geo.admin2": -4,
   "geo.admin3": -4,
+  "geo.admin4": -12,
+  "geo.admin5": -12,
   "geo.city": -12
  },
  "legal_families": [

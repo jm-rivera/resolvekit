@@ -20,6 +20,7 @@ from resolvekit.builder.utils import sha256_file
 _PLACES = [
     ("massachusetts", "geo.admin1", "Massachusetts", "country/USA", ()),
     ("boston", "geo.city", "Boston", "massachusetts", ("Boston, MA",)),
+    ("boston-village", "geo.admin4", "Boston", "country/USA", ()),
     ("bolton", "geo.city", "Bolton", "massachusetts", ("Bolton, Massachusetts",)),
     ("texas", "geo.admin1", "Texas", "country/USA", ()),
     ("fort-worth", "geo.city", "Fort Worth", "texas", ("Fort Worth, TX",)),
@@ -129,6 +130,10 @@ def test_the_place_inside_the_area_is_found(
 )
 def test_an_area_without_the_place_gives_no_match(places: Resolver, text: str) -> None:
     assert places.resolve(text).entity_id is None
+
+
+def test_a_village_does_not_come_before_a_city_of_its_name(places: Resolver) -> None:
+    assert places.resolve("Boston").entity_id == "boston"
 
 
 def test_a_misspelt_place_is_corrected_inside_its_area(places: Resolver) -> None:
