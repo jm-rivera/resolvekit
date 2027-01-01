@@ -759,7 +759,12 @@ class NameMatcher:
             return None
         name, own = catalogue.name(hit.row), catalogue.is_own(hit.row)
         corrections = reading.corrections
-        if not own and self._is_written_otherwise(reading, name, text, rules):
+        # "Furr Development Agency" has no slip for "für": the name has no such word.
+        theirs = split_words(name)
+        unsaid = FUNCTION_WORDS - {*theirs, *_LINKS}
+        if ({*theirs} <= {*words} and any(c.meant in unsaid for c in corrections)) or (
+            not own and self._is_written_otherwise(reading, name, text, rules)
+        ):
             return None
         # Another letter makes other initials, as in "the USAF" and "UN DPO".
         other_initials = (
@@ -796,7 +801,6 @@ class NameMatcher:
             if len(corrections) > 1 or len(words) > 1:
                 notes.append(f'"{typed}" is read as "{meant}"')
         light = LIGHT_WORDS[class_] - FUNCTION_WORDS
-        theirs = split_words(name)
         if doubtful:
             # Every country is listed, so "Republic of Chil" can be no other one.
             said = {*words} & {*theirs} & light if class_ == "country" else ()
@@ -917,7 +921,7 @@ class NameMatcher:
             and not (reading.areas or home in scope.countries)
             and not self._identifies(
                 [hit.completed if hit.completed and w == body[-1] else w for w in words]
-                if hit.missing
+                if hit.missing or not is_whole
                 else theirs,
                 record,
                 text,
@@ -1186,6 +1190,15 @@ class NameMatcher:
         rules = [catalogue.rules(match.record) for match in matches]
         if not all(r.is_place for r in rules) and not all(r.is_region for r in rules):
             records = {match.record for match in matches}
+            if all(r.class_ == "country" for r in rules):
+                # The Kingdom of Denmark is the country before the realm around it.
+                realms = {
+                    one
+                    for one in records
+                    for other in records - {one}
+                    if catalogue.is_inside(other, {one})
+                }
+                return [m for m in matches if m.record not in realms] or matches
             whole = [
                 match
                 for match in matches

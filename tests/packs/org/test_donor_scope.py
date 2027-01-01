@@ -59,6 +59,8 @@ def test_in_scope_ministry_still_matches(auto):
         # The data also has a shorter name of the agency, "JUSTICE".
         ("Department of Justice", "org/oecd:agency:USA:15", "US"),
         ("Federal Ministry of Health", "org/oecd:agency:DEU:66", "DE"),
+        # "Ministry of Social Security and Labour" names it, and this order does not.
+        ("Ministry of Labour and Social Security", "org/oecd:agency:LTU:13", "LT"),
         # The parties are of the United States and Puerto Rico.
         ("Green Party", "politicalParty/GreenParty", "US"),
         ("Labour Party", "politicalParty/LaborParty", "US"),

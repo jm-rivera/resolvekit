@@ -211,6 +211,8 @@ def test_text_that_identifies_the_entity_still_matches(
         ("geo", "\u5317\u30ad\u30d7\u30ed\u30b9", "country/CYP"),
         # "In" is part of the name.
         ("org", "write", "politicalParty/WriteIn"),
+        # "Furr" is no misspelt "für".
+        ("org", "Furr Development Agency", "org/oecd:agency:CZE:1"),
         # A kind of organization does not identify a company.
         ("org", "The Bank", "figi/BBG001S6HYW5"),
         # One word of a longer name.

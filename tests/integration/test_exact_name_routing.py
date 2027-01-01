@@ -623,6 +623,8 @@ def test_spelling_correction_flag_survives_copies_and_caches(bundled):
         ("Republic fo Turkey", "country/TUR", True),
         ("Republic o Palau", "country/PLW", True),
         ("the Republic of raq", "country/IRQ", True),
+        # The realm has this name too.
+        ("Kingdom of Denmark", "country/DNK", False),
     ],
 )
 def test_a_slip_beside_the_name_of_a_country(bundled, text, expected, corrected):
