@@ -59,7 +59,7 @@ resolvekit ships two kinds of data modules.
 On a fresh install these modules show `is_available=False` until you call `rk.download(...)`.
 
 !!! warning "Heads up"
-    Remote packs range from ~12 MB (`geo.admin5`) to ~450 MB (`geo.admin4`). `geo.cities` is ~221 MB. If you need them in a restricted environment or want to pre-fetch before going offline, see [Work offline and manage data packs](../how-to/work-offline-and-manage-data-packs.md).
+    Remote packs range from ~12 MB (`geo.admin5`) to ~450 MB (`geo.admin4`). `geo.cities` is ~269 MB. If you need them in a restricted environment or want to pre-fetch before going offline, see [Work offline and manage data packs](../how-to/work-offline-and-manage-data-packs.md).
 
 Download a remote module, then name it to load it:
 

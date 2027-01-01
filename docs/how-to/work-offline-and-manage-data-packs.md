@@ -26,7 +26,7 @@ resolvekit ships with two classes of modules:
 | `geo.admin3` | 167 MB |
 | `geo.admin4` | 390 MB |
 | `geo.admin5` | 11 MB |
-| `geo.cities` | 203 MB |
+| `geo.cities` | 269 MB |
 
 !!! warning "Heads up"
     `geo.admin2` through `geo.admin4` together exceed 650 MB. Download only the levels you actually query. If you only need country-level geo, use [`Resolver.lite()`](#resolverlite-for-small-footprint) and skip all six remote packs entirely.

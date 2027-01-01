@@ -5,8 +5,8 @@ license requires attribution, that attribution is given below.
 
 ## GeoNames
 
-- **Contributes:** place names, alternate names, and geographic hierarchy data
-  used in the geo entity store (countries, admin divisions, cities), and some of
+- **Contributes:** 69,509 towns of `geo.cities`, place names, alternate names, and
+  geographic hierarchy data of the geo entity store (countries, admin divisions, cities), and some of
   the city names in `_shared/data/other_meanings.json`.
 - **Upstream:** https://www.geonames.org/ / https://download.geonames.org/export/dump/
 - **License:** Creative Commons Attribution 4.0 International (CC BY 4.0)
