@@ -58,7 +58,8 @@ class ContinentSeedEntry:
 #
 # name tuples: (value, lang, name_kind)
 # name_kind values: "canonical" (primary per language), "alias" (alternate), and WHOLE_NAME
-# for ordinary words such as "monde", which allow no wrong letter
+# for ordinary words such as "monde", which allow no wrong letter, and for names whose
+# words mean another continent, such as "Amerika Kusini"
 CONTINENTS: tuple[ContinentSeedEntry, ...] = (
     ContinentSeedEntry(
         entity_id="wikidataId/Q15",
@@ -143,8 +144,8 @@ CONTINENTS: tuple[ContinentSeedEntry, ...] = (
             ("北アメリカ", "ja", "canonical"),
             ("北アメリカ大陸", "ja", "alias"),
             ("América Setentrional", "pt", "alias"),
-            ("Amerika Kaskazini", "sw", "canonical"),
-            ("Amerika ya Kaskazini", "sw", "alias"),
+            ("Amerika Kaskazini", "sw", WHOLE_NAME),
+            ("Amerika ya Kaskazini", "sw", WHOLE_NAME),
             ("北美", "zh", "alias"),
         ),
     ),
@@ -166,7 +167,7 @@ CONTINENTS: tuple[ContinentSeedEntry, ...] = (
             ("أمريكا الجنوبية", "ar", "canonical"),
             ("America del Sud", "it", "canonical"),
             ("南アメリカ", "ja", "canonical"),
-            ("Amerika Kusini", "sw", "canonical"),
+            ("Amerika Kusini", "sw", WHOLE_NAME),
         ),
     ),
     ContinentSeedEntry(

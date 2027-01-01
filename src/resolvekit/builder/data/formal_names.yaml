@@ -576,7 +576,9 @@ overrides:
 # A language model wrote these names, except those marked "CLDR" and those with a source
 # beside them. Nobody has compared them with a source, except the formal names in German,
 # Italian, Japanese and Portuguese, which were compared with the translations in Debian's
-# iso-codes, as pycountry 26.2.16 has them.
+# iso-codes, as pycountry 26.2.16 has them. The Chinese names are in simplified and in
+# traditional characters. The traditional forms were converted from the simplified ones with
+# OpenCC (opencc-python-reimplemented 0.1.7, Apache-2.0).
 #
 # A former name is listed if it was that of a country in this pack. South Vietnam and the
 # United Arab Republic were other states and are left out. So is a former name that means
@@ -602,6 +604,7 @@ whole_names:
       - Исламская Республика Афганистан
     zh:
       - 阿富汗伊斯兰共和国
+      - 阿富汗伊斯蘭共和國
     it:
       - Repubblica islamica dell'Afghanistan
     pt:
@@ -621,6 +624,7 @@ whole_names:
       - Республика Ангола
     zh:
       - 安哥拉共和国
+      - 安哥拉共和國
     it:
       - Repubblica d'Angola
     pt:
@@ -644,6 +648,7 @@ whole_names:
       - Республика Албания
     zh:
       - 阿尔巴尼亚共和国
+      - 阿爾巴尼亞共和國
     it:
       - Repubblica d'Albania
     pt:
@@ -661,6 +666,7 @@ whole_names:
       - Княжество Андорра
     zh:
       - 安道尔公国
+      - 安道爾公國
     it:
       - Principato d'Andorra
     pt:
@@ -678,6 +684,8 @@ whole_names:
       - Trucial Oman
     ru:
       - Объединенные Арабские Эмираты
+    zh:
+      - 阿聯酋
   ARG:
     ar:
       - جمهورية الأرجنتين
@@ -687,6 +695,7 @@ whole_names:
       - Аргентинская Республика
     zh:
       - 阿根廷共和国
+      - 阿根廷共和國
     it:
       - Repubblica argentina
     pt:
@@ -707,6 +716,7 @@ whole_names:
       - Республика Армения
     zh:
       - 亚美尼亚共和国
+      - 亞美尼亞共和國
     it:
       - Repubblica d'Armenia
     pt:
@@ -719,6 +729,8 @@ whole_names:
   ATF:
     en:
       - Territory of the French Southern and Antarctic Lands
+    zh:
+      - 法屬南方領地
   AUS:
     it:
       - Commonwealth dell'Australia
@@ -726,6 +738,8 @@ whole_names:
       - Comunidade da Austrália
     ja:
       - オーストラリア連邦
+    zh:
+      - 澳大利亞
   AUT:
     ar:
       - جمهورية النمسا
@@ -737,6 +751,7 @@ whole_names:
       - Австрийская Республика
     zh:
       - 奥地利共和国
+      - 奧地利共和國
     it:
       - Repubblica d'Austria
     pt:
@@ -754,6 +769,7 @@ whole_names:
       - Азербайджанская Республика
     zh:
       - 阿塞拜疆共和国
+      - 阿塞拜疆共和國
     it:
       - Repubblica dell'Azerbaigian
     pt:
@@ -771,6 +787,7 @@ whole_names:
       - Республика Бурунди
     zh:
       - 布隆迪共和国
+      - 布隆迪共和國
     it:
       - Repubblica del Burundi
     pt:
@@ -788,6 +805,7 @@ whole_names:
       - Королевство Бельгия
     zh:
       - 比利时王国
+      - 比利時王國
     it:
       - Regno del Belgio
     pt:
@@ -804,6 +822,7 @@ whole_names:
       - Республика Бенин
     zh:
       - 贝宁共和国
+      - 貝寧共和國
     pt:
       - Benim  # CLDR
       - República do Benim
@@ -834,6 +853,8 @@ whole_names:
       - Народная Республика Бангладеш
     zh:
       - 孟加拉人民共和国
+      - 孟加拉國
+      - 孟加拉人民共和國
     it:
       - Repubblica popolare del Bangladesh
     pt:
@@ -854,6 +875,7 @@ whole_names:
       - Республика Болгария
     zh:
       - 保加利亚共和国
+      - 保加利亞共和國
     it:
       - Repubblica di Bulgaria
     pt:
@@ -877,6 +899,7 @@ whole_names:
       - Королевство Бахрейн
     zh:
       - 巴林王国
+      - 巴林王國
     it:
       - Regno del Bahrein
     ja:
@@ -895,6 +918,7 @@ whole_names:
       - Содружество Багамских Островов
     zh:
       - 巴哈马国
+      - 巴哈馬國
     it:
       - Commonwealth delle Bahamas
     pt:
@@ -914,6 +938,7 @@ whole_names:
       - Республика Беларусь
     zh:
       - 白俄罗斯共和国
+      - 白俄羅斯共和國
     it:
       - Repubblica di Bielorussia
       - Repubblica di Belarus
@@ -936,6 +961,7 @@ whole_names:
       - Многонациональное Государство Боливия
     zh:
       - 多民族玻利维亚国
+      - 多民族玻利維亞國
     it:
       - Stato Plurinazionale di Bolivia
     pt:
@@ -955,6 +981,7 @@ whole_names:
       - Федеративная Республика Бразилия
     zh:
       - 巴西联邦共和国
+      - 巴西聯邦共和國
     it:
       - Repubblica Federativa del Brasile
     pt:
@@ -974,6 +1001,7 @@ whole_names:
       - Королевство Бутан
     zh:
       - 不丹王国
+      - 不丹王國
     it:
       - Regno del Bhutan
     pt:
@@ -996,6 +1024,7 @@ whole_names:
       - Республика Ботсвана
     zh:
       - 博茨瓦纳共和国
+      - 博茨瓦納共和國
     it:
       - Repubblica del Botswana
     pt:
@@ -1018,6 +1047,7 @@ whole_names:
       - Швейцарская Конфедерация
     zh:
       - 瑞士联邦
+      - 瑞士聯邦
     it:
       - Confederazione svizzera
     pt:
@@ -1034,6 +1064,7 @@ whole_names:
       - Республика Чили
     zh:
       - 智利共和国
+      - 智利共和國
     it:
       - Repubblica del Cile
     pt:
@@ -1078,6 +1109,7 @@ whole_names:
     zh:
       - 象牙海岸
       - 科特迪瓦共和国
+      - 科特迪瓦共和國
     it:
       - Repubblica della Costa d'Avorio
     pt:
@@ -1095,6 +1127,7 @@ whole_names:
       - Республика Камерун
     zh:
       - 喀麦隆共和国
+      - 喀麥隆共和國
     it:
       - Repubblica del Camerun
     pt:
@@ -1125,6 +1158,9 @@ whole_names:
       - Демократическая Республика Конго
     zh:
       - 刚果民主共和国
+      - 剛果（金）
+      - 剛果(金)
+      - 剛果民主共和國
     it:
       - Repubblica Democratica del Congo
   COG:
@@ -1134,6 +1170,9 @@ whole_names:
       - Республика Конго
     zh:
       - 刚果共和国
+      - 剛果（布）
+      - 剛果(布)
+      - 剛果共和國
     it:
       - Repubblica del Congo
   COK:
@@ -1148,6 +1187,7 @@ whole_names:
       - Республика Колумбия
     zh:
       - 哥伦比亚共和国
+      - 哥倫比亞共和國
     it:
       - Repubblica di Colombia
     pt:
@@ -1165,6 +1205,7 @@ whole_names:
       - Союз Коморских Островов
     zh:
       - 科摩罗联盟
+      - 科摩羅聯盟
     it:
       - Unione delle Comore
     pt:
@@ -1190,6 +1231,7 @@ whole_names:
       - Kepuvede
     zh:
       - 佛得角共和国
+      - 佛得角共和國
     it:
       - Repubblica di Capo Verde
     pt:
@@ -1208,6 +1250,7 @@ whole_names:
       - Республика Коста-Рика
     zh:
       - 哥斯达黎加共和国
+      - 哥斯達黎加共和國
     it:
       - Repubblica di Costa Rica
     pt:
@@ -1230,6 +1273,7 @@ whole_names:
       - Республика Куба
     zh:
       - 古巴共和国
+      - 古巴共和國
     it:
       - Repubblica di Cuba
     pt:
@@ -1249,6 +1293,7 @@ whole_names:
       - Республика Кипр
     zh:
       - 塞浦路斯共和国
+      - 塞浦路斯共和國
     it:
       - Repubblica di Cipro
     pt:
@@ -1270,6 +1315,7 @@ whole_names:
       - Jamhuri ya Cheki
     zh:
       - 捷克共和国
+      - 捷克共和國
     pt:
       - República Checa
   DDR:
@@ -1311,6 +1357,7 @@ whole_names:
       - ФРГ
     zh:
       - 德意志联邦共和国
+      - 德意志聯邦共和國
     it:
       - Repubblica Federale di Germania
       - Repubblica Federale Tedesca
@@ -1331,6 +1378,7 @@ whole_names:
       - Республика Джибути
     zh:
       - 吉布提共和国
+      - 吉布提共和國
     it:
       - Repubblica di Gibuti
     pt:
@@ -1351,6 +1399,7 @@ whole_names:
       - Содружество Доминики
     zh:
       - 多米尼克国
+      - 多米尼克國
     it:
       - Commonwealth di Dominica
     pt:
@@ -1364,6 +1413,7 @@ whole_names:
       - Королевство Дания
     zh:
       - 丹麦王国
+      - 丹麥王國
   DOM:
     ar:
       - الجمهورية الدومينيكية
@@ -1378,6 +1428,7 @@ whole_names:
       - Алжирская Народная Демократическая Республика
     zh:
       - 阿尔及利亚民主人民共和国
+      - 阿爾及利亞民主人民共和國
     it:
       - Repubblica Algerina Democratica e Popolare
     pt:
@@ -1396,6 +1447,7 @@ whole_names:
       - Республика Эквадор
     zh:
       - 厄瓜多尔共和国
+      - 厄瓜多爾共和國
     it:
       - Repubblica dell'Ecuador
     pt:
@@ -1415,6 +1467,7 @@ whole_names:
       - Арабская Республика Египет
     zh:
       - 阿拉伯埃及共和国
+      - 阿拉伯埃及共和國
     it:
       - Repubblica Araba d'Egitto
     pt:
@@ -1433,6 +1486,7 @@ whole_names:
       - Государство Эритрея
     zh:
       - 厄立特里亚国
+      - 厄立特里亞國
     it:
       - Stato di Eritrea
     pt:
@@ -1455,6 +1509,7 @@ whole_names:
       - Королевство Испания
     zh:
       - 西班牙王国
+      - 西班牙王國
     it:
       - Regno di Spagna
     pt:
@@ -1475,6 +1530,7 @@ whole_names:
       - Эстонская Республика
     zh:
       - 爱沙尼亚共和国
+      - 愛沙尼亞共和國
     it:
       - Repubblica di Estonia
     pt:
@@ -1498,6 +1554,7 @@ whole_names:
       - Федеративная Демократическая Республика Эфиопия
     zh:
       - 埃塞俄比亚联邦民主共和国
+      - 埃塞俄比亞聯邦民主共和國
     it:
       - Repubblica Federale Democratica d'Etiopia
     pt:
@@ -1520,6 +1577,7 @@ whole_names:
       - Финляндская Республика
     zh:
       - 芬兰共和国
+      - 芬蘭共和國
     it:
       - Repubblica di Finlandia
     pt:
@@ -1539,6 +1597,7 @@ whole_names:
       - Республика Фиджи
     zh:
       - 斐济共和国
+      - 斐濟共和國
     it:
       - Repubblica delle Figi
       - Repubblica di Figi
@@ -1558,6 +1617,7 @@ whole_names:
       - Французская Республика
     zh:
       - 法兰西共和国
+      - 法蘭西共和國
     it:
       - Repubblica francese
     pt:
@@ -1571,6 +1631,7 @@ whole_names:
       - ولايات ميكرونيزيا الموحدة
     zh:
       - 密克罗尼西亚联邦
+      - 密克羅尼西亞聯邦
     it:
       - Stati Federati di Micronesia
     pt:
@@ -1584,6 +1645,7 @@ whole_names:
       - Габонская Республика
     zh:
       - 加蓬共和国
+      - 加蓬共和國
     it:
       - Repubblica Gabonese
     pt:
@@ -1599,6 +1661,7 @@ whole_names:
       - Соединенное Королевство Великобритании и Северной Ирландии
     zh:
       - 大不列颠及北爱尔兰联合王国
+      - 大不列顛及北愛爾蘭聯合王國
     it:
       - Regno Unito di Gran Bretagna e Irlanda del Nord
     pt:
@@ -1620,6 +1683,7 @@ whole_names:
       - Республика Гана
     zh:
       - 加纳共和国
+      - 加納共和國
     it:
       - Repubblica del Ghana
     pt:
@@ -1642,6 +1706,7 @@ whole_names:
       - Гвинейская Республика
     zh:
       - 几内亚共和国
+      - 幾內亞共和國
     it:
       - Repubblica di Guinea
     pt:
@@ -1661,6 +1726,7 @@ whole_names:
       - Республика Гамбия
     zh:
       - 冈比亚共和国
+      - 岡比亞共和國
     it:
       - Repubblica del Gambia
     pt:
@@ -1682,6 +1748,7 @@ whole_names:
       - Республика Гвинея-Бисау
     zh:
       - 几内亚比绍共和国
+      - 幾內亞比紹共和國
     it:
       - Repubblica di Guinea-Bissau
     pt:
@@ -1699,6 +1766,7 @@ whole_names:
       - Республика Экваториальная Гвинея
     zh:
       - 赤道几内亚共和国
+      - 赤道幾內亞共和國
     it:
       - Repubblica della Guinea Equatoriale
     pt:
@@ -1718,6 +1786,7 @@ whole_names:
       - Греческая Республика
     zh:
       - 希腊共和国
+      - 希臘共和國
     it:
       - Repubblica Ellenica
     pt:
@@ -1736,6 +1805,7 @@ whole_names:
       - Республика Гватемала
     zh:
       - 危地马拉共和国
+      - 危地馬拉共和國
     it:
       - Repubblica del Guatemala
     pt:
@@ -1757,6 +1827,7 @@ whole_names:
       - Кооперативная Республика Гайана
     zh:
       - 圭亚那合作共和国
+      - 圭亞那合作共和國
     it:
       - Repubblica Cooperativa di Guyana
     pt:
@@ -1775,6 +1846,7 @@ whole_names:
       - Республика Гондурас
     zh:
       - 洪都拉斯共和国
+      - 洪都拉斯共和國
     it:
       - Repubblica dell'Honduras
     pt:
@@ -1795,6 +1867,7 @@ whole_names:
       - Республика Хорватия
     zh:
       - 克罗地亚共和国
+      - 克羅地亞共和國
     it:
       - Repubblica di Croazia
     pt:
@@ -1814,6 +1887,7 @@ whole_names:
       - Республика Гаити
     zh:
       - 海地共和国
+      - 海地共和國
     it:
       - Repubblica di Haiti
     pt:
@@ -1840,6 +1914,8 @@ whole_names:
       - Республика Индонезия
     zh:
       - 印度尼西亚共和国
+      - 印度尼西亞
+      - 印度尼西亞共和國
     it:
       - Repubblica d'Indonesia
     pt:
@@ -1859,6 +1935,7 @@ whole_names:
       - Республика Индия
     zh:
       - 印度共和国
+      - 印度共和國
     it:
       - Repubblica dell'India
     pt:
@@ -1899,6 +1976,7 @@ whole_names:
     zh:
       - 伊朗伊斯兰共和国
       - 波斯
+      - 伊朗伊斯蘭共和國
     it:
       - Repubblica Islamica dell'Iran
     pt:
@@ -1923,6 +2001,7 @@ whole_names:
       - Республика Ирак
     zh:
       - 伊拉克共和国
+      - 伊拉克共和國
     it:
       - Repubblica d'Iraq
     pt:
@@ -1942,6 +2021,7 @@ whole_names:
       - Республика Исландия
     zh:
       - 冰岛共和国
+      - 冰島共和國
     it:
       - Repubblica d'Islanda
     pt:
@@ -1961,6 +2041,7 @@ whole_names:
       - Государство Израиль
     zh:
       - 以色列国
+      - 以色列國
     it:
       - Stato d'Israele
     pt:
@@ -1978,6 +2059,7 @@ whole_names:
       - Итальянская Республика
     zh:
       - 意大利共和国
+      - 意大利共和國
     it:
       - Repubblica Italiana
     pt:
@@ -2000,6 +2082,7 @@ whole_names:
       - Иорданское Хашимитское Королевство
     zh:
       - 约旦哈希姆王国
+      - 約旦哈希姆王國
     it:
       - Regno Hascemita di Giordania
     pt:
@@ -2012,6 +2095,8 @@ whole_names:
   JPN:
     ja:
       - 日本国
+    zh:
+      - 日本國
   KAZ:
     ar:
       - جمهورية كازاخستان
@@ -2023,6 +2108,8 @@ whole_names:
       - Республика Казахстан
     zh:
       - 哈萨克斯坦共和国
+      - 哈薩克斯坦
+      - 哈薩克斯坦共和國
     it:
       - Repubblica del Kazakistan
     pt:
@@ -2042,6 +2129,7 @@ whole_names:
       - Республика Кения
     zh:
       - 肯尼亚共和国
+      - 肯尼亞共和國
     it:
       - Repubblica del Kenya
     pt:
@@ -2067,6 +2155,8 @@ whole_names:
       - Кыргызская Республика
     zh:
       - 吉尔吉斯共和国
+      - 吉爾吉斯斯坦
+      - 吉爾吉斯共和國
     it:
       - Repubblica del Kirghizistan
     pt:
@@ -2085,6 +2175,7 @@ whole_names:
       - Королевство Камбоджа
     zh:
       - 柬埔寨王国
+      - 柬埔寨王國
     it:
       - Regno di Cambogia
     pt:
@@ -2105,6 +2196,7 @@ whole_names:
       - Республика Кирибати
     zh:
       - 基里巴斯共和国
+      - 基里巴斯共和國
     en:
       - Independent and Sovereign Republic of Kiribati
     it:
@@ -2129,6 +2221,7 @@ whole_names:
     zh:
       - 大韩民国
       - 大韓民國
+      - 韓國
     it:
       - Repubblica di Corea
     pt:
@@ -2148,6 +2241,7 @@ whole_names:
       - Государство Кувейт
     zh:
       - 科威特国
+      - 科威特國
     it:
       - Stato del Kuwait
     pt:
@@ -2165,6 +2259,7 @@ whole_names:
       - Лаосская Народно-Демократическая Республика
     zh:
       - 老挝人民民主共和国
+      - 老撾人民民主共和國
     it:
       - Repubblica Democratica Popolare del Laos
     pt:
@@ -2184,6 +2279,7 @@ whole_names:
       - Ливанская Республика
     zh:
       - 黎巴嫩共和国
+      - 黎巴嫩共和國
     it:
       - Repubblica Libanese
     pt:
@@ -2205,6 +2301,7 @@ whole_names:
       - Республика Либерия
     zh:
       - 利比里亚共和国
+      - 利比里亞共和國
     it:
       - Repubblica di Liberia
     pt:
@@ -2224,6 +2321,7 @@ whole_names:
       - Государство Ливия
     zh:
       - 利比亚国
+      - 利比亞國
     it:
       - Stato di Libia
     pt:
@@ -2241,6 +2339,7 @@ whole_names:
       - Княжество Лихтенштейн
     zh:
       - 列支敦士登公国
+      - 列支敦士登公國
     it:
       - Principato del Liechtenstein
     pt:
@@ -2260,6 +2359,7 @@ whole_names:
       - 斯里兰卡民主社会主义共和国
       - 锡兰
       - 錫蘭
+      - 斯里蘭卡民主社會主義共和國
     it:
       - Repubblica Democratica Socialista dello Sri Lanka
     pt:
@@ -2283,6 +2383,7 @@ whole_names:
       - Королевство Лесото
     zh:
       - 莱索托王国
+      - 萊索托王國
     it:
       - Regno del Lesotho
     pt:
@@ -2302,6 +2403,7 @@ whole_names:
       - Литовская Республика
     zh:
       - 立陶宛共和国
+      - 立陶宛共和國
     it:
       - Repubblica di Lituania
     pt:
@@ -2320,6 +2422,7 @@ whole_names:
       - Великое Герцогство Люксембург
     zh:
       - 卢森堡大公国
+      - 盧森堡大公國
     it:
       - Granducato di Lussemburgo
       - Granducato del Lussemburgo
@@ -2339,6 +2442,7 @@ whole_names:
       - Латвийская Республика
     zh:
       - 拉脱维亚共和国
+      - 拉脫維亞共和國
     it:
       - Repubblica di Lettonia
     pt:
@@ -2358,6 +2462,7 @@ whole_names:
       - Королевство Марокко
     zh:
       - 摩洛哥王国
+      - 摩洛哥王國
     it:
       - Regno del Marocco
     pt:
@@ -2374,6 +2479,7 @@ whole_names:
       - Княжество Монако
     zh:
       - 摩纳哥公国
+      - 摩納哥公國
     it:
       - Principato di Monaco
     pt:
@@ -2390,6 +2496,7 @@ whole_names:
       - Республика Молдова
     zh:
       - 摩尔多瓦共和国
+      - 摩爾多瓦共和國
     it:
       - Repubblica di Moldavia
       - Repubblica di Moldova
@@ -2409,6 +2516,7 @@ whole_names:
       - Республика Мадагаскар
     zh:
       - 马达加斯加共和国
+      - 馬達加斯加共和國
     it:
       - Repubblica del Madagascar
     pt:
@@ -2430,6 +2538,7 @@ whole_names:
       - Мальдивская Республика
     zh:
       - 马尔代夫共和国
+      - 馬爾代夫共和國
     it:
       - Repubblica delle Maldive
     pt:
@@ -2447,6 +2556,7 @@ whole_names:
       - Мексиканские Соединенные Штаты
     zh:
       - 墨西哥合众国
+      - 墨西哥合眾國
     it:
       - Stati Uniti Messicani
     pt:
@@ -2466,6 +2576,7 @@ whole_names:
       - Республика Маршалловы Острова
     zh:
       - 马绍尔群岛共和国
+      - 馬紹爾群島共和國
     it:
       - Repubblica delle Isole Marshall
     pt:
@@ -2483,6 +2594,8 @@ whole_names:
       - Республика Северная Македония
     zh:
       - 北马其顿共和国
+      - 馬其頓
+      - 北馬其頓共和國
     it:
       - Repubblica di Macedonia del Nord
     pt:
@@ -2504,6 +2617,7 @@ whole_names:
       - Республика Мали
     zh:
       - 马里共和国
+      - 馬里共和國
     it:
       - Repubblica del Mali
     pt:
@@ -2524,6 +2638,7 @@ whole_names:
       - Республика Мальта
     zh:
       - 马耳他共和国
+      - 馬耳他共和國
     it:
       - Repubblica di Malta
     pt:
@@ -2553,6 +2668,7 @@ whole_names:
       - Республика Союз Мьянма
     zh:
       - 缅甸联邦共和国
+      - 緬甸聯邦共和國
     it:
       - Repubblica dell'Unione del Myanmar
     pt:
@@ -2561,6 +2677,8 @@ whole_names:
   MNG:
     ja:
       - モンゴル国
+    zh:
+      - 蒙古國
   MOZ:
     ar:
       - جمهورية موزامبيق
@@ -2573,6 +2691,7 @@ whole_names:
       - Республика Мозамбик
     zh:
       - 莫桑比克共和国
+      - 莫桑比克共和國
     it:
       - Repubblica del Mozambico
     pt:
@@ -2592,6 +2711,7 @@ whole_names:
       - Исламская Республика Мавритания
     zh:
       - 毛里塔尼亚伊斯兰共和国
+      - 毛里塔尼亞伊斯蘭共和國
     it:
       - Repubblica Islamica di Mauritania
     pt:
@@ -2607,6 +2727,7 @@ whole_names:
       - Республика Маврикий
     zh:
       - 毛里求斯共和国
+      - 毛里求斯共和國
     pt:
       - Maurícia  # CLDR
       - República da Maurícia
@@ -2631,6 +2752,7 @@ whole_names:
       - Республика Малави
     zh:
       - 马拉维共和国
+      - 馬拉維共和國
     it:
       - Repubblica del Malawi
     pt:
@@ -2659,6 +2781,7 @@ whole_names:
       - Республика Намибия
     zh:
       - 纳米比亚共和国
+      - 納米比亞共和國
     it:
       - Repubblica di Namibia
     pt:
@@ -2676,6 +2799,7 @@ whole_names:
       - Республика Нигер
     zh:
       - 尼日尔共和国
+      - 尼日爾共和國
     it:
       - Repubblica del Niger
     pt:
@@ -2695,6 +2819,7 @@ whole_names:
       - Федеративная Республика Нигерия
     zh:
       - 尼日利亚联邦共和国
+      - 尼日利亞聯邦共和國
     it:
       - Repubblica Federale della Nigeria
     pt:
@@ -2712,6 +2837,7 @@ whole_names:
       - Республика Никарагуа
     zh:
       - 尼加拉瓜共和国
+      - 尼加拉瓜共和國
     it:
       - Repubblica di Nicaragua
     pt:
@@ -2732,6 +2858,7 @@ whole_names:
       - Голландия
     zh:
       - 荷兰王国
+      - 荷蘭王國
     it:
       - Regno dei Paesi Bassi
     pt:
@@ -2751,6 +2878,7 @@ whole_names:
       - Королевство Норвегия
     zh:
       - 挪威王国
+      - 挪威王國
     it:
       - Regno di Norvegia
     pt:
@@ -2772,6 +2900,7 @@ whole_names:
       - Федеративная Демократическая Республика Непал
     zh:
       - 尼泊尔联邦民主共和国
+      - 尼泊爾聯邦民主共和國
     it:
       - Repubblica Federale Democratica del Nepal
     pt:
@@ -2792,6 +2921,7 @@ whole_names:
       - Республика Науру
     zh:
       - 瑙鲁共和国
+      - 瑙魯共和國
     it:
       - Repubblica di Nauru
     pt:
@@ -2814,6 +2944,7 @@ whole_names:
       - Султанат Оман
     zh:
       - 阿曼苏丹国
+      - 阿曼蘇丹國
     it:
       - Sultanato dell'Oman
     pt:
@@ -2834,6 +2965,7 @@ whole_names:
       - Исламская Республика Пакистан
     zh:
       - 巴基斯坦伊斯兰共和国
+      - 巴基斯坦伊斯蘭共和國
     it:
       - Repubblica Islamica del Pakistan
     pt:
@@ -2851,6 +2983,7 @@ whole_names:
       - Республика Панама
     zh:
       - 巴拿马共和国
+      - 巴拿馬共和國
     it:
       - Repubblica di Panama
     pt:
@@ -2868,6 +3001,7 @@ whole_names:
       - Республика Перу
     zh:
       - 秘鲁共和国
+      - 秘魯共和國
     it:
       - Repubblica del Perù
     pt:
@@ -2887,6 +3021,7 @@ whole_names:
       - Республика Филиппины
     zh:
       - 菲律宾共和国
+      - 菲律賓共和國
     it:
       - Repubblica delle Filippine
     pt:
@@ -2906,6 +3041,8 @@ whole_names:
       - Республика Палау
     zh:
       - 帕劳共和国
+      - 帕勞
+      - 帕勞共和國
     it:
       - Repubblica di Palau
     pt:
@@ -2923,6 +3060,8 @@ whole_names:
       - Независимое Государство Папуа-Новая Гвинея
     zh:
       - 巴布亚新几内亚独立国
+      - 巴布亞新幾內亞
+      - 巴布亞新幾內亞獨立國
     it:
       - Stato Indipendente di Papua Nuova Guinea
     pt:
@@ -2942,6 +3081,7 @@ whole_names:
       - Республика Польша
     zh:
       - 波兰共和国
+      - 波蘭共和國
     it:
       - Repubblica di Polonia
     pt:
@@ -2968,6 +3108,7 @@ whole_names:
     zh:
       - 朝鲜民主主义人民共和国
       - 朝鮮民主主義人民共和國
+      - 朝鮮
     it:
       - Repubblica Popolare Democratica di Corea
     pt:
@@ -2985,6 +3126,7 @@ whole_names:
       - Португальская Республика
     zh:
       - 葡萄牙共和国
+      - 葡萄牙共和國
     it:
       - Repubblica Portoghese
     pt:
@@ -3002,6 +3144,7 @@ whole_names:
       - Республика Парагвай
     zh:
       - 巴拉圭共和国
+      - 巴拉圭共和國
     it:
       - Repubblica del Paraguay
     pt:
@@ -3021,6 +3164,7 @@ whole_names:
       - Государство Палестина
     zh:
       - 巴勒斯坦国
+      - 巴勒斯坦國
     it:
       - Stato di Palestina
     pt:
@@ -3038,6 +3182,7 @@ whole_names:
       - Государство Катар
     zh:
       - 卡塔尔国
+      - 卡塔爾國
     it:
       - Stato del Qatar
     pt:
@@ -3054,6 +3199,7 @@ whole_names:
       - Российская Федерация
     zh:
       - 俄罗斯联邦
+      - 俄羅斯聯邦
     it:
       - Federazione Russa
     pt:
@@ -3070,6 +3216,7 @@ whole_names:
       - Республика Руанда
     zh:
       - 卢旺达共和国
+      - 盧旺達共和國
     it:
       - Repubblica del Ruanda
     pt:
@@ -3088,6 +3235,7 @@ whole_names:
       - Королевство Саудовская Аравия
     zh:
       - 沙特阿拉伯王国
+      - 沙特阿拉伯王國
     it:
       - Regno dell'Arabia Saudita
     pt:
@@ -3116,6 +3264,7 @@ whole_names:
       - Республика Судан
     zh:
       - 苏丹共和国
+      - 蘇丹共和國
     it:
       - Repubblica del Sudan
     pt:
@@ -3133,6 +3282,7 @@ whole_names:
       - Республика Сенегал
     zh:
       - 塞内加尔共和国
+      - 塞內加爾共和國
     it:
       - Repubblica del Senegal
     pt:
@@ -3152,6 +3302,7 @@ whole_names:
       - Республика Сингапур
     zh:
       - 新加坡共和国
+      - 新加坡共和國
     it:
       - Repubblica di Singapore
     pt:
@@ -3169,6 +3320,7 @@ whole_names:
       - Республика Сьерра-Леоне
     zh:
       - 塞拉利昂共和国
+      - 塞拉利昂共和國
     it:
       - Repubblica della Sierra Leone
     pt:
@@ -3187,6 +3339,7 @@ whole_names:
       - Республика Эль-Сальвадор
     zh:
       - 萨尔瓦多共和国
+      - 薩爾瓦多共和國
     it:
       - Repubblica di El Salvador
     pt:
@@ -3206,6 +3359,7 @@ whole_names:
       - Республика Сан-Марино
     zh:
       - 圣马力诺共和国
+      - 聖馬力諾共和國
     it:
       - Serenissima Repubblica di San Marino
       - Repubblica di San Marino
@@ -3227,6 +3381,7 @@ whole_names:
       - Федеративная Республика Сомали
     zh:
       - 索马里联邦共和国
+      - 索馬里聯邦共和國
     it:
       - Repubblica Federale di Somalia
     pt:
@@ -3246,6 +3401,7 @@ whole_names:
       - Республика Сербия
     zh:
       - 塞尔维亚共和国
+      - 塞爾維亞共和國
     it:
       - Repubblica di Serbia
     pt:
@@ -3263,6 +3419,7 @@ whole_names:
       - Республика Южный Судан
     zh:
       - 南苏丹共和国
+      - 南蘇丹共和國
     it:
       - Repubblica del Sudan del Sud
     pt:
@@ -3280,6 +3437,7 @@ whole_names:
       - Демократическая Республика Сан-Томе и Принсипи
     zh:
       - 圣多美和普林西比民主共和国
+      - 聖多美和普林西比民主共和國
     it:
       - Repubblica Democratica di São Tomé e Príncipe
     pt:
@@ -3303,6 +3461,7 @@ whole_names:
       - Республика Суринам
     zh:
       - 苏里南共和国
+      - 蘇里南共和國
     it:
       - Repubblica del Suriname
     pt:
@@ -3318,6 +3477,7 @@ whole_names:
       - Словацкая Республика
     zh:
       - 斯洛伐克共和国
+      - 斯洛伐克共和國
     it:
       - Repubblica Slovacca
     pt:
@@ -3337,6 +3497,7 @@ whole_names:
       - Республика Словения
     zh:
       - 斯洛文尼亚共和国
+      - 斯洛文尼亞共和國
     it:
       - Repubblica di Slovenia
     pt:
@@ -3357,6 +3518,7 @@ whole_names:
       - Королевство Швеция
     zh:
       - 瑞典王国
+      - 瑞典王國
     it:
       - Regno di Svezia
     pt:
@@ -3383,6 +3545,7 @@ whole_names:
       - Uswazi
     zh:
       - 斯威士兰王国
+      - 斯威士蘭王國
     pt:
       - Reino de Essuatíni
       - Reino de Eswatini
@@ -3391,6 +3554,8 @@ whole_names:
   SXM:
     pt:
       - São Martinho (Sint Maarten)  # CLDR, pt_PT
+    zh:
+      - 聖馬丁（荷屬）
   SYC:
     ar:
       - جمهورية سيشيل
@@ -3403,6 +3568,7 @@ whole_names:
       - Республика Сейшельские Острова
     zh:
       - 塞舌尔共和国
+      - 塞舌爾共和國
     it:
       - Repubblica delle Seychelles
     pt:
@@ -3419,6 +3585,7 @@ whole_names:
       - Сирийская Арабская Республика
     zh:
       - 阿拉伯叙利亚共和国
+      - 阿拉伯敘利亞共和國
     it:
       - Repubblica Araba di Siria
       - Repubblica Araba Siriana
@@ -3438,6 +3605,7 @@ whole_names:
       - Республика Чад
     zh:
       - 乍得共和国
+      - 乍得共和國
     it:
       - Repubblica del Ciad
     pt:
@@ -3456,6 +3624,7 @@ whole_names:
       - Тоголезская Республика
     zh:
       - 多哥共和国
+      - 多哥共和國
     it:
       - Repubblica Togolese
     pt:
@@ -3480,6 +3649,7 @@ whole_names:
       - 泰王国
       - 暹罗
       - 暹羅
+      - 泰王國
     it:
       - Regno di Thailandia
     pt:
@@ -3500,6 +3670,7 @@ whole_names:
       - Республика Таджикистан
     zh:
       - 塔吉克斯坦共和国
+      - 塔吉克斯坦共和國
     it:
       - Repubblica del Tagikistan
     pt:
@@ -3524,6 +3695,7 @@ whole_names:
       - Timor ya Mashariki
     zh:
       - 东帝汶民主共和国
+      - 東帝汶民主共和國
     it:
       - Repubblica Democratica di Timor Est
     pt:
@@ -3544,6 +3716,7 @@ whole_names:
       - Королевство Тонга
     zh:
       - 汤加王国
+      - 湯加王國
     it:
       - Regno di Tonga
     pt:
@@ -3563,6 +3736,8 @@ whole_names:
       - Республика Тринидад и Тобаго
     zh:
       - 特立尼达和多巴哥共和国
+      - 特立尼達和多巴哥
+      - 特立尼達和多巴哥共和國
     it:
       - Repubblica di Trinidad e Tobago
     pt:
@@ -3583,6 +3758,7 @@ whole_names:
       - Тунисская Республика
     zh:
       - 突尼斯共和国
+      - 突尼斯共和國
     it:
       - Repubblica Tunisina
     pt:
@@ -3603,6 +3779,7 @@ whole_names:
       - Турецкая Республика
     zh:
       - 土耳其共和国
+      - 土耳其共和國
     it:
       - Repubblica di Turchia
     pt:
@@ -3635,6 +3812,7 @@ whole_names:
       - Объединенная Республика Танзания
     zh:
       - 坦桑尼亚联合共和国
+      - 坦桑尼亞聯合共和國
     it:
       - Repubblica Unita di Tanzania
     pt:
@@ -3657,6 +3835,7 @@ whole_names:
       - Республика Уганда
     zh:
       - 乌干达共和国
+      - 烏干達共和國
     it:
       - Repubblica dell'Uganda
     pt:
@@ -3676,6 +3855,7 @@ whole_names:
       - Восточная Республика Уругвай
     zh:
       - 乌拉圭东岸共和国
+      - 烏拉圭東岸共和國
     it:
       - Repubblica Orientale dell'Uruguay
     pt:
@@ -3711,6 +3891,8 @@ whole_names:
       - Республика Узбекистан
     zh:
       - 乌兹别克斯坦共和国
+      - 烏茲別克斯坦
+      - 烏茲別克斯坦共和國
     it:
       - Repubblica dell'Uzbekistan
     pt:
@@ -3738,6 +3920,7 @@ whole_names:
       - Боливарианская Республика Венесуэла
     zh:
       - 委内瑞拉玻利瓦尔共和国
+      - 委內瑞拉玻利瓦爾共和國
     it:
       - Repubblica Bolivariana del Venezuela
     pt:
@@ -3762,6 +3945,7 @@ whole_names:
       - Социалистическая Республика Вьетнам
     zh:
       - 越南社会主义共和国
+      - 越南社會主義共和國
     pt:
       - Vietname  # CLDR
       - República Socialista do Vietname
@@ -3785,6 +3969,7 @@ whole_names:
       - Республика Вануату
     zh:
       - 瓦努阿图共和国
+      - 瓦努阿圖共和國
     it:
       - Repubblica di Vanuatu
     pt:
@@ -3796,6 +3981,9 @@ whole_names:
   WLF:
     en:
       - Territory of the Wallis and Futuna Islands
+    zh:
+      - 瓦利斯和富圖納
+      - 瓦利斯群島和富圖納群島
   WSM:
     ar:
       - دولة ساموا المستقلة
@@ -3803,6 +3991,7 @@ whole_names:
       - Независимое Государство Самоа
     zh:
       - 萨摩亚独立国
+      - 薩摩亞獨立國
     it:
       - Stato Indipendente di Samoa
     pt:
@@ -3863,10 +4052,14 @@ whole_names:
       - 北也门
       - 北葉門
       - 也门共和国
+      - 北也門
+      - 也門共和國
   YMD:
     en:
       - Yemen People's Republic
       - Fmr Dem. Yemen
+    zh:
+      - 南也門
   YUG:
     en:
       # The two ordinary names of this country that cannot mean its successor
@@ -3889,6 +4082,8 @@ whole_names:
       - República da África do Sul
     ja:
       - 南アフリカ共和国
+    zh:
+      - 南非共和國
   ZMB:
     ar:
       - جمهورية زامبيا
@@ -3900,6 +4095,7 @@ whole_names:
       - Республика Замбия
     zh:
       - 赞比亚共和国
+      - 贊比亞共和國
     it:
       - Repubblica dello Zambia
     pt:
@@ -3920,6 +4116,7 @@ whole_names:
       - Республика Зимбабве
     zh:
       - 津巴布韦共和国
+      - 津巴布韋共和國
     it:
       - Repubblica dello Zimbabwe
     pt:
@@ -3929,6 +4126,86 @@ whole_names:
       - ジンバブエ共和国
     de:
       - Republik Simbabwe
+  BRN:
+    zh:
+      - 文萊
+      - 文萊達魯薩蘭國
+  BES:
+    zh:
+      - 荷屬加勒比區
+      - 博納爾，聖俄斯塔休斯和薩巴
+  BVT:
+    zh:
+      - 布韋島
+      - 布維島
+  CCK:
+    zh:
+      - 科科斯（基林）群島
+  GGY:
+    zh:
+      - 根西島
+  GLP:
+    zh:
+      - 瓜德羅普
+  SGS:
+    zh:
+      - 南喬治亞和南桑威奇群島
+      - 南喬治亞島和南桑德韋奇島
+  HMD:
+    zh:
+      - 赫德島和麥克唐納群島
+      - 赫德島和麥克唐納島
+  MNP:
+    zh:
+      - 北馬里亞納群島
+  MTQ:
+    zh:
+      - 馬提尼克
+  NIU:
+    zh:
+      - 紐埃
+  NZL:
+    zh:
+      - 新西蘭
+  SPM:
+    zh:
+      - 聖皮埃爾和密克隆群島
+      - 聖皮埃爾和密克隆
+  PCN:
+    zh:
+      - 皮特凱恩群島
+      - 皮特凱恩
+  SHN:
+    zh:
+      - 聖赫勒拿
+  SJM:
+    zh:
+      - 斯瓦爾巴和揚馬延
+      - 斯瓦爾巴群島和揚馬延島
+  TKL:
+    zh:
+      - 托克勞
+  TKM:
+    zh:
+      - 土庫曼斯坦
+  FLK:
+    zh:
+      - 福克蘭群島（馬爾維納斯）
+  IOT:
+    zh:
+      - 英屬印度洋領土
+  JEY:
+    zh:
+      - 澤西
+  MAF:
+    zh:
+      - 聖馬丁（法屬）
+  REU:
+    zh:
+      - 留尼旺島
+  VAT:
+    zh:
+      - 羅馬教廷
 
 # Names to take out of the pack, whichever source gives them. To correct a name of the
 # lists in this file, write the right one there and move the wrong one here. An English

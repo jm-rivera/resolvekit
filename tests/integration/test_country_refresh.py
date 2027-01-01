@@ -308,6 +308,8 @@ def test_the_name_in_a_language_is_the_usual_one(geo: Resolver) -> None:
     }.items():
         assert geo.bulk(list(names), to=f"name:{language}") == list(names.values())
     assert "México" in geo.entity("Mexico").aliases
+    # The simplified name in traditional characters. Taiwan has 南韓 for the country.
+    assert geo.resolve_id("韓國") == "country/KOR"
 
 
 @pytest.mark.parametrize("language", ["en", "de", "es", "fr", "it", "sw"])

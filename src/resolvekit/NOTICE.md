@@ -180,7 +180,8 @@ countries, and labels in the style of the Penn World Table, the Maddison Project
 the Correlates of War project, UN Comtrade, UNCTAD, V-Dem and the World Bank.
 They are the section `whole_names` and the lists marked in the comments of that
 file. The formal names in German, Italian, Japanese and Portuguese were compared with
-the translations of Debian iso-codes, and no person has checked them. Nobody has
+the translations of Debian iso-codes, and no person has checked them. The traditional
+Chinese forms were converted from the simplified ones with OpenCC (Apache-2.0). Nobody has
 compared the others with a source, and no file of those publishers was read for them.
 
 A language model also gave six names of UN regions in `builder/data/regions.yaml`: those of
