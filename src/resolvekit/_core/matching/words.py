@@ -1,0 +1,151 @@
+"""Read a text or a stored name as words, and sort its words by what they add."""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import math
+import re
+from collections.abc import Iterator
+from functools import cache
+from importlib.resources import files
+from typing import Any, Final
+
+from resolvekit._core.util.name_words import ROMAN_NUMERALS, number_in_digits
+from resolvekit._core.util.normalization import fold_for_match, without_accents
+
+
+@cache
+def load_data(name: str) -> Any:
+    """Return a JSON file of this package."""
+    data = files("resolvekit._core.matching").joinpath("data", name)
+    return json.loads(data.read_text(encoding="utf-8"))
+
+
+_KNOWLEDGE: Final = load_data("knowledge.json")
+_ONE_SPELLING: Final[dict[str, str]] = _KNOWLEDGE["one_spelling"]
+_ABBREVIATIONS: Final[dict[str, str]] = _KNOWLEDGE["abbreviations"]
+_POINTS: Final[dict[str, str]] = _KNOWLEDGE["points"]
+
+FUNCTION_WORDS: Final = frozenset(_KNOWLEDGE["function_words"].split())
+
+# The words that describe the kind of a name, such as "county" or "inc", by class.
+LIGHT_WORDS: Final = {
+    name: FUNCTION_WORDS | {_ONE_SPELLING.get(word, word) for word in listed.split()}
+    for name, listed in _KNOWLEDGE["light_words"].items()
+}
+CLASSES: Final = tuple(LIGHT_WORDS)
+
+# Legal forms that stand for each other, such as "Inc" and "Corp".
+LEGAL_FAMILY: Final = {
+    _ONE_SPELLING.get(word, word): family
+    for family, listed in enumerate(_KNOWLEDGE["legal_families"])
+    for word in listed.split()
+}
+
+# Words that tell two names apart, so none of them is a slip for another.
+_FIXED_WORDS: Final = frozenset(_KNOWLEDGE["fixed_words"].split())
+
+_LETTERS: Final = str.maketrans("łøđðþıæœ", "loddtiao")
+_WORD: Final = re.compile(r"[^\W_]+")
+_INITIALS: Final = re.compile(r"\b[^\W\d_](?:\.[^\W\d_])+\b\.?|\b(?:[^\W\d_]\.\s?){2,}")
+# "Eq. Guinea", "Cayman Is." and "Falkland Is (Malvinas)".
+_SHORT: Final = re.compile(
+    rf"\b(?i:({'|'.join(_ABBREVIATIONS)}))\.(?=\s|$|\W)|(?<=\w\s)I[sS](?=\s*(?:$|[(,]))"
+)
+_PHRASES: Final[dict[str, str]] = _KNOWLEDGE["phrases"]
+_PHRASE: Final = re.compile(rf"\b(?:{'|'.join(_PHRASES)})\b")
+_LABEL: Final = re.compile(r"(?<=\w\s)[^\W\d_](?![.'\u2019\w])")
+_DECIMAL: Final = re.compile(r"(?<!\S)0?[.,](?=\d)")
+_POINT: Final = re.compile(r"(?<=\d)\.(?=\d)")
+_COOPERATION: Final = re.compile(r"\bco[- ]operat")
+_POSSESSIVE: Final = re.compile(r"(?<=\w\w)['’`]s\b")
+BRACKET: Final = re.compile(r"\s*[(\[]([^)\]]+)[)\]]\s*")
+
+
+def split_words(text: str) -> list[str]:
+    """Return the words of *text* without case, accents or punctuation.
+
+    "U.S." is one word, as is "0.5", and the spellings of a common word are one word,
+    also "II" and "2". A text of symbols only is one word.
+    """
+    joined = _POINT.sub("p", _DECIMAL.sub("0p", text))
+    joined = _SHORT.sub(_written_out, joined)
+    joined = _INITIALS.sub(lambda m: re.sub(r"[.\s]", "", m[0]) + " ", joined)
+    folded = _POSSESSIVE.sub("s", fold_for_match(joined))
+    folded = _COOPERATION.sub("cooperat", folded.translate(_LETTERS))
+    folded = _PHRASE.sub(lambda m: _PHRASES[m[0]], folded)
+    found = [_ONE_SPELLING.get(word, word) for word in _WORD.findall(folded)]
+    if len(found) > 1 and len(found[1]) > 3:
+        found[0] = _POINTS.get(found[0], found[0])
+    for i in range(1, len(found)):
+        if found[i] in ROMAN_NUMERALS and (len(found[i]) > 1 or i == len(found) - 1):
+            found[i] = number_in_digits(found[i]) or found[i]
+    found = [word.lstrip("0") or word if word.isdigit() else word for word in found]
+    return found or folded.split()
+
+
+def _written_out(short: re.Match[str]) -> str:
+    return _ABBREVIATIONS.get((short[1] or "is").casefold(), short[0])
+
+
+def labels(text: str) -> set[str]:
+    """Return the single capitals that *text* uses as words, as in "Block A Tackle"."""
+    if text.isupper():
+        return set()
+    found = {m[0].casefold() for m in _LABEL.finditer(text) if m[0].isupper()}
+    return found - (FUNCTION_WORDS - {"a", "d", "e", "i"})
+
+
+def similar_spellings(word: str) -> Iterator[tuple[str, str]]:
+    """Yield the long words that names have in one short spelling, with that one."""
+    for long, short in _ONE_SPELLING.items():
+        if len(long) > 3 and abs(len(long) - len(word)) < 2:
+            yield long, short
+
+
+def tells_apart(typed: str, meant: str) -> bool:
+    """Whether two words say different things, so neither is a slip for the other."""
+    if typed in _FIXED_WORDS and meant in _FIXED_WORDS:
+        return True
+    return any(char.isdigit() for char in typed + meant)
+
+
+def content(words: list[str], class_: str) -> list[str]:
+    """Return the words that carry the name, or all of a name of light words."""
+    return (
+        [word for word in words if word not in LIGHT_WORDS[class_]]
+        or [word for word in words if word not in FUNCTION_WORDS]
+        or words
+    )
+
+
+def key_of(*parts: str) -> int:
+    """Return the 64-bit key under which the index files *parts*."""
+    digest = hashlib.blake2b("\x1f".join(parts).encode(), digest_size=8).digest()
+    return int.from_bytes(digest, "little")
+
+
+def is_initials_of(short: str, words: list[str]) -> bool:
+    """Whether the letters of *short* begin words of *words*, in order."""
+    letters = iter(word[0] for word in words)
+    return len(short) > 1 and all(letter in letters for letter in short)
+
+
+def kilometres(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
+    """Return the distance between two points on the Earth."""
+    lat1, lon1, lat2, lon2 = map(math.radians, (lat1, lon1, lat2, lon2))
+    part = (
+        math.sin((lat2 - lat1) / 2) ** 2
+        + math.cos(lat1) * math.cos(lat2) * math.sin((lon2 - lon1) / 2) ** 2
+    )
+    return 12742 * math.asin(min(1.0, math.sqrt(part)))
+
+
+def accents(text: str) -> str:
+    """Return the letters of *text* that have an accent, in one order."""
+    if text.isascii():
+        return ""
+    return "".join(
+        sorted(c for c in text.casefold() if c.isalpha() and without_accents(c) != c)
+    )

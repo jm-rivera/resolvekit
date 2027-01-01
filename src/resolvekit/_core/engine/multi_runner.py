@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import contextlib
+import os
 import re
 import time
 from collections.abc import (
@@ -32,6 +34,7 @@ from resolvekit._core.engine.name_lookup import (
     is_short_word,
     name_keys,
 )
+from resolvekit._core.engine.name_match import NameMatching
 from resolvekit._core.engine.pack_scopes import names_domain, scope_packs, types_from
 from resolvekit._core.engine.runner import PipelineRunner
 from resolvekit._core.engine.settle import Owner, StoredText
@@ -126,6 +129,8 @@ def _matched_id(result: ResolutionResult) -> str | None:
 
 
 _DEFAULT_NORMALIZER = TextNormalizer()
+# The article of "the EU", before capitals only.
+_ARTICLE: Final = re.compile(r"^\s*[Tt]he\s+(?=[A-Z][A-Z.&-]*\s*$)")
 
 
 def _is_literal(match: ResolutionResult | CandidateSummary) -> bool:
@@ -739,7 +744,51 @@ class MultiPackRunner:
             _is_blocked=_is_blocked,
         )
 
-    def _run(
+    def _run(self, query: Query, context: ResolutionContext, **options) -> PipelineResult:
+        """Temporary: also answer with the new matcher, and log both answers."""
+        found = self._run_one(query, context, **options)
+        path = os.environ.get("RESOLVEKIT_SHADOW")
+        plain = not any(
+            options.get(o) for o in ("_ranked", "_allowed", "_names_in", "_as_typed")
+        ) and options.get("_allowed") is None
+        if path and plain and not isinstance(context, _SpanContext):
+            import json
+
+            os.environ["RESOLVEKIT_MATCHER"] = "new"
+            try:
+                new = self._run_one(query, context, **options).result
+            except Exception as error:
+                new = ResolutionResult._from_error(error)
+            finally:
+                os.environ["RESOLVEKIT_MATCHER"] = "old"
+            old = found.result
+            row = {
+                "test": os.environ.get("PYTEST_CURRENT_TEST", ""),
+                "text": query.raw_text,
+                "domains": sorted(query.domains or ()),
+                "packs": sorted(self._packs),
+                "context": {
+                    k: str(v)
+                    for k, v in context.model_dump().items()
+                    if v
+                },
+                **{
+                    name: [
+                        r.status.value,
+                        r.entity_id,
+                        r.match_tier and r.match_tier.value,
+                        [x.value for x in r.reasons],
+                        [c.entity_id for c in r.candidates],
+                        r.is_spelling_correction,
+                    ]
+                    for name, r in (("old", old), ("new", new))
+                },
+            }
+            with open(f"{path}.{os.getpid()}", "a") as file:
+                file.write(json.dumps(row) + "\n")
+        return found
+
+    def _run_one(
         self,
         query: Query,
         context: ResolutionContext,
@@ -785,6 +834,15 @@ class MultiPackRunner:
                         data={"target_packs": list(target_packs), "reason": reason},
                     )
                 )
+
+            if (
+                os.environ.get("RESOLVEKIT_MATCHER") == "new"
+                and not (_ranked or _as_typed)
+                and _allowed is None
+                and _names_in is None
+                and not isinstance(context, _SpanContext)
+            ):
+                return self._match_names(query, context, target_packs, deadline)
 
             results: dict[str, ResolutionResult] = {}
             candidates_by_pack: dict[str, list[Candidate]] = {}
@@ -990,6 +1048,58 @@ class MultiPackRunner:
             return PipelineResult(
                 result=ResolutionResult._from_error(e), candidates=None
             )
+
+    @cached_property
+    def _name_matching(self) -> NameMatching:
+        return NameMatching(self._stores, self._runners)
+
+    def _match_names(
+        self,
+        query: Query,
+        context: ResolutionContext,
+        packs: list[str],
+        deadline: float | None,
+    ) -> PipelineResult:
+        queries: dict[str, Query] = {}
+        for pack_id in packs:
+            with contextlib.suppress(NormalizationError):
+                queries[pack_id] = self._query_for_pack(pack_id, query)
+        text = (
+            query.normalized.normalized
+            if self._use_prepared_normalization
+            else query.raw_text
+        )
+        # "the EU" has the code "EU".
+        code = _with_text(query, _ARTICLE.sub("", query.raw_text))
+        try:
+            details, failed = self._name_matching.resolve(
+                query,
+                text,
+                queries=queries,
+                code_queries={p: self._query_for_pack(p, code) for p in queries},
+                contexts={p: self._context_in(p, context) for p in queries},
+                shown={p: self._shown(p, context) for p in queries},
+                context=context,
+                deadline=deadline,
+            )
+        except TimeoutError:
+            return PipelineResult(result=_TIMEOUT_RESULT, candidates=None)
+        errors = {
+            pack_id: ResolutionResult._from_error(error)
+            for pack_id, error in failed.items()
+            if pack_id in queries and self._may_hold_types(pack_id, context)
+        }
+        if errors:
+            result = details.result.model_copy()
+            result._pack_failures = tuple((p, r.reasons) for p, r in errors.items())
+            result._cause = next(iter(errors.values()))._cause
+            details = PipelineResult(
+                result=result, candidates=details.candidates, pack_id=details.pack_id
+            )
+        details._set_pack_normalizations(
+            tuple((p, q.normalized.normalized) for p, q in queries.items())
+        )
+        return details
 
     def _no_surer_than_corrected(
         self,

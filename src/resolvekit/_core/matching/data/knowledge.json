@@ -1,0 +1,119 @@
+{
+ "function_words": "the of and for in on at to a an & de des du la le les l d et pour en au aux el los las y del para da do das dos e der die das und fur von al og dan ja och con per mit im am i",
+ "light_words": {
+  "place": "county district municipality city town township province region state prefecture department governorate village commune borough parish canton oblast raion rayon krai subdistrict census designated place cdp urban rural community municipal metropolitan area provincia municipio condado region departamento distrito estado ciudad comunidad province comte commune arrondissement departement provinz landkreis kreis bezirk stadt gemeinde distrikt kecamatan kabupaten kota gmina powiat voivodeship comuna judetul concelho tehsil taluk subdivision division ilcesi",
+  "company": "inc incorporated corp corporation co company companies ltd limited plc ag sa se nv spa kgaa gmbh ab asa oyj group holdings holding llc lp kk bhd tbk pjsc jsc oao pao",
+  "other": "",
+  "country": "republic republik republica republique kingdom konigreich reino royaume state islands ilhas islas iles inseln federal"
+ },
+ "class_of_type": {
+  "geo.admin1": "place",
+  "geo.admin2": "place",
+  "geo.admin3": "place",
+  "geo.city": "place",
+  "org.company": "company",
+  "geo.country": "country"
+ },
+ "rank_of_type": {
+  "geo.country": 9,
+  "geo.continent": 10,
+  "geo.continental_union": 8,
+  "org.institution": 5,
+  "geo.organization": 5,
+  "geo.subregion": 5,
+  "geo.region": 5,
+  "org.company": 4,
+  "org.data_source": 3,
+  "org.political_party": 3,
+  "org.government_organization": 3,
+  "geo.admin1": 2,
+  "geo.admin2": 2,
+  "geo.admin3": 2,
+  "geo.city": 2,
+  "geo.group": 4
+ },
+ "code_systems": [
+  "iso2",
+  "iso3",
+  "iso3166_2"
+ ],
+ "national_types": [
+  "org.government_organization",
+  "org.data_source",
+  "org.political_party"
+ ],
+ "lead_of_type": {
+  "geo.country": 2,
+  "geo.admin1": -4,
+  "geo.admin2": -4,
+  "geo.admin3": -4,
+  "geo.city": -12
+ },
+ "legal_families": [
+  "inc incorporated corp corporation co company companies ltd limited plc llc lp group holdings holding",
+  "ag se kgaa gmbh",
+  "sa spa nv",
+  "ab asa oyj",
+  "pjsc jsc oao pao"
+ ],
+ "one_spelling": {
+  "saint": "st",
+  "sainte": "st",
+  "sankt": "st",
+  "mount": "mt",
+  "fort": "ft",
+  "intl": "international",
+  "dept": "department",
+  "govt": "government",
+  "natl": "national",
+  "univ": "university",
+  "rep": "republic",
+  "dem": "democratic",
+  "isl": "islands",
+  "island": "islands",
+  "isle": "islands",
+  "organisation": "organization",
+  "organisations": "organizations",
+  "centre": "center",
+  "programme": "program",
+  "labour": "labor",
+  "defence": "defense",
+  "co": "company",
+  "corp": "corporation",
+  "inc": "incorporated",
+  "ltd": "limited",
+  "sint": "st",
+  "sao": "st"
+ },
+ "points": {
+  "n": "north",
+  "s": "south",
+  "e": "east",
+  "w": "west"
+ },
+ "rank_of_other_types": 5,
+ "fixed_words": "north south east west northern southern eastern western northeast northwest southeast southwest northeastern northwestern southeastern southwestern upper lower first second third one two three four five six seven eight nine ten male female men women boys girls",
+ "abbreviations": {
+  "am": "american",
+  "amer": "american",
+  "dem": "democratic",
+  "eq": "equatorial",
+  "equat": "equatorial",
+  "fed": "federal",
+  "is": "islands",
+  "isl": "islands",
+  "rep": "republic",
+  "gen": "general",
+  "min": "ministry",
+  "nat": "national"
+ },
+ "phrases": {
+  "public limited company": "plc",
+  "societe anonyme": "sa",
+  "societas europaea": "se",
+  "aktiengesellschaft": "ag",
+  "gesellschaft mit beschrankter haftung": "gmbh",
+  "naamloze vennootschap": "nv",
+  "aktiebolag": "ab"
+ }
+}
