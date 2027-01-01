@@ -162,7 +162,17 @@
 
 **Added.** Cities and administrative areas have 3,585 more names. Former names such as "Saigon", "Leningrad" and "Madras" are found, and so are provinces by their short names, such as "Kogi" for Kogi State. A city that has such a name and is nearly as well known comes first, as for "Lviv" and "Toyama". Pass `entity_types` to get the province. 36,513 places without coordinates have them now, such as Delhi, Moscow and Jakarta.
 
-**Changed.** Brittany and 17 other first-level areas had two records, and have one. The old IDs, such as `nuts/FRH`, give the record that stays.
+**Changed.** Brittany and 93 other first-level areas had two records, and have one. The old IDs, such as `nuts/FRH`, give the record that stays. "Bungoma" and "Nandi" gave an empty record of these Kenyan counties, and "Kongo Central" was ambiguous.
+
+**Added.** `geo.admin1` has 74 more first-level areas, from Wikidata. Among them are the Kenyan counties of Nyeri, Murang'a and Kirinyaga, the counties that Norway restored in 2024, and the new provinces and regions of Algeria, Angola and Mali. "Nyeri" and "Murang'a" gave a town.
+
+**Fixed.** Districts are linked to the province that they belong to now. About 240 had none, or a former one, such as those of Western North and Oti in Ghana and of South Ethiopia. The former provinces of Vietnam are inside the ones that they joined in 2025, so their districts are found there too.
+
+**Fixed.** Every place in the modules of cities and administrative areas has the `country_code` of its country, without the modules in between. It was `None`, and a result showed no country if the area above the place was not loaded.
+
+**Fixed.** Wrong names of areas: Saladin in Iraq was shown as "Diyala Governorate", Kayes in Mali as "Nioros Region", and two regions of Australia as "Australian Capital Territory" and "South Australia". Places in Puerto Rico and New Mexico with an accent had broken letters, as in "CataÃ±o".
+
+**Fixed.** "Île-de-France" no longer gives Mauritius, whose name was Isle de France until 1810. More short forms match: "Solomon Isds" and the other names with "Isds" in UN Comtrade, "Micronesia (Fed. States of)", "IR Iran", "N. Ireland", "N. Mariana" and "Papua N. Guinea".
 
 **Documented.** [Coverage of towns](docs/explanation/entities-and-modules.md#coverage-of-towns) says how many towns of each size `resolve()` finds.
 

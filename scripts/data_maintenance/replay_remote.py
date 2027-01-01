@@ -15,7 +15,7 @@ from pathlib import Path
 from urllib.request import urlopen
 
 from resolvekit._core.datapack import DataPackMetadata
-from resolvekit._core.linking.retired import retired_ids
+from resolvekit._core.linking.retired import replacement_of, retired_ids
 from resolvekit._core.store.name_index import WHOLE_NAME
 from resolvekit._core.util.normalization import TextNormalizer
 from resolvekit._packs.geo.pack import GEO_NORMALIZATION_PROFILE
@@ -31,6 +31,15 @@ from resolvekit.builder.sqlite import (
 )
 from resolvekit.builder.utils import sha256_file
 
+from .area_changes import (
+    add_areas,
+    add_codes,
+    change_links,
+    correct_labels,
+    merge_retired,
+    rename_subdivision_codes,
+    store_countries,
+)
 from .reconcile_inventory import SNAPSHOT, apply
 from .repair_candidate import SNAPSHOTS, repair_labels
 
@@ -74,13 +83,24 @@ def place_signals() -> tuple[dict[str, int], dict[str, float]]:
                 sitelinks[row["entity_id"]] = int(row["sitelinks"])
             else:
                 populations[row["entity_id"]] = float(row["population"])
+    for old, row in retired_ids().items():
+        if row.module and old in sitelinks:
+            new = row.replacement
+            sitelinks[new] = max(sitelinks[old], sitelinks.get(new, 0))
     return sitelinks, populations
 
 
 def snapshot_rows(name: str) -> list[dict[str, str]]:
-    """Return the rows of a compressed CSV file in the folder of snapshots."""
+    """Return the rows of a compressed CSV file in the folder of snapshots.
+
+    A row of a retired area is one of the area that replaced it.
+    """
     with gzip.open(SNAPSHOTS / name, "rt", encoding="utf-8") as file:
-        return list(csv.DictReader(file))
+        rows = list(csv.DictReader(file))
+    for row in rows:
+        for column in row.keys() & {"entity_id", "parent"}:
+            row[column] = replacement_of(row[column]) or row[column]
+    return rows
 
 
 def add_names(database: Path, rows: list[dict[str, str]]) -> None:
@@ -93,7 +113,7 @@ def add_names(database: Path, rows: list[dict[str, str]]) -> None:
     with closing(sqlite3.connect(database)) as db, db:
         ids = {key for (key,) in db.execute("SELECT entity_id FROM entities")}
         db.executemany(
-            "INSERT INTO names VALUES (?, ?, ?, ?, ?, '', 0)",
+            "INSERT OR IGNORE INTO names VALUES (?, ?, ?, ?, ?, '', 0)",
             [
                 (
                     row["entity_id"],
@@ -114,7 +134,7 @@ def city_areas() -> list[str]:
     for name in ("city-areas-2026-12.txt.gz", "geonames-city-areas-2027-01.txt.gz"):
         with gzip.open(SNAPSHOTS / name, "rt", encoding="utf-8") as file:
             found += file.read().splitlines()
-    return found
+    return list(dict.fromkeys(replacement_of(key) or key for key in found))
 
 
 def add_towns(cities: Path, rows: list[dict[str, str]]) -> None:
@@ -206,34 +226,6 @@ def store_prominence(
                WHERE entity_id = ?""",
             [(prominence[key], key) for key in ids],
         )
-
-
-def merge_retired(databases: list[Path]) -> None:
-    """Remove the retired areas of *databases*, which have a second record there.
-
-    The record that stays takes the codes that only the retired one has, and the places
-    inside it. It already has the names.
-    """
-    table = {old: row for old, row in retired_ids().items() if row.module}
-    for database in databases:
-        with closing(sqlite3.connect(database)) as db, db:
-            held = {key for (key,) in db.execute("SELECT entity_id FROM entities")}
-            for old, row in table.items():
-                new = row.replacement
-                if old in held:
-                    db.execute(
-                        """INSERT OR IGNORE INTO codes
-                           SELECT ?, system, value, value_norm FROM codes
-                           WHERE entity_id = ? AND system != 'dcid'""",
-                        (new, old),
-                    )
-                db.execute(
-                    "UPDATE OR IGNORE relations SET target_id = ? WHERE target_id = ?",
-                    (new, old),
-                )
-                db.execute("DELETE FROM relations WHERE target_id = ?", (old,))
-                for name in ("names", "codes", "relations", "entities"):
-                    db.execute(f"DELETE FROM {name} WHERE entity_id = ?", (old,))
 
 
 def add_coordinates(database: Path, rows: list[dict[str, str]]) -> None:
@@ -358,8 +350,21 @@ def replay(destination: Path, inputs: Path | None = None) -> None:
             json.dump(plan, stream)
         apply(stage, subset)
         databases = [stage.joinpath(*m.split("."), "entities.sqlite") for m in assets]
+        admin1 = stage / "geo" / "admin1" / "entities.sqlite"
+        changes = json.loads(
+            (SNAPSHOTS / "first-level-areas-2027-01.json").read_bytes()
+        )
+        for database in databases:
+            rename_subdivision_codes(database)
+            correct_labels(database, changes["names"])
+        add_areas(admin1, changes["areas"])
+        with closing(sqlite3.connect(admin1)) as db, db:
+            add_codes(
+                db, {(k, "iso3166_2"): v for k, v in changes["iso3166_2"].items()}
+            )
         merge_retired(databases)
         sitelinks, populations = place_signals()
+        sitelinks |= {row["entity_id"]: row["sitelinks"] for row in changes["areas"]}
         names = [
             *snapshot_rows("place-names-2026-12.csv.gz"),
             *snapshot_rows("geonames-names-2027-01.csv.gz"),
@@ -378,7 +383,11 @@ def replay(destination: Path, inputs: Path | None = None) -> None:
             stage / "geo" / "cities" / "entities.sqlite",
             snapshot_rows("geonames-towns-2027-01.csv.gz"),
         )
+        countries = stage / "geo" / "countries" / "entities.sqlite"
+        with (SNAPSHOTS / "area-links-2027-01.csv").open(encoding="utf-8") as file:
+            change_links([*databases, countries], list(csv.DictReader(file)))
         link_areas(databases)
+        store_countries(databases, countries)
         for database in databases:
             rebuild_fts(database)
         bundled = [

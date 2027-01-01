@@ -25,6 +25,14 @@ def auto() -> Iterator[Resolver]:
         ("KOREA REP", "country/KOR"),
         ("CONGO (DEMOCRATIC REP.)", "country/COD"),
         ("Latin America & Caribbean Regional", "geo.region/oecd:498"),
+        ("Solomon Isds", "country/SLB"),
+        ("Br. Virgin Isds", "country/VGB"),
+        ("Micronesia (Fed. States of)", "country/FSM"),
+        ("FS Micronesia", "country/FSM"),
+        ("IR Iran", "country/IRN"),
+        ("N. Ireland", "undata-geo/G00002230"),
+        ("N. Mariana Isds", "country/MNP"),
+        ("Papua N. Guinea", "country/PNG"),
     ],
 )
 def test_recipient_string_resolves(auto: Resolver, text: str, expected: str) -> None:
@@ -54,6 +62,11 @@ def test_congo_rep_is_not_the_democratic_republic(auto: Resolver, text: str) -> 
     ],
 )
 def test_other_uses_of_rep_match_nothing(auto: Resolver, text: str) -> None:
+    assert auto.resolve_id(text) is None
+
+
+@pytest.mark.parametrize("text", ["Île-de-France", "Ile de France"])
+def test_a_region_of_france_is_not_mauritius(auto: Resolver, text: str) -> None:
     assert auto.resolve_id(text) is None
 
 

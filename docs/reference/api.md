@@ -943,7 +943,7 @@ Frozen Pydantic model. Domain-neutral entity representation.
 | `relations` | `list[RelationRecord]` | Relations to other entities (containment, membership). |
 | `attributes` | `dict[str, str | int | float | bool]` | Your own attribute columns, and `centroid_lat` and `centroid_lon` of the bundled countries. |
 | `prominence` | `float | None` | Weight from 0 to 1 that ranks entities with the same name. `None` in your own data. |
-| `country_code` | `str | None` | ISO alpha-2 code of the country that a place is in, or a subdivision code that starts with it. For a company it is the country it is registered in, for a national agency the donor country, for a statistics office or another public data source the country of its government, and for a party the United States or Puerto Rico. `None` for international bodies, foundations, lotteries, other data sources and your own data. |
+| `country_code` | `str | None` | ISO alpha-2 code of the country that a place is in, or a subdivision code that starts with it. For a company it is the country it is registered in, for a national agency the donor country, for a statistics office or another public data source the country of its government, and for a party the United States or Puerto Rico. `None` for a place that two countries claim, such as Crimea, and for international bodies, foundations, lotteries, other data sources and your own data. |
 | `valid_from`, `valid_until` | `date | None` | The first day on which the entity is valid, and the first day on which it no longer is. Records of your own get them from [`valid_from=` and `valid_until=`](../how-to/bring-your-own-data.md#records-with-dates). |
 
 **Convenience properties**

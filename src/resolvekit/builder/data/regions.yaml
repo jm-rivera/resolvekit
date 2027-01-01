@@ -531,6 +531,9 @@ names:
     zh:
       - 拉丁美洲和加勒比
       - 拉丁美洲
+  undata-geo/G00002230:  # Northern Ireland
+    en:
+      - N. Ireland
   undata-geo/G00138200:  # Latin America: Low and middle income
     en:
       - Latin America

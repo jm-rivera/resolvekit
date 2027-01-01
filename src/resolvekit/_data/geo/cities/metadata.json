@@ -48,15 +48,15 @@
   "remote_artifacts": {
     "sqlite": {
       "url": "https://github.com/jm-rivera/resolvekit/releases/download/data-v2026.12/geo-cities-entities.sqlite.gz",
-      "sha256": "21483325be8ee3f10f52f1db357c04189ba2ab0b6ce976f6ffd437385236da36",
-      "gz_sha256": "3729dc227813238c0a9b2c4957a2584bab5dc9420beb95bd7ac46f1ed4be464e",
-      "size_mb": 260.46
+      "sha256": "06d8614bef923d1b5152112864b1763ba025f22604b638a86a3ba4886397e260",
+      "gz_sha256": "d295067b509281c22174bcb788d72e0abe97a19fdf1230c82cdfad846de0cf6c",
+      "size_mb": 266.01
     },
     "names": {
       "url": "https://github.com/jm-rivera/resolvekit/releases/download/data-v2026.12/geo-cities-entities.names.gz",
-      "sha256": "9cddc7275b9ab57491b429724c38a54f8a984bd2ffa0544b09fc4bd77dbe264b",
-      "gz_sha256": "2688b36350bfe8a039538509657b50761b0954412e2ac480bf2f188f1a9e91c8",
-      "size_mb": 59.83
+      "sha256": "bdbefb73c0ba85c3e93e45809626f823dd196f99fd8591cdaff00b9f52a561b5",
+      "gz_sha256": "95c0a94569e2f860ca5d4f2dda796fa010e7c5f139a6eccc7af348bce973e0ce",
+      "size_mb": 61.23
     }
   },
   "data_version": "2026.12",

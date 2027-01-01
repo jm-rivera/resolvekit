@@ -383,6 +383,12 @@ def test_diagnostics_search_keeps_parent_country():
         }
 
 
+def test_diagnostics_search_names_the_country_of_an_area_with_a_country_code():
+    with Resolver.auto(warm=False) as resolver:
+        hit = resolver.diagnostics.search("Scotland")[0]
+    assert (hit.parent_name, hit.parent_country) == ("United Kingdom", "GB")
+
+
 def test_snap_loads_no_records_for_the_hits_it_ranks(monkeypatch):
     from resolvekit._core.api.search import ranked
 

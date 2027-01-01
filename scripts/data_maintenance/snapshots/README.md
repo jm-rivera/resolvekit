@@ -119,9 +119,32 @@ the areas in `city-areas-2026-12.txt.gz`.
 - `sitelinks` is the count of the item. A town without an item has the median of the towns of its
   size with one: 8 below 10,000 people, 12 below 50,000, and 17 above.
 
-The rows of `retired_ids.json` with a `module` are 18 first-level areas that the packs had twice
-under one Wikidata item, such as `nuts/FRH` and `nuts/FR52` for Brittany. `replay_remote` moves the
-names, codes and links of the old ID to the one that stays.
+The rows of `retired_ids.json` with a `module` are 94 first-level areas that the packs had twice.
+18 had two records under one Wikidata item, such as `nuts/FRH` and `nuts/FR52` for Brittany. The
+others had two items for one unit, such as `wikidataId/Q5245991` and `nuts/NO011` for Oslo. Some
+items were merged on Wikidata, and some are of Latvian municipalities before and after 2021.
+`replay_remote` moves the names, codes and links of the old ID to the one that stays. A city and
+the province around it, such as Djibouti, stay two records.
+
+`first-level-areas-2027-01.json` has the first-level areas that `replay_remote` adds to
+`geo.admin1`, from Wikidata, read on 1 January 2027. They are the items with a current ISO 3166-2 code
+(P300) that the packs lacked, and the provinces of Angola and the Central African Republic that have
+no code yet. Each has its English label and aliases, and its label in the official language of
+the country. `names` corrects wrong labels of other records, and `iso3166_2` adds codes that they
+lacked.
+
+`area-links-2027-01.csv` has the links that `replay_remote` adds and drops.
+A district gets a link to a first-level area if GeoNames (`allCountries`, by Wikidata item, or by a name
+that one unit of the country has) and Wikidata (P131) both place it there, or if its
+Wikidata parent is one of the added areas. Its link to another area that still exists is
+dropped. A link to a former area stays. The West Bank and an area of Finland had no link to
+their country. Each former province of Vietnam has a link to the province that
+it joined in July 2025, in place of a link for each district. Towns in an added area are matched with
+GeoNames by name and a distance under 10 km. Towns of the new regions of Mali, Algeria and Angola have no such
+link, because GeoNames has the older regions.
+
+`replay_remote` also stores the `country_code` of each place, which is that of the country that the fewest links
+lead to. A place that two countries claim has none, and so has one of a former country.
 
 Each pack also has the `contained_in` links of the areas above its places that are in other packs,
 without the areas. `builder/area_links.py` derives them from all packs. So a resolver finds the

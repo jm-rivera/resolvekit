@@ -34,15 +34,15 @@
   "remote_artifacts": {
     "sqlite": {
       "url": "https://github.com/jm-rivera/resolvekit/releases/download/data-v2026.12/geo-admin4-entities.sqlite.gz",
-      "sha256": "6a3d8886f2675a838d47b847cbb349cc1df859c1c6d6bef2e87f61a08bd77c68",
-      "gz_sha256": "b9bc6f30b2915449a0c0d999fb41e1b602feaa158ff2df79c07bc5c7d346635b",
-      "size_mb": 384.88
+      "sha256": "47ad806d042760d7a21907c359b6fcf2daab392d716fa0b9c212e958f1d87759",
+      "gz_sha256": "90c18767cb17feeed75c45f5fe88536f4ad63066089f741f6f22db93bb12dfca",
+      "size_mb": 392.26
     },
     "names": {
       "url": "https://github.com/jm-rivera/resolvekit/releases/download/data-v2026.12/geo-admin4-entities.names.gz",
-      "sha256": "5544c7623984e5ac96242fec25770606413e03577ea75587aea850428545694e",
-      "gz_sha256": "679bfecc88ab79d0f13ed025bcc0529b726eff0d302ca215d9ba1dea497d7657",
-      "size_mb": 77.47
+      "sha256": "06d52544c5e203f335e65b7dd67b8300d06498da2ed9ea5f72899e2fab9d02f1",
+      "gz_sha256": "f86e6c0ed3463838c99aa1f6ce5c0954026c07dd3a0635e15c01e97e8c8240f7",
+      "size_mb": 79.63
     }
   },
   "data_version": "2026.12",

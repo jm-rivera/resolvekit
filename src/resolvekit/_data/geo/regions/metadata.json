@@ -13,14 +13,14 @@
   "index_versions": {
     "fts": "fts5"
   },
-  "build_timestamp": "2027-01-01T20:26:28.683322+00:00",
+  "build_timestamp": "2027-01-01T22:31:54.264389+00:00",
   "source_datasets": [
     "datacommons"
   ],
   "artifacts": null,
   "description": null,
   "checksums": {
-    "sqlite": "b9c3cd10571f838c46ed55af61ae025647c14b945e32c01b5feb57266adfbbb7"
+    "sqlite": "667ccb6fe808f5c50ebaa87590893bd86b68429c7970c9c92b6aaacacc6d6694"
   },
   "distribution": "bundled",
   "remote_artifacts": null,
@@ -34,7 +34,7 @@
   "allow_new_entities": false,
   "quality_metrics": {
     "entity_count": 843,
-    "names_count": 1244,
+    "names_count": 1245,
     "canonical_placeholder_count": 0,
     "codes_count": 1657,
     "relations_count": 846,
