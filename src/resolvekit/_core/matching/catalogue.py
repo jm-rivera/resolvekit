@@ -69,7 +69,7 @@ class TypeRules(NamedTuple):
         """Whether a name after a comma can be one of these."""
         if self.is_place:
             return self.name != CITY_TYPE
-        return self.name == COUNTRY_TYPE or self.name == _CONTINENT or self.is_region
+        return self.name in (COUNTRY_TYPE, _CONTINENT) or self.is_region
 
 
 class WordUse(NamedTuple):
