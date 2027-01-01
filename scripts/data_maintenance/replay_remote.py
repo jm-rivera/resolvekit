@@ -14,11 +14,11 @@ from contextlib import closing
 from pathlib import Path
 from urllib.request import urlopen
 
-from resolvekit._core.linking.containment import COUNTRY_RELATION
+from resolvekit._core.linking.retired import retired_ids
 from resolvekit._core.store.name_index import WHOLE_NAME
 from resolvekit._core.util.normalization import TextNormalizer
 from resolvekit._packs.geo.pack import GEO_NORMALIZATION_PROFILE
-from resolvekit.builder.country_links import country_links
+from resolvekit.builder.area_links import areas_above
 from resolvekit.builder.sources.datacommons.geo.prominence import (
     compute_place_prominence,
 )
@@ -76,11 +76,9 @@ def place_signals() -> tuple[dict[str, int], dict[str, float]]:
     return sitelinks, populations
 
 
-def place_names() -> list[dict[str, str]]:
-    """Return the rows of the name snapshot."""
-    with gzip.open(
-        SNAPSHOTS / "place-names-2026-12.csv.gz", "rt", encoding="utf-8"
-    ) as file:
+def snapshot_rows(name: str) -> list[dict[str, str]]:
+    """Return the rows of a compressed CSV file in the folder of snapshots."""
+    with gzip.open(SNAPSHOTS / name, "rt", encoding="utf-8") as file:
         return list(csv.DictReader(file))
 
 
@@ -164,33 +162,72 @@ def store_prominence(
         )
 
 
-def link_countries(databases: list[Path], countries: Path) -> None:
-    """Link every place of *databases* to its country."""
-    parents: dict[str, list[str]] = {}
+def merge_retired(databases: list[Path]) -> None:
+    """Remove the retired areas of *databases*, which have a second record there.
+
+    The record that stays takes the codes that only the retired one has, and the places
+    inside it. It already has the names.
+    """
+    table = {old: row for old, row in retired_ids().items() if row.module}
+    for database in databases:
+        with closing(sqlite3.connect(database)) as db, db:
+            held = {key for (key,) in db.execute("SELECT entity_id FROM entities")}
+            for old, row in table.items():
+                new = row.replacement
+                if old in held:
+                    db.execute(
+                        """INSERT OR IGNORE INTO codes
+                           SELECT ?, system, value, value_norm FROM codes
+                           WHERE entity_id = ? AND system != 'dcid'""",
+                        (new, old),
+                    )
+                db.execute(
+                    "UPDATE OR IGNORE relations SET target_id = ? WHERE target_id = ?",
+                    (new, old),
+                )
+                db.execute("DELETE FROM relations WHERE target_id = ?", (old,))
+                for name in ("names", "codes", "relations", "entities"):
+                    db.execute(f"DELETE FROM {name} WHERE entity_id = ?", (old,))
+
+
+def add_coordinates(database: Path, rows: list[dict[str, str]]) -> None:
+    """Store the coordinates of *rows* for the places of *database* that lack them."""
+    with closing(sqlite3.connect(database)) as db, db:
+        db.executemany(
+            """UPDATE entities
+               SET attrs_json = json_set(
+                   coalesce(attrs_json, '{}'), '$.centroid_lat', ?, '$.centroid_lon', ?
+               )
+               WHERE entity_id = ? AND attrs_json ->> '$.centroid_lat' IS NULL""",
+            [(row["latitude"], row["longitude"], row["entity_id"]) for row in rows],
+        )
+
+
+def link_areas(databases: list[Path]) -> None:
+    """Give each database the links of the areas above its places.
+
+    Those areas are in other packs, which may not be loaded.
+    """
+    places: dict[Path, list[str]] = {}
+    parents: dict[str, set[str]] = {}
     for database in databases:
         with closing(sqlite3.connect(database)) as db:
+            places[database] = [
+                key for (key,) in db.execute("SELECT entity_id FROM entities")
+            ]
             for place, parent in db.execute(
                 "SELECT entity_id, target_id FROM relations"
                 " WHERE relation_type = 'contained_in'"
             ):
-                parents.setdefault(place, []).append(parent)
-    with closing(sqlite3.connect(countries)) as db:
-        ids = {
-            key
-            for (key,) in db.execute(
-                "SELECT entity_id FROM entities WHERE entity_type = 'geo.country'"
-            )
-        }
+                parents.setdefault(place, set()).add(parent)
     for database in databases:
         with closing(sqlite3.connect(database)) as db, db:
-            places = [key for (key,) in db.execute("SELECT entity_id FROM entities")]
             db.executemany(
-                "INSERT INTO relations VALUES (?, ?, ?, NULL, NULL)",
+                "INSERT INTO relations VALUES (?, 'contained_in', ?, NULL, NULL)",
                 [
-                    (place, COUNTRY_RELATION, country)
-                    for place, country in country_links(
-                        places, parents=parents, countries=ids
-                    )
+                    (area, parent)
+                    for area in sorted(areas_above(places[database], parents=parents))
+                    for parent in sorted(parents[area])
                 ],
             )
 
@@ -208,10 +245,7 @@ def replay(destination: Path, inputs: Path | None = None) -> None:
     }
     for field in ("base", "modules"):
         plan[field] = {key: plan[field][key] for key in assets}
-    with gzip.open(
-        SNAPSHOTS / "admin-names-2026-12.csv.gz", "rt", encoding="utf-8"
-    ) as file:
-        labels = list(csv.DictReader(file))
+    labels = snapshot_rows("admin-names-2026-12.csv.gz")
 
     destination.parent.mkdir(exist_ok=True, parents=True)
     if destination.exists():
@@ -271,22 +305,24 @@ def replay(destination: Path, inputs: Path | None = None) -> None:
         with gzip.open(subset, "wt", encoding="utf-8") as stream:
             json.dump(plan, stream)
         apply(stage, subset)
-        link_countries(
-            [stage.joinpath(*m.split("."), "entities.sqlite") for m in assets],
-            stage / "geo" / "countries" / "entities.sqlite",
-        )
+        databases = [stage.joinpath(*m.split("."), "entities.sqlite") for m in assets]
+        merge_retired(databases)
         sitelinks, populations = place_signals()
-        names = place_names()
-        for module in assets:
-            folder = stage.joinpath(*module.split("."))
-            database = folder / "entities.sqlite"
+        names = [
+            *snapshot_rows("place-names-2026-12.csv.gz"),
+            *snapshot_rows("geonames-names-2027-01.csv.gz"),
+        ]
+        coordinates = snapshot_rows("place-coordinates-2027-01.csv.gz")
+        for database in databases:
             store_prominence(database, sitelinks=sitelinks, populations=populations)
             add_names(database, names)
+            add_coordinates(database, coordinates)
         copy_city_areas(
             stage / "geo" / "cities" / "entities.sqlite",
             [stage / "geo" / f"admin{n}" / "entities.sqlite" for n in range(1, 6)],
             city_areas(),
         )
+        link_areas(databases)
         for module in assets:
             folder = stage.joinpath(*module.split("."))
             database = folder / "entities.sqlite"

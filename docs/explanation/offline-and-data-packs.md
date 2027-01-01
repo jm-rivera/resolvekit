@@ -31,12 +31,12 @@ for m in rk.modules():
 Output on a fresh install (remote modules show `is_available=False` until downloaded):
 
 ```
-geo.admin1                          remote  (12 MB on disk)
-geo.admin2                          remote  (113 MB on disk)
-geo.admin3                          remote  (187 MB on disk)
-geo.admin4                          remote  (449 MB on disk)
-geo.admin5                          remote  (12 MB on disk)
-geo.cities                          remote  (221 MB on disk)
+geo.admin1                          remote  (13 MB on disk)
+geo.admin2                          remote  (102 MB on disk)
+geo.admin3                          remote  (167 MB on disk)
+geo.admin4                          remote  (390 MB on disk)
+geo.admin5                          remote  (11 MB on disk)
+geo.cities                          remote  (203 MB on disk)
 geo.continental_unions              bundled
 geo.continents                      bundled
 geo.countries                       bundled
