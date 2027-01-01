@@ -12,7 +12,7 @@ from resolvekit._core.linking.record_links import (
     follow_successors,
     shares_code_relation,
 )
-from resolvekit._core.model import EntityRecord, RelationRecord
+from resolvekit._core.model import EntityRecord, ReasonCode, RelationRecord
 
 if TYPE_CHECKING:
     from resolvekit._core.store import EntityStore
@@ -109,16 +109,44 @@ def test_one_chinese_character_makes_another_organization(
 
 
 def test_an_account_code_is_no_acronym(auto: Resolver) -> None:
-    # The list of the Inter-American Development Bank has these codes for its funds.
-    for text in ("MSF", "ICE", "WEF"):
+    # The first three are codes of funds in the list of the Inter-American Development
+    # Bank. The others are short forms that mean something else outside their donor.
+    for text in ("MSF", "ICE", "WEF", "TAF", "Art"):
         assert auto.resolve(text).entity_id is None
     fund = "Small Enterprise Investment Fund"
     assert auto.resolve_id(fund) == "org/oecd:agency:909:16"
 
 
+@pytest.mark.parametrize(
+    ("acronym", "country", "entity_id"),
+    [
+        ("MAG", "EC", "org/oecd:agency:ECU:2"),  # Ministry of Agriculture
+        ("DOE", "US", "org/oecd:agency:USA:20"),  # Department of Energy
+    ],
+)
+def test_an_acronym_needs_the_country_if_the_full_name_does(
+    auto: Resolver, acronym: str, country: str, entity_id: str
+) -> None:
+    for context in ({}, {"country": "GB"}):
+        result = auto.resolve(acronym, context=context)
+        assert result.reasons == (ReasonCode.AMBIGUOUS_WITHOUT_COUNTRY,)
+        assert [c.entity_id for c in result.candidates] == [entity_id]
+    assert auto.resolve_id(acronym, context={"country": country}) == entity_id
+
+
+def test_an_acronym_identifies_an_agency_with_a_name_of_its_own(
+    auto: Resolver,
+) -> None:
+    # USDA is a "Department of Agriculture", and the one of the United States.
+    agencies = {"USDA": "USA:2", "GIZ": "DEU:52", "HMRC": "GBR:15"}
+    for acronym, code in agencies.items():
+        found = auto.resolve_id(acronym, context={"country": "KE"})
+        assert found == f"org/oecd:agency:{code}"
+
+
 def test_shared_code_does_not_match_bare_text(auto: Resolver, org: Resolver) -> None:
     # 807 is North Macedonia's ISO number and UNEP's provider code.
-    assert auto.resolve_id("807") == "country/MKD"
+    assert auto.resolve_id("807") is None
     assert org.resolve_id("807") is None
 
 

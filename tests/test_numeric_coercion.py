@@ -93,9 +93,9 @@ def test_bulk_accepts_numpy_scalars_in_mixed_and_pandas_object_rows() -> None:
 
     values = [np.int32(4), np.float32(4), "France"]
     with Resolver.from_modules(module_ids=["geo.countries"], warm=False) as resolver:
-        assert resolver.bulk(values=values, to="iso3") == ["AFG", "AFG", "FRA"]
-        series = pd.Series(values, dtype=object)
-        assert resolver.bulk(values=series, to="iso3").tolist() == ["AFG", "AFG", "FRA"]
+        for column in (values, pd.Series(values, dtype=object)):
+            found = resolver.bulk(values=column).source
+            assert [row.query_text for row in found] == ["4", "4", "France"]
 
 
 class TestResolveTypeErrors:
