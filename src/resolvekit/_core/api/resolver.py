@@ -3522,7 +3522,9 @@ class Resolver:
             link_on: Ordered list of systems to try for linking.  Each entry
                 must be ``"name"`` or a system present in
                 ``self.code_systems()``.  Empty list is rejected (use
-                :meth:`from_records` to stand up a standalone pack).
+                :meth:`from_records` to stand up a standalone pack). If no entity
+                has a code of the row, a later entry does not link the row to an
+                entity with another code in that system.
             columns: Column name to read for each role or code system.
             add_codes: Code columns to write. A dict maps systems to output
                 columns independently from the lookup columns in ``columns``.
@@ -3558,14 +3560,16 @@ class Resolver:
 
         Warns:
             ResolvekitWarning: If no row was linked or added, or if the table has no column for an
-                entry in *link_on*. The message gives the row counts. Also if rows
-                with dates link to a loaded entity.
+                entry in *link_on*. Also if it leaves out a row that *on_miss* does not
+                ask to leave out, such as an ambiguous one, or if rows with dates link
+                to a loaded entity.
 
         Raises:
             RecordsError: If records have a value that cannot be stored, do not
                 link when ``on_miss="error"``, would create an entity with the
                 ID of a loaded one, or give one new entity names, codes,
-                attributes or dates that would be lost. It lists all of them. Also if a
+                attributes or dates that would be lost, or a loaded one codes or
+                attributes that would be lost. It lists all of them. Also if a
                 row is not a dict, or a CSV row has more filled cells than the
                 header.
             ValueError: If *link_on* is empty.

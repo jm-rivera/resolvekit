@@ -119,7 +119,7 @@ For interactive builds, call [`Resolver.from_records()` or `resolver.augment()`]
 
 ### Check the links
 
-Opening a recipe warns when no row of an overlay table links to the catalogue or becomes a new entity. The warning names the input and gives its row counts. Pass `return_report=True` to get the counts for every overlay:
+Opening a recipe warns when no row of an overlay table links to the catalogue or becomes a new entity, or when a row is left out although `on_miss` does not ask for it, such as one whose name two entities have. The warning names the input and gives its row counts. Pass `return_report=True` to get the counts for every overlay:
 
 ```python
 reports = Resolver.from_spec(

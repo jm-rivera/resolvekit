@@ -210,7 +210,7 @@ def _augment_name_fallback(
     return list(add_codes or ())[:1]
 
 
-def _warn_weak_links(
+def _warn_unused_rows(
     *,
     table: str,
     records: list[dict[str, Any]],
@@ -218,7 +218,7 @@ def _warn_weak_links(
     link_on: list[str],
     outcome: ByodBuildOutcome,
 ) -> None:
-    """Warn when a table lacks a link column or none of its rows was used."""
+    """Warn when a table lacks a link column, or some or all of its rows had no use."""
     if not records:
         return
     available = set().union(*records)
@@ -228,7 +228,8 @@ def _warn_weak_links(
         **{system: {column} for system, column in (schema.lookup_codes or {}).items()},
     }
     missing = [name for name in link_on if columns[name].isdisjoint(available)]
-    if (outcome.linked or outcome.minted) and not missing:
+    used = outcome.linked or outcome.minted
+    if used and not missing and not outcome.left_out:
         return
     message = (
         f"{table}: {outcome.linked} of {len(records)} rows linked (new entities: "
@@ -236,6 +237,11 @@ def _warn_weak_links(
     )
     if missing:
         message += f"; the table has no column for link_on {missing!r}"
+    if outcome.left_out:
+        message += (
+            ". Skipped and ambiguous rows are left out, such as "
+            f"{outcome.left_out[0]}. return_report=True gives them all in .errors"
+        )
     warn_user(message)
 
 
@@ -377,7 +383,7 @@ def prepare_augment_pack(
         parents_verified=parents_verified,
     )
     with cleanup_failed_open(outcome):
-        _warn_weak_links(
+        _warn_unused_rows(
             table=table,
             records=records,
             schema=schema,
