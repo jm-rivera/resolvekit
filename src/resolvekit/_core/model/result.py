@@ -206,6 +206,8 @@ class ReasonCode(StrEnum):
     # Context-related
     CONTEXT_PARENT_CONFLICT = "context_parent_conflict"
     CONTEXT_COUNTRY_CONFLICT = "context_country_conflict"
+    # The context of a row of ``bulk()`` cannot be read, such as a country that is none.
+    INVALID_CONTEXT = "invalid_context"
     INVALID_QUERY = "invalid_query"
     INVALID_INPUT_TYPE = "invalid_input_type"
     SENTINEL_BLOCKED = "sentinel_blocked"
@@ -419,6 +421,10 @@ class ResolutionResult(BaseModel):  # noqa: PLW1641 - Pydantic adds the hash
     # too short, and names of which the text is only a part. They compete, but no
     # tie-break may pick one.
     _rejected_ids: frozenset[str] = PrivateAttr(default=frozenset())
+
+    # Candidates that ``on_ambiguous="best"`` leaves out: bodies of other countries than
+    # the context names, and entities about which the caller's capabilities disagree.
+    _disputed_ids: frozenset[str] = PrivateAttr(default=frozenset())
 
     # True when the text is part of the names of several entities, none of which it
     # identifies. Another pack's match then competes as it does with an ambiguity.

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import sqlite3
 from collections.abc import Callable, Iterator
 from importlib.resources import as_file, files
@@ -9,6 +10,7 @@ from typing import Any
 
 import numpy as np
 import pandas as pd
+import pyarrow as pa
 import pytest
 
 from resolvekit import (
@@ -146,8 +148,45 @@ def test_typed_context_failures_are_row_local(
     valid_index = values.index("France")
     invalid_index = values.index("Canada")
     assert result.source[valid_index].entity_id == "country/FRA"
-    assert result.source[invalid_index].status is ResolutionStatus.ERROR
+    invalid = result.source[invalid_index]
+    assert invalid.status is ResolutionStatus.ERROR
+    assert invalid.reasons == (ReasonCode.INVALID_CONTEXT,)
+    [rule] = invalid.explain().applied_rules
+    assert f"position {invalid_index}" in rule
+    assert "'None'" in rule
     assert result.values[invalid_index] == ("Canada" if on_error == "keep" else None)
+
+
+@pytest.mark.parametrize("blank", [None, "", " ", float("nan"), pd.NA])
+def test_a_blank_country_is_no_filter(countries: Resolver, blank: object) -> None:
+    context = {"country": blank}
+    column = {"country": pd.Series([blank], dtype=object)}
+    assert countries.resolve("France", context=context).entity_id == "country/FRA"
+    assert countries.bulk(["France"], context=column)[0].entity_id == "country/FRA"
+
+
+def test_a_cell_of_a_list_key_can_be_one_text(countries: Resolver) -> None:
+    for key, cells in (
+        ("entity_types", ["geo.admin1", ["geo.country"], None]),
+        ("parent_ids", ["Africa", ["Europe"], ""]),
+    ):
+        rows = countries.bulk(["France"] * 3, context={key: pd.Series(cells)})
+        found = [row.entity_id for row in rows]
+        assert found == [None, "country/FRA", "country/FRA"], key
+
+
+def test_an_error_of_a_column_says_where_and_what_to_do(countries: Resolver) -> None:
+    column = pd.Series(["France", b"France"], name="donor")
+    with pytest.raises(TypeError, match="position 1 of column 'donor'"):
+        countries.bulk(column, to="iso3")
+    for values, advice in (
+        (pa.array(["France"]), "values.to_pylist()"),
+        (pa.table({"c": ["France"]}), "values['col_name'].to_pylist()"),
+        (pd.Index(["France"]), "pd.Series(values)"),
+        (pd.array(["France"]), "pd.Series(values)"),
+    ):
+        with pytest.raises(TypeError, match=re.escape(advice)):
+            countries.bulk(values, to="iso3")
 
 
 def test_keep_preserves_invalid_value_separately_from_missing_policy(

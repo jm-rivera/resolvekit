@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import logging
 import math
+import time
 from collections import defaultdict
 from collections.abc import (
     Callable,
@@ -365,6 +366,8 @@ class CapabilityCall:
         self._is_blocked = is_blocked
         self._check_system = check_system
         self._replies: dict[tuple[str, str], dict[Hashable, Reply]] = {}
+        # Says which method the call waited for when its time ran out, if it was one.
+        self.ran_late: str | None = None
 
     @property
     def answered_by(self) -> tuple[str, ...]:
@@ -459,14 +462,28 @@ class CapabilityCall:
                 check_deadline(deadline)
                 keys, questions = zip(*batch, strict=True)
                 replies.update(
-                    zip(keys, self._call(method, list(questions)), strict=True)
+                    zip(
+                        keys,
+                        self._call(method, list(questions), deadline),
+                        strict=True,
+                    )
                 )
             for ranking, question, key in asked:
                 ranking.apply(method.name, question, cast(Judged, replies[key]))
 
-    def _call(self, method: BoundMethod, questions: list[Question]) -> list[Reply]:
+    def _call(
+        self, method: BoundMethod, questions: list[Question], deadline: float | None
+    ) -> list[Reply]:
         """Ask once, and fail each answer whose code system no loaded domain has."""
+        started = time.monotonic()
         replies = _call(method, questions)
+        ended = time.monotonic()
+        if deadline is not None and ended >= deadline:
+            self.ran_late = (
+                f"The time ran out while {method.kind}() of the capability "
+                f"{method.name!r} was running, which took {ended - started:.1f} s."
+            )
+            logger.warning("%s", self.ran_late)
         faults: dict[str, _Invalid] = {}
         for system in sorted({s for reply in replies for s in _code_systems(reply)}):
             try:
@@ -498,7 +515,7 @@ class CapabilityCall:
         def answered() -> Iterator[_Asked]:
             if batch:
                 check_deadline(deadline)
-                reply = self._call(method, list(batch.values()))
+                reply = self._call(method, list(batch.values()), deadline)
                 replies.update(zip(batch, reply, strict=True))
                 batch.clear()
             for (question, known), key in waiting:

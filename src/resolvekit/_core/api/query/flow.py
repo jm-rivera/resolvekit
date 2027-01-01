@@ -37,6 +37,7 @@ from resolvekit._core.model import (
 from resolvekit._core.model.query import _SpanContext
 from resolvekit._core.util.lookup_input import coerce_lookup_input
 from resolvekit._core.util.name_forms import (
+    bare_forms,
     plain_text,
     unwrapped,
     without_closing_marks,
@@ -121,7 +122,21 @@ class ResolveFlow:
             return False
         plain = plain_text(text)
         forms = {text, plain, without_end_stop(plain)}
-        return any(map(self._sentinel_blocklist.is_blocked, forms))
+        if any(map(self._sentinel_blocklist.is_blocked, forms)):
+            return True
+        # Codes and names such as "-999" and "The Others" can be in the caller's data, so
+        # only the caller's own entries also cover a text with marks around it.
+        # Finding the marks is slow in a long text.
+        if (
+            self._sentinel_blocklist == DEFAULT_BLOCKLIST
+            or len(text) > self._max_query_length
+        ):
+            return False
+        return any(
+            self._sentinel_blocklist.is_blocked(form)
+            and not DEFAULT_BLOCKLIST.is_blocked(form)
+            for form in bare_forms(text)
+        )
 
     def own_names(
         self, text: str, domains: frozenset[str] | None = None
@@ -401,6 +416,8 @@ class ResolveFlow:
         if policy is not None:
             result = policy.apply(decision, get_entity=self._code_lookup.get_entity)
         changed = result is not decision
+        if result.is_ambiguous and context is not None:
+            result = self._without_foreign(result, context)
         try:
             # The decision stands if it finished inside the budget. Hydration is
             # a point read, so time it spends past the deadline is not a timeout.
@@ -413,8 +430,10 @@ class ResolveFlow:
             ):
                 result = self.hydrate(result, records)
         except TimeoutError:
-            result = _TIMEOUT_RESULT.model_copy(update={"query_text": text})
-            changed = False
+            # Such a decision may say what took the time.
+            if ReasonCode.TIMEOUT not in result.reasons:
+                result = _TIMEOUT_RESULT.model_copy(update={"query_text": text})
+                changed = False
         settled = result
         result = settled._unless_undecided()
         changed |= result is not settled
@@ -521,6 +540,33 @@ class ResolveFlow:
             decide(on_detailed=collect, trace_sink=trace_sink)
         result = result.model_copy(update={"query_text": text})
         result._capability_answers = answers
+        return result
+
+    def _without_foreign(
+        self, result: ResolutionResult, context: ResolutionContext
+    ) -> ResolutionResult:
+        """Keep ``on_ambiguous="best"`` from agencies and parties of other countries.
+
+        Rerankers can add candidates, so this comes after them.
+        """
+        runner = self._runner
+        named = context.country or any(
+            parent.startswith("country/") for parent in context.parent_ids or ()
+        )
+        if not named or not isinstance(runner, MultiPackRunner):
+            return result
+        guess = result.best_candidate
+        foreign = {
+            c.entity_id
+            for c in (*result.candidates, *([guess] if guess is not None else []))
+            if (pack_id := c.pack_id or result.pack_id) is not None
+            and runner._is_foreign(pack_id, c.entity_id, context)
+        }
+        if not foreign:
+            return result
+        # The cache holds the result that came in.
+        result = result.model_copy()
+        result._disputed_ids |= foreign
         return result
 
     @staticmethod
@@ -793,6 +839,9 @@ class ResolveFlow:
                 result = details.result
         except TimeoutError:
             result = _TIMEOUT_RESULT
+            if call is not None and call.ran_late is not None:
+                result = result.model_copy()
+                result._applied_rules = (call.ran_late,)
         except ResolverClosedError:
             raise
         except Exception as error:

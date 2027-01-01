@@ -133,6 +133,9 @@ _NO_LETTER: Final = re.compile(r"['.\s]")
 
 # "African Development Bank (AfDB)" and "AfDB - African Development Bank".
 _IN_BRACKETS: Final = re.compile(r"([^()]+?)\s*\(([^()]+)\)")
+# Not "+", "#" and "&", which are part of names, or marks that belong to a letter.
+_MARKS: Final = rf"[\s{QUOTES}{_APOSTROPHES}\u2018{_STOPS}()\[\]{{}}<>*\u2020\u2021/|_\u2013\u2014-]+"
+_OUTER_MARKS: Final = re.compile(rf"^{_MARKS}|{_MARKS}$")
 _AFTER_DASH: Final = re.compile(r"\s+[-\u2013\u2014]\s+")
 # "Ceylon (now Sri Lanka)", "Ceylon, now Sri Lanka" and "Myanmar (formerly Burma)".
 _OTHER_TIME: Final = (
@@ -177,6 +180,17 @@ def without_note_marks(text: str) -> str:
 def without_closing_marks(text: str) -> str:
     """Return *text* without footnote marks and full stops at its end: "Kenya*."."""
     return unwrapped(_CLOSING_MARKS.sub("", text))
+
+
+def bare_forms(text: str) -> frozenset[str]:
+    """Return *text* without the marks that a table adds, with and without "the".
+
+    These are a footnote mark at the end, and brackets, quotation marks, dashes and
+    punctuation around the whole.
+    """
+    bare = _OUTER_MARKS.sub("", without_closing_marks(plain_text(text)))
+    article = _ARTICLE.match(bare)
+    return frozenset({bare, bare[article.end() :] if article else bare})
 
 
 def name_and_short_name(text: str) -> tuple[str, str] | None:
@@ -360,6 +374,7 @@ def _written_out(text: str) -> Iterator[tuple[str, ...]]:
 
 
 __all__ = [
+    "bare_forms",
     "name_and_short_name",
     "other_forms",
     "plain_text",
