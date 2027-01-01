@@ -827,6 +827,10 @@ def test_country_typed_without_accents_is_a_correction(bundled, text, expected):
         ("Banque mondiale (BM)", "undata-geo/G00700300"),
         # Two countries have the name, and one of them the code.
         ("Congo (COD)", "country/COD"),
+        # A name with the one of another time.
+        ("Ceylon (now Sri Lanka)", "country/LKA"),
+        ("Burma, now Myanmar", "country/MMR"),
+        ("North Macedonia (formerly Macedonia)", "country/MKD"),
         ("la France", "country/FRA"),
         ("les \u00c9tats-Unis", "country/USA"),
         ("el Reino Unido", "country/GBR"),
@@ -859,6 +863,13 @@ def test_name_written_in_another_form_is_an_exact_match(bundled, text, expected)
         ("Republic of Slovakia (a)", "country/SVK"),
         ("Republic of Iran.", "country/IRN"),
         ("\u53f0\u6e7e\u00b9", "country/TWN"),
+        # Enough of the name of a company
+        ("Cummins (1)", "figi/BBG001S5Q9M3"),
+        ("Cummins [a]", "figi/BBG001S5Q9M3"),
+        # "The" makes an ordinary word more likely
+        ("The Target", None),
+        ("The Cook", None),
+        ("Ceylon (now Kenya)", None),
         # Without the mark, this is the code of Colombia.
         ("CO\u00b2", None),
     ],
