@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import threading
 from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass
 from functools import partial
@@ -50,6 +51,7 @@ from resolvekit._core.model import (
 )
 from resolvekit._core.model.result import Cause
 from resolvekit._core.store import EntityStore
+from resolvekit._core.util.fork import reset_in_forked_child
 from resolvekit._core.util.iso_codes import iso2_to_iso3, iso_code_of
 
 if TYPE_CHECKING:
@@ -143,16 +145,26 @@ class NameMatching:
         self._runners = runners
         self._get_entity = get_entity
         self._built: NameMatcher | None = None
+        self._building = threading.Lock()
+        reset_in_forked_child(self)
         self._logged: set[str] = set()
 
     def warm(self) -> None:
         """Build the index now."""
         self._matcher()
 
+    def _reset_after_fork(self) -> None:
+        self._building = threading.Lock()
+
     def _matcher(self) -> tuple[NameMatcher, dict[str, Exception]]:
         """Return the matcher, and the error of each pack that it lacks."""
         if self._built is not None:
             return self._built, {}
+        # The first query and the warm-up in the background come at the same time.
+        with self._building:
+            return (self._built, {}) if self._built else self._build()
+
+    def _build(self) -> tuple[NameMatcher, dict[str, Exception]]:
         segments: list[tuple[str, Segment]] = []
         failed: dict[str, Exception] = {}
         for pack_id, store in self._stores.items():

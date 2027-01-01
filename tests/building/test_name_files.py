@@ -2,6 +2,7 @@
 
 import json
 import shutil
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
 from importlib.resources import files
 from pathlib import Path
@@ -12,10 +13,17 @@ import pytest
 from resolvekit import Resolver
 from resolvekit._core.engine import name_index
 from resolvekit._core.store import SQLiteEntityStore
-from resolvekit.builder.name_files import NAMES_FILE, write_name_file
+from resolvekit.builder.name_files import (
+    NAMES_FILE,
+    write_name_file,
+    write_shipped_indexes,
+)
 from resolvekit.builder.utils import sha256_file
 
-COUNTRIES = Path(str(files("resolvekit"))) / "_data" / "geo" / "countries"
+DATA = Path(str(files("resolvekit"))) / "_data"
+COUNTRIES = DATA / "geo" / "countries"
+# resolvekit comes with no index for this choice of packs.
+CHOSEN = [COUNTRIES, DATA / "geo" / "regions"]
 TEXTS = ["France", "Germny", "Korea", "Ivory Coast", "Zzyzx"]
 
 
@@ -45,8 +53,8 @@ def _answers(resolver):
     ]
 
 
-def _expected():
-    with Resolver.from_datapacks(datapack_paths=[COUNTRIES], warm=False) as resolver:
+def _expected(paths=(COUNTRIES,)):
+    with Resolver.from_datapacks(datapack_paths=[*paths], warm=False) as resolver:
         return _answers(resolver)
 
 
@@ -66,19 +74,70 @@ def _forbid_builds(monkeypatch):
 
 def test_a_later_resolver_reads_the_kept_index(monkeypatch):
     _forget_open_indexes(monkeypatch)
-    expected = _expected()
+    expected = _expected(CHOSEN)
     assert expected[0][0]
     _forbid_builds(monkeypatch)
-    assert _expected() == expected
+    assert _expected(CHOSEN) == expected
 
 
-def test_a_damaged_kept_index_is_built_again(cache, monkeypatch):
+@pytest.mark.parametrize("end", [40, -1])
+def test_a_damaged_kept_index_is_built_again(cache, monkeypatch, end):
     _forget_open_indexes(monkeypatch)
-    expected = _expected()
+    expected = _expected(CHOSEN)
     _forget_open_indexes(monkeypatch)
     for file in cache.iterdir():
-        file.write_bytes(file.read_bytes()[:40])
-    assert _expected() == expected
+        file.write_bytes(file.read_bytes()[:end])
+    assert _expected(CHOSEN) == expected
+
+
+@pytest.mark.parametrize("kept", [True, False])
+def test_the_default_resolver_reads_the_index_of_the_package(monkeypatch, cache, kept):
+    """The first start of a process would otherwise take seconds."""
+    if not kept:
+        cache.parent.write_text("")  # a file where the cache folder belongs
+    _forbid_builds(monkeypatch)
+    with Resolver.auto() as resolver:
+        assert resolver.resolve("Germny").entity_id == "country/DEU"
+        assert resolver.resolve("World Bank").entity_id
+
+
+def test_records_of_the_caller_use_the_countries_of_the_package(monkeypatch):
+    _forget_open_indexes(monkeypatch)
+    monkeypatch.setattr(name_index, "_bundled_countries", None)
+    with Resolver.from_records([{"n": "Acme"}], name="n", warm=False) as resolver:
+        assert resolver.resolve("Acme").entity_id
+
+
+def test_an_index_of_the_package_is_checked_against_the_packs(tmp_path):
+    """If the first assertion fails, run scripts.build.build_name_indexes."""
+    assert write_shipped_indexes(DATA, check=True) == []
+    root = tmp_path / "data"
+    shutil.copytree(DATA, root)
+    file = root / "names" / "org.names"
+    before = file.read_bytes()
+    file.write_bytes(before[:-1])
+    assert write_shipped_indexes(root, check=True) == [file]
+    assert write_shipped_indexes(root) == [file]
+    assert file.read_bytes() == before
+
+
+def test_queries_at_the_same_time_build_one_index(monkeypatch):
+    _forget_open_indexes(monkeypatch)
+    builds = []
+    build = name_index.build_index
+
+    def counted(store, ids):
+        builds.append(store)
+        return build(store, ids)
+
+    monkeypatch.setattr(name_index, "build_index", counted)
+    with (
+        Resolver.from_datapacks(datapack_paths=CHOSEN, warm=False) as resolver,
+        ThreadPoolExecutor(4) as pool,
+    ):
+        found = [*pool.map(resolver.resolve, ["France", "Kenya", "Peru", "Chad"])]
+    assert all(one.entity_id for one in found)
+    assert len(builds) == 1
 
 
 def test_an_index_that_came_with_a_pack_is_read(pack, cache, monkeypatch):

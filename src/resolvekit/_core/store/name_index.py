@@ -10,10 +10,9 @@ WHOLE_NAME: Final = "whole"
 
 def rebuild_name_index(conn: sqlite3.Connection) -> None:
     """Fill the full-text index from the names table, without the whole names."""
-    conn.execute("INSERT INTO names_fts(names_fts) VALUES('rebuild')")
+    conn.execute("INSERT INTO names_fts(names_fts) VALUES('delete-all')")
     conn.execute(
-        "INSERT INTO names_fts(names_fts, rowid, entity_id, value_norm)"
-        " SELECT 'delete', rowid, entity_id, value_norm FROM names"
-        " WHERE name_kind = ?",
+        "INSERT INTO names_fts(rowid, entity_id, value_norm)"
+        " SELECT rowid, entity_id, value_norm FROM names WHERE name_kind IS NOT ?",
         (WHOLE_NAME,),
     )
