@@ -164,10 +164,14 @@ class SuggestFlow:
                 literals if first[0].match_class is not MatchClass.FUZZY else candidates
             )
             first = [known.get(c.entity_id, c) for c in first]
-            # A name that holds both parts with their marks is the one being typed:
-            # "Core resources - dev".
-            typed = [c for c in literals if c.literal_match and _has_second_name(raw)]
-            candidates = _merged(typed, _merged(first, others))
+            candidates = _merged(first, others)
+            if _has_second_name(raw) and not any(
+                match_text(c.matched_value) == match_text(raw) for c in first
+            ):
+                # A longer name that holds both parts with their marks is the one being
+                # typed: "Core resources - dev".
+                typed = [c for c in literals if c.literal_match]
+                candidates = _merged(typed, candidates)
         candidates = candidates[:top_k]
         # The text holds the names of these. The names of the others hold the text.
         whole_names = {

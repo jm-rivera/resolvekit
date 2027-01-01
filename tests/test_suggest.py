@@ -488,6 +488,13 @@ def test_a_half_typed_second_part_offers_the_name_that_holds_it(
     assert "Core resources" in hits
 
 
+def test_a_complete_name_with_its_acronym_comes_before_longer_names(
+    resolver: Resolver,
+) -> None:
+    [first] = resolver.suggest("World Health Organization (WHO)", top_k=1)
+    assert first.matched_name == "World Health Organization (WHO)"
+
+
 @pytest.mark.parametrize("top_k", [1, 5])
 def test_suggest_puts_an_acronym_of_one_agency_first(
     resolver: Resolver, top_k: int
