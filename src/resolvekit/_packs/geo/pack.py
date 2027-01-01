@@ -82,13 +82,15 @@ def _parse_short_input_blocked(surface: str, context: ResolutionContext) -> bool
 def _is_country_code(text: str, entity: EntityRecord) -> bool:
     """Whether *text*, a short name of *entity*, is a code and not an abbreviation.
 
-    The names of two letters are codes, except those that people write for the
-    country. The data has these with full stops too: "U.S." and "U.K.".
+    The names that are ISO 3166-1 codes are codes, and so are the others of two
+    letters. Those that people write for the country are not. The data has these with
+    full stops too: "U.S." and "U.S.A.".
     """
+    with_stops = "".join(f"{letter}." for letter in text)
     return (
-        len(text) == 2
-        and entity.entity_type == "geo.country"
-        and all(name.value != f"{text[0]}.{text[1]}." for name in entity.names)
+        entity.entity_type == "geo.country"
+        and (len(text) == 2 or text == entity.iso3)
+        and all(name.value != with_stops for name in entity.names)
     )
 
 

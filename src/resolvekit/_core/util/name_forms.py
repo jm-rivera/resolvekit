@@ -97,6 +97,8 @@ _SHORT_OR_LONG: Final = re.compile(
 # "Alphabet Inc. (Class A)", in lists of shares.
 _SHARE_CLASS: Final = re.compile(r"(?<=\S)\s*\(class [a-c]\)$", re.IGNORECASE)
 _MOST_ABBREVIATIONS: Final = 3
+# "Peoples' Republic" and "People Republic" for "People's Republic".
+_PEOPLES: Final = re.compile(r"\b(people)(?:s['\u2019]?)?(?=\s\w)", re.IGNORECASE)
 # "N Korea" and "N.Korea" for "N. Korea".
 _POINT_BEFORE_NAME: Final = re.compile(
     r"(?<![\w.'\u2019])([nsewNSEW])(?:\.\s*|\s+)(?=[^\W\d_]{2})"
@@ -115,6 +117,8 @@ _SAME_WORD: Final = {
     **dict.fromkeys(SAINT_WORDS, "south"),
     "&": "and",
     "&amp;": "and",
+    # "People's", whose apostrophe does not count.
+    "people": "peoples",
 }
 _LEFT_OUT: Final = frozenset({"the", "of"})
 # The words in small letters that do not say themselves.
@@ -194,13 +198,14 @@ def name_and_short_name(text: str) -> tuple[str, str] | None:
 def other_forms(text: str) -> Iterator[tuple[str, ...]]:
     """Yield *text* as the same name is written elsewhere, the closest form first.
 
-    The forms differ in the article "the", or a French or Spanish one, in the order of
-    a name such as "Korea (Republic of)", in "&" for "and", in a Roman numeral for a
-    number, in the full stops of initials or at the end, in "St" for "Saint" and the
-    like, and in common abbreviations with a full stop. Each item holds the readings of
-    one form, which are several for an abbreviation such as "Is.", islands or island, or
-    a first "S.", south or saint. "Southern" is a later form than "south". "N Korea" is
-    read as "N. Korea". A form is only worth something when it is a stored name.
+    The forms differ in the article "the", or a French or Spanish one, in the order of a
+    name such as "Korea (Republic of)", in "&" for "and", in a Roman numeral for a
+    number, in the full stops of initials or at the end, in the apostrophe of
+    "People's", in "St" for "Saint" and the like, and in common abbreviations with a
+    full stop. Each item holds the readings of one form, which are several for an
+    abbreviation such as "Is.", islands or island, or a first "S.", south or saint.
+    "Southern" is a later form than "south". "N Korea" is read as "N. Korea". A form is
+    only worth something when it is a stored name.
     """
     given = " ".join(text.split())
     seen = {given}
@@ -211,6 +216,7 @@ def other_forms(text: str) -> Iterator[tuple[str, ...]]:
         seen.add(without_class)
         yield (without_class,)
     texts = dict.fromkeys((given, closed_text, without_class))
+    texts |= dict.fromkeys(_PEOPLES.sub(r"\1's", written) for written in [*texts])
     # Most of these are the same for most texts.
     for ordered in dict.fromkeys(chain.from_iterable(map(_orders, texts))):
         closed = _SPACED_INITIALS.sub("", ordered)

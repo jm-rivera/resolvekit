@@ -29,10 +29,11 @@
 | ministries | ministries in Wikidata, by the country they belong to | that country or one of its agencies |
 | `snap.csv` | bundled names and invented clinics, changed at random, with similar and random candidates | the candidate that the text was made from, if it is listed |
 | `parse.csv`: two countries | the short names of two countries, chosen at random | both countries |
+| `parse.csv`: part of an institution | names of institutions from [ROR](https://ror.org) that hold the name or code of another country, or of an agency | nothing |
 | `parse.csv`: the other sets | stored names in other written forms | the owner of the name, for forms that `resolve()` reads |
 
 Words, places and people that also name a record of the catalogue, such as "Trinidad", were taken out by hand. The words, places and people come from the sources behind `other_meanings.json`, so ResolveKit does better on them than on new texts.
 
 ## Licences
 
-GeoNames is under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), Tatoeba under [CC BY 2.0 FR](https://creativecommons.org/licenses/by/2.0/fr/), and Wikidata under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). The census lists are in the public domain. The texts were sampled, and some were changed as the table says.
+GeoNames is under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), Tatoeba under [CC BY 2.0 FR](https://creativecommons.org/licenses/by/2.0/fr/), and Wikidata and ROR under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). The census lists are in the public domain. The texts were sampled, and some were changed as the table says.

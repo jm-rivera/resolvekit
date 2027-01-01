@@ -510,9 +510,11 @@ def test_ordinary_word_links_only_in_the_stored_capitals(
         ("TRADE IN US AND EU", ["US", "EU"]),
         ("NEITHER USA NOR CHN", ["USA"]),
         ("SWE, NOR, ARE", ["SWE", "NOR", "ARE"]),
+        ("ETH Zurich and UGA in the MEX market", ["UGA", "MEX"]),
+        ("USA Swimming, UAE Embassy, MEX\tEcuador", ["USA", "UAE", "MEX", "Ecuador"]),
     ],
 )
-def test_a_code_of_two_letters_links_where_the_text_shows_a_code(
+def test_a_code_links_where_the_text_shows_a_code(
     default_resolver: Resolver, text: str, expected: list[str]
 ) -> None:
     assert [mention.surface for mention in default_resolver.parse(text)] == expected

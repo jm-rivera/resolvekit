@@ -16,6 +16,15 @@
 
 **Changed.** The error for the context key `languages` says to leave it out, and the one for `confidence_threshold` says to compare `result.score`. The [upgrade guide](docs/how-to/upgrade-to-1.0.md) covers loops over `known_groups()`, the renamed `confidence` column, and organizations in a resolver with only the `geo` domain.
 
+**Changed behaviour.** `parse()` links fewer parts of longer names:
+
+- "ETH Zurich" gave Ethiopia and "TKM College" Turkmenistan. A country code of three letters before a capitalized word does not link, except "USA". In capitals, "SUR" beside another word is the Spanish and French word, and not Suriname.
+- "St Vincent's Hospital" gave Saint Vincent, "Beth Israel Deaconess Medical Center" Israel, and "Swedish Institute of Space Physics" the Swedish Institute.
+- "Northern Cyprus" gave Cyprus, which `resolve()` does not.
+- "Nueva Jersey" gave Jersey and "Nuevo México" Mexico. The Spanish, French, Portuguese, Italian and German names of some other areas are left out too, such as "Colombie-Britannique".
+
+**Fixed.** "Peoples' Republic of China" and "People Republic of China" give China. `parse()` gave Taiwan for both, and `resolve()` was ambiguous for the second. `parse()` also gave South Korea for "Democratic Peoples' Republic of Korea", which is North Korea.
+
 **Fixed.** The short name of a company is found before a footnote mark in brackets, as in "Cummins (1)". So is a former name beside the one of today, as in "Ceylon (now Sri Lanka)" and "Burma, now Myanmar".
 
 **Fixed.** Names with a French or Spanish article, such as "la France", "les États-Unis" and "Kenya (le)", with "(country)" behind them, as in "Micronesia (country)", and with an exclamation or question mark, such as "Kenya!", are found. "NO!" is Norway, as "NO" is. `suggest()` finds a name of two or three words in another order, such as "States United".

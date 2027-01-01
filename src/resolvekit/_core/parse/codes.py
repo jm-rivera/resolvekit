@@ -10,8 +10,9 @@
   places. An ordinary word in capitals does not count, so "US AND EU" is no row.
 
 A pack also says which short names of its entities are codes. Apart from these places,
-they link only in a text without words, or alone in a cell of a table with tabs or
-bars.
+those of two letters link only in a text without words, or alone in a cell of a table
+with tabs or bars. Those of three letters link in a sentence too, but not at the start
+of a longer name, as in "ETH Zurich".
 """
 
 from __future__ import annotations
@@ -61,6 +62,8 @@ _CELL_START = re.compile(r"(?:^|[\n\t|]) *[*`]*$")
 _CELL_END = re.compile(r"[*`]* *(?:$|[\n\t|])")
 _SENTENCE_END = re.compile(r"[.!?]\s")
 _BAR = re.compile(r"[\t|]")
+# The next word of a longer name, which is not in capitals throughout.
+_NEXT_WORD = re.compile(r" ([^\W\d_])([^\W\d_])")
 
 
 class _Token(NamedTuple):
@@ -235,9 +238,16 @@ def read_codes(
             span not in alone
             and _CODE.fullmatch(text) is not None
             and codes.is_code(text, hit)
+            and (len(text) < _MOST_LETTERS or _begins_name(raw, hit.end))
         )
         others.append(hit._replace(is_word=True) if is_word else hit)
     return sorted([*others, *read], key=lambda hit: (hit.start, -hit.end))
+
+
+def _begins_name(raw: str, end: int) -> bool:
+    """Whether a capitalized word follows *end*, as in "ETH Zurich"."""
+    word = _NEXT_WORD.match(raw, end)
+    return word is not None and word[1].isupper() and word[2].islower()
 
 
 def _beside_names(
