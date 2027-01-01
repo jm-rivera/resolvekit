@@ -255,7 +255,9 @@ def test_user_alias_of_a_national_agency_still_ties_with_the_code():
     }
 
 
-@pytest.mark.parametrize("text", ["in", "no", "and", "de", "ec", "eu", "Aus", "In", "No."])
+@pytest.mark.parametrize(
+    "text", ["in", "no", "and", "de", "ec", "eu", "Aus", "In", "No."]
+)
 def test_short_words_do_not_match_bundled_abbreviations(bundled, text):
     result = bundled.resolve(text)
     assert result.status is ResolutionStatus.NO_MATCH
@@ -633,7 +635,8 @@ def test_a_slip_beside_the_name_of_a_country(bundled, text, expected, corrected)
 
 
 @pytest.mark.parametrize(
-    "text", ["Congo, Dme. Rep.", "Korea, Desm. Rep.", "Congo, De. Rep.", "Korea, D. Rep."]
+    "text",
+    ["Congo, Dme. Rep.", "Korea, Desm. Rep.", "Congo, De. Rep.", "Korea, D. Rep."],
 )
 def test_a_cut_word_that_is_unclear_gives_neither_country(bundled, text):
     """ "Dme." is near "Dem." and no slip for an article that the name lacks."""
