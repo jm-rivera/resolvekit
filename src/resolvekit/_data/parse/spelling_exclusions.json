@@ -6405,6 +6405,9 @@
     }
   },
   "place_words": {
+    "global": [
+      "geo.region/oecd:999"
+    ],
     "la reunion": [
       "country/REU"
     ],

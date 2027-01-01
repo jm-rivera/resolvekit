@@ -362,3 +362,10 @@ decides every word, first name and place that is only part of the name of one
 organization. `words` go on the list. `kept` texts keep their answer, such as
 nationalities, languages, "Columbia", and short names of companies such as "Samsung"
 and "Delta". A language model decided them on 30 December 2026 and no person has checked them yet.
+
+## Names of companies
+
+`wikidata_companies.txt.gz` has the English labels of the companies in Wikidata (CC0)
+that at least five Wikipedias have an article on, one on each line, retrieved on
+1 January 2027. `build_known_names.py --refresh` writes it, and `build_known_names.py`
+reads it for `known_names.bin`.

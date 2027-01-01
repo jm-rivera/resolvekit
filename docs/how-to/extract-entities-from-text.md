@@ -141,13 +141,22 @@ result = rk.parse("The echo of the crisis reached ECHO.")
 
 The first "echo" goes to `dropped_spans` with the reason `deny_list`. "Sida", the Swedish aid agency, links only as "Sida", because "sida" and "SIDA" are AIDS in French and Spanish.
 
-The rule covers one-word names in the bundled organization data. Any capitals still link for other organization names ("usaid"), for places ("germany", "global"), and for entities from your own data. An alias that you add to a bundled organization with such a name links only in the capitals you gave. `resolve()` and `bulk()` ignore capitals.
+The rule covers one-word names in the bundled organization data. Any capitals still link for other organization names ("usaid"), for places ("germany", "western africa"), and for entities from your own data. An alias that you add to a bundled organization with such a name links only in the capitals you gave. `resolve()` and `bulk()` ignore capitals.
 
-One place has the rule too, with any capital at the start of the word. "Réunion", "la Réunion" and "RÉUNION" are the island, and "La réunion", "reunión" and "reunion" are a meeting.
+Two places have the rule too, with any capital at the start of the word. "Réunion", "la Réunion" and "RÉUNION" are the island, and "La réunion", "reunión" and "reunion" are a meeting. "Global" is the region of that name in OECD data, and "global" is a word.
+
+With the modules of cities and administrative areas, about 6,500 words of six languages are also places, such as House, Street, Tower and Boulevard. `parse()` links such a place in two cases:
+
+- The text gives the area behind it, and no word with a capital or number stands before it: "born in House, New Mexico".
+- The place is well known, like a city of about 100,000 people or more, and the text has a capital: "Nice" and "Split". Common words such as "nice" do not link in small letters.
+
+A number that is the name of an area, such as a district called "1", does not link either. Your own records always link.
+
+`parse()` reads a place and a code of two or three letters behind it together. In "Montréal, QC", the code is not Quezon City, which has the name "QC" too.
 
 ## Names that national agencies share
 
-The organization data lists agencies of donor countries under names such as "Police", "Central Bank" and "Ministry of Health". `parse()` drops such a name when it leads to no single agency, and also when only one agency in the data has it but other countries have such a body, as with "Ministry of Commerce". It links that name where the text gives the country directly before or after it, as in "the Ministry of Commerce of Thailand". Pass a `context=` that leads to one of them to link it:
+The organization data lists agencies of donor countries under names such as "Police", "Central Bank" and "Ministry of Health". `parse()` drops such a name when it leads to no single agency, and also when only one agency in the data has it but other countries have such a body, as with "Ministry of Commerce". It links that name where the text gives the country directly before or after it, as in "the Ministry of Commerce of Thailand". If the text goes on with "of" and another name, as in "Washington State Department of Commerce", it does not link "State Department". Pass a `context=` that leads to one of them to link it:
 
 ```python
 import resolvekit as rk

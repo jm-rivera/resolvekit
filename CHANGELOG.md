@@ -12,6 +12,8 @@
 - A misspelt name matches if it leaves one likely name. One wrong letter is allowed in words of up to four letters, and two in longer ones. Some short misspellings that matched give no match, such as "Swed" and "Nigera", and list the likely names.
 - A text that is part of a name, such as "Samsung" or "Goldman", gives no match and lists the names.
 - Nationalities, such as "Brazilian", no longer match a country, unless the country has the word as a name.
+- A company or surname that the data lacks is no misspelling of a stored name. "Nestlé" gave Neste, and "Pearse" gave Iran.
+- A name of general words is not that of another country than the one in the context: "National Science Foundation" with Sri Lanka gives no US agency.
 - Every `no_match` lists the closest names in `candidates`, with the reason that each was refused.
 
 **Changed behaviour.** `score` has another scale. A code has 0.97, an exact name 0.95, and an inexact match 0.75 to 0.92. The score of a `no_match` is `None`. A limit that you set for `result.score` or `min_score=` needs another value.
@@ -46,6 +48,8 @@
 - It no longer gives an entity that one of your capabilities rejected, or one of two that they disagree about. The order of the capabilities decided.
 
 **Changed behaviour.** An entry that you add to the blocklist also covers a text with a footnote mark, "the" or brackets and dashes around it. With "Chad" blocked, "(Chad)" and "The Chad" gave Chad. "<NA>", which pandas writes for a missing value, is blocked by default. It gave Namibia.
+
+**Changed behaviour.** `parse()` no longer links words that are also the name of a small place, such as "House", "Street" and "english" with the module of cities, and "global" with the default data. It links such a place where the text gives its area, as in "House, New Mexico". Numbers such as "1", the name of a district, and "State Department" in "Washington State Department of Commerce" do not link either, and "QC" in "Montréal, QC" is not Quezon City.
 
 **Fixed.** `snap()` and `suggest()` read a name before a footnote mark, as `resolve()` does. `snap()` gave None for "Republic of Slovakia (a)", and `suggest("France (1)")` gave only a fund of the Inter-American Development Bank.
 

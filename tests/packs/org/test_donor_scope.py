@@ -146,11 +146,36 @@ def test_a_name_that_one_agency_has_needs_no_country(auto, org, name, agency):
         ("The U.S. Republican Party said so.", "politicalParty/RepublicanParty"),
         ("The Green Party of Germany said so.", None),
         ("The European Liberal, Democrat and Reform Party said so.", None),
+        # The name goes on, so it is the department of a state.
+        ("Washington State Department of Commerce", None),
+        ("The State Department said so.", "org/oecd:agency:USA:11"),
+        (
+            "The State Department of the United States said so.",
+            "org/oecd:agency:USA:11",
+        ),
     ],
 )
 def test_parse_reads_the_country_beside_a_name_that_needs_it(auto, text, agency):
     found = [e.entity_id for e in auto.parse(text).entities if e.pack_id == "org"]
     assert found == ([agency] if agency else [])
+
+
+@pytest.mark.parametrize(
+    ("name", "home", "other"),
+    [
+        ("National Science Foundation", "US", "LK"),
+        ("Bureau of Labor Statistics", "US", "PH"),
+        ("Central Statistics Office", "IE", "ZM"),
+    ],
+)
+def test_a_name_of_general_words_is_not_that_of_another_country(
+    auto, org, name, home, other
+):
+    for resolver in (auto, org):
+        agency = resolver.resolve_id(name)
+        assert agency is not None
+        assert resolver.resolve_id(name, context={"country": home}) == agency
+        assert not resolver.resolve(name, context={"country": other}).is_resolved
 
 
 def test_a_name_that_the_caller_gave_an_agency_needs_no_country(org):

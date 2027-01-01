@@ -30,12 +30,13 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field, replace
 from datetime import date
 from functools import cache, cached_property, partial
-from itertools import accumulate, repeat
+from itertools import accumulate, pairwise, repeat
 from pathlib import Path
 from typing import TYPE_CHECKING
 
 from resolvekit._core.errors_base import ResolvekitWarning
 from resolvekit._core.linking.containment import COUNTRY_TYPE
+from resolvekit._core.matching.words import KINDS
 from resolvekit._core.util.iso_codes import iso2_to_iso3
 
 if TYPE_CHECKING:
@@ -62,6 +63,12 @@ _AFTER_NAME = re.compile(
     r"[^\S\r\n]*\(|[^\S\r\n]+(?:(?:of|de|del|du|des)[^\S\r\n]+(?:(?:the|la|el|los)[^\S\r\n]+|l['\u2019])?|d['\u2019])",
     re.IGNORECASE,
 )
+# What a department is for, behind its name: "State Department of Commerce".
+_TOPIC = re.compile(r"[^\S\r\n]+of[^\S\r\n]+(?:the[^\S\r\n]+)?(?=[A-Z])")
+# What stands between a place and the area that it is in: "Milano (MI)".
+_BEFORE_AREA = re.compile(r",[^\S\r\n]*|[^\S\r\n]*\([^\S\r\n]*")
+# The word or number before the last word of a name, as in "High Street, Somerset".
+_IN_LONGER_NAME = re.compile(r"(?:\b[A-Z][\w'\u2019-]*|\d)[^\S\r\n]+$")
 
 
 @dataclass(frozen=True)
@@ -613,6 +620,8 @@ def _link_found(documents: Sequence[Document], call: ParseCall) -> None:
     for document in documents:
         document.unaccented.clear()
         _link_beside_country(document, call)
+        _drop_longer_names(document)
+        _link_beside_area(document, call)
 
 
 def _match(text: str, context: ResolutionContext, call: ParseCall) -> ResolutionResult:
@@ -682,6 +691,96 @@ def _link_beside_country(document: Document, call: ParseCall) -> None:
             countries_of.add(f"country/{iso2_to_iso3(entity.country_code[:2])}")
         if beside & countries_of:
             _decide(mention, result, call, built_in=True)
+
+
+def _drop_longer_names(document: Document) -> None:
+    """Drop a name that the text goes on with, as in "State Department of Commerce".
+
+    That is the department of a state, and not the "State Department". A country can
+    follow the whole name: "Foreign Ministry of Kenya".
+    """
+    from resolvekit._core.parse.detect import _LinkedSpan
+    from resolvekit._core.parse.link import dropped_span
+
+    countries = {
+        span.start for span in document.linked if span.entity_type == COUNTRY_TYPE
+    }
+    for mention in document.mentions:
+        hit, outcome = mention.hit, mention.outcome
+        if (
+            isinstance(outcome, _LinkedSpan)
+            and _has_shipped_match(mention)
+            and hit.surface.split()[-1].casefold() in KINDS
+            and (topic := _TOPIC.match(document.raw, hit.end))
+            and countries.isdisjoint(range(hit.end, topic.end()))
+        ):
+            mention.outcome = dropped_span(hit, "deny_list")
+
+
+def _link_beside_area(document: Document, call: ParseCall) -> None:
+    """Read a place and the area behind it together, as resolve() does.
+
+    "QC" in "Montréal, QC" is Quebec, and Quezon City elsewhere. The mention of an area is
+    dropped if the data does not have the place in it. "House" in "House, New
+    Mexico" is a town, and a word in "House No. 7".
+    """
+    from resolvekit._core.parse.link import dropped_span
+    from resolvekit._core.parse.result import DroppedSpan
+
+    def is_place(mention: _Mention, result: ResolutionResult | None) -> bool:
+        types = call.backend._parse_policy_for(mention.hit.pack_id).place_types
+        return bool(
+            result and result.candidates and result.candidates[0].entity_type in types
+        )
+
+    mentions = sorted(document.mentions, key=lambda mention: mention.hit.start)
+    for place, area in pairwise(mentions):
+        if not (
+            is_place(place, place.result)
+            and _has_shipped_match(place)
+            and _has_shipped_match(area)
+        ):
+            continue
+        gap = document.raw[place.hit.end : area.hit.start]
+        if not _BEFORE_AREA.fullmatch(gap) or isinstance(area.outcome, DroppedSpan):
+            continue
+        is_dropped = isinstance(place.outcome, DroppedSpan)
+        is_short = is_place(area, area.result) and _is_area_code(area.hit.surface)
+        if not (is_short or is_dropped) or (
+            is_dropped
+            and _IN_LONGER_NAME.search(
+                document.raw[max(0, place.hit.start - 50) : place.hit.start]
+            )
+        ):
+            continue
+        if call.expired(place.hit.pack_id):
+            return
+        name, area_id = place.hit.surface, area.outcome.entity_id
+        try:
+            result = _match(f"{name}, {area.hit.surface}", place.context, call)
+            if not result.is_resolved or not is_place(place, result):
+                continue
+            is_inside = False
+            if is_short and area_id:
+                within = place.context.model_copy(update={"parent_ids": (area_id,)})
+                is_inside = _match(name, within, call).entity_id == result.entity_id
+        except TimeoutError:
+            call.timed_out()
+            return
+        _decide(place, result, call)
+        if is_short and not is_inside:
+            area.outcome = dropped_span(area.hit, "deny_list")
+
+
+def _has_shipped_match(mention: _Mention) -> bool:
+    """Whether neither the caller's records nor a custom capability gave the match."""
+    return (mention.answers is None or mention.answers.decide_nothing) and not (
+        mention.result and mention.result._names_own_record
+    )
+
+
+def _is_area_code(text: str) -> bool:
+    return len(text) in (2, 3) and text.isalpha() and text.isupper()
 
 
 def _link(mentions: list[_Mention], call: ParseCall) -> None:

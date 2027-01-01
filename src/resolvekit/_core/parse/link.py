@@ -338,12 +338,15 @@ def is_common_name(
     One kind is the name of a national agency that leads to no single one, such as
     "ministry of health" without the country. Another is the name of a loaded country
     that data also gives to its agency. The third is the name of a small place in capitals,
-    which is sooner an acronym: "SWIFT".
+    which is sooner an acronym: "SWIFT". The last is an ordinary word or a number that is
+    also the name of a small place: "Tower".
     """
     from resolvekit._core.model.result import MatchTier, ReasonCode, ResolutionStatus
 
     result = span.result
-    if ReasonCode.AMBIGUOUS_WITHOUT_COUNTRY in result.reasons:
+    if ReasonCode.AMBIGUOUS_WITHOUT_COUNTRY in result.reasons or _is_ordinary_name(
+        hit, span, backend=backend
+    ):
         return True
     if result.status is ResolutionStatus.NO_MATCH:
         return False
@@ -364,6 +367,30 @@ def is_common_name(
         and result.match_tier is not MatchTier.EXACT_CODE
         and not (result.candidates[0].matched_name or "").isupper()
     )
+
+
+def _is_ordinary_name(
+    hit: _RawHit, span: _LinkedSpan, *, backend: ParseBackend
+) -> bool:
+    """Whether the pack says that the text is sooner a word than one of its places."""
+    from resolvekit._core.model.result import MatchTier, ResolutionStatus
+
+    result = span.result
+    is_ordinary = backend._parse_policy_for(span.pack_id).is_ordinary_word
+    if (
+        is_ordinary is None
+        or result._names_own_record
+        or result.status is ResolutionStatus.NO_MATCH
+        or result.match_tier is MatchTier.EXACT_CODE
+    ):
+        return False
+    owners = (
+        [result.entity_id]
+        if result.entity_id
+        else [candidate.entity_id for candidate in result.candidates]
+    )
+    store = backend._runner.store_for_domain(span.pack_id)
+    return is_ordinary(hit.surface, lambda: store.bulk_get_entities(owners).values())
 
 
 def dropped_span(hit: _RawHit, reason: str) -> DroppedSpan:

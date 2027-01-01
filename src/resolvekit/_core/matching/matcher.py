@@ -10,6 +10,7 @@ import heapq
 import itertools
 import math
 import re
+import unicodedata
 from collections import Counter, defaultdict
 from collections.abc import Callable, Iterable, Iterator, Set
 from dataclasses import dataclass, field, replace
@@ -31,6 +32,7 @@ from resolvekit._core.matching.index import (
 from resolvekit._core.matching.spelling import (
     bits_as_a_name,
     bits_as_a_slip,
+    is_known_name,
     is_town_word,
 )
 from resolvekit._core.matching.words import (
@@ -92,9 +94,13 @@ _LINKS: Final = ("of", "de", "du", "des")
 _NO_SPACE: Final = re.compile(r"(?<=[^\W\d_A-Z])(?=[A-Z][a-z])")
 _DIGIT: Final = re.compile(r"\d")
 _POSTCODE: Final = re.compile(r"(?<=\w)[\s,]+\d{4,6}(?:-\d{4})?\s*$")
+_POSSESSIVE_END: Final = re.compile(r"(?<=\w\w)['’]s$")  # noqa: RUF001 - an apostrophe
 _BREAK: Final = re.compile(r"[,()]")
 # What a name adds about itself, as in "FSD Africa (FSDA)".
-_DESCRIPTION: Final = re.compile(r"\s*[(\[]|\s[-–—]\s")  # noqa: RUF001 - a dash
+_DESCRIPTION: Final = re.compile(r"\s*[(\[]")
+_DASH: Final = re.compile(r"\s[-–—]\s")  # noqa: RUF001 - a dash
+# A macron, a dot or a line below, and the Maltese "ħ".
+_ROMANIZED: Final = frozenset("\u0304\u0323\u0331ħ")
 _HANGING: Final = re.compile(r"\w\s+[-–—]\s*$")  # noqa: RUF001 - a dash
 _INITIALS_IN_BRACKETS: Final = re.compile(r"\(([A-Z]{3,})\)")
 _POINTED: Final = re.compile(r"(?:[^\W\d_]\.\s?){2,}")  # "e.u."
@@ -146,6 +152,8 @@ class Match:
     country_named: str | None = None  # a body whose whole name is that of its country
     is_fixed: bool = False  # the name stays with this record, not with its successor
     code_system: str | None = None
+    unsaid: frozenset[str] = frozenset()  # the name of a country lacks these forms
+    accounts: bool = False  # only misspelt words differ
 
 
 @dataclass(frozen=True, slots=True)
@@ -320,7 +328,9 @@ class NameMatcher:
             found = self._compare(tried, text, scope, named)
             named = []
             if decided := self._choose(found, text, scope):
-                return decided
+                if corrected or search != self._whole or not scope.corrects:
+                    return decided
+                return self._misspelt(readings, decided, text, scope) or decided
             refused += found
             if search != self._whole:
                 continue
@@ -408,6 +418,33 @@ class NameMatcher:
 
     # Reading the text
 
+    def _misspelt(
+        self, readings: list[_Reading], decided: Decision, text: str, scope: Scope
+    ) -> Decision | None:
+        """Return the country whose whole name the text is but for one misspelt word.
+
+        It is likelier than one that has the form of a state behind its name and not in
+        it. "Dominica Republic" is the Dominican Republic. "Republic of" can stand before
+        any country, so "Republic of Dominica" is Dominica.
+        """
+        first = split_words(text)[:1]
+        if not all(
+            match.unsaid and split_words(match.name)[:1] == first
+            for match in decided.matches
+        ):
+            return None
+        tried = (
+            (self._one_word(reading, typed, meant, known=True), hit)
+            for reading in readings
+            if not reading.areas
+            for typed in content(reading.words, "country")
+            for meant in self._catalogue.near_words(typed)
+            if OSA.distance(typed, meant) == 1 and not tells_apart(typed, meant)
+            for hit in self._whole(self._one_word(reading, typed, meant, known=True))
+        )
+        found = [m for m in self._compare(tried, text, scope) if m.accounts]
+        return self._choose(found, text, scope)
+
     def _readings(self, text: str, words: list[str]) -> Iterator[_Reading]:
         yield _Reading(words)
         if (listed := split_words(spaced_numbers(text))) != words:
@@ -427,9 +464,11 @@ class NameMatcher:
         )
         if unmarked != text and split_words(unmarked) and not is_formula:
             yield _Reading(split_words(unmarked), note=text[len(unmarked) :])
-        if len(words) > 2 and words[-1].isdigit() and len(words[-1]) == 1:
+        if len(words) > 1 and words[-1].isdigit() and len(words[-1]) == 1:
             # The number of a footnote.
             yield _Reading(words[:-1], price=_PRICES["type_unsaid"], note=words[-1])
+        if (owner := _POSSESSIVE_END.sub("", text)) != text:
+            yield _Reading(split_words(owner), price=_PRICES["type_unsaid"], note="'s")
         if words[1:-1] and (written := _with_digits(words)) != words:
             yield _Reading(written)
         if len(words) > 1 and words[-1] in LEGAL_FAMILY:
@@ -440,7 +479,7 @@ class NameMatcher:
             yield _Reading(words[:-1], also=words[-1:], unmarked=True)
         if parts := name_and_short_name(text):
             yield _Reading(split_words(parts[0]), also=split_words(parts[1]))
-        elif bracket:
+        if bracket and not (parts and text.startswith(parts[0])):
             rest = split_words(f"{text[: bracket.start()]} {text[bracket.end() :]}")
             if rest:
                 yield _Reading(rest, also=split_words(bracket[1]))
@@ -455,8 +494,11 @@ class NameMatcher:
         for i in range(max(1, len(placed) - _MAX_AREA_WORDS), len(placed)):
             if _joins(reversed(placed[:i])):
                 continue
+            # "Universidad de las Américas" has the continent in its name.
+            is_linked = placed[i - 1] in FUNCTION_WORDS
             for areas in self._chains(placed[i:], codes):
-                yield _Reading(placed[:i], areas)
+                if not is_linked or all(map(self._within_country, areas)):
+                    yield _Reading(placed[:i], areas)
         for i in range(1, min(_MAX_LEADING_COUNTRY + 1, len(words))):
             countries = frozenset(
                 record
@@ -465,6 +507,10 @@ class NameMatcher:
             )
             if countries and not _joins(words[i:]):
                 yield _Reading(words[i:], [countries])
+
+    def _within_country(self, area: frozenset[int]) -> frozenset[int]:
+        """Return the areas that are a country or in one, so no continent."""
+        return frozenset(one for one in area if self._catalogue.home(one))
 
     def _with_spaces(self, text: str, words: list[str]) -> Iterator[list[str]]:
         """Yield the words with a space put back, as in "SaintMartin"."""
@@ -685,6 +731,11 @@ class NameMatcher:
                     corrected = self._one_word(reading, typed, meant, known)
                     yield corrected, _Hit(row, class_, [])
 
+    def _is_in_many_own(self, word: str) -> bool:
+        """Whether three or more names of the caller's records have *word*."""
+        own = filter(self._catalogue.is_own, self._catalogue.rows_with(word))
+        return sum(1 for _ in itertools.islice(own, 3)) > 2
+
     def _caller_writes(self, word: str) -> bool:
         return any(map(self._catalogue.is_own, self._catalogue.rows_with(word)))
 
@@ -776,16 +827,29 @@ class NameMatcher:
         corrections = reading.corrections
         # "Furr Development Agency" has no slip for "für": the name has no such word.
         theirs = split_words(name)
-        unsaid = FUNCTION_WORDS - {*theirs}
-        if any(c.meant in unsaid for c in corrections) or (
-            not own and self._is_written_otherwise(reading, name, text, rules)
-        ):
+        # "Ipsen (United Kingdom)" has none for "Inseln", and the letter "ħ" of
+        # "Ħamrun" is in no name of Cameroon.
+        light = LIGHT_WORDS[class_] - FUNCTION_WORDS
+        unmeant = FUNCTION_WORDS - {*theirs}
+        if any(
+            c.meant in unmeant
+            or (class_ == "company" and c.typed in LEGAL_FAMILY)
+            or (c.distance > 1 and c.meant in light and c.meant not in theirs)
+            or (class_ == "country" and not _romanized(text) <= _romanized(name))
+            for c in corrections
+        ) or (not own and self._is_written_otherwise(reading, name, text, rules)):
             return None
         # Another letter makes other initials, as in "the USAF" and "UN DPO".
+        initials = _written_content(name)
         other_initials = (
-            len(initials := _written_content(name)) < 7
+            len(initials) < 9
             and initials.isupper()
-            and any(not _doubles_a_letter(*c) for c in corrections)
+            and any(
+                c.distance > 1 and text.isupper()
+                if len(initials) > 6
+                else not _doubles_a_letter(*c)
+                for c in corrections
+            )
         )
         if hit.missing and (
             rules.name == COUNTRY_TYPE or not LIMITS.isdisjoint(hit.missing)
@@ -799,6 +863,12 @@ class NameMatcher:
         body = content(words, class_)
         fixed = {c.meant: c.distance for c in corrections}
         agree = float(sum(len(word) for word in body if word not in fixed))
+        # "Primary School" says nothing in a list of primary schools.
+        telling = (
+            sum(len(w) for w in body if w not in fixed and not self._is_in_many_own(w))
+            if own and corrections
+            else agree
+        )
         doubtful = [c for c in corrections if c.meant not in (*_LINKS, "for")]
         slips += _PRICES["small_slip"] * (len(corrections) - len(doubtful))
         for typed, meant, distance in doubtful:
@@ -810,19 +880,20 @@ class NameMatcher:
             known = reading.was_known + is_town_word(typed) * (
                 _PRICES["town_word_in_name"] if agree else 1
             )
+            if len(body if class_ == "company" else words) == 1:
+                known += is_known_name(typed)
             if typed in _MISSPELLINGS:
                 known = 0
             doubt += new - cost - known * _PRICES["known_word"]
             if len(corrections) > 1 or len(words) > 1:
                 notes.append(f'"{typed}" is read as "{meant}"')
-        light = LIGHT_WORDS[class_] - FUNCTION_WORDS
         if doubtful:
             # Every country is listed, so "Republic of Chil" can be no other one.
             said = {*words} & {*theirs} & light if class_ == "country" else ()
             doubt += _PRICES["other_letters"] * sum(map(len, said))
             fame = _PRICES["fame"] * catalogue.prominence(record)
             doubt += rules.lead + (fame if rules.is_place else 0)
-            doubt += min(agree * _PRICES["other_letters"], _PRICES["most_help"])
+            doubt += min(telling * _PRICES["other_letters"], _PRICES["most_help"])
         agree += sum(len(word) - distance for word, distance in fixed.items())
         if hit.completed:
             price += _PRICES["cut"]
@@ -834,10 +905,8 @@ class NameMatcher:
         placed = scope.countries or reading.areas
         missing = hit.missing
         if missing and rules.class_ not in ("country", "place"):
-            described = _DESCRIPTION.search(name)
-            if described and len(
-                content(split_words(name[: described.start()]), class_)
-            ) <= len(body):
+            short = self._without_description(name, class_, home)
+            if short != name and len(content(split_words(short), class_)) <= len(body):
                 price += _PRICES["type_unsaid"]
                 notes.append(f'the name also has "{" ".join(missing)}"')
                 missing = []
@@ -860,10 +929,18 @@ class NameMatcher:
             is_topic = not KINDS.isdisjoint(missing) and KINDS.isdisjoint(body)
             if is_topic and sum(map(catalogue.telling, body)) < _PRICES["topic_bits"]:
                 price += _PRICES["missing_word"]
+        unsaid: set[str] = set()
         mine, other = ({w for w in side if w in light} for side in (words, theirs))
         if class_ == "country":
-            price += _PRICES["missing_word"] * len(other - mine)
-            price += _PRICES["type_unsaid"] * bool(other and mine - other)
+            # "Republik" is "Republic" in another language.
+            unlike = {
+                w for w in other - mine if not any(_is_same_form(w, m) for m in mine)
+            }
+            unsaid = {
+                w for w in mine - other if not any(_is_same_form(w, o) for o in other)
+            }
+            price += _PRICES["missing_word"] * len(unlike)
+            price += _PRICES["type_unsaid"] * bool(other and unsaid)
         if mine and other and not mine & other and not _share_form(mine, other):
             price += _PRICES["type_word"]
             notes.append(
@@ -945,6 +1022,7 @@ class NameMatcher:
                 record,
                 text,
                 is_whole=is_whole,
+                elsewhere=bool(scope.countries),
             )
         ):
             refusal = Refusal.NEEDS_COUNTRY
@@ -970,6 +1048,10 @@ class NameMatcher:
             stops_early=stops,
             lacks_accents=lacks_accents,
             lacks_country=kind is NameKind.WITHOUT_COUNTRY,
+            unsaid=frozenset(unsaid),
+            accounts=not price
+            and [w for w in words if w not in FUNCTION_WORDS]
+            == [w for w in theirs if w not in FUNCTION_WORDS],
         )
 
     def _takes_phrase(self, words: list[str], name: list[str]) -> bool:
@@ -978,6 +1060,13 @@ class NameMatcher:
         "Republic of" can, but "State of Georgia" is not the country.
         """
         before, forms = words[: -len(name)], LIGHT_WORDS["country"] - FUNCTION_WORDS
+        if words[: len(name)] == name and (behind := forms & {*words[len(name) :]}):
+            # "Czech Republic" has the form of "Republic of", and "Kuba Kingdom" none.
+            return any(
+                ("before_country", "") in self._said_of([form, *link])
+                for form in behind
+                for link in ([], ["of"])
+            )
         if words[-len(name) :] != name or forms.isdisjoint(before):
             return True
         return ("before_country", "") in self._said_of(before) and (
@@ -1010,13 +1099,16 @@ class NameMatcher:
                 and self._countries_of(self._catalogue.areas(words)) == {record}
                 and self._is_repeat(record, text, words)
             )
+        if self._catalogue.rules(record).class_ not in ("country", "place"):
+            # A body of one country is not that of a continent: "Bank of Asia".
+            area = self._within_country(frozenset(area))
         return record in area or self._catalogue.is_inside(record, area)
 
     def _is_written_otherwise(
         self, reading: _Reading, name: str, text: str, rules: TypeRules
     ) -> bool:
         """Whether a shipped name is only meant when it is written in another way."""
-        if reading.price:
+        if reading.price and not (reading.note and rules.name == COUNTRY_TYPE):
             return True  # "Merck KGaA" is not "Merck"
         words, initials = reading.words, _written_content(name)
         if initials == name and ("ambiguous_code", "") in self._said_of(words):
@@ -1067,14 +1159,46 @@ class NameMatcher:
         rows = self._catalogue.bag(words)
         return any(self._catalogue.owner(row)[0] == record for row, _ in rows)
 
+    def _without_description(self, name: str, class_: str, home: str | None) -> str:
+        """Return *name* without what it adds about itself, as in "FSD Africa (FSDA)".
+
+        After a dash stands a description if it has the country: "Caixa Geral de
+        Depósitos - Portuguese Public Bank". Otherwise it is a part of the body before
+        the dash, except in the name of a company.
+        """
+        if described := _DESCRIPTION.search(name):
+            name = name[: described.start()]
+        if dash := _DASH.search(name):
+            before, after = (
+                any(self._catalogue.begins_like_country(w, home) for w in part)
+                if home
+                else False
+                for part in (
+                    split_words(name[: dash.start()]),
+                    split_words(name[dash.end() :]),
+                )
+            )
+            if class_ == "company" or (after and not before):
+                return name[: dash.start()]
+        return name
+
     def _alone_has_name(self, record: int, words: list[str]) -> bool:
         rows = self._catalogue.bag(words)
         return {self._catalogue.owner(row)[0] for row, _ in rows} == {record}
 
     def _identifies(
-        self, words: list[str], record: int, text: str, *, is_whole: bool
+        self,
+        words: list[str],
+        record: int,
+        text: str,
+        *,
+        is_whole: bool,
+        elsewhere: bool,
     ) -> bool:
         """Whether a name of a national body identifies it without its country.
+
+        With *elsewhere*, the caller names another country. "National Science
+        Foundation" is then a body of that country, and "Peace Corps" is not.
 
         If one of its names needs the country, so do its translations. Initials do not.
         """
@@ -1092,7 +1216,11 @@ class NameMatcher:
             for initials in _INITIALS_IN_BRACKETS.findall(text)
         ):
             return True
-        if "needs_country" in listed or len("".join(words)) < 3:
+        if (
+            "needs_country" in listed
+            or len("".join(words)) < 3
+            or (elsewhere and self._is_generic(words, home))
+        ):
             return False
         if is_whole and (len(words) == 1 or record not in self._shared_names):
             return True
@@ -1108,6 +1236,16 @@ class NameMatcher:
             and self._catalogue.begins_like_country(word, home)
             for word in words
             if word not in FUNCTION_WORDS
+        )
+
+    def _is_generic(self, body: list[str], home: str) -> bool:
+        """Whether many countries can have a body with a name of these words."""
+        catalogue = self._catalogue
+        body = [word for word in body if word not in FUNCTION_WORDS]
+        return (
+            len(body) > 1
+            and not any(catalogue.names_country([word], home) for word in body)
+            and max(map(catalogue.telling, body)) < _PRICES["generic_bits"]
         )
 
     # The decision
@@ -1129,6 +1267,13 @@ class NameMatcher:
                 for match in fitting
                 if match.is_exact and _likeness(text, match) < _OTHER_WORDS
             ]
+        fitting = [match for match in fitting if not self._is_of_other(match)]
+        if _is_short_capitals(_plain(text).upper()) and any(
+            match.refusal is Refusal.OUT_OF_SCOPE and _plain(match.name) == _plain(text)
+            for match in found
+        ):
+            # "EU" among countries is not "É.-U.", the French initials of the US.
+            fitting = [match for match in fitting if not match.lacks_accents]
         if not fitting:
             return None
         if catalogue.rules(fitting[0].record).national and not (
@@ -1198,6 +1343,28 @@ class NameMatcher:
                 and catalogue.rules(match.record).name not in kinds
                 and _likeness(text, match) == closest
             ),
+        )
+
+    def _is_of_other(self, match: Match) -> bool:
+        """Whether a form that the name lacks is in that of a like-named country.
+
+        "People's Republic of Korea" is not "Republic of Korea": the other Korea has
+        "People's" in its name.
+        """
+        catalogue = self._catalogue
+        body = content(split_words(match.name), "country")
+        owners = [
+            {
+                catalogue.owner(row)[0]
+                for row in set.intersection(
+                    *(set(catalogue.rows_with(word)) for word in (form, *body))
+                )
+            }
+            for form in match.unsaid
+        ]
+        return any(
+            match.record not in records and self._countries_of(records)
+            for records in owners
         )
 
     def _better_known(
@@ -1455,6 +1622,18 @@ def _function_word_near(typed: str) -> str | None:
             if typed not in FUNCTION_WORDS and OSA.distance(typed, word) == 1
         ),
         None,
+    )
+
+
+def _romanized(text: str) -> frozenset[str]:
+    """Return the marks that romanized names of places have, as in "Buţnān"."""
+    return _ROMANIZED & {*unicodedata.normalize("NFD", text.casefold())}
+
+
+def _is_same_form(one: str, other: str) -> bool:
+    """Whether two words for the form of a state differ in one letter."""
+    return one == other or (
+        min(map(len, (one, other))) > 5 and OSA.distance(one, other) < 2
     )
 
 

@@ -130,8 +130,17 @@ _PLACES = [
     ("sanantoniotexas", "San Antonio Texas", "geo.city"),
     ("dubai", "Dubai", "geo.city"),
     ("dubairegion", "Dubai", "geo.region"),
+    ("house", "House", "geo.city"),
+    ("english", "English", "geo.city"),
+    ("nice", "Nice", "geo.city"),
+    ("district", "1", "geo.admin2"),
+    ("quebec", "Québec", "geo.admin1"),
+    ("montreal", "Montréal", "geo.city"),
+    ("quezon", "QC", "geo.city"),
+    ("vancouver", "Vancouver", "geo.city"),
+    ("bc", "BC", "geo.admin1"),
 ]
-_ISO2 = {"usa": "US", "fra": "FR", "georgia": "GE"}
+_ISO2 = {"usa": "US", "fra": "FR", "georgia": "GE", "quebec": "CA-QC"}
 _WITHIN = {
     "georgia-us": "geo/usa",
     "cambray": "geo/usa",
@@ -139,11 +148,14 @@ _WITHIN = {
     "sanantonio": "geo/texas",
     "dubai": "country/ARE",
     "dubairegion": "country/ARE",
+    "house": "geo/texas",
+    "montreal": "geo/quebec",
+    "vancouver": "geo/bc",
 }
 # Strong enough to beat a region or tie with an organization of the same name.
 _LARGE_TOWNS = {
     *("menatown", "irena", "desa", "orsk1", "orsk2", "karachi"),
-    *("saopaulo", "sanantonio", "dubai", "basel"),
+    *("saopaulo", "sanantonio", "dubai", "basel", "nice"),
 }
 _VILLAGES = {"village", "sanantoniotexas", "bale"}
 _ORGS = [
@@ -490,3 +502,29 @@ def test_parse_reads_capitals_as_an_acronym(places):
     assert [e.entity_id for e in places.parse("Staff met in Denver").entities] == [
         "geo/denver"
     ]
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        # A word or a number that is also the name of a small place.
+        ("House No. 744", []),
+        ("They met in the house.", []),
+        ("An english teacher in Denver", ["geo/denver"]),
+        ("Rua do Rosario, 1", []),
+        # The text says where the place is.
+        ("born in House, Texas", ["geo/house", "geo/texas"]),
+        ("12 Opera House, Texas", ["geo/texas"]),
+        # A city with the name of a word.
+        ("We flew to Nice.", ["geo/nice"]),
+        ("a nice hotel", []),
+        # "QC" is not Quezon City here.
+        ("12 Rue X, Montréal, QC", ["geo/montreal"]),
+        ("12 Rue X, Vancouver, BC", ["geo/vancouver", "geo/bc"]),
+    ],
+)
+def test_parse_reads_ordinary_words_and_short_codes_in_addresses(
+    places, text, expected
+):
+    found = [e.entity_id for e in places.parse(text).entities if e.entity_id]
+    assert found == expected
