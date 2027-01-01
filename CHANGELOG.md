@@ -109,13 +109,23 @@
 
 **Changed behaviour.** Cities and administrative areas are ranked on one scale, by the number of Wikipedia and other Wikimedia pages about them. The ranks since 0.1.3 put small places above large ones, so "Gainesville" gave the one in Virginia, and "Nanjing" gave a small place. Now "Cairo", "Lima", "Melbourne", "Manila" and "San Antonio" give the large city, where they were ambiguous. "Gainesville" and other names without one well-known place are ambiguous. So are more names that a city shares with its province, such as "Udine". `result.candidates` lists them. A country now wins over smaller places in more languages, so "Santa Elena" gives Saint Helena and "Granada" gives Grenada.
 
-**Changed behaviour.** `within()` and `context={"country": ...}` find the places of a country without the administrative areas in between. "London" with `{"country": "GB"}` gave no match with only `geo.countries` and `geo.cities` loaded. The downloaded packs link each place to its country with a new relation, `in_country`. The direct children of a country are as before.
+**Changed behaviour.** `within()` and `context` with `country` or `parent_ids` find the places of a country or province when the administrative areas in between are not loaded. "London" with `{"country": "GB"}` gave no match with only `geo.countries` and `geo.cities` loaded, and "Cambridge" inside Ontario gave none with `geo.admin1` and `geo.cities`. The downloaded packs hold the links of the areas that are in other packs. The direct children of a country are as before.
 
 **Added.** Cities and administrative areas have 8,675 English names that they lacked, such as "Lombardy", "Tuscany" and "Andalusia", and 4,908 names in an official language of their country that belonged only to another place. "القاهرة" gives Cairo. Another 948 names add "City" to the name of a place, such as "Kisumu City".
 
 **Added.** `geo.cities` has 12,812 cities that were only in the administrative modules, such as Paris, Munich and Berlin. They are found with only `geo.countries` and `geo.cities` loaded. IDs are the same in both modules. With both loaded, such a place has one record, with the type of the administrative area as before, and `within()` lists it for that type and for `geo.city`.
 
 **Added.** Cities and administrative areas have 72,947 English names with a comma, such as "Cambridge, Ontario", "Abbeville, AL" and "Berlin, Germany". They match only as a whole. `parse()` links such a name once, to the place, where it linked "Berlin" and "Germany".
+
+**Changed behaviour.** `resolve()` and `bulk()` read a place and its area, as in "Munich, Bavaria" and "Lyon, France". They look for the place inside the area, and correct its spelling only there. Most such texts gave no match, or a similar name elsewhere: "Boston, Massachusetts" gave Bolton. A known area that holds no such place gives no match.
+
+**Fixed.** "HOUSTON TX", "Houston TX 77002" and "Ft. Worth, TX" are found. The code of a state or province of the United States, Canada or Australia after a name counts as in "Houston, TX", with or without a US postal code.
+
+**Added.** Cities and administrative areas have 3,585 more names. Former names such as "Saigon", "Leningrad" and "Madras" are found, and so are provinces by their short names, such as "Kogi" for Kogi State. A city that has such a name and is nearly as well known comes first, as for "Lviv" and "Toyama". Pass `entity_types` to get the province. 36,513 places without coordinates have them now, such as Delhi, Moscow and Jakarta.
+
+**Changed.** Brittany and 17 other first-level areas had two records, and have one. The old IDs, such as `nuts/FRH`, give the record that stays.
+
+**Documented.** [Coverage of towns](docs/explanation/entities-and-modules.md#coverage-of-towns) says how many towns of each size `resolve()` finds.
 
 **Changed behaviour.** A spelling correction does not change an abbreviation of up to three letters after a comma in the name of a place. "Cambridge, MD" does not find "Cambridge, MA". This applies to your own places as well.
 

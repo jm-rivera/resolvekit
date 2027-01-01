@@ -29,7 +29,6 @@ The edges of a country lead to regions and to other countries. The published gro
 
 - **`member_of`**: an entity in your own data belongs to a group. Points from member to group. The bundled packs have none, because the members of published groups are in a catalogue.
 - **`contained_in`** — geographic or organizational containment. France is contained in Europe; Europe is contained in the world region hierarchy.
-- **`in_country`**: a city or an administrative area points to its country. The downloaded packs have these edges, because the areas in between are in other packs.
 - **`part_of`**: an OECD channel of delivery points to its parent channel (`org.channels` module).
 - **`subsidiary_of`** — organizational hierarchy: a subsidiary points to its parent.
 - **`succeeded_by`**: a closed organization points to the one that took over, and Yugoslavia to Serbia and Montenegro.
@@ -122,7 +121,7 @@ Call them on `rk.default()` or any `Resolver` instance. `group()`, `groups()` an
 
 ### Containment traversal: `within`
 
-`within()` reverse-walks `contained_in` edges from a container node, or from the members of a group, and returns every descendant, optionally filtered by type. Without a limit on the depth it follows `in_country` edges too, so a country has its cities when only `geo.countries` and `geo.cities` are loaded.
+`within()` reverse-walks `contained_in` edges from a container node, or from the members of a group, and returns every descendant, optionally filtered by type.
 
 ```python
 from resolvekit import Resolver
@@ -251,7 +250,7 @@ Each dict has keys `"relation_type"`, `"target_id"`, `"valid_from"`, `"valid_unt
 
 ### Why some targets are dangling
 
-The `contained_in` edge target is the raw Data Commons parent ID written at build time: `"geoId/06"` (US admin1), `"geoId/06037"` (US admin2), `"zip/90210"` (postal areas). These IDs exist in DC's graph but only appear in the remote admin and cities packs, not the bundled ones. In `rk.default()` (bundled packs only), country `contained_in` edges resolve fully, because the regions pack ships all M.49 sub-region and continent targets. Dangling edges appear when you load an admin pack on its own without loading all the packs its parent edges point to. Its `in_country` edges need only `geo.countries`.
+The `contained_in` edge target is the raw Data Commons parent ID written at build time: `"geoId/06"` (US admin1), `"geoId/06037"` (US admin2), `"zip/90210"` (postal areas). These IDs exist in DC's graph but only appear in the remote admin and cities packs, not the bundled ones. In `rk.default()` (bundled packs only), country `contained_in` edges resolve fully, because the regions pack ships all M.49 sub-region and continent targets. Dangling edges appear when you load an admin or cities pack without the packs that its parent edges point to. Each of these packs also has the edges of the areas above its own places, so `within()` and `parent_ids` follow the whole path when the areas in between are not loaded.
 
 resolvekit is not a general graph database and has no query language. The graph is small, purposeful, and covers the relations that come up most in data work.
 

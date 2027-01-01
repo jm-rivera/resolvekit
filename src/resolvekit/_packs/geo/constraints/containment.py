@@ -12,7 +12,6 @@ from rapidfuzz.distance import OSA
 from resolvekit._core.engine import GroupConstraint, LoadedGroups
 from resolvekit._core.explain import TraceSink, emit_constraint_applied
 from resolvekit._core.linking.containment import (
-    COUNTRY_RELATION,
     countries_with_code,
     counts_country_links,
     has_countries,
@@ -312,8 +311,6 @@ class GeoContainmentConstraint(GroupConstraint):
                 return True, depth + 1
 
             parents = store.get_relations(current, "contained_in")
-            if self._max_depth is None:
-                parents = [*parents, *store.get_relations(current, COUNTRY_RELATION)]
 
             for parent in parents:
                 if parent == entity_id:
@@ -337,7 +334,7 @@ def _linked_below(
     *,
     crossing_countries: Set[str] | None = None,
 ) -> set[str]:
-    """Return what ``contained_in`` and ``in_country`` links place below *parents*.
+    """Return what ``contained_in`` links place below any of *parents*.
 
     With *crossing_countries*, a link between two countries counts only if it leads to
     one of these.
@@ -346,7 +343,6 @@ def _linked_below(
     level = parents
     while level:
         links = store.bulk_get_reverse_relations(level, "contained_in")
-        placed = store.bulk_get_reverse_relations(level, COUNTRY_RELATION)
         below = {source for sources in links.values() for source in sources}
         if crossing_countries is not None:
             types = store.entity_types_by_id(below | links.keys())
@@ -357,7 +353,6 @@ def _linked_below(
                 if target in crossing_countries
                 or not is_country_link(types.get(source), types.get(target))
             }
-        below.update(*placed.values())
         level = below - found
         found |= below
     return found

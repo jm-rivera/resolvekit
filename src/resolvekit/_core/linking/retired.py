@@ -24,10 +24,14 @@ if TYPE_CHECKING:
 
 
 class RetiredId(NamedTuple):
-    """The replacement of one ID, and the codes that only the old record had."""
+    """The replacement of one ID, and the codes that only the old record had.
+
+    *module* is the one that holds the replacement, if it has to be downloaded.
+    """
 
     replacement: str
     codes: Mapping[str, str]
+    module: str | None = None
 
 
 @cache
@@ -35,7 +39,9 @@ def retired_ids() -> dict[str, RetiredId]:
     """Return the shipped table, by retired ID."""
     path = files("resolvekit._core.linking").joinpath("data/retired_ids.json")
     return {
-        entity_id: RetiredId(row["replacement"], row.get("codes", {}))
+        entity_id: RetiredId(
+            row["replacement"], row.get("codes", {}), row.get("module")
+        )
         for entity_id, row in json.loads(path.read_bytes()).items()
     }
 

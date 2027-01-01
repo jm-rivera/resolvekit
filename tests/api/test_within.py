@@ -1951,40 +1951,8 @@ def test_an_ordinary_place_does_not_load_the_groups(monkeypatch) -> None:  # typ
         assert resolver.within("France")
 
 
-def test_a_place_is_in_its_country_without_the_areas_in_between() -> None:
-    """The areas between a city and its country are in packs that can be missing."""
-    store = MockEntityStore(
-        entities={
-            "union": _region("union", "Union"),
-            "country": _country(
-                "country",
-                "Country",
-                [RelationRecord(relation_type="contained_in", target_id="union")],
-            ),
-            "city": EntityRecord(
-                entity_id="city",
-                entity_type="geo.city",
-                canonical_name="City",
-                canonical_name_norm="city",
-                relations=[
-                    RelationRecord(relation_type="contained_in", target_id="absent"),
-                    RelationRecord(relation_type="in_country", target_id="country"),
-                ],
-            ),
-        }
-    )
-    with _resolver_for_store(store) as resolver:
-        for container in ("country", "union"):
-            assert "city" in _ids(resolver.within(container))
-            assert "city" in _within_parent(store, container)
-        # The number of levels between the two is not known.
-        assert resolver.within("country", max_depth=5) == []
-        assert _within_parent(store, "country", max_depth=5) == []
-
-
-def test_a_country_context_finds_a_place_that_only_its_country_link_places(
-    tmp_path: Path,
-) -> None:
+def test_a_place_is_in_every_area_above_one_that_is_not_loaded(tmp_path: Path) -> None:
+    """A pack has the links of the areas above its places, without the areas."""
     pack = tmp_path / "pack"
     shutil.copytree(Path(str(files("resolvekit"))) / "_data/geo/countries", pack)
     with closing(sqlite3.connect(pack / "entities.sqlite")) as db, db:
@@ -1996,9 +1964,14 @@ def test_a_country_context_finds_a_place_that_only_its_country_link_places(
             "INSERT INTO names (entity_id, name_kind, value, value_norm, is_preferred)"
             " VALUES ('town', 'canonical', 'Exmouth', 'exmouth', 1)"
         )
-        db.execute(
+        db.executemany(
             "INSERT INTO relations (entity_id, relation_type, target_id)"
-            " VALUES ('town', 'in_country', 'country/GBR')"
+            " VALUES (?, 'contained_in', ?)",
+            [("town", "district"), ("district", "devon"), ("devon", "country/GBR")],
+        )
+        db.execute(
+            "INSERT INTO entities (entity_id, entity_type, canonical_name,"
+            " canonical_name_norm) VALUES ('devon', 'geo.admin1', 'Devon', 'devon')"
         )
     metadata = json.loads((pack / "metadata.json").read_text())
     metadata["checksums"]["sqlite"] = sha256_file(pack / "entities.sqlite")
@@ -2008,6 +1981,11 @@ def test_a_country_context_finds_a_place_that_only_its_country_link_places(
         assert found.entity_id == "town"
         elsewhere = resolver.resolve("Exmouth", context={"country": "AU"})
         assert elsewhere.entity_id is None
+        in_devon = resolver.resolve("Exmouth", context={"parent_ids": ["devon"]})
+        assert in_devon.entity_id == "town"
+        for container in ("devon", "country/GBR"):
+            towns = resolver.within(container, entity_type="geo.city")
+            assert _ids(towns) == ["town"]
 
     allowed: list[frozenset[str] | None] = []
 
