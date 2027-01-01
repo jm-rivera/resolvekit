@@ -28,11 +28,11 @@ from resolvekit.builder.pipeline.types import (
 from resolvekit.builder.sqlite import (
     build_symspell_dictionary,
     compute_selected_ids,
-    copy_links_above,
     copy_subset_to_datapack,
     validate_domain_db,
 )
 from resolvekit.builder.sqlite.context import connect_sqlite, transaction
+from resolvekit.builder.sqlite.export import copy_links_above
 from resolvekit.builder.utils import ensure_dir, sha256_file, utc_now_iso
 
 if TYPE_CHECKING:

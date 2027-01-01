@@ -13,7 +13,6 @@ from resolvekit.builder.sqlite.diff import (
 )
 from resolvekit.builder.sqlite.export import (
     compute_selected_ids,
-    copy_links_above,
     copy_subset_to_datapack,
 )
 from resolvekit.builder.sqlite.validate import (
@@ -39,7 +38,6 @@ __all__ = [
     "compute_selected_ids",
     "compute_table_diff",
     "connect_sqlite",
-    "copy_links_above",
     "copy_subset_to_datapack",
     "count_entities",
     "count_missing_relation_targets",

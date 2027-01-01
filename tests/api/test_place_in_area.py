@@ -118,6 +118,8 @@ def test_the_place_inside_the_area_is_found(
         "Munich, Texas, Germany",
         "Boston, Bavaria",
         "Kenya, Uganda",
+        # Two countries that share the name "Congo".
+        "Congo, DR Congo",
         # The code of Germany is also that of Delaware.
         "Delmar, DE",
     ],

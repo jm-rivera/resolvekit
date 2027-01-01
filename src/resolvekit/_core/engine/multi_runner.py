@@ -14,7 +14,7 @@ from collections.abc import (
 )
 from datetime import date
 from functools import cached_property, partial
-from itertools import chain, islice, pairwise, zip_longest
+from itertools import chain, compress, count, islice, pairwise, zip_longest
 from typing import Final, Literal
 
 from resolvekit._core._retrieval_health import record_retrieval_failure
@@ -1161,18 +1161,26 @@ class MultiPackRunner:
             self._areas_named, query, deadline=deadline, is_blocked=is_blocked
         )
         readings = [
-            (name, owners)
+            (name, areas, owners)
             for name, areas in places_and_areas(query.raw_text)
             if all(owners := [areas_named(area) for area in areas])
         ]
-        for name, owners in readings:
+        for name, areas, owners in readings:
+            # "Berlin, Berlin". "Congo, DR Congo" names two countries.
+            own = [area.casefold() == name.casefold() for area in areas]
             if found := self._stored_inside(
-                query, context, name, owners, deadline=deadline, is_blocked=is_blocked
+                query,
+                context,
+                name,
+                owners,
+                own=own,
+                deadline=deadline,
+                is_blocked=is_blocked,
             ):
                 return found
         if not readings:
             return None
-        name, owners = readings[-1]
+        name, _, owners = readings[-1]
         packs = _packs_of(owners)
         if (
             (
@@ -1215,14 +1223,15 @@ class MultiPackRunner:
         name: str,
         areas: list[tuple[Owner, ...]],
         *,
+        own: list[bool],
         deadline: float | None,
         is_blocked: Callable[[str], bool],
     ) -> PipelineResult | None:
         """Return the result for the places with exactly *name* inside all *areas*.
 
-        Each of *areas* holds the records that share its name, and one is enough. A
-        city that is its own area, as in "Berlin, Berlin", counts as inside when no
-        other place does. Returns None when there is no such place.
+        Each of *areas* holds the records that share its name, and one is enough. *own*
+        says which of them are written like the place. Such an area counts as inside
+        itself when no other place is. Returns None when there is no such place.
         """
         scopes = [_inside(context, named) for named in areas]
         if context.parent_ids:
@@ -1237,12 +1246,11 @@ class MultiPackRunner:
                 for scope in scopes
             ]
             inside = frozenset.intersection(*found)
-            if not inside:
+            if not inside and any(own):
                 named = self.stored_text(place, context, deadline=deadline).owners
-                own = [_ids_of(named) & _ids_of(area) for area in areas]
-                inside = frozenset.intersection(
-                    *map(frozenset.union, found, own), *found[len(own) :]
-                )
+                for at in compress(count(), own):
+                    found[at] |= _ids_of(named) & _ids_of(areas[at])
+                inside = frozenset.intersection(*found)
             if inside:
                 return self._run(
                     place,
