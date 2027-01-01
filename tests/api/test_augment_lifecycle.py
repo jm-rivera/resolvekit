@@ -266,10 +266,10 @@ def test_augment_reopens_remote_origin_and_uses_effective_artifacts(
         copyfile(pack.db_path, effective / pack.db_path.name)
         metadata = pack.metadata.model_dump()
 
-    metadata["artifacts"] = {"symspell": "current.txt", "model": "current.json"}
+    metadata["artifacts"] = {"calibrator": "current.json"}
     DataPackMetadata.model_validate(metadata).to_file(origin / "metadata.json")
     stale_metadata = DataPackMetadata.model_validate(
-        {**metadata, "artifacts": {"symspell": "old.txt", "model": "old.json"}}
+        {**metadata, "artifacts": {"calibrator": "old.json"}}
     )
     stale_metadata.to_file(effective / "metadata.json")
     remote_artifacts = {}
@@ -301,12 +301,12 @@ def test_augment_reopens_remote_origin_and_uses_effective_artifacts(
     factory_calls = []
 
     class RecordingPack(GenericPack):
-        def __init__(self, *, symspell_dict_path, model_path):
-            factory_calls.append((symspell_dict_path, model_path))
+        def __init__(self, *, calibrator_path):
+            factory_calls.append(calibrator_path)
             super().__init__()
 
     monkeypatch.setattr(pack_loader, "get_pack_factory", lambda domain: RecordingPack)
-    expected_paths = (str(effective / "current.txt"), str(effective / "current.json"))
+    expected_path = str(effective / "current.json")
     with ExitStack() as stack:
         parent = stack.enter_context(
             Resolver.from_datapacks(datapack_paths=[origin], warm=False)
@@ -351,7 +351,7 @@ def test_augment_reopens_remote_origin_and_uses_effective_artifacts(
                 add_aliases="alias",
             )
         )
-        assert factory_calls == [expected_paths] * 3
+        assert factory_calls == [expected_path] * 3
         base = second._loaded_modules["custom"][0]
         assert base.load_path == origin
         assert base.base_path == effective
@@ -545,17 +545,15 @@ def test_augment_rejects_changed_optional_artifact(tmp_path, monkeypatch, after_
         copyfile(pack.db_path, origin / pack.db_path.name)
         metadata = pack.metadata.model_dump()
 
-    metadata.update(artifacts={"model": "model.txt", "symspell": "dictionary.txt"})
+    metadata.update(artifacts={"calibrator": "model.txt"})
     DataPackMetadata.model_validate(metadata).to_file(origin / "metadata.json")
     model = origin / "model.txt"
-    dictionary = origin / "dictionary.txt"
     model.write_text("first model", encoding="utf-8")
-    dictionary.write_text("first dictionary", encoding="utf-8")
     factory_models = []
 
     class ReadingPack(GenericPack):
-        def __init__(self, *, model_path):
-            factory_models.append(Path(model_path).read_text(encoding="utf-8"))
+        def __init__(self, *, calibrator_path):
+            factory_models.append(Path(calibrator_path).read_text(encoding="utf-8"))
             super().__init__()
 
     monkeypatch.setattr(pack_loader, "get_pack_factory", lambda domain: ReadingPack)
@@ -577,7 +575,7 @@ def test_augment_rejects_changed_optional_artifact(tmp_path, monkeypatch, after_
             child = original_reopen(**kwargs)
             children.append(child)
             if after_reopen:
-                dictionary.unlink()
+                model.unlink()
             return child
 
         monkeypatch.setattr(Resolver, "from_datapacks", classmethod(reopen))

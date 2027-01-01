@@ -1,6 +1,7 @@
 """BYOD cache equivalence, effective overlay vocabulary, and staged recipes."""
 
 import math
+import time
 from datetime import date
 from pathlib import Path
 
@@ -292,9 +293,13 @@ def test_recipe_overlays_keep_a_subclass_and_its_settings():
         assert resolver.tenant == "x"
         assert resolver.resolve("Lunar", to="reg") == "L17"
         assert calls == ["warm"]
-        # The warm-up holds the files until it ends.
-        resolver.warm()
-    assert all(not Path(pack.load_path).exists() for pack in resolver._selection.packs)
+    paths = [Path(pack.load_path) for pack in resolver._selection.packs]
+    # The warm-up holds the files until it ends.
+    for _ in range(100):
+        if not any(path.exists() for path in paths):
+            break
+        time.sleep(0.1)
+    assert not any(path.exists() for path in paths)
 
 
 @pytest.mark.parametrize("selected", [None, (FuzzyMatching(),)])

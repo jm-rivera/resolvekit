@@ -125,10 +125,10 @@ def test_scores_order_the_candidates_and_do_not_decide(base):
             assert ids(result) == [COG, COD]
         [mention] = resolver.parse("Aid to Congo rose").entities
         assert mention.entity_id is None
-        # "best" follows the scores between exact matches, and not between guesses.
+        # "best" follows the scores between exact matches. A weak guess is no match.
         best = resolver.bulk(values=["Congo", "Nigera"], to="iso3", on_ambiguous="best")
-        assert list(best) == ["COG", "NGA"]
-        assert ids(resolver.resolve("Nigera")) == [NER, NGA]
+        assert list(best) == ["COG", None]
+        assert ids(resolver.resolve("Nigera"))[:2] == [NER, NGA]
 
 
 def test_the_match_stays_first_whatever_its_score(both):
@@ -157,7 +157,7 @@ def test_a_choice_is_a_suggestion_in_every_method(base):
             assert result.score == pytest.approx(0.89)
             assert result.reasons == (ReasonCode.CAPABILITY_SUGGESTION,)
             assert ids(result) == [COG, COD]
-            assert result.candidates[0].matched_name == "congo"
+            assert result.candidates[0].matched_name == "Congo"
 
 
 def test_choosing_the_answer_leaves_the_result_as_it_is(base):
@@ -376,7 +376,7 @@ def test_a_question_describes_its_candidates(base):
         assert candidate is question.candidates[0]
         assert (candidate.canonical_name, candidate.matched_name) == (
             "Democratic Republic of the Congo",
-            "zaire",
+            "the Zaire",
         )
         assert candidate.entity_type == "geo.country"
         assert candidate.entity.iso3 == "COD"
@@ -563,7 +563,7 @@ class Batches(Capability):
 
     def rerank_bulk(self, questions):
         self.calls.append([q.text for q in questions])
-        return {q: Match(id=q.candidates[-1].entity_id) for q in questions}
+        return {q: Match(id=q.candidates[0].entity_id) for q in questions}
 
 
 class SaysNothing(Capability):
@@ -582,7 +582,7 @@ def test_bulk_fills_the_batches_with_open_rows(base):
         with base.variant(capabilities=[*others, batches]) as resolver:
             found = resolver.bulk(values=values, to="iso3")
         assert batches.calls == [["Congo", "Nigera"], ["Zairre", "Germny"]]
-        expected = ["COG", "FRA", "KEN", "NER", "ESP", "COD", "COG", "DEU"]
+        expected = ["COD", "FRA", "KEN", "NGA", "ESP", "COD", "COD", "DEU"]
         assert list(found) == expected
 
 

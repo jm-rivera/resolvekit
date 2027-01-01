@@ -31,8 +31,8 @@ from resolvekit._core.matching.words import (
 _KNOWLEDGE: Final = load_data("knowledge.json")
 _RANKS: Final[dict[str, int]] = _KNOWLEDGE["rank_of_type"]
 _LEADS: Final[dict[str, float]] = _KNOWLEDGE["lead_of_type"]
-CITY_TYPE: Final = "geo.city"
-_REGION_TYPES: Final = frozenset({"geo.region", "geo.subregion"})
+CITY_TYPE: Final[str] = _KNOWLEDGE["city_type"]
+_REGION_TYPES: Final = frozenset(_KNOWLEDGE["region_types"])
 
 
 class TypeRules(NamedTuple):

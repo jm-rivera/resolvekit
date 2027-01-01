@@ -883,14 +883,11 @@ class ResolveFlow:
 
 
 def _is_named(result: ResolutionResult) -> bool:
-    """Whether the match has the text as a name, or after a phrase before its name."""
-    if not result.is_resolved or result.is_spelling_correction:
-        return False
-    return result.match_tier is MatchTier.EXACT_NAME or any(
-        evidence.matched_field == "name"
-        for candidate in result.candidates
-        if candidate.entity_id == result.entity_id
-        for evidence in candidate.top_evidence
+    """Whether the match has the text as its name."""
+    return (
+        result.is_resolved
+        and not result.is_spelling_correction
+        and result.match_tier is MatchTier.EXACT_NAME
     )
 
 

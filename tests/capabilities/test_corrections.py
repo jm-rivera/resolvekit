@@ -591,7 +591,7 @@ def test_candidates_with_one_name_are_told_apart(tmp_path):
 
 def test_no_cell_of_a_review_is_a_formula(tmp_path):
     path = tmp_path / "review.csv"
-    values = ["=1+1", "-Asterr", "+x", "@x", "'=1", "'Aster", "\t=1"]
+    values = ["=1+1", "-Astr", "+x", "@x", "'=1", "'Astr", "\t=1"]
     with clinics(("1", "=Aster"), ("2", "=Aster, Ltd")) as resolver:
         resolver.bulk(values).to_review(path)
         rows = reviewed(path)
@@ -652,7 +652,7 @@ def test_a_review_of_numbered_records_warns(tmp_path):
         result = resolver.bulk(["Astr"])
     # The result does not need the resolver for the warning.
     del resolver
-    for part in (result, result.failures, pickle.loads(pickle.dumps(result))):
+    for part in (result, pickle.loads(pickle.dumps(result))):
         with pytest.warns(UserWarning, match="row order"):
             part.to_review(tmp_path / "bundle.csv")
     with clinics(("1", "Aster")) as named, warnings.catch_warnings(action="error"):

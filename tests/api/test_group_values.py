@@ -30,7 +30,7 @@ from resolvekit import (
 from resolvekit._core.api import group_columns, group_values, groups
 from resolvekit._core.groups import catalogue, lookup
 from resolvekit._core.module_registry import get_module_path
-from resolvekit._core.store import sqlite as sqlite_store
+from resolvekit._core.store.sqlite import SQLiteEntityStore
 from resolvekit._core.util.pandas_text import text_dtype
 from resolvekit.capabilities import (
     DefaultMatching,
@@ -162,8 +162,8 @@ def _with_links(
     )
 
 
-def test_a_name_is_not_in_a_group_if_not_every_place_with_it_was_read(tmp_path):
-    """The thirty teams are members, but matching stops before it has read them all."""
+def test_a_name_is_in_a_group_if_every_record_with_it_is(tmp_path):
+    """The thirty teams are members, which is more than a result lists."""
     records = [{"id": f"t{number}", "name": "Town Team"} for number in range(30)]
     with Resolver.from_records(
         [*records, {"id": "club", "name": "Club"}],
@@ -182,9 +182,7 @@ def test_a_name_is_not_in_a_group_if_not_every_place_with_it_was_read(tmp_path):
             [(f"teams/t{number}",) for number in range(30)],
         )
     with Resolver.from_datapacks(datapack_paths=[path], warm=False) as resolver:
-        with pytest.warns(UserWarning) as caught:
-            assert resolver.group("Club").contains("Town Team") is False
-        assert "ambiguous" in _message(caught)
+        assert resolver.group("Club").contains("Town Team") is True
 
 
 # Rows of the OECD's table of aid by recipient for 2024, in millions of dollars.
@@ -701,15 +699,18 @@ def test_a_text_is_matched_again_after_a_search_failed(monkeypatch, matched):
     with Resolver.from_modules(module_ids=GEO, warm=False) as resolver:
         union = resolver.group("EU")
         with monkeypatch.context() as broken:
-            # SQLite refuses the expression, as it would for a damaged index.
-            for name in ("escape_fts5_query", "escape_fts5_query_tokens"):
-                broken.setattr(sqlite_store, name, lambda *a, **k: '"')
-            with pytest.raises(ResolutionError, match="store_error"):
-                union.contains("Zzyzx")
+            for read in ("lookup_code", "lookup_code_any"):
+                broken.setattr(SQLiteEntityStore, read, _fail)
+            with pytest.raises(ResolutionError, match="internal_error"):
+                union.contains("ZZQ")
         for _ in range(2):
             with pytest.warns(UserWarning):
-                union.contains("Zzyzx")
-    assert matched == [["Zzyzx"]] * 2
+                union.contains("ZZQ")
+    assert matched == [["ZZQ"]] * 2
+
+
+def _fail(*_, **__):
+    raise OSError("disk")
 
 
 # group_of

@@ -37,6 +37,20 @@
   "iso3",
   "iso3166_2"
  ],
+ "country_type": "geo.country",
+ "city_type": "geo.city",
+ "town_types": [
+  "geo.city",
+  "geo.admin2",
+  "geo.admin3"
+ ],
+ "region_types": [
+  "geo.region",
+  "geo.subregion"
+ ],
+ "home_of_type": {
+  "org.political_party": "USA"
+ },
  "national_types": [
   "org.government_organization",
   "org.data_source",
@@ -127,6 +141,10 @@
   "биржа",
   "bioma",
   "sfida"
+ ],
+ "misspellings": [
+  "columbia",
+  "hungry"
  ],
  "ambiguous_codes": [
   "CHI",

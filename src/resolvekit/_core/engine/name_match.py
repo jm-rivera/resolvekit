@@ -3,10 +3,11 @@
 from __future__ import annotations
 
 import hashlib
+import logging
 import os
 from collections.abc import Callable, Collection, Iterable, Mapping
 from dataclasses import dataclass
-from functools import lru_cache
+from functools import lru_cache, partial
 from importlib.resources import files
 from pathlib import Path
 from typing import TYPE_CHECKING, Final
@@ -24,6 +25,7 @@ from resolvekit._core.errors_base import ResolverClosedError
 from resolvekit._core.explain import TraceSink
 from resolvekit._core.linking.record_links import follow_successors
 from resolvekit._core.matching import (
+    COUNTRY_TYPE,
     Catalogue,
     CodeHit,
     Decision,
@@ -48,12 +50,15 @@ from resolvekit._core.model import (
     ResolutionStatus,
     ScoreSummary,
 )
+from resolvekit._core.model.result import Cause
 from resolvekit._core.store import EntityStore, SQLiteEntityStore
 from resolvekit._core.store.merging import MergingCompositeStore
 from resolvekit._core.util.iso_codes import iso2_to_iso3, iso_code_of
 
 if TYPE_CHECKING:
     from resolvekit._core.engine.runner import PackRunner
+
+logger = logging.getLogger(__name__)
 
 CODE_SCORE: Final = 0.97
 NAME_SCORE: Final = 0.95
@@ -260,6 +265,7 @@ class NameMatching:
         self._runners = runners
         self._get_entity = get_entity
         self._built: NameMatcher | None = None
+        self._logged: set[str] = set()
 
     def warm(self) -> None:
         """Build the index now."""
@@ -273,13 +279,12 @@ class NameMatching:
         segments: list[tuple[str, Segment]] = []
         failed: dict[str, Exception] = {}
         for pack_id, store in self._stores.items():
-            try:
-                segments += ((pack_id, one) for one in _segments_of(store, names))
-            except ResolverClosedError:
-                raise
-            except Exception as error:
-                failed[pack_id] = error
-        if not any("geo.country" in segment.types for _, segment in segments):
+            found = self._read_pack(pack_id, partial(_segments_of, store, names))
+            if isinstance(found, Exception):
+                failed[pack_id] = found
+            else:
+                segments += ((pack_id, one) for one in found)
+        if not any(COUNTRY_TYPE in segment.types for _, segment in segments):
             countries = _bundled_countries()
             segments.append(
                 ("", build_segment(countries, read=lambda ids: {}, country_names=names))
@@ -288,6 +293,23 @@ class NameMatching:
         if not failed:
             self._built = matcher
         return matcher, failed
+
+    def _read_pack[T](self, pack_id: str, read: Callable[[], T]) -> T | Exception:
+        """Return what *read* returns, or the error that it raises.
+
+        The log has the traceback of the first error of a pack. The error itself has
+        none, because its frames would keep the resolver alive.
+        """
+        try:
+            return read()
+        except ResolverClosedError:
+            raise
+        except Exception as error:
+            if pack_id not in self._logged:
+                self._logged.add(pack_id)
+                logger.warning("Could not read domain %r", pack_id, exc_info=True)
+            Cause(error)  # drops the traceback
+            return error
 
     def resolve(
         self, search: Search, *, whole_only: bool = False, most: int = 0
@@ -382,14 +404,17 @@ class NameMatching:
         """Look the text up as a code. A pack that fails is added to *failed*."""
         hits: list[CodeHit] = []
         for pack_id, query in search.code_queries.items():
-            try:
-                owners = self._runners[pack_id].codes(
-                    query, search.contexts[pack_id], trace=search.trace
-                )
-            except ResolverClosedError:
-                raise
-            except Exception as error:
-                failed.setdefault(pack_id, error)
+            owners = self._read_pack(
+                pack_id,
+                partial(
+                    self._runners[pack_id].codes,
+                    query,
+                    search.contexts[pack_id],
+                    trace=search.trace,
+                ),
+            )
+            if isinstance(owners, Exception):
+                failed.setdefault(pack_id, owners)
                 continue
             behind_article = query.raw_text != search.query.raw_text
             hits += (

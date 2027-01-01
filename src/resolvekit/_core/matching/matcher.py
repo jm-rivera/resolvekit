@@ -59,6 +59,7 @@ from resolvekit._core.util.name_words import number_in_digits
 
 _PRICES: Final[dict[str, float]] = load_data("prices.json")
 _KNOWLEDGE: Final = load_data("knowledge.json")
+_MISSPELLINGS: Final = frozenset(_KNOWLEDGE["misspellings"])
 _NATIONAL_CLASSES: Final = frozenset(
     CLASS_OF_TYPE.get(name, "other") for name in NATIONAL_TYPES
 )
@@ -678,6 +679,8 @@ class NameMatcher:
             known = reading.was_known + is_town_word(typed) * (
                 _PRICES["town_word_in_name"] if agree else 1
             )
+            if typed in _MISSPELLINGS:
+                known = 0
             doubt += new - cost - known * _PRICES["known_word"]
             if len(corrections) > 1 or len(words) > 1:
                 notes.append(f'"{typed}" is read as "{meant}"')

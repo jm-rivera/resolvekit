@@ -144,7 +144,7 @@ def _open(domain):
         ("geo", "_packs/custom/pack.py", True),
         ("geo", "_packs/geo/pack.py", False),
         ("geo", "_packs/geo/data/name_redirects.json", False),
-        ("geo", "_packs/_artifacts.py", False),
+        ("geo", "_packs/_calibrator.py", False),
         ("geo", "_shared/scoring_base.py", False),
         ("geo", "_core/engine/runner.py", False),
         ("custom", "_packs/org/pack.py", True),
@@ -221,4 +221,4 @@ def test_identity_names_every_pack_whose_code_runs(domain):
         if Path(file).is_relative_to(packs)
     }
     assert domain in called
-    assert called - {"_artifacts.py"} <= known[domain].code.keys()
+    assert called - {"_calibrator.py"} <= known[domain].code.keys()

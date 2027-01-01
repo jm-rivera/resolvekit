@@ -638,6 +638,13 @@ class MultiPackRunner:
         result = break_tie(result)
         if result.is_resolved and result.pack_id and result.entity_id:
             return [(result.pack_id, result.entity_id)]
+        if result.status is ResolutionStatus.NO_MATCH:
+            # The filters leave out the best owner, and no other takes its place.
+            return [
+                (best.pack_id or result.pack_id or "", best.entity_id)
+                for best in result.candidates[:1]
+                if is_exact(best)
+            ]
         return [
             (summary.pack_id or result.pack_id or "", summary.entity_id)
             for summary in (*result.candidates, *result._unlisted_exact)

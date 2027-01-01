@@ -32,11 +32,12 @@ from resolvekit._core.util.iso_codes import iso2_to_iso3
 _KNOWLEDGE: Final = load_data("knowledge.json")
 CLASS_OF_TYPE: Final[dict[str, str]] = _KNOWLEDGE["class_of_type"]
 NATIONAL_TYPES: Final = frozenset(_KNOWLEDGE["national_types"])
-COUNTRY_TYPE: Final = "geo.country"
+COUNTRY_TYPE: Final[str] = _KNOWLEDGE["country_type"]
 _COUNTRY_PREFIX: Final = "country/"
 _AREA_CODES: Final = frozenset(_KNOWLEDGE["code_systems"])
 _INSIDE: Final = frozenset({"contained_in", "in_country"})
-_TOWN_TYPES: Final = frozenset({"geo.city", "geo.admin2", "geo.admin3"})
+_TOWN_TYPES: Final = frozenset(_KNOWLEDGE["town_types"])
+_HOMES: Final[dict[str, str]] = _KNOWLEDGE["home_of_type"]
 _NEAREST_REGION_KM: Final = 30
 FORMAT: Final = 3
 _ALIGNED: Final = 8  # bytes
@@ -382,8 +383,8 @@ class _Homes:
     def _home(self, record: EntityRecord, parents: list[str]) -> str:
         if home := _home_of_id(record.entity_id):
             return home
-        if record.entity_type == "org.political_party":
-            return "USA"
+        if home := _HOMES.get(record.entity_type):
+            return home
         seen, todo = {record.entity_id}, list(parents)
         while todo:
             parent = todo.pop(0)

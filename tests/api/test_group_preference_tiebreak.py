@@ -124,7 +124,7 @@ def _resolved(entity_id: str = "groups/G7") -> ResolutionResult:
         status=ResolutionStatus.RESOLVED,
         entity_id=entity_id,
         score=0.95,
-        reasons=[ReasonCode.ACRONYM_MATCH],
+        reasons=[ReasonCode.EXACT_NAME_MATCH],
     )
 
 
