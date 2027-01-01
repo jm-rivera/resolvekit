@@ -70,6 +70,7 @@ _AND = " and "
 
 # What can stand between two words of one name.
 _GAP = re.compile(r"[-\u2010-\u2015/,.()\[\]*\s]*")
+_AFTER_PLURAL = frozenset({"' ", "\u2019 "})
 _BLANK_LINE = re.compile(r"\n\s*\n")
 SHORTENED = frozenset({*ABBREVIATIONS, *SHORT_FORMS})
 # What stands before the part of a name that is written first elsewhere.
@@ -242,7 +243,9 @@ class Words:
         if not place:
             return False
         gap = self.gap(place)
-        if gap == " ":
+        # "Peoples' Republic" has an apostrophe there.
+        is_plural = gap in _AFTER_PLURAL and self.text[self.ends[place - 1] - 1] in "sS"
+        if gap == " " or is_plural:
             return True
         if not _GAP.fullmatch(gap) or "\t" in gap or _BLANK_LINE.search(gap):
             return False
