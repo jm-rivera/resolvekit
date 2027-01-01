@@ -126,11 +126,11 @@ class ResolveFlow:
             return True
         # Codes and names such as "-999" and "The Others" can be in the caller's data, so
         # only the caller's own entries also cover a text with marks around it.
-        return any(
-            self._sentinel_blocklist.is_blocked(form)
-            and not DEFAULT_BLOCKLIST.is_blocked(form)
-            for form in bare_forms(text)
-        )
+        added = self._sentinel_blocklist._added
+        # Finding the marks is slow in a long text.
+        if not added or len(text) > self._max_query_length:
+            return False
+        return any(form.casefold() in added for form in bare_forms(text))
 
     def own_names(
         self, text: str, domains: frozenset[str] | None = None

@@ -25,7 +25,7 @@
 
 **Fixed.** `unnest()` has the entity, score and tier of a row that `on_ambiguous="best"` settled. They were missing, while `to()` and `add_columns()` had the value. The status is still `ambiguous`.
 
-**Fixed.** `Candidate(accept=...)` raises `ValueError` for anything but true or false. The text "false" counted as true.
+**Fixed.** `Candidate(accept=...)` raises `ValueError` for anything but `True` or `False`, also for 1 and 0. The text "false" counted as true.
 
 **Added.** If the time runs out while a method of a capability is running, `result.explain()`, the hint of `ResolutionTimeoutError` and the log name the method and how long it took.
 

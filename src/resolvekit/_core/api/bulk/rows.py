@@ -444,9 +444,11 @@ def _resolve_rows(
             except ValueError as error:
                 said = (
                     "; ".join(
-                        f"{'.'.join(map(str, one['loc'][:1]))}: "
-                        f"{one['msg'].removeprefix('Value error, ')}"
-                        for one in error.errors()
+                        dict.fromkeys(
+                            f"{'.'.join(map(str, one['loc'][:1]))}: "
+                            f"{one['msg'].removeprefix('Value error, ')}"
+                            for one in error.errors()
+                        )
                     )
                     if isinstance(error, ValidationError)
                     else str(error)

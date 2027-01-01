@@ -1563,7 +1563,7 @@ The options a resolver was opened with that apply to all its domains. `resolver.
 from resolvekit import SentinelBlocklist
 ```
 
-Immutable set of normalized forms that the resolver rejects before running the pipeline. Your own entries also block a text with "the", a footnote mark at its end, or punctuation around it: `extra={"Chad"}` blocks `"(Chad)"`, `"Chad*"` and `"The Chad"`. Blocked inputs return `NO_MATCH` with reason `"sentinel_blocked"`, unless a [`Capability`](#capability) with `overrides_stored` answers for them, or the text is one of the default ones and a record of your own has it as its name. `parse()` lists a blocked mention without such an answer in `dropped_spans` with the reason `sentinel`.
+Immutable set of normalized forms that the resolver rejects before running the pipeline. Your own entries also block a text with "the", a footnote mark at its end, or punctuation around it: `extra={"Chad"}` blocks `"(Chad)"`, `"Chad*"` and `"The Chad"`. An entry that is also a default one covers only the text itself. Blocked inputs return `NO_MATCH` with reason `"sentinel_blocked"`, unless a [`Capability`](#capability) with `overrides_stored` answers for them, or the text is one of the default ones and a record of your own has it as its name. `parse()` lists a blocked mention without such an answer in `dropped_spans` with the reason `sentinel`.
 
 The default set covers common placeholders (`"unknown"`, `"n/a"`, `"<NA>"`, `"null"`, `"tbd"`, …), junk strings (`"qwerty"`, `"lorem"`, …), pure-punctuation sequences (`"---"`, `"..."`, …), and specific pure-digit strings (`"000"`, `"999"`).
 

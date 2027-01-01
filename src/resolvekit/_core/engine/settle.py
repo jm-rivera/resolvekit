@@ -6,6 +6,7 @@ scored and merged, so they never reach a feature extractor or a scorer.
 
 from __future__ import annotations
 
+from collections import defaultdict
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, replace
 from typing import Final, NamedTuple
@@ -363,8 +364,11 @@ def _settle_exact(
             for owner in unnamed[:MAX_RESULT_CANDIDATES]
         ]
         conflict = _conflict(result, rivals, hits, get_entity)
+        answers = defaultdict(set)
+        for hit in evidence.hits:
+            answers[hit.capability].add(hit.entity_id)
         if (
-            (len(named) > 1 and len({hit.capability for hit in hits}) > 1)
+            len({frozenset(answer) for answer in answers.values()}) > 1
             or (named and evidence.unknown)
             or any(hit.pack_id in evidence.rejected_domains for hit in hits)
         ):

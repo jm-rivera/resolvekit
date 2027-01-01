@@ -1341,6 +1341,17 @@ def test_best_chooses_nothing_that_capabilities_disagree_about(world):
             with world.base.variant(capabilities=selection) as resolver:
                 assert resolver.resolve(UNKNOWN).is_ambiguous
                 assert resolver.resolve_id(UNKNOWN, on_ambiguous="best") is None
+    # One names a code that two records share, and the other one of the two.
+    rows = [{"id": n, "name": n, "reg": "77"} for n in ("A", "B")]
+    both = exact(Match(code=("reg", "77")), name="one")
+    with Resolver.from_records(
+        rows, name="name", id="id", codes=["reg"], cache=False
+    ) as own:
+        pair = [both, exact(Match(id="custom/B"), name="two")]
+        for capabilities in (pair, pair[::-1]):
+            selection = [*own.capabilities, *capabilities]
+            with own.variant(capabilities=selection) as resolver:
+                assert resolver.resolve_id(UNKNOWN, on_ambiguous="best") is None
     # A single capability disagrees with nobody, and a stored name comes first.
     text, owner = world.stored
     lost = Match(id="nowhere/1")
