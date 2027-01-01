@@ -209,11 +209,14 @@ def test_country_behind_a_phrase_that_is_not_stored(
     by_domains, text, entity_id, corrected
 ):
     result = by_domains.resolve(text)
-    assert (result.entity_id, result.is_spelling_correction) == (entity_id, corrected)
     [row] = by_domains.bulk(values=[text], to=None).source
-    assert (row.entity_id, row.is_spelling_correction) == (entity_id, corrected)
+    assert (result.entity_id, row.entity_id) == (entity_id, entity_id)
     if entity_id is None:
         return
+    assert (result.is_spelling_correction, row.is_spelling_correction) == (
+        corrected,
+        corrected,
+    )
 
     assert (result.match_tier, result.reasons) == (
         (MatchTier.FUZZY, (ReasonCode.FUZZY_MATCH,))

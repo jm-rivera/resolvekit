@@ -1281,7 +1281,8 @@ class NameMatcher:
             # Names with the word itself are closer than those two slips away.
             ranked = [m for m in ranked if sum(c.distance for c in m.corrections) < 2]
             ranked += self._nearest(text, words, scope)
-            ranked.sort(key=lambda m: (bool(m.corrections), _difference(m)))
+            several = len(words) > 1
+            ranked.sort(key=lambda m: (several and bool(m.corrections), _difference(m)))
         else:
             ranked += self._nearest(text, words, scope)
             ranked.sort(key=_difference)

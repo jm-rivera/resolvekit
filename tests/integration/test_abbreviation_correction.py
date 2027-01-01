@@ -143,7 +143,7 @@ def test_one_edit_in_four_letters_is_not_accepted(
     assert result.entity_id is None
     assert result.reasons == (ReasonCode.WEAK_SPELLING_CORRECTION,)
     # "USSA" is also one letter from "USSR".
-    other = {"USSA": "country/RUS"}.get(query, expected)
+    other = {"USSA": "country/SUN"}.get(query, expected)
     assert result.candidates[0].entity_id in (expected, other)
 
 
