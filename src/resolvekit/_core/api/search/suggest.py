@@ -28,7 +28,12 @@ from resolvekit._core.model.result import (
     ReasonCode,
     SuggestionResult,
 )
-from resolvekit._core.util.name_forms import other_forms, plain_text
+from resolvekit._core.util.name_forms import (
+    other_forms,
+    plain_text,
+    without_closing_marks,
+    without_end_stop,
+)
 from resolvekit._core.util.normalization import NormalizationError
 
 # A shorter normalized prefix returns [] without reading the store.
@@ -128,6 +133,15 @@ class SuggestFlow:
             pack_filter=pack_filter,
         )
         candidates = find(query_norm=query_norm, top_k=top_k)
+        # A footnote mark, as in "France (1)", counts only if a name starts with the
+        # text as typed.
+        bare = self._normalized(without_closing_marks(raw))
+        if (
+            bare not in ("", self._normalized(without_end_stop(raw)))
+            and all(c.match_class is not MatchClass.EXACT_PREFIX for c in candidates)
+            and (found := find(query_norm=bare, top_k=top_k))
+        ):
+            query_norm, candidates = bare, found
         # A name can be stored in full-width letters, so the text as typed comes first.
         # The other forms are those in which resolve() looks a name up.
         if all(c.match_class is MatchClass.FUZZY for c in candidates):

@@ -520,6 +520,12 @@ class Candidate:
         Match(id=self.id, code=self.code, name=self.name)  # The same checks.
         score = _unit_interval(self.score, "Candidate score")
         object.__setattr__(self, "score", score)
+        # The text "false" would count as true. NumPy has booleans of its own.
+        if self.accept not in (True, False):
+            raise ValueError(
+                f"Candidate accept requires True or False, got {self.accept!r}"
+            )
+        object.__setattr__(self, "accept", bool(self.accept))
 
 
 class Catalogue(Protocol):

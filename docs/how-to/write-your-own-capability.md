@@ -212,7 +212,7 @@ class _Client(Capability):
         }
 ```
 
-Read a secret inside `open()`, because fields are visible in the profile and in saved files. Set a timeout on the client. ResolveKit cannot interrupt a method that is running, so a `timeout=` on the call takes effect only after the method returns.
+Read a secret inside `open()`, because fields are visible in the profile and in saved files. Set a timeout on the client. ResolveKit cannot interrupt a method that is running, so a `timeout=` on the call takes effect only after the method returns. The result of a call that ran out of time this way names the method in `result.explain().applied_rules`, and the log does too.
 
 A resolver can be used from several threads, so the object that `open()` yields must allow that. A child process made by a fork calls `open()` itself on first use.
 
@@ -297,7 +297,9 @@ resolver = Resolver.auto(domains=["geo"], capabilities=[ProjectCodes()], cache_s
 | `search()` accepts one entity, and built-in matching finds nothing | That entity, tier `suggested` |
 | `search()` accepts several entities | Ambiguous |
 
-If `search()` accepts another entity than an inexact built-in match, the result is ambiguous in this version. That rule may change in a later release. The order of the capabilities in the list does not affect these answers. [Rerankers](rerank-candidates.md#use-several-rerankers) run in the order of the list. An ambiguity that a capability causes has the reason `capability_conflict`. `result.explain()` lists what each capability answered.
+If `search()` accepts another entity than an inexact built-in match, the result is ambiguous in this version. That rule may change in a later release. The order of the capabilities in the list does not affect these answers. [Rerankers](rerank-candidates.md#use-several-rerankers) run in the order of the list. An ambiguity that a capability causes has the reason `capability_conflict`. `result.explain().capability_answers` lists what each capability answered.
+
+`on_ambiguous="best"` does not choose between capabilities. It gives no value if two of them name different entities with `match()`, if one rejects the text that another one answers, or if the two best suggestions of `search()` have equal scores. If one capability contradicts a stored name, it takes the stored name.
 
 If the filters of the row exclude the entity that `match()` names, the answer does not count, and a stored name can still match. If nothing else matches, the reason is `filtered_by_constraint`. For classes with `overrides_stored`, a stored name cannot match instead. If the filters exclude every entity that these classes name, the result is no match with that reason.
 

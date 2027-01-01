@@ -51,6 +51,11 @@ def is_missing(value: object) -> bool:
     }
 
 
+def is_blank(cell: object) -> bool:
+    """Return whether a cell is empty or a text of spaces only."""
+    return not cell.strip() if isinstance(cell, str) else is_missing(cell)
+
+
 def coerce_lookup_input(value: object) -> str | None:
     """Return the text to look up, or None for a missing value.
 

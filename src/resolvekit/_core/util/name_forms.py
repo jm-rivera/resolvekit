@@ -127,6 +127,7 @@ _NO_LETTER: Final = re.compile(r"['.\s]")
 
 # "African Development Bank (AfDB)" and "AfDB - African Development Bank".
 _IN_BRACKETS: Final = re.compile(r"([^()]+?)\s*\(([^()]+)\)")
+_OUTER_PUNCTUATION: Final = re.compile(r"^[\W_]+|[\W_]+$")
 _AFTER_DASH: Final = re.compile(r"\s+[-\u2013\u2014]\s+")
 
 
@@ -163,6 +164,18 @@ def without_note_marks(text: str) -> str:
 def without_closing_marks(text: str) -> str:
     """Return *text* without footnote marks and full stops at its end: "Kenya*."."""
     return unwrapped(_CLOSING_MARKS.sub("", text))
+
+
+def bare_forms(text: str) -> frozenset[str]:
+    """Return *text* and what is left of it without the marks that a table adds.
+
+    These are a footnote mark at the end, punctuation around the whole, and "the".
+    """
+    plain = plain_text(text)
+    forms = {text, plain, without_end_stop(plain)}
+    bare = _OUTER_PUNCTUATION.sub("", without_closing_marks(plain))
+    forms |= {bare, _ARTICLE.sub("", bare, count=1) if _ARTICLE.match(bare) else bare}
+    return frozenset(filter(None, map(str.strip, forms)))
 
 
 def name_and_short_name(text: str) -> tuple[str, str] | None:

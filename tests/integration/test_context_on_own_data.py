@@ -92,6 +92,17 @@ def test_an_empty_cell_does_not_filter_on_the_attribute(own):
     context = {"attributes": {"sex": pd.Series(["Male", None])}}
     rows = own.bulk(["Enrolment"] * 2, context=context).source
     assert [row.status for row in rows] == ["resolved", "ambiguous"]
+    for empty in ("", None, float("nan")):
+        assert (
+            own.resolve("Enrolment", context={"attributes": {"sex": empty}}) == rows[1]
+        )
+
+
+def test_explain_names_the_value_that_an_attribute_filter_left_out(own):
+    result = own.resolve("Enrolment", context={"attributes": {"sex": "male"}})
+    assert result.reasons == ("filtered_by_constraint",)
+    [rule] = result.explain().applied_rules
+    assert "custom/f has the value 'Female' for 'sex'" in rule
 
 
 def test_attributes_filter_every_domain(mixed):

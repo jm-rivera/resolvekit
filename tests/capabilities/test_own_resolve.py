@@ -21,6 +21,7 @@ from resolvekit import Resolver, ResolverSpec
 from resolvekit._core.errors import (
     AmbiguousResolutionError,
     ResolutionError,
+    ResolutionTimeoutError,
     UnknownDomainError,
 )
 from resolvekit._core.errors_base import FingerprintError
@@ -1323,6 +1324,36 @@ def test_search_returns_candidates(world, answer):
             assert raised.value.status is ERROR
 
 
+def test_best_chooses_nothing_that_capabilities_disagree_about(world):
+    other, third = Match(id=world.other), Match(id=world.third)
+    close = [
+        inexact(near(0.8, id=entity_id), name=name)
+        for name, entity_id in (("one", world.other), ("two", world.third))
+    ]
+    for pair in (
+        [rejects(), exact(other)],
+        [exact(other, name="one"), exact(third, name="two")],
+        close,
+    ):
+        for capabilities in (pair, pair[::-1]):
+            selection = [*world.base.capabilities, *capabilities]
+            with world.base.variant(capabilities=selection) as resolver:
+                assert resolver.resolve(UNKNOWN).is_ambiguous
+                assert resolver.resolve_id(UNKNOWN, on_ambiguous="best") is None
+    # One of them against a stored name leaves the stored name first.
+    selection = [*world.base.capabilities, exact(other)]
+    text, owner = world.stored
+    with world.base.variant(capabilities=selection) as resolver:
+        assert resolver.resolve_id(text, on_ambiguous="best") == owner
+
+
+def test_candidate_accepts_only_true_or_false():
+    assert Candidate(id="a", score=0.5, accept=np.float64(0.9) > 0.8).accept is True
+    for value in ("false", "", None):
+        with pytest.raises(ValueError):
+            Candidate(id="a", score=0.5, accept=value)
+
+
 def test_capability_time_counts_towards_the_timeout(world):
     def slow(questions):
         time.sleep(0.3)
@@ -1333,6 +1364,10 @@ def test_capability_time_counts_towards_the_timeout(world):
     with world.base.variant(capabilities=capabilities) as resolver:
         result = resolver.resolve(UNKNOWN, timeout=0.2)
         assert (result.status, result.reasons) == (ERROR, (ReasonCode.TIMEOUT,))
+        assert "'slow'" in result.explain().applied_rules[0]
+        with pytest.raises(ResolutionTimeoutError) as raised:
+            resolver.resolve_id(UNKNOWN, timeout=0.2)
+        assert "'slow'" in (raised.value.hint or "")
         assert resolver.resolve_id(UNKNOWN) == world.other
 
 

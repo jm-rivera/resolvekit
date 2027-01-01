@@ -71,7 +71,7 @@ from resolvekit._core.model.row_outcome import (
     was_asked,
 )
 from resolvekit._core.util.dates import coerce_as_of
-from resolvekit._core.util.lookup_input import coerce_lookup_input, is_missing
+from resolvekit._core.util.lookup_input import coerce_lookup_input, is_blank
 from resolvekit._core.util.row_notes import counted
 
 if TYPE_CHECKING:
@@ -160,7 +160,7 @@ def _extract_scalar_list(v: Any, n: int, index: Any, key: str) -> list[Any]:
     if len(values) != n:
         raise ValueError(f"context[{key!r}] length {len(values)} != {n}")
     check_same_index(v, index, f"context[{key!r}]")
-    return [None if _is_blank(value) else value for value in values]
+    return [None if is_blank(value) else value for value in values]
 
 
 def _context_columns(
@@ -178,7 +178,11 @@ def _context_columns(
         ):
             columns[key] = _rows_of_values(key, value, n, index)
         elif _is_per_row_value(value):
-            columns[key] = _extract_scalar_list(value, n, index, key)
+            cells = _extract_scalar_list(value, n, index, key)
+            if inside is None and key in _LISTED_KEYS:
+                # A cell can be one type or parent.
+                cells = [[cell] if isinstance(cell, str) else cell for cell in cells]
+            columns[key] = cells
         else:
             # Row memoization assumes one stable set of fixed hints per call.
             fixed[key] = value.copy() if isinstance(value, (dict, set, list)) else value
@@ -198,10 +202,10 @@ def _read_dates(columns: dict[str, list[Any]], items: list[Any], on_error: str) 
     if (days := columns.get("as_of")) is None:
         return
     days = columns["as_of"] = [
-        None if _is_blank(day) or _is_blank(item) else day
+        None if is_blank(day) or is_blank(item) else day
         for day, item in zip(days, items, strict=True)
     ]
-    asked = [position for position, item in enumerate(items) if not _is_blank(item)]
+    asked = [position for position, item in enumerate(items) if not is_blank(item)]
     if undated := sum(days[position] is None for position in asked):
         warn_caller(
             f"context['as_of'] has no date in {counted(undated)}, and no date filter "
@@ -229,10 +233,6 @@ def _read_dates(columns: dict[str, list[Any]], items: list[Any], on_error: str) 
             f"context['as_of'] cannot be read in {counted(len(bad))}, the first at "
             f"position {first}: {fault}"
         ) from None
-
-
-def _is_blank(cell: object) -> bool:
-    return not cell.strip() if isinstance(cell, str) else is_missing(cell)
 
 
 def _typed_key(value: Any) -> Any:
@@ -382,8 +382,11 @@ def _resolve_rows(
     policy: MatchPolicy | None = None,
     timeout: float | None = None,
     call_deadline: float | None = None,
+    column: object = None,
 ) -> tuple[list[ResolutionResult], list[Any], list[int]]:
     """Return the distinct decisions, their inputs, and the position of each row's.
+
+    *column* is the name of the column, for the message of an error.
 
     The first decision stands for the empty cells, and exists in every call.
     """
@@ -486,6 +489,7 @@ def _resolve_rows(
         key = None
         resolving_fixed_country = False
         checking_context = False
+        reading_context = False
         uncovered = None
         try:
             text = coerce_lookup_input(original)
@@ -497,7 +501,9 @@ def _resolve_rows(
             context_key = None
             key = text
             if columns is not None and not blank:
+                reading_context = True
                 row_context, context_key, uncovered = typed_context(row_index, deadline)
+                reading_context = False
                 key = (text, context_key)
             prior = seen.get(key) if not fixed or type(original) is not str else None
             if prior is not None:
@@ -566,11 +572,24 @@ def _resolve_rows(
                 or on_error == "raise"
                 or isinstance(exc, Warning)  # The caller turned warnings into errors.
             ) and not isinstance(exc, TimeoutError):
+                if text is None and isinstance(exc, TypeError):
+                    of_column = "" if column in (None, "") else f" of column {column!r}"
+                    fault = TypeError(
+                        f"The value at position {row_index}{of_column} cannot be "
+                        f"looked up: {exc}"
+                    )
+                    raise fault from None
                 raise
             if isinstance(exc, TimeoutError):
                 reason = ReasonCode.TIMEOUT
             elif text is None:
                 reason = ReasonCode.INVALID_INPUT_TYPE
+            elif (
+                reading_context
+                and isinstance(exc, ValueError)
+                and not isinstance(exc, ResolverError)
+            ):
+                reason = ReasonCode.INVALID_CONTEXT
             else:
                 reason = ReasonCode.INTERNAL_ERROR
             result = ResolutionResult(
@@ -578,6 +597,8 @@ def _resolve_rows(
             )._bind_explanation(
                 ref, source="timeout" if reason == ReasonCode.TIMEOUT else "row_error"
             )
+            if reason == ReasonCode.INVALID_CONTEXT:
+                result._applied_rules = (f"{exc}.",)
         if result.status is ResolutionStatus.ERROR and on_error == "raise":
             raise _resolution_error(text or "", result)
         if result.status is not ResolutionStatus.ERROR and key is not None:
@@ -887,6 +908,7 @@ def _bulk_dispatch(
         policy=policy,
         timeout=timeout,
         call_deadline=call_deadline,
+        column=batch.name,
     )
     answers = [
         _settle(
@@ -926,7 +948,10 @@ def _bulk_dispatch(
         "on_error": on_error,
     }
     causes: dict[str, list[int]] = {
-        name: [] for name, choice in policies.items() if choice == "warn"
+        # "best" gives no value to a row without a candidate that it may choose.
+        name: []
+        for name, choice in policies.items()
+        if choice in ("warn", "best")
     }
     corrected = []
     for position, (decision, answer) in enumerate(zip(decisions, answers, strict=True)):

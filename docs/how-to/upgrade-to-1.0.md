@@ -54,6 +54,8 @@ for name, old in before.items():
 | The name of a ministry or office that many countries have, such as "Ministry of Commerce" | The agency of the one country in the data, here Thailand | Ambiguous. Pass the country, as in `context={"country": "TH"}` |
 | The name of a party that many countries have, such as "Green Party" | The party of the United States | Ambiguous. Pass `context={"country": "US"}` for that one |
 | A misspelt acronym of up to five characters, such as "NATOO" for NATO or "OPECC" for OPEC, also in `snap()` | The body or group | No match, usually with the body in `candidates`. A longer acronym, such as "COMESSA" for COMESA, still matches |
+| `on_ambiguous="best"` with a country in the context, for an agency or party that only other countries have in the data | The agency of another country | `None`, and `bulk()` counts the row in its warning |
+| "<NA>", which pandas writes for a missing value | Namibia | No match |
 | A code that several places own, such as "76" | One of them | Ambiguous. Pass the system of your column, such as `from_system="iso_numeric"` |
 | A FIPS 10-4 code that is no ISO code, such as "SW" or "WA" | The country, here Sweden or Namibia | No match. Pass `from_system="fips104"` |
 | An organization, such as "UNICEF" or "GAVI" | One of several records for it, or an ambiguous result | Its only record, often with another ID |

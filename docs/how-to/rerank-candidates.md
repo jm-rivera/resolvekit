@@ -96,7 +96,7 @@ You receive at most `candidate_limit` candidates (100), and every exact match. S
 ## When you are asked
 
 - `suggest()` asks about every text.
-- `resolve()`, `bulk()` and `parse()` ask when something was found and no stored name or code, `match()` or type preference settles the text. `resolve("France")` does not ask, so a reranker cannot forbid a record. Use `match()` for that.
+- `resolve()`, `bulk()` and `parse()` ask when something was found and no stored name or code, `match()` or type preference settles the text. `resolve("France")` does not ask, so a reranker alone cannot forbid a record. `match()` is asked about every text but does not see the record, so give it the names of the record and return `Reject()` for them. In the same class, return `None` for the record in `rerank()`, which leaves it out for misspelt names.
 - `snap()`, lookups with `from_system=` and calls with `min_tier` do not ask.
 
 A reranker cannot find a record that matching missed. Use `search()` for that.

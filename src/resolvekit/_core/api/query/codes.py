@@ -46,7 +46,10 @@ def code_collision_error(
 def select_ambiguous_candidate(
     result: ResolutionResult, policy: str
 ) -> CandidateSummary | None:
-    """Apply a validated ambiguity policy to an ambiguous decision."""
+    """Apply a validated ambiguity policy to an ambiguous decision.
+
+    Returns None for ``"null"``, and for ``"best"`` if nothing speaks for a candidate.
+    """
     if policy == "null":
         return None
     if result._explicit_candidates:
@@ -58,7 +61,12 @@ def select_ambiguous_candidate(
         )
     if policy == "raise":
         raise _ambiguous_error(result)
-    return result.best_candidate
+    guess = result.best_candidate
+    if guess is None or guess.entity_id not in result._disputed_ids:
+        return guess
+    return next(
+        (c for c in result.candidates if c.entity_id not in result._disputed_ids), None
+    )
 
 
 class CodeLookup:

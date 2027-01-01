@@ -234,6 +234,7 @@ def _as_ambiguous_correction(
         }
     )
     result._rejected_ids = other._rejected_ids
+    result._disputed_ids = other._disputed_ids
     result._incomplete_tier = other._incomplete_tier
     result._candidate_preview_complete = other._candidate_preview_complete
     result._corrected_names = tuple(
@@ -2257,6 +2258,9 @@ class MultiPackRunner:
         )
         merged._rejected_ids = frozenset().union(
             *(result._rejected_ids for _, result in sorted_results)
+        )
+        merged._disputed_ids = frozenset().union(
+            *(result._disputed_ids for _, result in sorted_results)
         )
         listed = {(item.pack_id, item.entity_id) for item in interleaved}
         merged._unlisted_exact = tuple(

@@ -88,7 +88,7 @@ def test_bad_inputs_return_no_match(resolver, query, reason):
     )
 
 
-@pytest.mark.parametrize("query", ["us", "i", "#N/A"])
+@pytest.mark.parametrize("query", ["us", "i", "#?"])
 def test_explain_says_that_the_gate_stopped_each_source(resolver, query):
     reasons = {
         event["source"]: event["data"].get("reason")

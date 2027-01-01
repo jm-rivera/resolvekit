@@ -669,6 +669,7 @@ def _closest(  # noqa: PLR0911 (one return for each kind of answer)
             query,
             normalized_domain=domains,
             use_capabilities=False,
+            closing_marks=True,
             **scope,
             **resolver._match_rules(None, UNSET),
         )

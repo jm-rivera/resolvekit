@@ -37,6 +37,7 @@ from resolvekit._core.model import (
 from resolvekit._core.model.query import _SpanContext
 from resolvekit._core.util.lookup_input import coerce_lookup_input
 from resolvekit._core.util.name_forms import (
+    bare_forms,
     plain_text,
     unwrapped,
     without_closing_marks,
@@ -119,9 +120,7 @@ class ResolveFlow:
         """Whether *text* is on the blocklist."""
         if self._sentinel_blocklist is None:
             return False
-        plain = plain_text(text)
-        forms = {text, plain, without_end_stop(plain)}
-        return any(map(self._sentinel_blocklist.is_blocked, forms))
+        return any(map(self._sentinel_blocklist.is_blocked, bare_forms(text)))
 
     def own_names(
         self, text: str, domains: frozenset[str] | None = None
@@ -129,15 +128,13 @@ class ResolveFlow:
         """Return the caller's records that have a blocklisted text as their name.
 
         Each comes with its domain. Other texts, and names that differ in more than
-        capitals and outer spaces, give nothing. Neither do texts that the caller put
-        on the blocklist, nor aliases, whose column can hold "n/a" for a missing value.
+        capitals and the marks around them, give nothing. Neither do texts that the
+        caller put on the blocklist, nor aliases, whose column can hold "n/a" for a
+        missing value.
         """
         if not isinstance(self._runner, MultiPackRunner) or not self.is_blocked(text):
             return frozenset()
-        forms = {
-            form.strip().casefold()
-            for form in (text, without_end_stop(plain_text(text)))
-        }
+        forms = {form.casefold() for form in bare_forms(text)}
         if not any(map(DEFAULT_BLOCKLIST.is_blocked, forms)):
             return frozenset()
         found = set()
@@ -413,8 +410,10 @@ class ResolveFlow:
             ):
                 result = self.hydrate(result, records)
         except TimeoutError:
-            result = _TIMEOUT_RESULT.model_copy(update={"query_text": text})
-            changed = False
+            # Such a decision may say what took the time.
+            if ReasonCode.TIMEOUT not in result.reasons:
+                result = _TIMEOUT_RESULT.model_copy(update={"query_text": text})
+                changed = False
         settled = result
         result = settled._unless_undecided()
         changed |= result is not settled
@@ -790,6 +789,9 @@ class ResolveFlow:
                 result = details.result
         except TimeoutError:
             result = _TIMEOUT_RESULT
+            if call is not None and call.ran_late is not None:
+                result = result.model_copy()
+                result._applied_rules = (call.ran_late,)
         except ResolverClosedError:
             raise
         except Exception as error:

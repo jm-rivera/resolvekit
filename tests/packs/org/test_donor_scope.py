@@ -7,6 +7,7 @@ import pytest
 
 from resolvekit import Resolver
 from resolvekit._core.model import MatchTier, ReasonCode, ResolutionStatus
+from resolvekit.errors import ResolvekitWarning
 
 MINISTRY = "Ministry of Industry and Trade"
 CZECH_MINISTRY = "org/oecd:agency:CZE:9"
@@ -81,7 +82,13 @@ def test_a_name_that_many_countries_use_needs_the_country(
 
 
 def test_another_country_does_not_give_the_agency_of_a_common_name(auto):
-    assert auto.resolve(MINISTRY, context={"country": "KE"}).is_ambiguous
+    options = {"context": {"country": "KE"}, "on_ambiguous": "best"}
+    assert auto.resolve(MINISTRY, context=options["context"]).is_ambiguous
+    assert auto.resolve_id(MINISTRY, **options) is None
+    with pytest.warns(ResolvekitWarning, match="1 row ambiguous"):
+        assert auto.bulk([MINISTRY], to="name", **options) == [None]
+    # Without a country, the first candidate is as good as another.
+    assert auto.resolve_id(MINISTRY, on_ambiguous="best") is not None
 
 
 @pytest.mark.parametrize(

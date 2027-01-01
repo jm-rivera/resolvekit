@@ -882,6 +882,14 @@ def test_snap_reads_a_mark_at_the_end_as_typed(bundled):
     names = ["Ethiopia", "Netherlands", "Ukraine"]
     assert bundled.snap(query="Ukr.", candidates=names) == "Ukraine"
     assert bundled.snap(query="Neth.", candidates=names) is None
+    slovakia = ["country/SVK", "country/EGY"]
+    for text in ("Republic of Slovakia (a)", "Republic of Slovakia *"):
+        assert bundled.snap(query=text, candidates=slovakia) == "country/SVK"
+
+
+@pytest.mark.parametrize("text", ["France (1)", "fran (1)", "France*"])
+def test_suggest_reads_a_name_before_a_footnote_mark(bundled, text):
+    assert bundled.suggest(text)[0].entity_id == "country/FRA"
 
 
 def test_brackets_that_hold_something_else_stay(bundled):
@@ -1067,7 +1075,19 @@ def test_an_ordinary_word_behind_an_article_is_no_name(bundled, text):
 def test_blocked_text_is_no_name_in_another_form():
     blocklist = SentinelBlocklist(extra={"World Bank"})
     with Resolver.auto(sentinel_blocklist=blocklist, warm=False) as resolver:
-        assert resolver.resolve("The World Bank").status == "no_match"
+        for form in ("The {}", "({})", "{}*", "{} (1)", "- {}", "[the {}]"):
+            text = form.format("World Bank")
+            assert resolver.resolve(text).reasons == (ReasonCode.SENTINEL_BLOCKED,)
+        # pandas writes a missing value like this. "NA" is the code of Namibia.
+        assert resolver.resolve_id("<NA>") is None
+        assert resolver.snap(query="<NA>", candidates=["country/NAM"]) is None
+
+
+def test_a_record_with_a_blocked_name_and_a_mark_is_found():
+    names = [{"name": "Other (1)"}, {"name": "Other (2)"}, {"name": "Test"}]
+    with Resolver.from_records(names, name="name", cache=False) as own:
+        for text in ("Other (1)", "Other (2)", "Test"):
+            assert own.resolve(text, to="name") == text
 
 
 @pytest.mark.parametrize("domain", ["custom", "org", "geo"])
