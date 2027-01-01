@@ -46,7 +46,7 @@ Engineering surface:
 - Accessors of pandas and Polars Series and DataFrames and of Polars expressions (`resolvekit[pandas]`, `resolvekit[polars]`).
 - `ResolutionResult.explain()` resolution scorecard; resolver `diagnostics` namespace (inspect/search/cache).
 - `Capability` in `resolvekit.capabilities` is the supported way to add your own matching. [Stability](reference/stability.md) lists what can change in a release.
-- Accuracy (offline, leading all compared offline tools): geo_countries_en 0.793, geo_admin 0.935, geo_cities 0.858, geo_countries_multilingual 0.632. Wheel ~3.3 MB; `Resolver.lite()` country-only path ~50–100 MB RSS.
+- Accuracy on the public benchmark: geo_countries_en 0.735, geo_countries_multilingual 0.838, geo_admin 0.857, geo_cities 0.727, the highest of the nine compared. The wheel is about 15 MB, and a resolver over the default data uses about 65 MB of memory.
 
 ## Next (1.x)
 

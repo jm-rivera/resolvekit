@@ -203,21 +203,21 @@ r.entity("abc", from_system="sku").entity_id   # "custom/w1"
 
 ## How it compares
 
-resolvekit is benchmarked against eight other resolvers on a public, reproducible suite — run it yourself with `uv run python -m benchmarks`. Methodology and per-dataset numbers are in [benchmarks/README.md](https://github.com/jm-rivera/resolvekit/blob/main/benchmarks/README.md); the figures below are from the committed 2026-06-10 run. A dash means the tool was skipped because the dataset is outside its scope, not that it scored zero.
+resolvekit is benchmarked against eight other resolvers on a public, reproducible suite — run it yourself with `uv run python -m benchmarks`. Methodology and per-dataset numbers are in [benchmarks/README.md](https://github.com/jm-rivera/resolvekit/blob/main/benchmarks/README.md); the figures below are from a run on 2027-01-01 with every optional pack loaded. A dash means the tool was skipped because the dataset is outside its scope, not that it scored zero.
 
 | tool | offline | entity types | `countries_en` | `countries_multilingual` | `admin` | `cities` |
 |---|---|---|---|---|---|---|
-| **resolvekit** | yes | country, admin1–5, city, continent, org | **0.793** | 0.632 | **0.935** | **0.858** |
-| **resolvekit** (typed) | yes | same, with type hints | **0.794** | 0.614 | **0.977** | **0.862** |
-| hdx_python_country | yes | country | 0.642 | 0.565 | — | — |
-| countryguess | yes | country | 0.675 | 0.512 | — | — |
-| country_converter | yes | country | 0.566 | 0.419 | — | — |
-| geonamescache | yes | country, city | 0.057 | 0.148 | — | 0.000 |
-| rapidfuzz_dict | yes | country | 0.469 | 0.370 | — | — |
-| pycountry | yes | country | 0.099 | 0.143 | — | — |
-| data_commons_resolve | no | country, admin1–2, city | 0.625 | **0.827** | 0.598 | 0.502 |
+| **resolvekit** | yes | country, admin1–5, city, continent, org | **0.735** | **0.838** | **0.857** | **0.727** |
+| **resolvekit** (typed) | yes | same, with type hints | **0.745** | **0.842** | **0.885** | **0.728** |
+| hdx_python_country | yes | country | 0.644 | 0.568 | — | — |
+| countryguess | yes | country | 0.677 | 0.512 | — | — |
+| country_converter | yes | country | 0.568 | 0.417 | — | — |
+| geonamescache | yes | country, city | 0.057 | 0.144 | — | 0.000 |
+| rapidfuzz_dict | yes | country | 0.470 | 0.366 | — | — |
+| pycountry | yes | country | 0.098 | 0.139 | — | — |
+| data_commons_resolve | no | country, admin1–2, city | 0.618 | 0.825 | 0.597 | 0.503 |
 
-The lead is widest on sub-national data. Six of the eight competitors are country-only and can't answer admin or city queries at all. On `cities`, resolvekit scores 0.858 against data_commons_resolve's 0.502 and geonamescache's 0.000; on `admin`, 0.935 against data_commons_resolve's 0.598. resolvekit is also the only tool that emits a calibrated score (ECE 0.043 on the geo eval set).
+An ambiguous result counts as right when it lists the expected record. Most of the texts are made by adding errors to a name, and some of those, such as "Republic of Cro", are too far from it to settle. Six of the eight other tools cover countries only.
 
 ## How it works
 

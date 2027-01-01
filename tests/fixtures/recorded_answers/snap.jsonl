@@ -56,7 +56,7 @@
 {"q":"Bukirna Faso","cat":"typo2_country","candidates":["Government of the Republic of Lithuania","Burkina Faso","Edwards Lifesciences Corp","CVS Health Corporation"],"geo":null,"org":null,"both":null}
 {"q":"Cafaçao","cat":"typo2_country","candidates":["Unaffiliated","country/CUW","AISIN CORPORATION","European Commission Framework Account"],"geo":null,"org":null,"both":null}
 {"q":"Nilnand","cat":"typo2_country","candidates":["Personal Choice Party","The PNC Financial Services Group Inc","Mozambique","Finland"],"geo":"country/FIN","org":null,"both":"country/FIN"}
-{"q":"Rhutyn","cat":"typo2_country","candidates":["Department for Business, Innovation and Skills","United States Bureau of Transportation Statistics","country/BTN","Ministry of Economy"],"geo":"country/BTN","org":null,"both":"country/BTN"}
+{"q":"Rhutyn","cat":"typo2_country","candidates":["Department for Business, Innovation and Skills","United States Bureau of Transportation Statistics","country/BTN","Ministry of Economy"],"geo":null,"org":null,"both":null}
 {"q":"British Viri nIslands","cat":"typo2_country","candidates":["British Virgin Islands","Independence Party","Armenia","Intel Corporation"],"geo":"country/VGB","org":null,"both":"country/VGB"}
 {"q":"Kosavf","cat":"typo2_country","candidates":["Ministry of the Presidency","country/XKS","Other Support to UNEP POW","Nordea Bank Abp"],"geo":"country/XKS","org":null,"both":"country/XKS"}
 {"q":"Moldogv","cat":"typo2_country","candidates":["Equatorial Guinea","Unique Identification Authority of India","Moldova","WHO - regional and global (non-developmental)"],"geo":"country/MDA","org":null,"both":"country/MDA"}
