@@ -14,8 +14,7 @@
   "feature_schema_version": "geo.features.v1",
   "normalizer_version": "casefold.1",
   "index_versions": {
-    "fts": "fts5",
-    "symspell": "symspell.dict"
+    "fts": "fts5"
   },
   "build_timestamp": "2026-12-20T20:00:00+00:00",
   "source_datasets": [
@@ -27,9 +26,7 @@
     "ocha_cod_cmr",
     "wikidata"
   ],
-  "artifacts": {
-    "symspell": "symspell.dict"
-  },
+  "artifacts": null,
   "description": null,
   "checksums": null,
   "distribution": "remote",
@@ -39,12 +36,6 @@
       "sha256": "536bf3927c5807fcd2d94fe8e10d3794157586775ba4026b6a3014002974fb0b",
       "gz_sha256": "856b202ea1d72d2cc03a5530454a09b95e496344015891f448cb96e448b71ee0",
       "size_mb": 164.61
-    },
-    "symspell": {
-      "url": "https://github.com/jm-rivera/resolvekit/releases/download/data-v2026.12/geo-admin3-symspell.dict.gz",
-      "sha256": "d17c5d39894d31bffc25207fda36321703a0135c001905535a1f4f9d41d1b907",
-      "gz_sha256": "970a4b2d612407c50cf75159c3ce4612da7be9f1783e31287581e30999d93437",
-      "size_mb": 2.62
     }
   },
   "data_version": "2026.12",

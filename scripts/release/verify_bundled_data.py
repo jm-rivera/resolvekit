@@ -9,7 +9,7 @@ those in ``UNBUILT_MODULE_IDS``, and that every bundled module has:
 - Rows that the entity model can read, as a query does.
 
 Remote modules are checked for the presence of metadata.json and a populated
-``remote_artifacts['sqlite']`` spec. No local SQLite or symspell is expected,
+``remote_artifacts['sqlite']`` spec. No local database or index is expected,
 as those ship from the GitHub Release and are fetched on first use.
 
 Checks that ``national_names.json`` says of each name of a ministry, office or party if
@@ -232,7 +232,7 @@ def _verify_remote(module_id: str, entry: dict) -> list[str]:
 
     For remote-distribution modules only ``metadata.json`` and a populated
     ``remote_artifacts['sqlite']`` spec are expected locally; the sqlite and
-    any other artifacts (symspell, calibrator) are fetched from the GitHub
+    any other artifacts (names, calibrator) are fetched from the GitHub
     Release at runtime.
     """
     errors: list[str] = []

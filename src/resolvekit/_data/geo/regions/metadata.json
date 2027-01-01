@@ -11,20 +11,16 @@
   "feature_schema_version": "geo.features.v1",
   "normalizer_version": "casefold.1",
   "index_versions": {
-    "fts": "fts5",
-    "symspell": "symspell.dict"
+    "fts": "fts5"
   },
   "build_timestamp": "2027-01-01T10:12:55.870626+00:00",
   "source_datasets": [
     "datacommons"
   ],
-  "artifacts": {
-    "symspell": "symspell.dict"
-  },
+  "artifacts": null,
   "description": null,
   "checksums": {
-    "sqlite": "bb69b1c0c9a136be24d97f04ec77fae9ccb04ebb3bf70dc2634ef67fe52c7bf2",
-    "symspell": "accad9f018a33630624b5d6f681181cc88f0fe82fc6cabd6d1804b4e230f246a"
+    "sqlite": "bb69b1c0c9a136be24d97f04ec77fae9ccb04ebb3bf70dc2634ef67fe52c7bf2"
   },
   "distribution": "bundled",
   "remote_artifacts": null,

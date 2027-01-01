@@ -45,7 +45,6 @@ class BaseDataPackBuilder:
     Creates:
     - SQLite database with entities, names, codes, relations
     - FTS5 index for full-text search
-    - Optional SymSpell dictionary
     - metadata.json with versioning info
     """
 
@@ -281,7 +280,7 @@ class BaseDataPackBuilder:
             or f"{pack_id}.features.v1",
             normalizer_version=NORMALIZER_VERSION,
             # The content digest covers these versions, and overlays take the IDs of
-            # their records from it. So the dictionary is not named here.
+            # their records from it. So the entry without a file stays.
             index_versions={
                 "fts": "fts5",
                 "symspell": None,

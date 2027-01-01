@@ -115,11 +115,17 @@ class Segment:
         """Return the number of records."""
         return len(self.arrays["type"])
 
-    def save(self, path: Path) -> None:
-        """Write the index as one file: a header, and the arrays in the same order."""
+    def save(self, path: Path, *, source: str) -> None:
+        """Write the index as one file: a header, and the arrays in the same order.
+
+        Args:
+            path: The file to write.
+            source: A digest of what the index was built from.
+        """
         header = {
             "format": FORMAT,
             "knowledge": _KNOWLEDGE_DIGEST,
+            "source": source,
             "types": self.types,
             "arrays": [
                 (name, values.typecode, len(values))
@@ -136,15 +142,25 @@ class Segment:
                 file.write(memoryview(values))
 
     @classmethod
-    def load(cls, path: Path) -> Segment | None:
-        """Map an index from a file, or return None if this version cannot read it."""
-        with path.open("rb") as file:
-            data = memoryview(mmap.mmap(file.fileno(), 0, access=mmap.ACCESS_READ))
+    def load(cls, file: Path | bytes, *, source: str) -> Segment | None:
+        """Map an index from a file, or read it from the content of one.
+
+        Returns None if another version wrote it or it was built from other data than
+        *source*.
+        """
+        if isinstance(file, bytes):
+            data = memoryview(file)
+        else:
+            with file.open("rb") as stream:
+                data = memoryview(
+                    mmap.mmap(stream.fileno(), 0, access=mmap.ACCESS_READ)
+                )
         at = _ALIGNED + int.from_bytes(data[:_ALIGNED], "little")
         header = json.loads(bytes(data[_ALIGNED:at]))
         if (
             header["format"] != FORMAT
             or header["knowledge"] != _KNOWLEDGE_DIGEST
+            or header["source"] != source
             or sys.byteorder != "little"
         ):
             return None

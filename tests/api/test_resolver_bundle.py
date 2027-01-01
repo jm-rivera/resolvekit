@@ -137,17 +137,7 @@ def test_replays_of_the_bundled_data_give_its_answers(tmp_path, monkeypatch):
         with snapshot.open() as replay:
             assert answers(replay) == expected
         path = snapshot.export(tmp_path / "bundle")
-        copy = snapshot.export(tmp_path / "copy")
     with Resolver.from_bundle(path, strict=True) as replay:
-        assert answers(replay) == expected
-    # The first query for a misspelt name builds the index of the dictionaries.
-    with Resolver.from_bundle(copy) as replay:
-        for number, dictionary in enumerate(sorted(copy.glob("*/symspell.txt"))):
-            if number % 2:
-                dictionary.unlink()
-            else:
-                dictionary.write_text("nowhere\t1\n")
-        assert number
         assert answers(replay) == expected
 
     # A later version pins other data for the same modules.

@@ -76,14 +76,14 @@ def remote_metadata(tmp_path: Path) -> DataPackMetadata:
 
 @pytest.fixture()
 def remote_metadata_multi(tmp_path: Path) -> DataPackMetadata:
-    """Create a remote metadata instance with sqlite + symspell artifacts."""
+    """Create a remote metadata instance with sqlite + names artifacts."""
     sqlite_content = b"fake sqlite content for testing"
     sqlite_sha256 = hashlib.sha256(sqlite_content).hexdigest()
     sqlite_gz_sha256 = hashlib.sha256(gzip.compress(sqlite_content)).hexdigest()
 
-    symspell_content = b"fake symspell dictionary bytes"
-    symspell_sha256 = hashlib.sha256(symspell_content).hexdigest()
-    symspell_gz_sha256 = hashlib.sha256(gzip.compress(symspell_content)).hexdigest()
+    names_content = b"fake index of names"
+    names_sha256 = hashlib.sha256(names_content).hexdigest()
+    names_gz_sha256 = hashlib.sha256(gzip.compress(names_content)).hexdigest()
 
     return DataPackMetadata(
         datapack_id="geo.cities-v2026.1",
@@ -93,7 +93,7 @@ def remote_metadata_multi(tmp_path: Path) -> DataPackMetadata:
         feature_schema_version="geo.features.v1",
         build_timestamp="2026-01-01T00:00:00Z",
         distribution="remote",
-        artifacts={"symspell": "symspell.dict"},
+        artifacts={"names": "entities.names"},
         remote_artifacts={
             "sqlite": RemoteArtifactSpec(
                 url="https://example.com/data-v2026.1/geo-cities-entities.sqlite.gz",
@@ -101,10 +101,10 @@ def remote_metadata_multi(tmp_path: Path) -> DataPackMetadata:
                 gz_sha256=sqlite_gz_sha256,
                 size_mb=117.0,
             ),
-            "symspell": RemoteArtifactSpec(
-                url="https://example.com/data-v2026.1/geo-cities-symspell.dict.gz",
-                sha256=symspell_sha256,
-                gz_sha256=symspell_gz_sha256,
+            "names": RemoteArtifactSpec(
+                url="https://example.com/data-v2026.1/geo-cities-entities.names.gz",
+                sha256=names_sha256,
+                gz_sha256=names_gz_sha256,
                 size_mb=2.6,
             ),
         },
@@ -396,16 +396,16 @@ class TestDownloadModuleData:
         remote_metadata_multi: DataPackMetadata,
         tmp_path: Path,
     ) -> None:
-        """sqlite and symspell.dict are both fetched and renamed to local filenames."""
+        """sqlite and entities.names are both fetched and renamed to local filenames."""
         pkg = tmp_path / "package_datapack"
         pkg.mkdir()
         remote_metadata_multi.to_file(pkg / "metadata.json")
 
         sqlite_content = b"fake sqlite content for testing"
-        symspell_content = b"fake symspell dictionary bytes"
+        names_content = b"fake index of names"
         payloads = {
             "geo-cities-entities.sqlite.gz": sqlite_content,
-            "geo-cities-symspell.dict.gz": symspell_content,
+            "geo-cities-entities.names.gz": names_content,
         }
 
         def fake_fetch(
@@ -425,10 +425,10 @@ class TestDownloadModuleData:
 
         assert (result / "metadata.json").exists()
         assert (result / "entities.sqlite").read_bytes() == sqlite_content
-        assert (result / "symspell.dict").read_bytes() == symspell_content
+        assert (result / "entities.names").read_bytes() == names_content
         # And the originally-named decompressed files were renamed away
         assert not (result / "geo-cities-entities.sqlite").exists()
-        assert not (result / "geo-cities-symspell.dict").exists()
+        assert not (result / "geo-cities-entities.names").exists()
 
     def test_mid_download_failure_discards_stage(
         self,
@@ -464,9 +464,7 @@ class TestDownloadModuleData:
             download_module_data(remote_metadata_multi)
         assert isinstance(caught.value.__cause__, RuntimeError)
         assert remote_metadata_multi.remote_artifacts
-        assert (
-            caught.value.url == remote_metadata_multi.remote_artifacts["symspell"].url
-        )
+        assert caught.value.url == remote_metadata_multi.remote_artifacts["names"].url
 
         cache_dir = _module_cache_dir(remote_metadata_multi.module_id)
         assert not is_cached(remote_metadata_multi)
@@ -477,7 +475,7 @@ class TestDownloadModuleData:
         self,
         remote_metadata_multi: DataPackMetadata,
     ) -> None:
-        """is_cached returns False when sqlite is present and symspell.dict is missing."""
+        """is_cached returns False when sqlite is present and entities.names is missing."""
         cache_dir = _module_cache_dir(remote_metadata_multi.module_id)
         cache_dir.mkdir(parents=True)
         (cache_dir / "entities.sqlite").write_bytes(b"fake sqlite content for testing")
@@ -512,7 +510,7 @@ class TestDataPackMetadataValidation:
                     "sqlite": RemoteArtifactSpec(
                         url="https://x", sha256="a", gz_sha256="b"
                     ),
-                    "symspell": RemoteArtifactSpec(
+                    "names": RemoteArtifactSpec(
                         url="https://x", sha256="a", gz_sha256="b"
                     ),
                 },
@@ -529,7 +527,7 @@ class TestDataPackMetadataValidation:
                 feature_schema_version="geo.features.v1",
                 build_timestamp="2026-01-01T00:00:00Z",
                 distribution="remote",
-                artifacts={"symspell": "symspell.dict"},
+                artifacts={"names": "entities.names"},
                 remote_artifacts={
                     "sqlite": RemoteArtifactSpec(
                         url="https://x", sha256="a", gz_sha256="b"
@@ -673,7 +671,7 @@ def test_corrupt_second_artifact_is_unavailable_offline(
     cache = _module_cache_dir(remote_metadata_multi.module_id)
     cache.mkdir(parents=True)
     (cache / "entities.sqlite").write_bytes(b"fake sqlite content for testing")
-    (cache / "symspell.dict").write_bytes(b"corrupt")
+    (cache / "entities.names").write_bytes(b"corrupt")
     monkeypatch.setenv("RESOLVEKIT_OFFLINE", "1")
 
     assert not is_cached(remote_metadata_multi)
@@ -692,13 +690,13 @@ def test_failed_publisher_leaves_verified_peer(
     paused, winner_published = Event(), Event()
 
     def download_artifact(metadata, role, spec, stage):
-        if role == "symspell" and current_thread().name == "failed_0":
+        if role == "names" and current_thread().name == "failed_0":
             paused.set()
             assert winner_published.wait(5)
             raise RuntimeError("interrupted second download")
         payloads = {
             "sqlite": b"fake sqlite content for testing",
-            "symspell": b"fake symspell dictionary bytes",
+            "names": b"fake index of names",
         }
         (stage / remote._local_filename(metadata, role)).write_bytes(payloads[role])
 
@@ -717,7 +715,7 @@ def test_failed_publisher_leaves_verified_peer(
 
     assert ensure_datapack_ready(remote_metadata_multi, tmp_path) == published
     assert (published / "metadata.json").is_file()
-    assert (published / "symspell.dict").is_file()
+    assert (published / "entities.names").is_file()
 
 
 def test_fetcher_uses_selected_cache_root(
@@ -745,7 +743,7 @@ def test_successful_publishers_reuse_one_verified_generation(
     configure(cache_dir=root)
     payloads = {
         "geo-cities-entities.sqlite.gz": b"fake sqlite content for testing",
-        "geo-cities-symspell.dict.gz": b"fake symspell dictionary bytes",
+        "geo-cities-entities.names.gz": b"fake index of names",
     }
     second_asset = Barrier(2)
     lock = Lock()
@@ -754,7 +752,7 @@ def test_successful_publishers_reuse_one_verified_generation(
     def fake_fetch(fetcher, fname, *, progressbar, processor):
         with lock:
             fetch_paths.append(fetcher.path)
-        if "symspell" in fname:
+        if "names" in fname:
             second_asset.wait(timeout=5)
         result = fetcher.path / fname.removesuffix(".gz")
         result.write_bytes(payloads[fname])
@@ -803,7 +801,7 @@ def test_corrupt_refresh_and_repair_preserve_active_reader(
             "module_id": "geo.download_fixture",
             "normalizer_version": NORMALIZER_VERSION,
             "store_file": "db/data.sqlite",
-            "artifacts": {"symspell": "dict/names.txt"},
+            "artifacts": {"names": "dict/names.txt"},
             "remote_artifacts": {
                 role: spec.model_copy(
                     update={"sha256": hashlib.sha256(payload).hexdigest()}
@@ -824,7 +822,7 @@ def test_corrupt_refresh_and_repair_preserve_active_reader(
 
     def fake_fetch(fetcher, fname, *, progressbar, processor):
         output = fetcher.path / fname.removesuffix(".gz")
-        if "symspell" in fname:
+        if "names" in fname:
             payload = b"corrupt dictionary" if corrupt_download else dict_bytes
         else:
             payload = db_bytes
@@ -838,7 +836,7 @@ def test_corrupt_refresh_and_repair_preserve_active_reader(
         corrupt_download = True
         with pytest.raises(DownloadError) as caught:
             download_module_data(metadata, force=True)
-        assert caught.value.url.endswith("geo-cities-symspell.dict.gz")
+        assert caught.value.url.endswith("geo-cities-entities.names.gz")
         assert ensure_datapack_ready(metadata, package_path) == first
         assert reader.entity(entity_id).name == "Fixture"
 
@@ -897,7 +895,7 @@ def test_corrupt_remote_dictionary_triggers_cache_repair(
     folder = _module_cache_dir(remote_metadata_multi.module_id)
     folder.mkdir(parents=True)
     (folder / "entities.sqlite").write_bytes(b"fake sqlite content for testing")
-    (folder / "symspell.dict").write_bytes(b"corrupted")
+    (folder / "entities.names").write_bytes(b"corrupted")
     assert not is_cached(remote_metadata_multi)
     configure(auto_download=True)
     with patch("resolvekit._core.remote.download_module_data") as download:
@@ -922,7 +920,7 @@ def test_read_only_cache_hashes_each_artifact_once(
     folder = _module_cache_dir(metadata.module_id)
     folder.mkdir(parents=True)
     (folder / "entities.sqlite").write_bytes(b"fake sqlite content for testing")
-    (folder / "symspell.dict").write_bytes(b"fake symspell dictionary bytes")
+    (folder / "entities.names").write_bytes(b"fake index of names")
     folder.chmod(0o555)
     try:
         with patch(
@@ -994,8 +992,8 @@ def fake_downloads(monkeypatch: pytest.MonkeyPatch) -> list[str]:
         fetched.append(fname)
         path = fetcher.path / fname.removesuffix(".gz")
         path.write_bytes(
-            b"fake symspell dictionary bytes"
-            if "symspell" in fname
+            b"fake index of names"
+            if "names" in fname
             else b"fake sqlite content for testing"
         )
         if processor is None:

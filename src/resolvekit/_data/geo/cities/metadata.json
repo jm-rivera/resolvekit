@@ -14,8 +14,7 @@
   "feature_schema_version": "geo.features.v1",
   "normalizer_version": "casefold.1",
   "index_versions": {
-    "fts": "fts5",
-    "symspell": "symspell.dict"
+    "fts": "fts5"
   },
   "build_timestamp": "2026-12-20T20:00:00+00:00",
   "source_datasets": [
@@ -40,9 +39,7 @@
     "WD redirect + geographic context",
     "datacommons"
   ],
-  "artifacts": {
-    "symspell": "symspell.dict"
-  },
+  "artifacts": null,
   "description": null,
   "checksums": null,
   "distribution": "remote",
@@ -52,12 +49,6 @@
       "sha256": "eab5d09949c1bceecd60f4b479e4f3d8d55ed906b47f6b4554d6597d9cb88bb8",
       "gz_sha256": "4960fe29f17712ab1e96d11b857f56b53a55ac54c40070138fafb3ad3d07bb19",
       "size_mb": 264.26
-    },
-    "symspell": {
-      "url": "https://github.com/jm-rivera/resolvekit/releases/download/data-v2026.12/geo-cities-symspell.dict.gz",
-      "sha256": "8249ed98d0f232ee616996c8bb786691439c1a522bcab248cebab8ec8a9c627a",
-      "gz_sha256": "14d511f8af7efb07b6fe2b5dbf5e18f07808f033362bbbafc1323eb70192593d",
-      "size_mb": 5.14
     }
   },
   "data_version": "2026.12",

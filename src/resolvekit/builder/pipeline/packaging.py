@@ -26,7 +26,6 @@ from resolvekit.builder.pipeline.types import (
     DomainArtifacts,
 )
 from resolvekit.builder.sqlite import (
-    build_symspell_dictionary,
     compute_selected_ids,
     copy_subset_to_datapack,
     validate_domain_db,
@@ -105,7 +104,6 @@ def package_domain(
     metadata_issues = validate_packaged_artifacts(
         domain_dir=work_dir,
         sqlite_path=work_sqlite,
-        include_symspell=recipe.include_symspell,
         include_calibrator=recipe.include_calibrator,
     )
     if metadata_issues:
@@ -224,19 +222,12 @@ def export_domain_datapack(
     )
 
     artifacts: dict[str, str] = {}
-    if recipe.include_symspell:
-        symspell_path = output_dir / "symspell.dict"
-        build_symspell_dictionary(sqlite_path, symspell_path)
-        artifacts["symspell"] = symspell_path.name
-
     if calibrator_source_path is not None and calibrator_source_path.exists():
         cal_dest = output_dir / calibrator_source_path.name
         shutil.copy2(calibrator_source_path, cal_dest)
         artifacts["calibrator"] = cal_dest.name
 
     checksums = {"sqlite": sha256_file(sqlite_path)}
-    if "symspell" in artifacts:
-        checksums["symspell"] = sha256_file(output_dir / artifacts["symspell"])
     if "calibrator" in artifacts:
         checksums["calibrator"] = sha256_file(output_dir / artifacts["calibrator"])
 
@@ -254,7 +245,7 @@ def export_domain_datapack(
             domain, f"{domain}.features.v1"
         ),
         normalizer_version=NORMALIZER_VERSION,
-        index_versions={"fts": "fts5", "symspell": artifacts.get("symspell")},
+        index_versions={"fts": "fts5"},
         build_timestamp=utc_now_iso(),
         source_datasets=recipe.source_datasets,
         description=recipe.description,
@@ -276,7 +267,6 @@ def validate_packaged_artifacts(
     *,
     domain_dir: Path,
     sqlite_path: Path,
-    include_symspell: bool,
     include_calibrator: bool = False,
 ) -> list[str]:
     """Validate required packaged artifacts and metadata consistency."""
@@ -302,25 +292,16 @@ def validate_packaged_artifacts(
     if metadata.feature_schema_version.strip() == "":
         issues.append("metadata.feature_schema_version must be non-empty")
 
-    symspell_name = metadata.artifacts.get("symspell") if metadata.artifacts else None
     calibrator_name = (
         metadata.artifacts.get("calibrator") if metadata.artifacts else None
     )
     issues.extend(
         _validate_metadata_checksums(
             metadata=metadata,
-            include_symspell=include_symspell,
-            symspell_name=symspell_name,
             include_calibrator=include_calibrator,
             calibrator_name=calibrator_name,
         )
     )
-
-    if include_symspell:
-        if not symspell_name:
-            issues.append("SymSpell enabled but metadata artifact is missing")
-        elif not (domain_dir / symspell_name).exists():
-            issues.append(f"Missing symspell artifact: {symspell_name}")
 
     if include_calibrator:
         if not calibrator_name:
@@ -381,8 +362,6 @@ def _derive_module_dependencies(
 def _validate_metadata_checksums(
     *,
     metadata: DataPackMetadata,
-    include_symspell: bool,
-    symspell_name: str | None,
     include_calibrator: bool = False,
     calibrator_name: str | None = None,
 ) -> list[str]:
@@ -393,8 +372,6 @@ def _validate_metadata_checksums(
         return issues
     if "sqlite" not in metadata.checksums:
         issues.append("metadata.checksums must include sqlite")
-    if include_symspell and symspell_name and "symspell" not in metadata.checksums:
-        issues.append("metadata.checksums must include symspell")
     if (
         include_calibrator
         and calibrator_name

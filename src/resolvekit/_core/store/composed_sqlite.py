@@ -39,7 +39,7 @@ from resolvekit._core.remote import remove_abandoned
 from resolvekit._core.sqlite_snapshot import FileState, SQLiteSnapshot
 from resolvekit._core.store.memory_database import MemoryDatabase, fits_in_memory
 from resolvekit._core.store.name_index import rebuild_name_index
-from resolvekit._core.store.name_source import NameSource
+from resolvekit._core.store.name_source import NameSource, PackNames
 from resolvekit._core.store.sqlite import (
     AttributeColumns,
     SQLiteEntityStore,
@@ -186,6 +186,12 @@ def _in_copy_order(loaded_packs: list[LoadedDataPack]) -> list[LoadedDataPack]:
     return sorted(loaded_packs, key=lambda pack: (not pack.is_shipped, pack.module_id))
 
 
+def _index_of(pack: LoadedDataPack) -> Path | bytes | None:
+    """Return the prepared index of a pack, from memory if the loader holds it."""
+    path = pack.artifact_path("names")
+    return path and (pack.verified_artifact("names").content or path)
+
+
 def _name_source(domain: str, loaded_packs: list[LoadedDataPack]) -> NameSource:
     """Return the packs of a store for the index of its names."""
     cache = retained_composition_cache()
@@ -199,7 +205,11 @@ def _name_source(domain: str, loaded_packs: list[LoadedDataPack]) -> NameSource:
     return NameSource(
         key=_compose_cache_key(domain, loaded_packs),
         packs=tuple(
-            (pack.module_id, pack.artifact_path("names"))
+            PackNames(
+                module_id=pack.module_id,
+                digest=pack.sqlite_snapshot.digest,
+                index=_index_of(pack),
+            )
             for pack in _in_copy_order(loaded_packs)
         ),
         cache_dir=cache_dir / "names" if is_kept else None,

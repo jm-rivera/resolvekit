@@ -1,13 +1,7 @@
-"""Which stored names the search indexes hold.
-
-Every build of an index reads the rule here: the full-text index of a pack and of a
-composed store, and the spelling dictionary.
-"""
+"""Which stored names the full-text index of a pack or a composed store holds."""
 
 import sqlite3
 from typing import Final
-
-from resolvekit._core.util.normalization import match_text
 
 # The kind of a name that matches only as a whole, such as a formal or former name. Its
 # words are ordinary ("Republic") or belong to other names, so they are not indexed.
@@ -23,11 +17,3 @@ def rebuild_name_index(conn: sqlite3.Connection) -> None:
         " WHERE name_kind = ?",
         (WHOLE_NAME,),
     )
-
-
-def is_one_word(value_norm: str) -> bool:
-    """Tell whether a whole name is one word, which allows no typing error.
-
-    "haute-volta" is two words.
-    """
-    return " " not in match_text(value_norm)

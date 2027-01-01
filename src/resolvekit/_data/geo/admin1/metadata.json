@@ -14,8 +14,7 @@
   "feature_schema_version": "geo.features.v1",
   "normalizer_version": "casefold.1",
   "index_versions": {
-    "fts": "fts5",
-    "symspell": "symspell.dict"
+    "fts": "fts5"
   },
   "build_timestamp": "2026-12-20T20:00:00+00:00",
   "source_datasets": [
@@ -26,9 +25,7 @@
     "published_hierarchy",
     "wikidata"
   ],
-  "artifacts": {
-    "symspell": "symspell.dict"
-  },
+  "artifacts": null,
   "description": null,
   "checksums": null,
   "distribution": "remote",
@@ -38,12 +35,6 @@
       "sha256": "0adba965ba85054f1b833b0641522f09acd2eeeb33a366e696eae77e30abb176",
       "gz_sha256": "e78904911074043852f7fbc6f679b643e26d20114d6f6d50e2bffa02c2faae7b",
       "size_mb": 12.23
-    },
-    "symspell": {
-      "url": "https://github.com/jm-rivera/resolvekit/releases/download/data-v2026.12/geo-admin1-symspell.dict.gz",
-      "sha256": "eb338781a710704fdfa66f08730fbd840caa5351af18c6e599e3916ef3c1e4f7",
-      "gz_sha256": "2446447c1d68978b2938c80ae5ac788a22bef9fcc245a128083aa07aad41da1c",
-      "size_mb": 0.31
     }
   },
   "data_version": "2026.12",

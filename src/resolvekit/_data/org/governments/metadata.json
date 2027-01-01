@@ -9,20 +9,16 @@
   "feature_schema_version": "org.features.v1",
   "normalizer_version": "casefold.1",
   "index_versions": {
-    "fts": "fts5",
-    "symspell": "symspell.dict"
+    "fts": "fts5"
   },
   "build_timestamp": "2027-01-01T10:07:17.583609+00:00",
   "source_datasets": [
     "datacommons"
   ],
-  "artifacts": {
-    "symspell": "symspell.dict"
-  },
+  "artifacts": null,
   "description": null,
   "checksums": {
-    "sqlite": "db9fb059deac3a999316b2bf93b6ea5005b0cb293c9bc25c1d2367f9861c90c5",
-    "symspell": "11d47c10a586df62fb51424404e3cce17f41b6c23051215348440de1788d616a"
+    "sqlite": "db9fb059deac3a999316b2bf93b6ea5005b0cb293c9bc25c1d2367f9861c90c5"
   },
   "distribution": "bundled",
   "remote_artifacts": null,

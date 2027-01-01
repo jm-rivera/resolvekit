@@ -559,7 +559,7 @@ def test_every_readable_form_has_the_same_header(sources, entity_id):
         score=0.947,
         match_tier=MatchTier.FUZZY,
         reasons=[ReasonCode.BELOW_THRESHOLD],
-        primary_source="geo_symspell",
+        primary_source="matching",
         winner=CandidateScorecard(entity_id="country/DEU", rank=1, sources=sources),
         pack_id="geo",
         capability_answers=["house_style: no answer"],
@@ -572,7 +572,7 @@ def test_every_readable_form_has_the_same_header(sources, entity_id):
         "Reasons": "below_threshold",
         "Capability Answers": "house_style: no answer",
         "Rule Applied": "min_tier refused country/DEU.",
-        "Primary Source": "geo_symspell",
+        "Primary Source": "matching",
         "Pack": "geo",
         "Match Tier": "fuzzy",
     }

@@ -9,6 +9,7 @@ from pathlib import Path
 from resolvekit._core.engine.name_index import build_index
 from resolvekit._core.model import EntityRecord
 from resolvekit._core.store import SQLiteEntityStore
+from resolvekit.builder.utils import sha256_file
 
 NAMES_FILE = "entities.names"
 
@@ -35,7 +36,9 @@ def write_name_file(database: Path, output: Path, *, beside: Sequence[Path]) -> 
             return found
 
         try:
-            build_index(store, store.all_entity_ids(), read=read).save(output)
+            build_index(store, store.all_entity_ids(), read=read).save(
+                output, source=sha256_file(database)
+            )
         finally:
             for other in others:
                 other.close()

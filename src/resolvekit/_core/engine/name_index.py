@@ -44,10 +44,12 @@ def _base_segments(store: EntityStore) -> list[Segment]:
         return [build_index(store, store.all_entity_ids())]
     prepared: list[Segment] = []
     rest: list[str] = []
-    for module_id, index in source.packs:
-        segment = None if index is None else Segment.load(index)
+    for pack in source.packs:
+        segment = None
+        if pack.index is not None:
+            segment = Segment.load(pack.index, source=pack.digest)
         if segment is None:
-            rest.append(module_id)
+            rest.append(pack.module_id)
         else:
             prepared.append(segment)
     # The store keeps the record of the first pack that has an entity.
@@ -66,11 +68,11 @@ def _base_segments(store: EntityStore) -> list[Segment]:
 def _kept(key: str, folder: Path | None, build: Callable[[], Segment]) -> Segment:
     """Return the index under a key in *folder*, or build it and keep it there."""
     path = folder and folder / f"{key}.names"
-    segment = _shared.get(key) or (path and _open_kept(path))
+    segment = _shared.get(key) or (path and _open_kept(path, key))
     if not segment:
         segment = build()
         if path and len(segment) >= _KEPT_FROM:
-            segment = _keep(segment, path)
+            segment = _keep(segment, path, key)
     _shared[key] = segment
     return segment
 
@@ -89,9 +91,9 @@ def _rules() -> str:
     return digest.hexdigest()
 
 
-def _open_kept(path: Path) -> Segment | None:
+def _open_kept(path: Path, key: str) -> Segment | None:
     try:
-        return Segment.load(path)
+        return Segment.load(path, source=key)
     except FileNotFoundError:
         return None
     except (OSError, ValueError, KeyError) as error:
@@ -99,18 +101,18 @@ def _open_kept(path: Path) -> Segment | None:
         return None
 
 
-def _keep(segment: Segment, path: Path) -> Segment:
+def _keep(segment: Segment, path: Path, key: str) -> Segment:
     """Write an index for later processes, and return it from the file."""
     part = path.with_suffix(f".{uuid4().hex}")
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
-        segment.save(part)
+        segment.save(part, source=key)
         os.replace(part, path)
     except OSError as error:
         logger.debug("Cannot keep an index at %s: %s", path, error)
         part.unlink(missing_ok=True)
         return segment
-    return _open_kept(path) or segment
+    return _open_kept(path, key) or segment
 
 
 def _read_records(store: EntityStore, ids: Iterable[str]) -> dict[str, EntityRecord]:

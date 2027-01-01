@@ -59,7 +59,7 @@ def _write_artifact(pack, role, payload):
     name = f"replacement-{role}.json"
     data = json.dumps(payload).encode()
     (target / name).write_bytes(data)
-    metadata["artifacts"][role] = name
+    metadata["artifacts"] = {role: name}
     metadata["checksums"][role] = hashlib.sha256(data).hexdigest()
     metadata_path.write_text(json.dumps(metadata))
     return target

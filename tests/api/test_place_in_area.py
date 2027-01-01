@@ -13,7 +13,7 @@ import pytest
 from resolvekit import Resolver
 from resolvekit._core.util.normalization import TextNormalizer
 from resolvekit._packs.geo.pack import GEO_NORMALIZATION_PROFILE
-from resolvekit.builder.sqlite import build_symspell_dictionary, rebuild_fts
+from resolvekit.builder.sqlite import rebuild_fts
 from resolvekit.builder.utils import sha256_file
 
 # ID, type, name, area around it, other names.
@@ -70,10 +70,8 @@ def places(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Resolver]:
                 (key, area),
             )
     rebuild_fts(pack / "entities.sqlite")
-    build_symspell_dictionary(pack / "entities.sqlite", pack / "symspell.dict")
     metadata = json.loads((pack / "metadata.json").read_text())
-    for kind, name in (("sqlite", "entities.sqlite"), ("symspell", "symspell.dict")):
-        metadata["checksums"][kind] = sha256_file(pack / name)
+    metadata["checksums"]["sqlite"] = sha256_file(pack / "entities.sqlite")
     (pack / "metadata.json").write_text(json.dumps(metadata))
     with Resolver.from_datapacks(
         datapack_paths=[pack, data / "org/institutions"], warm=False

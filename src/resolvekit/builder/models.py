@@ -52,7 +52,6 @@ class ModuleRecipe(BaseModel):
     module_dependencies: list[str] = Field(default_factory=list)
     source_datasets: list[str] = Field(default_factory=list)
     description: str | None = None
-    include_symspell: bool = True
     include_calibrator: bool = False
     quality_policy: QualityPolicy | None = None
 

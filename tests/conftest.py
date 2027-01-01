@@ -348,7 +348,7 @@ def geo_test_datapack(tmp_path_factory: pytest.TempPathFactory) -> Path:
                 "entity_schema_version": "1.0",
                 "feature_schema_version": "geo.features.v1",
                 "normalizer_version": NORMALIZER_VERSION,
-                "index_versions": {"fts": "fts5", "symspell": None},
+                "index_versions": {"fts": "fts5"},
                 "build_timestamp": "2024-01-15T10:00:00Z",
                 "source_datasets": ["test-fixture"],
             }

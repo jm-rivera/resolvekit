@@ -60,7 +60,7 @@ _DATAPACK_META = {
     "entity_schema_version": "1.0",
     "feature_schema_version": "geo.features.v1",
     "normalizer_version": NORMALIZER_VERSION,
-    "index_versions": {"fts": "fts5", "symspell": None},
+    "index_versions": {"fts": "fts5"},
     "build_timestamp": "2026-04-24T00:00:00Z",
     "source_datasets": ["guard-fixture"],
 }

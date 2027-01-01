@@ -154,7 +154,6 @@ def restore_search(db: sqlite3.Connection, module: str) -> None:
 def apply(root: Path) -> None:
     # Full builds require the calibration extra. Label replay does not.
     from resolvekit.builder.sqlite import (
-        build_symspell_dictionary,
         rebuild_fts,
         validate_domain_db,
     )
@@ -208,7 +207,6 @@ def apply(root: Path) -> None:
         metrics, errors = validate_domain_db(p, allow_external_relation_targets=True)
         if errors:
             raise ValueError(errors)
-        build_symspell_dictionary(p, folder / "symspell.dict")
         checksums = {
             k: sha256_file(folder / v)
             for k, v in {"sqlite": p.name, **(meta.artifacts or {})}.items()

@@ -19,12 +19,12 @@ from resolvekit._core.store.name_index import WHOLE_NAME
 from resolvekit._core.util.normalization import TextNormalizer
 from resolvekit._packs.geo.pack import GEO_NORMALIZATION_PROFILE
 from resolvekit.builder.area_links import areas_above
+from resolvekit.builder.name_files import NAMES_FILE, write_name_file
 from resolvekit.builder.sources.datacommons.geo.prominence import (
     compute_place_prominence,
 )
 from resolvekit.builder.sqlite import (
     SCHEMA_SQL,
-    build_symspell_dictionary,
     copy_subset_to_datapack,
     rebuild_fts,
 )
@@ -372,11 +372,16 @@ def replay(destination: Path, inputs: Path | None = None) -> None:
             snapshot_rows("geonames-towns-2027-01.csv.gz"),
         )
         link_areas(databases)
-        for module in assets:
-            folder = stage.joinpath(*module.split("."))
-            database = folder / "entities.sqlite"
+        for database in databases:
             rebuild_fts(database)
-            build_symspell_dictionary(database, folder / "symspell.dict")
+        bundled = [
+            DATA / "geo" / name / "entities.sqlite" for name in ("countries", "regions")
+        ]
+        for module, database in zip(assets, databases, strict=True):
+            folder = database.parent
+            others = [other for other in databases if other != database]
+            print(f"Indexing {module}", flush=True)
+            write_name_file(database, folder / NAMES_FILE, beside=[*others, *bundled])
             meta = DATA.joinpath(*module.split("."), "metadata.json")
             published = json.loads(meta.read_bytes())
             for kind, filename in {

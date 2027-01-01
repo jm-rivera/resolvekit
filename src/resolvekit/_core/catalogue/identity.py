@@ -304,7 +304,7 @@ def fingerprint(resolver: Resolver) -> str:
         artifacts = []
         for use in resolver._opened.artifact_uses:
             file = use.file
-            file.assert_attested()
+            file.assert_unchanged()
             artifacts.append((use.pack.module_id, use.role, use.parameter, file.digest))
         value = {
             "format": 1,

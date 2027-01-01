@@ -13,8 +13,7 @@
   "feature_schema_version": "geo.features.v1",
   "normalizer_version": "casefold.1",
   "index_versions": {
-    "fts": "fts5",
-    "symspell": "symspell.dict"
+    "fts": "fts5"
   },
   "build_timestamp": "2026-12-20T20:00:00+00:00",
   "source_datasets": [
@@ -26,9 +25,7 @@
     "wikidata",
     "yemen_cso_2004"
   ],
-  "artifacts": {
-    "symspell": "symspell.dict"
-  },
+  "artifacts": null,
   "description": null,
   "checksums": null,
   "distribution": "remote",
@@ -38,12 +35,6 @@
       "sha256": "3e392c0526ef20066c91cb1f139d9047ac044b9cf851092387d641d0e855a0e4",
       "gz_sha256": "0f080371fca245d8db385c423239522dce8758be6d26e74379bafec183be949a",
       "size_mb": 384.79
-    },
-    "symspell": {
-      "url": "https://github.com/jm-rivera/resolvekit/releases/download/data-v2026.12/geo-admin4-symspell.dict.gz",
-      "sha256": "8df269bea313ca20a3f8568b0d0a00e6a66eb5b605fb71a54568ce9adb5124db",
-      "gz_sha256": "e7dbc600945ab4100347b26ecd78d22b929cbe76ab75b1ee9d79711fbb0e634c",
-      "size_mb": 4.77
     }
   },
   "data_version": "2026.12",

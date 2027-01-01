@@ -30,7 +30,7 @@ from resolvekit.evals import (
     Resolved,
 )
 from resolvekit.evals._cli import main
-from tests.fixtures.saved.write import INPUTS, Prefixed
+from tests.fixtures.saved.write import INPUTS, Prefixed, index_of_places
 
 FIXTURES = Path(__file__).parent / "fixtures"
 SAVED = FIXTURES / "saved"
@@ -200,3 +200,19 @@ def test_cli_names_the_unsupported_version(tmp_path, capsys):
     path.write_text(json.dumps(_saved("report.json") | {"version": 2}))
     assert main(["check", str(path)]) == 2
     assert "unsupported report version 2" in capsys.readouterr().err
+
+
+def test_the_index_of_names_has_the_saved_bytes(tmp_path):
+    """Packs come with such an index, and it is read only if its format is this one.
+
+    If this fails, raise ``FORMAT`` in ``_core/matching/index.py``, write the files
+    again and build the indexes of the packs again.
+    """
+
+    def content(path):
+        data = path.read_bytes()
+        start = 8 + int.from_bytes(data[:8], "little")
+        return json.loads(data[8:start])["format"], data[start:]
+
+    index_of_places().save(tmp_path / "places.names", source="places")
+    assert content(tmp_path / "places.names") == content(SAVED / "places.names")
