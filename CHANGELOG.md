@@ -30,7 +30,7 @@
 
 - A name with its code, as in "Germany (DEU)" and "KEN - Kenya", is read as `resolve()` reads it. "Germany (DEU)" gave only the German Democratic Republic.
 - The name of a town that the data does not have is no longer read as the misspelt start of another name, or as a name with two typos. "London" gave the world, and "Paris" Pakistan. Some misspelt starts of names that are also towns, such as "Brai" for Brazil, give nothing until the next letter.
-- The acronym of a body of one country comes before places only if `resolve()` reads it as that body, as it does "CIDA". "Fin" left out Finland and listed ministries of finance.
+- The acronym of a body of one country comes before places whose name starts with the same letters only if `resolve()` reads it as that body, as it does "CIDA". "Fin" left out Finland and listed ministries of finance.
 
 **Changed behaviour.** Fewer texts are read as a code when `from_system=` is not given:
 

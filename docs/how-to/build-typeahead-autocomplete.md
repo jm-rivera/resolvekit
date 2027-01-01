@@ -251,8 +251,8 @@ r.suggest("EU", top_k=1)[0].canonical_name
 The same rule is why `suggest("niger")` returns Niger — the exact name — ahead
 of the more-populous Nigeria, which only starts with those letters.
 
-The acronym of a body of one country, such as a ministry, comes first only if `resolve()`
-reads it as that body. "cida" suggests the Canadian International Development Agency, and
+The acronym of a body of one country, such as a ministry, comes before places whose name
+starts with the same letters only if `resolve()` reads it as that body. "cida" suggests the Canadian International Development Agency, and
 "fin" suggests Finland before the ministries whose acronym is FIN.
 
 ## Codes
