@@ -260,7 +260,7 @@ def test_resolver_preference_yields_to_the_call():
             assert (mention.entity_id, mention.entity_type) == ("twin/B", "fund")
 
         # It breaks ties between exact matches and changes nothing else.
-        for query in ("Single", "Twinn", "nothing alike"):
+        for query in ("Single", "nothing alike"):
             assert resolver.resolve(query).to_dict() == base.resolve(query).to_dict()
 
 

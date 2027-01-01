@@ -380,6 +380,8 @@ class ResolutionResult(BaseModel):  # noqa: PLW1641 - Pydantic adds the hash
     # than that of an ambiguous result. A tie-break needs all of them to tell that a
     # match is the only one.
     _unlisted_exact: tuple[CandidateSummary, ...] = PrivateAttr(default=())
+    # The candidates whose whole name is the text with its spelling corrected.
+    _corrected_names: tuple[CandidateSummary, ...] = PrivateAttr(default=())
 
     # The country whose name is the whole name of the national body that matched.
     _named_after: str | None = PrivateAttr(default=None)

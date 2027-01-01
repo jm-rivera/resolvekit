@@ -252,6 +252,9 @@ def _reordered(result: ResolutionResult, reranking: Reranking) -> ResolutionResu
     reordered._candidate_preview_complete = False
     # A tie-break needs every exact match that is left.
     gone = {c.entity_id for c in candidates} | reranking.taken_out
+    reordered._corrected_names = tuple(
+        c for c in result._corrected_names if c.entity_id not in reranking.taken_out
+    )
     reordered._unlisted_exact = tuple(
         c
         for c in (*result.candidates, *result._unlisted_exact)

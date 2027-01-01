@@ -5,7 +5,7 @@ from __future__ import annotations
 import hashlib
 import logging
 import os
-from collections.abc import Callable, Collection, Iterable, Mapping
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from functools import lru_cache, partial
 from importlib.resources import files
@@ -234,7 +234,7 @@ class Search:
         text: The text to read as a name.
         context: What the call asks for.
         queries: The query as each pack normalizes it.
-        code_queries: The same for the text that can be a code.
+        code_queries: The same for each text that can be a code, the closest first.
         contexts: What the call asks for in each pack.
         shown: The only records of a pack that the call searches, or None for all.
         deadline: The monotonic time at which the search stops.
@@ -245,7 +245,7 @@ class Search:
     text: str
     context: ResolutionContext
     queries: Mapping[str, Query]
-    code_queries: Mapping[str, Query]
+    code_queries: Mapping[str, Sequence[Query]]
     contexts: Mapping[str, ResolutionContext]
     shown: Mapping[str, frozenset[str] | None]
     deadline: float | None
@@ -403,7 +403,10 @@ class NameMatching:
     def _codes(self, search: Search, failed: dict[str, Exception]) -> list[CodeHit]:
         """Look the text up as a code. A pack that fails is added to *failed*."""
         hits: list[CodeHit] = []
-        for pack_id, query in search.code_queries.items():
+        asked = [(p, one) for p, each in search.code_queries.items() for one in each]
+        for pack_id, query in asked:
+            if any(hit.pack_id == pack_id for hit in hits):
+                continue
             owners = self._read_pack(
                 pack_id,
                 partial(
@@ -416,7 +419,7 @@ class NameMatching:
             if isinstance(owners, Exception):
                 failed.setdefault(pack_id, owners)
                 continue
-            behind_article = query.raw_text != search.query.raw_text
+            behind_article = not search.query.raw_text.startswith(query.raw_text)
             hits += (
                 CodeHit(pack_id, owner.entity_id, owner.system, behind_article)
                 for owner in owners
@@ -479,6 +482,12 @@ class NameMatching:
             for match in unlisted
             if match.is_exact
         )
+        if decision.matches:
+            result._corrected_names = tuple(
+                summary
+                for match, summary in zip(matches, summaries, strict=False)
+                if match.corrections and not match.is_partial
+            )
         result._is_partial = resolved and best.is_partial
         result._names_own_record = any(match.is_own for match in matches)
         result._candidate_preview_complete = len(matches) <= MAX_RESULT_CANDIDATES

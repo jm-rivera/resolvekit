@@ -93,6 +93,7 @@ class MatchPolicy:
         exact = result._explicit_candidates or (
             *filter(is_exact, result.candidates),
             *result._unlisted_exact,
+            *result._corrected_names,
         )
         winners = [
             (c, preference)
@@ -128,6 +129,7 @@ class MatchPolicy:
         )
         resolved._explicit_candidates = ()
         resolved._unlisted_exact = ()
+        resolved._corrected_names = ()
         rivals = _ids(exact, besides=winner.entity_id) or _ids(
             result.candidates, besides=winner.entity_id
         )

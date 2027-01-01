@@ -189,16 +189,19 @@ class _Reading:
     """One way to read the text.
 
     The words are the name, each set of areas must hold the record, and the words of
-    a bracket must be another name of it. A cut word is written out among the words.
+    a bracket must be another name of it. A cut word is written out among the words, and
+    a mark at the end is not among them.
     """
 
     words: list[str]
     areas: list[frozenset[int]] = field(default_factory=list)
     also: list[str] = field(default_factory=list)
+    cut_first: bool = False  # the text has the first letter of the first word
     corrections: tuple[Correction, ...] = ()
     was_known: bool = False  # the corrected word is in the catalogue as it is
     price: float = 0.0  # of a word of the text that is left out
     cut: tuple[str, str] | None = None  # a word of which one side has only the start
+    note: str = ""  # a mark after the name, such as "(1)"
 
 
 class _Hit(NamedTuple):
@@ -379,13 +382,18 @@ class NameMatcher:
 
     def _readings(self, text: str, words: list[str]) -> Iterator[_Reading]:
         yield _Reading(words)
-        if words[0] == "south" and text[:2].casefold() in ("s.", "s "):
-            yield _Reading(["st", *words[1:]])
-        if (unmarked := without_closing_marks(text)) != text and split_words(unmarked):
-            yield _Reading(split_words(unmarked))
+        for saint in _with_saint(text, words):
+            yield _Reading(saint, cut_first=True)
+        unmarked = without_closing_marks(text)
+        # "CO²" and "m²" are no names with a footnote.
+        is_formula = (
+            len(unmarked) < 3 and text[-1] in "\N{SUPERSCRIPT TWO}\N{SUPERSCRIPT THREE}"
+        )
+        if unmarked != text and split_words(unmarked) and not is_formula:
+            yield _Reading(split_words(unmarked), note=text[len(unmarked) :])
         if len(words) > 2 and words[-1].isdigit() and len(words[-1]) == 1:
             # The number of a footnote.
-            yield _Reading(words[:-1], price=_PRICES["type_unsaid"])
+            yield _Reading(words[:-1], price=_PRICES["type_unsaid"], note=words[-1])
         if words[1:-1] and (written := _with_digits(words)) != words:
             yield _Reading(written)
         if len(words) > 1 and words[-1] in LEGAL_FAMILY:
@@ -747,7 +755,9 @@ class NameMatcher:
         if stops:
             price += _PRICES["missing_word"]
             notes.append("the text stops in the middle")
-        lacks_accents = accents(text) != accents(name)
+        # "S." cannot show the accent of "São".
+        shown = name.split(maxsplit=1)[-1] if reading.cut_first else name
+        lacks_accents = accents(text) != accents(shown)
         small = 0 if class_ == "country" else _letters_of_function_words(words, theirs)
         refusal = None
         if not all(
@@ -778,6 +788,8 @@ class NameMatcher:
             & {*words} - {*theirs}
             or (stops and not hit.missing)
             or (lacks_accents and not scope.folds)
+            # The caller can number the records: "Kitale Clinic (2)".
+            or (own and any(map(str.isdecimal, reading.note)))
         ):
             refusal = Refusal.TOO_DIFFERENT
         elif (
@@ -951,6 +963,14 @@ class NameMatcher:
         """Return the record that fits best, those that fit equally, or None."""
         catalogue = self._catalogue
         fitting = [match for match in found if match.refusal is None]
+        if scope.countries and any(
+            match.refusal is Refusal.OUT_OF_SCOPE
+            and match.is_exact
+            and catalogue.rules(match.record).name == COUNTRY_TYPE
+            for match in found
+        ):
+            # Nothing similar stands in for a country that the call rules out.
+            fitting = [match for match in fitting if match.is_exact]
         if not fitting:
             return None
         if catalogue.rules(fitting[0].record).national and not (
@@ -1306,15 +1326,32 @@ def _stops_early(words: list[str], text: str) -> bool:
 def _likeness(text: str, match: Match) -> int:
     """Return how closely a text is written like the name, 0 for the same."""
     if match.lacks_accents:
-        return 5
+        return 6
     if match.lacks_country:
-        return 4
-    same = (
-        str.casefold,
-        _plain,
-        lambda value: " ".join(split_words(value)),
+        return 5
+    words, theirs = split_words(text), split_words(match.name)
+    return next(
+        (
+            i
+            for i, same in enumerate(
+                (
+                    text.casefold() == match.name.casefold(),
+                    _plain(text) == _plain(match.name),
+                    theirs in (words, *_with_saint(text, words)),
+                    sorted(theirs) == sorted(words),
+                )
+            )
+            if same
+        ),
+        4,
     )
-    return next((i for i, form in enumerate(same) if form(text) == form(match.name)), 3)
+
+
+def _with_saint(text: str, words: list[str]) -> list[list[str]]:
+    """Return *words* with the first "S." as "Saint" or "São", and as "San", not "South"."""
+    if words[0] == "south" and text[:2].casefold() in ("s.", "s "):
+        return [[saint, *words[1:]] for saint in ("st", "san")]
+    return []
 
 
 def _plain(text: str) -> str:

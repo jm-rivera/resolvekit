@@ -55,16 +55,16 @@ from resolvekit._core.registry import DomainPack, RoutingHints
 from resolvekit._core.store import EntityStore
 from resolvekit._core.store.interface import union_unless_unknown
 from resolvekit._core.store.store_view import StoreView
+from resolvekit._core.util.name_forms import without_end_stop
 from resolvekit._core.util.normalization import (
     NormalizationError,
     TextNormalizer,
 )
 
 _DEFAULT_NORMALIZER = TextNormalizer()
-# The article of "the EU", before capitals only.
 # A pack or None for any, and an entity ID.
 type _Identity = tuple[str | None, str]
-# How many candidates a ranked search returns at least.
+# The article of "the EU", before capitals only.
 _ARTICLE: Final = re.compile(r"^\s*[Tt]he\s+(?=[A-Z][A-Z.&-]*\s*$)")
 
 
@@ -529,8 +529,11 @@ class MultiPackRunner:
         for pack_id in packs:
             with suppress(NormalizationError):
                 queries[pack_id] = self._query_for_pack(pack_id, query)
-        # "the EU" has the code "EU".
-        code = _with_text(query, _ARTICLE.sub("", query.raw_text))
+        # "the EU" has the code "EU", and "AUS." the code "AUS" if none is "AUS.".
+        code = _ARTICLE.sub("", query.raw_text)
+        codes = [code]
+        if code.isupper() and without_end_stop(code) != code:
+            codes.append(without_end_stop(code))
         return Search(
             query=query,
             text=query.normalized.normalized
@@ -538,7 +541,10 @@ class MultiPackRunner:
             else query.raw_text,
             context=context,
             queries=queries,
-            code_queries={p: self._query_for_pack(p, code) for p in queries},
+            code_queries={
+                p: [self._query_for_pack(p, _with_text(query, one)) for one in codes]
+                for p in queries
+            },
             contexts={p: self._context_in(p, context) for p in queries},
             shown={p: self._searched(p, context, allowed) for p in queries},
             deadline=deadline,
