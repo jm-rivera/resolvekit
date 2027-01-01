@@ -14,6 +14,8 @@
 - Rows that link to one loaded entity and differ in a code or an attribute raise `RecordsError` with the code `conflicting_values`. The last code and the first attribute were kept. A table with one row for each country and year loaded before and now raises, so keep one year or give each year a column.
 - It warns when it leaves out a row that `on_miss` does not ask to leave out, such as a row whose name two entities have.
 
+**Changed.** The error for the context key `languages` says to leave it out, and the one for `confidence_threshold` says to compare `result.score`. The [upgrade guide](docs/how-to/upgrade-to-1.0.md) covers loops over `known_groups()`, the renamed `confidence` column, and organizations in a resolver with only the `geo` domain.
+
 **Fixed.** Names with a French or Spanish article, such as "la France", "les États-Unis" and "Kenya (le)", with "(country)" behind them, as in "Micronesia (country)", and with an exclamation or question mark, such as "Kenya!", are found. "NO!" is Norway, as "NO" is. `suggest()` finds a name of two or three words in another order, such as "States United".
 
 **Fixed.** A result with the reason `no_candidates` has no candidates. The reason is `weak_spelling_correction` when the text has too many wrong letters for the names listed, as in "Mumbai" with Dubai, and `partial_name` when the names listed only share words with it, as in "United Nations Volunteers" with the United Nations.
