@@ -184,6 +184,12 @@ def _build_multilingual_zip(zip_path: Path) -> None:
             "DE": "德国",
             "US": "美国",
         },
+        "zh-Hant": {
+            "US": "美國",
+            "HK": "中國香港特別行政區",
+            "HK-alt-short": "香港",
+        },
+        "zh-Hant-HK": {"US": "美國"},
     }
     with zipfile.ZipFile(zip_path, "w") as zf:
         for lang, territories in territories_by_lang.items():
@@ -239,20 +245,30 @@ def test_multilingual_names_generate_rows_with_alt_short(tmp_path: Path) -> None
 
     zh_values = {r["value"] for r in by_lang["zh"]}
     assert "德国" in zh_values
+    # Only the name to show has the script, so that "name:zh:Hant" gives it.
+    traditional = {(r["value"], r["script"]) for r in by_lang["zh"][2:]}
+    assert traditional == {
+        ("美國", "Hant"),
+        ("美國", ""),
+        ("香港", "Hant"),
+        ("中國香港特別行政區", ""),
+    }
 
     # Schema sanity: required SQLite columns are populated.
     for r in rows:
         assert r["name_kind"] == "alias"
-        assert r["is_preferred"] == (
-            r["value"] not in {"USA", "UK", "Sonderverwaltungsregion Hongkong"}
-        )
+        others = {"USA", "UK", "Sonderverwaltungsregion Hongkong"}
+        others |= {"美國", "香港", "中國香港特別行政區"}
+        assert r["is_preferred"] == (r["value"] not in others)
         assert r["entity_id"].startswith("country/")
         assert r["lang"] in {"de", "ar", "zh"}
         assert r["value_norm"]  # never empty
         if r["lang"] == "ar":
             assert r["script"] == "Arab"
-        elif r["lang"] == "zh":
+        elif r["lang"] == "zh" and r["value"] not in others:
             assert r["script"] == "Hans"
+        elif r["lang"] == "zh":
+            assert r["script"] in {"Hant", ""}
         else:
             assert r["script"] == ""
 

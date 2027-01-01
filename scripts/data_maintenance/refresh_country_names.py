@@ -28,6 +28,7 @@ from resolvekit.builder.formal_names import (
     build_formal_name_contribution,
     build_removed_name_contribution,
     build_short_name_contribution,
+    build_shown_name_contribution,
     country_name_problems,
     load_country_names,
 )
@@ -78,6 +79,7 @@ def apply(folder: Path, *, cldr: bool = False) -> None:
     containment = build_containment_contribution(database)
     if cldr:
         names += build_multilingual_names_contribution(database).names
+    names += build_shown_name_contribution(database).names
     changed |= update_pack(
         folder,
         GraphContribution(

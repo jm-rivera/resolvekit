@@ -417,7 +417,11 @@ rk.resolve("Brazil", to="name:pt")   # "Brasil"
 ```
 
 The bundled data has country names in eleven languages: `en`, `fr`, `es`, `de`,
-`ru`, `ja`, `it`, `pt`, `zh`, `ar`, `sw`. International organizations and groups,
+`ru`, `ja`, `it`, `pt`, `zh`, `ar`, `sw`. Continents and the sub-regions of UN M.49 have
+names in them too. Chinese names match in simplified and in traditional characters.
+`"name:zh"` gives the simplified one, and `"name:zh:Hant"` the traditional one of a
+country, as in `rk.resolve("USA", to="name:zh:Hant")`, which gives "美國".
+International organizations and groups,
 such as the UN and the World Bank, have names in English, French and Spanish, as in
 `rk.resolve("WHO", to="name:fr")`, which gives "Organisation mondiale de la santé".
 

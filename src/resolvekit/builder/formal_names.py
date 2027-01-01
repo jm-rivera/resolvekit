@@ -38,6 +38,7 @@ from resolvekit._core.util.normalization import TextNormalizer, fold_for_match
 from resolvekit.builder.pipeline.contribution import GraphContribution, name_row
 from resolvekit.builder.shared_names import SHARED_NAMES_YAML, load_shared_names
 from resolvekit.builder.source_files import (
+    LanguageCode,
     ListedName,
     Name,
     Names,
@@ -80,6 +81,7 @@ class CountryNames(SourceModel):
     """The sections of ``formal_names.yaml``, by ISO3 code."""
 
     short_names: dict[_Iso3, Name] = Field(default_factory=dict)
+    shown_names: dict[_Iso3, dict[LanguageCode, Name]] = Field(default_factory=dict)
     overrides: dict[_Iso3, Names] = Field(default_factory=dict)
     whole_names: dict[_Iso3, NamesByLanguage] = Field(default_factory=dict)
     removed_names: dict[_Iso3, NamesByLanguage] = Field(default_factory=dict)
@@ -90,6 +92,9 @@ class CountryNames(SourceModel):
         """Yield each name that the file adds."""
         for iso3, name in self.short_names.items():
             yield _Listed("short_names", iso3, "en", name)
+        for iso3, by_language in self.shown_names.items():
+            for lang, name in by_language.items():
+                yield _Listed("shown_names", iso3, lang, name)
         for section, by_country in (
             ("overrides", self.overrides),
             ("table_names", self.table_names),
@@ -244,6 +249,30 @@ def build_short_name_contribution(db_path: Path) -> GraphContribution:
             )
             for iso3, name in load_country_names().short_names.items()
             if shown.get(entity_id := f"country/{iso3}", name) != name
+        ]
+    )
+
+
+def build_shown_name_contribution(db_path: Path) -> GraphContribution:
+    """Compute the rows of ``shown_names``, which are preferred in their language.
+
+    Runs after the step that adds the names of CLDR, because those are preferred too.
+    """
+    normalizer = TextNormalizer()
+    with connect_sqlite(db_path) as conn:
+        known = {row[0] for row in conn.execute("SELECT entity_id FROM entities")}
+    return GraphContribution(
+        names=[
+            name_row(
+                entity_id,
+                name,
+                value_norm=normalizer.normalize(name),
+                lang=lang,
+                is_preferred=1,
+            )
+            for iso3, by_language in load_country_names().shown_names.items()
+            if (entity_id := f"country/{iso3}") in known
+            for lang, name in by_language.items()
         ]
     )
 

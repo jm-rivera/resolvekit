@@ -1481,11 +1481,13 @@ def test_within_eu_returns_member_states(geo_containment_resolver) -> None:  # t
         group = resolver.group("EU", as_of=as_of)
         assert len(group.countries()) == count
         for container in ("EU", "EuropeanUnion", resolver.entity("EU"), group):
-            for options in ({}, {"entity_type": "geo.country"}, {"recursive": False}):
+            for options in ({"entity_type": "geo.country"}, {"recursive": False}):
                 result = resolver.within(container, as_of=as_of, **options)
                 assert _ids(result) == group.countries()
-        # A group keeps its own date.
-        assert _ids(resolver.within(group)) == group.countries()
+        # A group keeps its own date. Areas of the members are in it too.
+        found = _ids(resolver.within(group))
+        assert [one for one in found if one in group.countries()] == group.countries()
+        assert ("undata-geo/G00000920" in found) is (count == 28)
     assert "country/PYF" in _ids(resolver.within("France"))
 
 

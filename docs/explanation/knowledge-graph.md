@@ -163,7 +163,17 @@ The graph carries two distinct entity types that represent supra-country groupin
 - **`geo.subregion`** — UN M.49 geographic sub-regions (Western Africa, Western Europe, Sub-Saharan Africa, …). IDs use the `m49/` namespace (e.g., `m49/155` for Western Europe). These reflect geographic position. M.49 has no entry for Kosovo, so its place in Southern Europe follows the UN's World Population Prospects 2024.
 - **`geo.region`**: other areas in the statistics of the UN, the World Bank and the OECD: aggregates such as "Africa, regional" and "Least developed countries (LDCs)", parts of countries such as Scotland, and former territories.
 
-When you call `r.within("Africa", entity_type="geo.subregion")` you get the M.49 geographic sub-regions. With `entity_type="geo.region"` the list is empty, because no area of that type has a link to Africa. Few have a link to any region. To inspect a sub-region node directly:
+England, Scotland, Wales, Northern Ireland and some other parts of one country have a `contained_in` link to it and its alpha-2 code in `country_code`. They have no ISO code of their own, so `to="iso3"` gives no value for them:
+
+```python
+england = r.entity("England")
+england.iso3          # None
+england.country_code  # 'GB'
+"England" in [e.canonical_name for e in r.within("United Kingdom", entity_type="geo.region")]  # True
+r.resolve("England", context={"country": "GB"}).entity_id  # 'undata-geo/G00000920'
+```
+
+When you call `r.within("Africa", entity_type="geo.subregion")` you get the M.49 geographic sub-regions. With `entity_type="geo.region"` you get parts of African countries, such as mainland Tanzania, and no aggregates, because those have no link to Africa. To inspect a sub-region node directly:
 
 ```python
 e = r.entity("Western Europe")

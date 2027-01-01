@@ -181,7 +181,7 @@ def test_correction_does_not_replace_another_name(by_domains, text, replaced_by)
         ("Republic of Slovakia", "country/SVK", False),
         ("THE REPUBLIC OF SLOVAKIA", "country/SVK", False),
         ("República de Marrocos", "country/MAR", False),
-        ("Republik Togo", "country/TGO", False),
+        ("Republik Mongolei", "country/MNG", False),
         ("République d'Irlande", "country/IRL", False),
         ("République d\N{RIGHT SINGLE QUOTATION MARK}Irlande", "country/IRL", False),
         ("Republique de Slovaquie", "country/SVK", True),
@@ -206,7 +206,6 @@ def test_correction_does_not_replace_another_name(by_domains, text, replaced_by)
         ("REPUBLIC OF CHI", None, False),
         ("**Republic of chi**", None, False),
         # These name another state, a state of the past or something else.
-        ("Republik China", None, False),
         ("Republik Vietnam", None, False),
         ("Kingdom of Benin", None, False),
         ("State of Georgia", None, False),

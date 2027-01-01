@@ -2,7 +2,7 @@
 
 Several of these entities have canonical names that differ from the common
 label, such as "MDG Region: Sub-Saharan Africa".
-builder/data/region_aliases.yaml and enrich.py add the aliases. A label that
+builder/data/regions.yaml has the aliases. A label that
 names an M.49 geo.subregion resolves to that m49/ entity.
 """
 
@@ -80,7 +80,7 @@ def test_world_region_resolves_to_expected_entity(
 
 
 @_requires_builder_deps
-def test_build_region_aliases_contribution_produces_expected_names(
+def test_build_region_contribution_produces_expected_names(
     tmp_path: Path,
 ) -> None:
     """The contribution has the alias rows for the target entities.
@@ -90,7 +90,7 @@ def test_build_region_aliases_contribution_produces_expected_names(
     """
     import sqlite3
 
-    from resolvekit.builder.pipeline.enrich import _build_region_aliases_contribution
+    from resolvekit.builder.regions import build_region_contribution
 
     db_path = tmp_path / "entities.sqlite"
     conn = sqlite3.connect(db_path)
@@ -114,7 +114,7 @@ def test_build_region_aliases_contribution_produces_expected_names(
     """)
     conn.close()
 
-    contribution = _build_region_aliases_contribution(db_path)
+    contribution = build_region_contribution(db_path)
 
     alias_map: dict[str, list[str]] = {}
     for row in contribution.names:
@@ -136,13 +136,13 @@ def test_build_region_aliases_contribution_produces_expected_names(
 
 
 @_requires_builder_deps
-def test_build_region_aliases_contribution_skips_absent_entities(
+def test_build_region_contribution_skips_absent_entities(
     tmp_path: Path,
 ) -> None:
-    """_build_region_aliases_contribution is safe on a DB missing some target entities."""
+    """build_region_contribution is safe on a DB missing some target entities."""
     import sqlite3
 
-    from resolvekit.builder.pipeline.enrich import _build_region_aliases_contribution
+    from resolvekit.builder.regions import build_region_contribution
 
     db_path = tmp_path / "entities.sqlite"
     conn = sqlite3.connect(db_path)
@@ -161,7 +161,7 @@ def test_build_region_aliases_contribution_skips_absent_entities(
     """)
     conn.close()
 
-    contribution = _build_region_aliases_contribution(db_path)
+    contribution = build_region_contribution(db_path)
     entity_ids = {row["entity_id"] for row in contribution.names}
 
     assert entity_ids == {"undata-geo/G00152000"}
@@ -170,12 +170,12 @@ def test_build_region_aliases_contribution_skips_absent_entities(
 
 
 @_requires_builder_deps
-def test_build_region_aliases_contribution_idempotent(tmp_path: Path) -> None:
+def test_build_region_contribution_idempotent(tmp_path: Path) -> None:
     """Calling the enricher twice yields the same rows (INSERT OR IGNORE safe)."""
     import sqlite3
 
     from resolvekit.builder.pipeline.contribution import apply_contribution
-    from resolvekit.builder.pipeline.enrich import _build_region_aliases_contribution
+    from resolvekit.builder.regions import build_region_contribution
     from resolvekit.builder.sqlite.context import connect_sqlite, transaction
 
     db_path = tmp_path / "entities.sqlite"
@@ -207,13 +207,26 @@ def test_build_region_aliases_contribution_idempotent(tmp_path: Path) -> None:
     """)
     conn.close()
 
-    contribution = _build_region_aliases_contribution(db_path)
+    contribution = build_region_contribution(db_path)
     with connect_sqlite(db_path, busy_timeout_ms=30000) as conn, transaction(conn):
         deltas1 = apply_contribution(conn=conn, contribution=contribution)
 
-    contribution2 = _build_region_aliases_contribution(db_path)
+    contribution2 = build_region_contribution(db_path)
     with connect_sqlite(db_path, busy_timeout_ms=30000) as conn, transaction(conn):
         deltas2 = apply_contribution(conn=conn, contribution=contribution2)
 
     assert deltas1["names"] > 0, "first run should add rows"
     assert deltas2["names"] == 0, "second run should add zero rows (idempotent)"
+
+
+@_requires_builder_deps
+def test_the_pack_has_what_the_regions_file_lists(tmp_path: Path) -> None:
+    import shutil
+
+    from scripts.data_maintenance.refresh_regions import apply
+
+    pack = tmp_path / "regions"
+    shutil.copytree(REGIONS_PACK_PATH, pack)
+    before = (pack / "entities.sqlite").read_bytes()
+    apply(pack)
+    assert (pack / "entities.sqlite").read_bytes() == before

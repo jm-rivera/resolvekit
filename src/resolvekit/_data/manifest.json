@@ -8,9 +8,9 @@
       "entity_types": [
         "geo.country"
       ],
-      "size_mb": 2.76,
+      "size_mb": 3.01,
       "checksums": {
-        "sqlite": "f0731fe5f9150fd084ce55f67a92a94bfee963111e45671b4de200fce267aeb5"
+        "sqlite": "f1fb61c5bb62c6348611040af1df7ed3b491aafc1774fb490e2a2cde240d78f0"
       }
     },
     {
@@ -160,9 +160,9 @@
         "geo.region",
         "geo.subregion"
       ],
-      "size_mb": 1.09,
+      "size_mb": 1.1,
       "checksums": {
-        "sqlite": "33255ce09e54c7b5a01adc3f7db83fe73bfdb9346cefc4fe40d6395e7dc0e2dd"
+        "sqlite": "bb69b1c0c9a136be24d97f04ec77fae9ccb04ebb3bf70dc2634ef67fe52c7bf2"
       }
     },
     {
@@ -188,7 +188,7 @@
       ],
       "size_mb": 0.09,
       "checksums": {
-        "sqlite": "043fe4a6b3d1bb0bcaac477b799187a60975f4996a7439ecbe8f435e4e4b8d17"
+        "sqlite": "726c7a2c3fc39634cdc104cff980be30e6a213e4f801987aca5e69b3fee534b0"
       }
     },
     {
