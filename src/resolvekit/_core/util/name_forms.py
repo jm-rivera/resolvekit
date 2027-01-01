@@ -131,6 +131,14 @@ _IN_BRACKETS: Final = re.compile(r"([^()]+?)\s*\(([^()]+)\)")
 _MARKS: Final = rf"[\s{QUOTES}{_APOSTROPHES}\u2018{_STOPS}()\[\]{{}}<>*\u2020\u2021/|_\u2013\u2014-]+"
 _OUTER_MARKS: Final = re.compile(rf"^{_MARKS}|{_MARKS}$")
 _AFTER_DASH: Final = re.compile(r"\s+[-\u2013\u2014]\s+")
+# "Ceylon (now Sri Lanka)", "Ceylon, now Sri Lanka" and "Myanmar (formerly Burma)".
+_OTHER_TIME: Final = (
+    r"(?:now|today|formerly|previously)(?:\s+(?:called|known\s+as))?\s+|ex[-\s]\s*"
+)
+_NAME_OF_OTHER_TIME: Final = re.compile(
+    rf"([^(),]+?)\s*(?:\(\s*(?:{_OTHER_TIME})([^()]+)\)|,\s*(?:{_OTHER_TIME})([^(),]+))",
+    re.IGNORECASE,
+)
 
 
 def unwrapped(text: str) -> str:
@@ -182,8 +190,13 @@ def bare_forms(text: str) -> frozenset[str]:
 def name_and_short_name(text: str) -> tuple[str, str] | None:
     """Split "World Bank (WB)", "WB - World Bank" and the like, the long part first.
 
-    Returns None for a text without exactly two such parts of different length.
+    "Ceylon (now Sri Lanka)" and "Ceylon, now Sri Lanka" are split too, and their parts
+    may have one length. Returns None for a text without exactly two such parts.
     """
+    if dated := _NAME_OF_OTHER_TIME.fullmatch(text.strip()):
+        parts = (dated[1], dated[2] or dated[3])
+        short, long = sorted(map(str.strip, parts), key=len)
+        return (long, short) if short else None
     bracketed = _IN_BRACKETS.fullmatch(text.strip())
     parts = bracketed.groups() if bracketed else _AFTER_DASH.split(text.strip())
     if len(parts) != 2 or len(parts[0]) == len(parts[1]):

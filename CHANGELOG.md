@@ -21,7 +21,7 @@
 
 **Changed behaviour.** An entry that you add to the blocklist also covers a text with a footnote mark, "the" or brackets and dashes around it. With "Chad" blocked, "(Chad)" and "The Chad" gave Chad. "<NA>", which pandas writes for a missing value, is blocked by default. It gave Namibia.
 
-**Fixed.** `snap()` and `suggest()` read a name before a footnote mark, such as "Republic of Slovakia (a)", as `resolve()` does. `snap()` gave None.
+**Fixed.** `snap()` and `suggest()` read a name before a footnote mark, as `resolve()` does. `snap()` gave None for "Republic of Slovakia (a)", and `suggest("France (1)")` gave only a fund of the Inter-American Development Bank.
 
 **Fixed.** `unnest()` has the entity, score and tier of a row that `on_ambiguous="best"` settled. They were missing, while `to()` and `add_columns()` had the value. The status is still `ambiguous`.
 
@@ -36,6 +36,10 @@
 **Changed.** The reason of a row whose context cannot be read, such as the country "N/A", is `invalid_context`. It was `internal_error`. `result.explain()` says what is wrong with it.
 
 **Changed.** `bulk()` names the position and the column of a value that is neither text nor a number, and says how to convert a PyArrow array, a pandas `Index` and a pandas array. If an attribute filter leaves out a record, `result.explain()` says which value the record has.
+
+**Changed.** The error for the context key `languages` says to leave it out, and the one for `confidence_threshold` says to compare `result.score`. The [upgrade guide](docs/how-to/upgrade-to-1.0.md) covers loops over `known_groups()`, the renamed `confidence` column, and organizations in a resolver with only the `geo` domain.
+
+**Fixed.** The short name of a company is found before a footnote mark in brackets, as in "Cummins (1)". So is a former name beside the one of today, as in "Ceylon (now Sri Lanka)" and "Burma, now Myanmar".
 
 **Fixed.** Names with a French or Spanish article, such as "la France", "les États-Unis" and "Kenya (le)", with "(country)" behind them, as in "Micronesia (country)", and with an exclamation or question mark, such as "Kenya!", are found. "NO!" is Norway, as "NO" is. `suggest()` finds a name of two or three words in another order, such as "States United".
 

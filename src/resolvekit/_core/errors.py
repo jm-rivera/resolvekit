@@ -765,6 +765,10 @@ class UnknownDomainError(ValueError, ResolverError):
         )
 
 
+# The context keys of earlier versions, and why none is needed now.
+_REMOVED_CONTEXT_KEYS = {"languages": "names in every language are searched"}
+
+
 class UnknownContextKeyError(ValueError, ResolverError):
     """A context has keys that the call cannot use.
 
@@ -817,6 +821,11 @@ class UnknownContextKeyError(ValueError, ResolverError):
             return
         close_matches = []
         for name in unknown:
+            if name in _REMOVED_CONTEXT_KEYS:
+                close_matches.append(
+                    f"leave out '{name}': {_REMOVED_CONTEXT_KEYS[name]}"
+                )
+                continue
             close = difflib.get_close_matches(name, valid, n=1, cutoff=0.5)
             if close:
                 close_matches.append(f"'{name}' → did you mean '{close[0]}'?")

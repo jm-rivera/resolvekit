@@ -481,8 +481,9 @@ class ResolveFlow:
     ) -> ResolutionResult:
         """Return the match by name of *text* without the marks at its end, or *found*.
 
-        "Egypt*" is Egypt, and "Republic of Slovakia (a)" is Slovakia. A code does not
-        count, because "CO²" is not Colombia. *found* is the result of the whole text.
+        "Egypt*" is Egypt, "Republic of Slovakia (a)" is Slovakia, and "Cummins (1)" is
+        Cummins Inc. A code does not count, because "CO²" is not Colombia. *found* is the
+        result of the whole text.
         A name that several records share counts, so "Congo (the) *" is as ambiguous
         as "Congo (the)". A mark can tell the caller's own records apart, so none of
         them may be a candidate. An answer of a custom capability for the text as
@@ -524,9 +525,11 @@ class ResolveFlow:
                 )
         decide = partial(decide, plain, use_capabilities=False)
         result = decide()
-        if not (_is_named(result) or _is_shared_name(result)) or self._lists_own_record(
-            runner, result
-        ):
+        if not (
+            _is_named(result)
+            or _is_shared_name(result)
+            or (found.status is ResolutionStatus.NO_MATCH and _is_short_name(result))
+        ) or self._lists_own_record(runner, result):
             return found
         if on_detailed is not None:
 
@@ -895,6 +898,15 @@ def _is_named(result: ResolutionResult) -> bool:
         for candidate in result.candidates
         if candidate.entity_id == result.entity_id
         for evidence in candidate.top_evidence
+    )
+
+
+def _is_short_name(result: ResolutionResult) -> bool:
+    """Whether the text has enough of a stored name, as "Cummins" of Cummins Inc."""
+    return (
+        result.is_resolved
+        and result.match_tier is MatchTier.FTS
+        and not result.is_spelling_correction
     )
 
 
