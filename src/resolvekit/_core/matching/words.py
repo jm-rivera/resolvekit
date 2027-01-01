@@ -71,8 +71,9 @@ _PHRASE: Final = re.compile(rf"\b(?:{'|'.join(_PHRASES)})\b")
 _LABEL: Final = re.compile(r"(?<=\w\s)[^\W\d_](?![.'\u2019\w])")
 _DECIMAL: Final = re.compile(r"(?<!\S)0?[.,](?=\d)")
 _LAST_ZEROS: Final = re.compile(r"(?<=\d)p(\d*?)0+(?=\D|$)")
-# The comma of "1,000", and a point or the comma of "1,5".
-_THOUSANDS: Final = re.compile(r"(?<=\d),(?=\d{3}(?!\d))")
+# "1,000,000", the list "1,2,3", and a point or the comma of "1,5".
+_THOUSANDS: Final = re.compile(r"(?<![\d.,])[1-9]\d{0,2}(?:,\d{3})+(?![\d,])")
+_NUMBERS: Final = re.compile(r"(?<![\d.,])\d+(?:,\d{1,2}){2,}(?![\d,])")
 _DECIMAL_COMMA: Final = re.compile(r"(?<=\d),(?=\d{1,2}(?!\d))")
 _POINT: Final = re.compile(rf"(?<=\d)\.(?=\d)|{_DECIMAL_COMMA.pattern}")
 _BESIDE_DIGITS: Final = re.compile(r"(?<=\d) (?=\d)")
@@ -92,7 +93,9 @@ def split_words(text: str) -> list[str]:
 
 @lru_cache(maxsize=16384)
 def _split(text: str) -> tuple[str, ...]:
-    joined = _DECIMAL.sub("0p", _THOUSANDS.sub("", text))
+    joined = _THOUSANDS.sub(lambda m: m[0].replace(",", ""), text)
+    joined = _NUMBERS.sub(lambda m: m[0].replace(",", " "), joined)
+    joined = _DECIMAL.sub("0p", joined)
     joined = _POINT.sub("p", joined)
     joined = _LAST_ZEROS.sub(lambda m: f"p{m[1]}" if m[1] else "", joined)
     if letters := _JOINED_LETTERS.fullmatch(joined.strip()):

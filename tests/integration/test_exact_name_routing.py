@@ -256,7 +256,7 @@ def test_user_alias_of_a_national_agency_still_ties_with_the_code():
 
 
 @pytest.mark.parametrize(
-    "text", ["in", "no", "and", "de", "ec", "eu", "Aus", "In", "No."]
+    "text", ["in", "no", "and", "de", "ec", "eu", "Aus", "In", "No.", "p.s."]
 )
 def test_short_words_do_not_match_bundled_abbreviations(bundled, text):
     result = bundled.resolve(text)
@@ -646,6 +646,8 @@ def test_a_slip_beside_the_name_of_a_country(bundled, text, expected, corrected)
         "Congo, De. Rep.",
         "Korea, D. Rep.",
         "D Rep Congo",
+        "Rep. D. Congo",
+        "Korea, Des. Rep.",
         "Korea (De)",
     ],
 )

@@ -1022,8 +1022,8 @@ class NameMatcher:
         if initials == name and ("ambiguous_code", "") in self._said_of(words):
             return True  # other publishers have the code for another place
         written = re.sub(r"^[Tt]he ", "", text)
-        if written.isupper() or _POINTED.fullmatch(written):
-            return False
+        if written.isupper() or ("." in name and _POINTED.fullmatch(written)):
+            return False  # "u.s.", and not "p.s.", which is no name of Palestine
         if (
             _is_short_capitals(initials)
             and not reading.corrections
@@ -1598,10 +1598,14 @@ def _cuts_a_word(words: list[str], theirs: list[str]) -> bool:
     """
     forms = LIGHT_WORDS["country"] - FUNCTION_WORDS
     for before, word, after in zip(["", *words], words, [*words[1:], ""], strict=False):
-        joins = before in forms or (
-            after and after not in forms and (before or len(word) > 1)
+        if word in theirs or word not in _STARTS_OF_KINDS | {*_LINKS, "do"}:
+            continue
+        if before not in forms and after in forms:
+            return True
+        joins = (len(word) > 1 and before in forms) or (
+            after and (len(word) > 1 or (before and before not in forms))
         )
-        if word in _STARTS_OF_KINDS and word not in theirs and not joins:
+        if word in _STARTS_OF_KINDS and not joins:
             return True
     return False
 
