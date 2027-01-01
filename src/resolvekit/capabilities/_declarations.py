@@ -39,7 +39,7 @@ from resolvekit._core.entity_types import check_entity_types
 
 # typing.get_type_hints(Question) reads this name.
 from resolvekit._core.model.entity import EntityRecord
-from resolvekit._core.model.query import PackScopes, ResolutionContext
+from resolvekit._core.model.query import PackScopes, ResolutionContext, _plain
 from resolvekit._core.model.result import CandidateSummary, MatchTier
 
 
@@ -520,6 +520,13 @@ class Candidate:
         Match(id=self.id, code=self.code, name=self.name)  # The same checks.
         score = _unit_interval(self.score, "Candidate score")
         object.__setattr__(self, "score", score)
+        # The text "false" would count as true. NumPy has booleans of its own.
+        accept = _plain(self.accept)
+        if not isinstance(accept, bool):
+            raise ValueError(
+                f"Candidate accept requires True or False, got {self.accept!r}"
+            )
+        object.__setattr__(self, "accept", accept)
 
 
 class Catalogue(Protocol):

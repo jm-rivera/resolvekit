@@ -1112,7 +1112,10 @@ class OutputMissingError(ResolverError):
 def _resolution_error(text: str, result: ResolutionResult) -> ResolutionError:
     """Build the error for a result that is neither resolved nor ambiguous."""
     if ReasonCode.TIMEOUT in result.reasons:
-        return ResolutionTimeoutError(f"the lookup of {text!r} ran out of time")
+        return ResolutionTimeoutError(
+            f"the lookup of {text!r} ran out of time",
+            hint=" ".join(result._applied_rules) or None,
+        )
     message = (
         f"Resolution error for {text!r}: reasons={[r.value for r in result.reasons]}"
     )

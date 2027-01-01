@@ -6,6 +6,7 @@ scored and merged, so they never reach a feature extractor or a scorer.
 
 from __future__ import annotations
 
+from collections import defaultdict
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, replace
 from typing import Final, NamedTuple
@@ -318,6 +319,8 @@ def _best_hits(hits: Iterable[CapabilityHit]) -> list[CapabilityHit]:
             not hit.accepted,
             -match_strength(hit.tier, corrected=False),
             -(hit.score or 0.0),
+            # Equal hits have an order that does not depend on the capabilities'.
+            hit.entity_id,
         ),
     )
     best: dict[str, CapabilityHit] = {}
@@ -360,7 +363,18 @@ def _settle_exact(
             listed.get(owner.entity_id) or owner_summary(owner, get_entity)
             for owner in unnamed[:MAX_RESULT_CANDIDATES]
         ]
-        return _conflict(result, rivals, hits, get_entity)
+        conflict = _conflict(result, rivals, hits, get_entity)
+        answers = defaultdict(set)
+        for hit in evidence.hits:
+            answers[hit.capability].add(hit.entity_id)
+        if (
+            len({frozenset(answer) for answer in answers.values()}) > 1
+            or (named and evidence.unknown)
+            or any(hit.pack_id in evidence.rejected_domains for hit in hits)
+        ):
+            # The capabilities disagree with each other, so none of them decides.
+            conflict._disputed_ids = frozenset(c.entity_id for c in conflict.candidates)
+        return conflict
     return _resolved(result, hits[0], ReasonCode.CAPABILITY_MATCH, get_entity)
 
 
@@ -386,7 +400,12 @@ def _settle_suggestions(
     elif result.status is ResolutionStatus.NO_MATCH:
         if accepted:
             if evidence.unknown or len(accepted) > 1 or accepted[0].outside:
-                return _conflict(result, [], hits, get_entity)
+                conflict = _conflict(result, [], hits, get_entity)
+                if len(accepted) > 1 and accepted[0].score == accepted[1].score:
+                    conflict._disputed_ids = frozenset(
+                        c.entity_id for c in conflict.candidates
+                    )
+                return conflict
             return _resolved(
                 result, accepted[0], ReasonCode.CAPABILITY_SUGGESTION, get_entity
             )

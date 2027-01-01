@@ -765,6 +765,18 @@ class DecisionPolicy(ABC):
         """
         return False
 
+    def _is_foreign(self, entity: EntityRecord, context: ResolutionContext) -> bool:
+        """Whether ``on_ambiguous="best"`` leaves *entity* out for its country.
+
+        Args:
+            entity: A candidate of an ambiguous result.
+            context: Names a country, as ``country`` or as a parent.
+
+        Returns:
+            False by default.
+        """
+        return False
+
     def _lacks_country(
         self,
         texts: Sequence[str],

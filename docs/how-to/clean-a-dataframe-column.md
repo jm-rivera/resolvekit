@@ -343,7 +343,7 @@ df["city_id"] = (
 
 A context value can be a pandas `Series`, a polars `Series` or a NumPy array of the same length as the input values. A `list` is one value for every row. Rows are paired by position. If the values and the context are both pandas `Series` and their indexes differ, `bulk()` raises `ValueError`. Take both from the same frame, or pass the context column as `.to_numpy()` if the positions already match.
 
-A blank text or a missing value in the context column gives its row no constraint. A text that names no country, such as "Multilateral", is an error of its row. By default `bulk()` raises `ValueError` with the position of the row. `on_error="null"` keeps the other rows and gives this one no value. To resolve such rows without a constraint, blank the text first:
+A blank text or a missing value in the context column gives its row no constraint. In a column of `entity_types` or `parent_ids`, a cell can be one text, such as `"geo.city"`, or a list. A text that names no country, such as "Multilateral", is an error of its row. By default `bulk()` raises `ValueError` with the position of the row. `on_error="null"` keeps the other rows and gives this one no value, with the reason `invalid_context`. To resolve such rows without a constraint, blank the text first:
 
 ```python
 donor = df["donor"].mask(df["donor"] == "Multilateral")

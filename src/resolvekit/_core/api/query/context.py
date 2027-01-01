@@ -14,6 +14,7 @@ from typing import TYPE_CHECKING, Any
 from resolvekit._core.linking.exact_code import check_deadline
 from resolvekit._core.model.query import ResolutionContext
 from resolvekit._core.model.result import ResolutionStatus
+from resolvekit._core.util.lookup_input import is_blank, is_missing
 
 if TYPE_CHECKING:
     from collections.abc import Collection
@@ -119,7 +120,7 @@ def hints_only(
 
 def _is_empty(value: Any) -> bool:
     collections = (str, dict, list, tuple, set, frozenset)
-    return value is None or (isinstance(value, collections) and not value)
+    return is_missing(value) or (isinstance(value, collections) and not value)
 
 
 def _looks_like_iso_code(value: str) -> bool:
@@ -269,8 +270,15 @@ def _read_context(
         return None, None
 
     # A country that does not look like an ISO code is a name to look up.
+    # A blank country or attribute is no filter, as in a column of them.
     coerced = dict(value)
     raw_country = coerced.get("country")
+    if is_blank(raw_country):
+        raw_country = coerced["country"] = None
+    if isinstance(attributes := coerced.get("attributes"), dict):
+        coerced["attributes"] = {
+            name: wanted for name, wanted in attributes.items() if not is_blank(wanted)
+        }
     if isinstance(raw_country, str) and not _looks_like_iso_code(raw_country):
         coerced["country"] = None
         return ResolutionContext.model_validate(coerced), raw_country

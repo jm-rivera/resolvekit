@@ -46,6 +46,7 @@ from resolvekit._packs.org._donor import (
 from resolvekit._packs.org._national_names import needs_country
 from resolvekit._shared.sources.other_meanings import has_other_meaning
 
+_NATIONAL_TYPES = frozenset({"org.government_organization", "org.political_party"})
 DEFAULT_SCORE_THRESHOLD = 0.7
 # Those of the OECD's lists, in which most of the words of a name may identify it.
 _LANGUAGES = frozenset({"en", "fr"})
@@ -176,6 +177,19 @@ class OrgDecisionPolicy(ThresholdDecisionPolicy):
             and donor is not None
             and donor.isalpha()
             and not context_names_donor(donor, context)
+        )
+
+    @override
+    def _is_foreign(self, entity: EntityRecord, context: ResolutionContext) -> bool:
+        """Whether an agency or party belongs to another country.
+
+        A company can be active in many countries.
+        """
+        country = home_country(entity)
+        return (
+            entity.entity_type in _NATIONAL_TYPES
+            and country is not None
+            and not context_names_donor(country, context)
         )
 
     @override
