@@ -42,7 +42,9 @@ def test_every_replacement_ships_and_no_retired_id_does() -> None:
             shipped.update(
                 row[0] for row in db.execute("SELECT entity_id FROM entities")
             )
-    assert {row.replacement for row in retired_ids().values()} <= shipped
+    # The others are in a module that is downloaded.
+    replacements = {row.replacement for row in retired_ids().values() if not row.module}
+    assert replacements <= shipped
     assert not shipped & retired_ids().keys()
 
 

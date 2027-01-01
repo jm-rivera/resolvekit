@@ -1875,9 +1875,7 @@ class Resolver:
 
         Reverse-walks ``contained_in`` edges from the resolved container with a
         visited-set (the geographic graph is a DAG, in which the Americas contain
-        South America). Without a limit on the depth it follows ``in_country`` edges
-        too, which link a place to its country when the areas in between are not
-        loaded.
+        South America).
         Results are deduped and sorted by ``entity_id`` (so minted regions sort in
         numeric ``m49/*`` order, NOT geographic order).
 
@@ -2312,7 +2310,9 @@ class Resolver:
                   :class:`AmbiguousResolutionError` with candidates.
                 - ``"null"``: returns ``None`` on ambiguity.
                 - ``"best"``: returns the top ranked candidate's entity_id, or
-                  raises on an explicit code collision or incomplete
+                  ``None`` if every candidate is an agency or a party of another
+                  country than the context names, or if your capabilities disagree.
+                  Raises on an explicit code collision or incomplete
                   exact-match evidence.
             from_system: Force-disambiguate input as a specific code system
                 (e.g. ``"iso2"``).  When set, skips name resolution and goes
@@ -2671,7 +2671,8 @@ class Resolver:
             on_no_match: Policy for a row without a match. ``"raise"`` raises
                 ``ResolutionError``.
             on_ambiguous: Policy for a row that could mean several entities.
-                ``"best"`` takes the first candidate, and ``"raise"`` raises
+                ``"best"`` takes the first candidate that :meth:`resolve_id` can
+                choose, and ``"raise"`` raises
                 ``AmbiguousResolutionError``.
             on_no_value: Policy for a row that matched an entity without the output.
                 ``"raise"`` raises ``OutputMissingError``. Needs ``to``.
@@ -3524,7 +3525,9 @@ class Resolver:
             link_on: Ordered list of systems to try for linking.  Each entry
                 must be ``"name"`` or a system present in
                 ``self.code_systems()``.  Empty list is rejected (use
-                :meth:`from_records` to stand up a standalone pack).
+                :meth:`from_records` to stand up a standalone pack). If no entity
+                has a code of the row, a later entry does not link the row to an
+                entity with another code in that system.
             columns: Column name to read for each role or code system.
             add_codes: Code columns to write. A dict maps systems to output
                 columns independently from the lookup columns in ``columns``.
@@ -3560,14 +3563,16 @@ class Resolver:
 
         Warns:
             ResolvekitWarning: If no row was linked or added, or if the table has no column for an
-                entry in *link_on*. The message gives the row counts. Also if rows
-                with dates link to a loaded entity.
+                entry in *link_on*. Also if it leaves out a row that *on_miss* does not
+                ask to leave out, such as an ambiguous one, or if rows with dates link
+                to a loaded entity.
 
         Raises:
             RecordsError: If records have a value that cannot be stored, do not
                 link when ``on_miss="error"``, would create an entity with the
                 ID of a loaded one, or give one new entity names, codes,
-                attributes or dates that would be lost. It lists all of them. Also if a
+                attributes or dates that would be lost, or a loaded one codes or
+                attributes that would be lost. It lists all of them. Also if a
                 row is not a dict, or a CSV row has more filled cells than the
                 header.
             ValueError: If *link_on* is empty.

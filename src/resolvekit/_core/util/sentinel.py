@@ -30,7 +30,8 @@ _DEFAULT_BLOCKED: frozenset[str] = frozenset(
         "null",
         "n/a",
         # Bare "na" is not blocked because it is the ISO 3166-1 alpha-2 code for
-        # Namibia.
+        # Namibia. "<NA>" is how pandas writes a missing value as text.
+        "<na>",
         "n.a.",
         "n.a",
         "not applicable",

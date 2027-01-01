@@ -52,7 +52,12 @@ from resolvekit._core.model.review_cells import (
     read_cells,
     standard_columns,
 )
-from resolvekit._core.model.row_outcome import is_corrected, matched_tier, was_asked
+from resolvekit._core.model.row_outcome import (
+    is_corrected,
+    matched_score,
+    matched_tier,
+    was_asked,
+)
 from resolvekit._core.util.decision_csv import (
     CsvTable,
     read_csv_table,
@@ -686,7 +691,8 @@ class BulkResult(Generic[_Shape]):  # noqa: UP046 - the default needs Python 3.1
 
         The columns are ``status``, ``entity_id``, ``score``, ``pack_id``,
         ``query_text``, ``match_tier``, ``is_spelling_correction`` and
-        ``match_reason``. The tier is ``None`` for a row that was not resolved.
+        ``match_reason``. The tier is ``None`` for a row without an entity. A row that
+        ``on_ambiguous="best"`` settled has its entity, and the status ``ambiguous``.
         ``match_reason`` is the reason code of every row, such as
         ``capability_match`` for an answer from ``Corrections``. A row can have
         several, separated by ``"; "``. A row that
@@ -697,19 +703,25 @@ class BulkResult(Generic[_Shape]):  # noqa: UP046 - the default needs Python 3.1
             ``pd.DataFrame`` with the index of ``values`` when
             ``kind == "pandas"``; ``pl.DataFrame`` when ``kind == "polars"``; otherwise a list of dicts (one per row).
         """
-        cells = {
-            key: {
+        # A row that on_ambiguous="best" settled has its entity in the answer only.
+        answers = {
+            id(row): answer
+            for row, answer in zip(self.source, self.to_list(), strict=True)
+            if isinstance(answer, ResolutionResult)
+        }
+        cells = {}
+        for key, r in self._distinct().items():
+            answer = answers.get(key, r)
+            cells[key] = {
                 "status": r.status.value,
-                "entity_id": r.entity_id,
-                "score": r.score,
-                "pack_id": r.pack_id,
+                "entity_id": answer.entity_id,
+                "score": matched_score(answer) if answer.is_resolved else None,
+                "pack_id": answer.pack_id,
                 "query_text": text if (text := r.query_text) and text.strip() else None,
-                "match_tier": matched_tier(r),
-                "is_spelling_correction": is_corrected(r),
+                "match_tier": matched_tier(answer),
+                "is_spelling_correction": is_corrected(answer),
                 "match_reason": "; ".join(r.reasons) or None,
             }
-            for key, r in self._distinct().items()
-        }
         records = [cells[id(row)] for row in self.source]
         if self.kind == "pandas":
             try:

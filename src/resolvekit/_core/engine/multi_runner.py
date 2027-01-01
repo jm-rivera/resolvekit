@@ -13,8 +13,8 @@ from collections.abc import (
     Sequence,
 )
 from datetime import date
-from functools import cached_property, partial
-from itertools import chain, islice, zip_longest
+from functools import cache, cached_property, partial
+from itertools import chain, compress, count, islice, pairwise, zip_longest
 from typing import Final, Literal
 
 from resolvekit._core._retrieval_health import record_retrieval_failure
@@ -61,7 +61,7 @@ from resolvekit._core.explain.helpers import (
     trace_enabled,
 )
 from resolvekit._core.linking import BaseNormalizer, Normalizer
-from resolvekit._core.linking.containment import COUNTRY_TYPE
+from resolvekit._core.linking.containment import AREA_TYPES, COUNTRY_TYPE
 from resolvekit._core.linking.exact_code import check_deadline, lookup_exact_code
 from resolvekit._core.model import (
     Candidate,
@@ -83,13 +83,17 @@ from resolvekit._core.store.store_view import StoreView
 from resolvekit._core.util.name_forms import (
     name_and_short_name,
     other_forms,
+    places_and_areas,
     unwrapped,
     without_country_label,
     without_end_stop,
     without_note_marks,
 )
-from resolvekit._core.util.name_words import are_initials
-from resolvekit._core.util.normalization import NormalizationError, TextNormalizer
+from resolvekit._core.util.name_words import are_initials, has_same_words
+from resolvekit._core.util.normalization import (
+    NormalizationError,
+    TextNormalizer,
+)
 
 # Cross-pack ambiguity threshold - when top results from different packs
 # are within this gap, we return AMBIGUOUS
@@ -132,6 +136,20 @@ def _is_literal(match: ResolutionResult | CandidateSummary) -> bool:
 def _with_text(query: Query, text: str) -> Query:
     normalized = NormalizedText(original=text, normalized=text.casefold())
     return query.model_copy(update={"raw_text": text, "normalized": normalized})
+
+
+def _inside(context: ResolutionContext, areas: Iterable[Owner]) -> ResolutionContext:
+    """Return *context* with *areas* as the parents."""
+    parents = [area.entity_id for area in areas]
+    return context.model_copy(update={"parent_ids": parents})
+
+
+def _ids_of(owners: Iterable[Owner]) -> frozenset[tuple[str | None, str]]:
+    return frozenset((owner.pack_id, owner.entity_id) for owner in owners)
+
+
+def _packs_of(areas: Iterable[Iterable[Owner]]) -> frozenset[str]:
+    return frozenset(owner.pack_id for named in areas for owner in named)
 
 
 def _names_literally(result: ResolutionResult) -> bool:
@@ -234,6 +252,7 @@ def _as_ambiguous_correction(
         }
     )
     result._rejected_ids = other._rejected_ids
+    result._disputed_ids = other._disputed_ids
     result._incomplete_tier = other._incomplete_tier
     result._candidate_preview_complete = other._candidate_preview_complete
     result._corrected_names = tuple(
@@ -513,6 +532,12 @@ class MultiPackRunner:
     def entity_types_by_id(self, entity_ids: set[str]) -> dict[str, str]:
         """Return the type of each entity ``bulk_get_entities`` would return."""
         return self._view.entity_types_by_id(entity_ids)
+
+    def ids_with_other_type(
+        self, entity_ids: set[str], types: frozenset[str]
+    ) -> set[str]:
+        """Return the IDs that have one of *types* in another module of resolvekit's."""
+        return self._view.ids_with_other_type(entity_ids, types)
 
     def canonical_names_by_id(self, entity_ids: set[str]) -> dict[str, str]:
         """Return the name of each entity ``bulk_get_entities`` would return."""
@@ -905,6 +930,14 @@ class MultiPackRunner:
                 named = self._as_written_elsewhere(
                     query, context, deadline=deadline, is_blocked=_is_blocked
                 )
+                if named is None:
+                    named = self._inside_named_area(
+                        query,
+                        context,
+                        merged_result,
+                        deadline=deadline,
+                        is_blocked=_is_blocked,
+                    )
                 if named is not None:
                     return named
                 ruled_out = self._ruled_out_by_date(
@@ -1111,6 +1144,228 @@ class MultiPackRunner:
                     query, context, found, name=name, short=short, deadline=deadline
                 )
         return None
+
+    def _inside_named_area(
+        self,
+        query: Query,
+        context: ResolutionContext,
+        whole: ResolutionResult,
+        *,
+        deadline: float | None,
+        is_blocked: Callable[[str], bool],
+    ) -> PipelineResult | None:
+        """Return the place of a text that also names the area around it.
+
+        "Munich, Bavaria" is the "Munich" inside Bavaria. If Bavaria has no such place,
+        the result is the closest name there or no match, so *whole*, the inexact match
+        of the whole text, does not count. Returns None when *whole* is in another
+        domain, as for "Green Party, Kenya", when it is a name with these words or a
+        record of the caller's, and when the text names no area.
+        """
+        areas_named = cache(
+            partial(self._areas_named, query, deadline=deadline, is_blocked=is_blocked)
+        )
+        readings = [
+            (name, areas, [areas_named(area) for area in areas])
+            for name, areas in places_and_areas(query.raw_text)
+            if all(areas_named(area) for area in areas)
+        ]
+        # "Saudi Arabia" has the words of "Arabia, Saudi".
+        if not readings or self._is_any_of(
+            whole, partial(self._has_the_words_of, query)
+        ):
+            return None
+        for name, areas, owners in readings:
+            # "Berlin, Berlin" and "Seoul, Seoul Special City". "Congo, DR Congo" names
+            # two countries.
+            own = [
+                area.casefold() == name.casefold()
+                or not areas_named(area, kinds=frozenset({COUNTRY_TYPE}))
+                for area in areas
+            ]
+            if found := self._stored_inside(
+                query,
+                context,
+                name,
+                owners,
+                own=own,
+                deadline=deadline,
+                is_blocked=is_blocked,
+            ):
+                return found
+        name, _, owners = readings[-1]
+        packs = _packs_of(owners)
+        is_in_other_domain = (
+            whole.status is not ResolutionStatus.NO_MATCH and whole.pack_id not in packs
+        )
+        if (
+            is_in_other_domain
+            # A record of the caller's may have no link to the area.
+            or self._is_any_of(whole, self._is_own_record)
+            # "China, Hong Kong SAR" and "Denmark, Greenland, Faeroe Islands" have
+            # another order.
+            or areas_named(name, kinds=frozenset({COUNTRY_TYPE}))
+            or not all(
+                self._are_inside(query, inner, outer, deadline=deadline)
+                for inner, outer in pairwise(owners)
+            )
+        ):
+            return None
+        found = self._closest_inside(
+            query,
+            context,
+            name,
+            owners[0],
+            packs=packs,
+            deadline=deadline,
+            is_blocked=is_blocked,
+        )
+        # *whole* lists the closest names.
+        is_empty = (
+            found.result.status is ResolutionStatus.NO_MATCH
+            and whole.status is ResolutionStatus.NO_MATCH
+        )
+        return None if is_empty else found
+
+    def _closest_inside(
+        self,
+        query: Query,
+        context: ResolutionContext,
+        name: str,
+        area: tuple[Owner, ...],
+        *,
+        packs: frozenset[str],
+        deadline: float | None,
+        is_blocked: Callable[[str], bool],
+    ) -> PipelineResult:
+        """Return the closest match for *name* inside *area*, or no match."""
+        place = _with_text(query, name).model_copy(update={"domains": packs})
+        found = self._run(
+            place,
+            _inside(context, area),
+            trace_sink=NullTraceSink(),
+            deadline=deadline,
+            _is_blocked=is_blocked,
+        )
+        result = found.result
+        if result.status is ResolutionStatus.ERROR:
+            return found
+        is_match = result.is_resolved or (
+            result.status is ResolutionStatus.AMBIGUOUS and bool(result.candidates)
+        )
+        if context.parent_ids and result.is_resolved:
+            hit = (result.pack_id or "", result.entity_id or "")
+            is_match = bool(
+                self.retain_in_scope(place, context, [hit], deadline=deadline)
+            )
+        if is_match or (
+            result.status is ResolutionStatus.NO_MATCH and result.candidates
+        ):
+            return found
+        return PipelineResult(
+            result=ResolutionResult(
+                status=ResolutionStatus.NO_MATCH, reasons=(ReasonCode.NO_CANDIDATES,)
+            ),
+            candidates=None,
+        )
+
+    def _has_the_words_of(self, query: Query, pack_id: str, entity_id: str) -> bool:
+        record = self._stores[pack_id].get_entity(entity_id)
+        return record is not None and any(
+            has_same_words(query.raw_text, name.value) for name in record.names
+        )
+
+    def _is_any_of(
+        self, result: ResolutionResult, test: Callable[[str, str], bool]
+    ) -> bool:
+        """Whether *test* holds for the match, or for one that is as likely."""
+        if result.entity_id and result.pack_id:
+            return test(result.pack_id, result.entity_id)
+        return result.status is ResolutionStatus.AMBIGUOUS and any(
+            test(pack_id, candidate.entity_id)
+            for candidate in result.candidates
+            for pack_id in self._stores
+        )
+
+    def _stored_inside(
+        self,
+        query: Query,
+        context: ResolutionContext,
+        name: str,
+        areas: list[tuple[Owner, ...]],
+        *,
+        own: list[bool],
+        deadline: float | None,
+        is_blocked: Callable[[str], bool],
+    ) -> PipelineResult | None:
+        """Return the result for the places with exactly *name* inside all *areas*.
+
+        Each of *areas* holds the records that share its name, and one is enough. *own*
+        says which of them can also be the place. Such an area counts as inside itself
+        when no other place is. Returns None when there is no such place.
+        """
+        scopes = [_inside(context, named) for named in areas]
+        if context.parent_ids:
+            scopes.append(context)
+        for form in chain([name], chain.from_iterable(other_forms(name))):
+            check_deadline(deadline)
+            if is_blocked(form):
+                continue
+            place = _with_text(query, form)
+            place = place.model_copy(update={"domains": _packs_of(areas)})
+            found = [
+                _ids_of(self.stored_text(place, scope, deadline=deadline).owners)
+                for scope in scopes
+            ]
+            inside = frozenset.intersection(*found)
+            if not inside and any(own):
+                named = self.stored_text(place, context, deadline=deadline).owners
+                for at in compress(count(), own):
+                    found[at] |= _ids_of(named) & _ids_of(areas[at])
+                inside = frozenset.intersection(*found)
+            if inside:
+                return self._run(
+                    place,
+                    context,
+                    trace_sink=NullTraceSink(),
+                    deadline=deadline,
+                    _allowed=inside,
+                    _as_typed=True,
+                )
+        return None
+
+    def _areas_named(
+        self,
+        query: Query,
+        text: str,
+        *,
+        kinds: frozenset[str] = AREA_TYPES,
+        deadline: float | None,
+        is_blocked: Callable[[str], bool],
+    ) -> tuple[Owner, ...]:
+        """Return the areas of these types with the name or code *text*."""
+        areas = ResolutionContext(entity_types=kinds)
+        for form in chain([text], chain.from_iterable(other_forms(text))):
+            check_deadline(deadline)
+            if is_blocked(form):
+                continue
+            named = _with_text(query, form)
+            if owners := self.stored_text(named, areas, deadline=deadline).owners:
+                return owners
+        return ()
+
+    def _are_inside(
+        self,
+        query: Query,
+        inner: tuple[Owner, ...],
+        outer: tuple[Owner, ...],
+        *,
+        deadline: float | None,
+    ) -> bool:
+        """Whether one of *inner* lies inside one of *outer*."""
+        hits = [(owner.pack_id, owner.entity_id) for owner in inner]
+        scope = _inside(ResolutionContext(), outer)
+        return bool(self.retain_in_scope(query, scope, hits, deadline=deadline))
 
     def _named_in_form(
         self,
@@ -1365,6 +1620,14 @@ class MultiPackRunner:
                 normalize=runner._code_normalizer.normalize_code,
                 lookup=store.lookup_user_code,
             )[1]
+
+    def _is_foreign(
+        self, pack_id: str, entity_id: str, context: ResolutionContext
+    ) -> bool:
+        """Whether the entity is a body of another country than *context* names."""
+        entity = self._stores[pack_id].get_entity(entity_id)
+        policy = self._runners[pack_id]._decision_policy
+        return entity is not None and policy._is_foreign(entity, context)
 
     def _is_own_record(self, pack_id: str, entity_id: str) -> bool:
         """Whether the caller's data holds the displayed name of the entity."""
@@ -2251,6 +2514,9 @@ class MultiPackRunner:
         )
         merged._rejected_ids = frozenset().union(
             *(result._rejected_ids for _, result in sorted_results)
+        )
+        merged._disputed_ids = frozenset().union(
+            *(result._disputed_ids for _, result in sorted_results)
         )
         listed = {(item.pack_id, item.entity_id) for item in interleaved}
         merged._unlisted_exact = tuple(

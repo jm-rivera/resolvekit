@@ -9,6 +9,7 @@ from typing import Final
 
 from resolvekit._core.util.name_words import (
     ABBREVIATIONS,
+    REGION_CODES,
     ROMAN_NUMERALS,
     SAINT_WORDS,
     SHORT_FORMS,
@@ -125,9 +126,26 @@ _KEY_WORD: Final = re.compile(
 )
 _NO_LETTER: Final = re.compile(r"['.\s]")
 
+# "HOUSTON TX", "Houston, TX 77002" and "Ottawa ON K1A 0B1".
+_REGION_AT_END: Final = re.compile(
+    rf"(?P<place>[^,]*[^\W\d_]{{2}}[^,]*?)(?:\s*,\s*|\s+)(?P<code>{'|'.join(REGION_CODES)})"
+    r"(?:\s+(?:\d{5}(?:-\d{4})?|\d{4}|[a-z]\d[a-z]\s?\d[a-z]\d))?",
+    re.IGNORECASE,
+)
 # "African Development Bank (AfDB)" and "AfDB - African Development Bank".
 _IN_BRACKETS: Final = re.compile(r"([^()]+?)\s*\(([^()]+)\)")
+# Not "+", "#" and "&", which are part of names, or marks that belong to a letter.
+_MARKS: Final = rf"[\s{QUOTES}{_APOSTROPHES}\u2018{_STOPS}()\[\]{{}}<>*\u2020\u2021/|_\u2013\u2014-]+"
+_OUTER_MARKS: Final = re.compile(rf"^{_MARKS}|{_MARKS}$")
 _AFTER_DASH: Final = re.compile(r"\s+[-\u2013\u2014]\s+")
+# "Ceylon (now Sri Lanka)", "Ceylon, now Sri Lanka" and "Myanmar (formerly Burma)".
+_OTHER_TIME: Final = (
+    r"(?:now|today|formerly|previously)(?:\s+(?:called|known\s+as))?\s+|ex[-\s]\s*"
+)
+_NAME_OF_OTHER_TIME: Final = re.compile(
+    rf"([^(),]+?)\s*(?:\(\s*(?:{_OTHER_TIME})([^()]+)\)|,\s*(?:{_OTHER_TIME})([^(),]+))",
+    re.IGNORECASE,
+)
 
 
 def unwrapped(text: str) -> str:
@@ -165,11 +183,27 @@ def without_closing_marks(text: str) -> str:
     return unwrapped(_CLOSING_MARKS.sub("", text))
 
 
+def bare_forms(text: str) -> frozenset[str]:
+    """Return *text* without the marks that a table adds, with and without "the".
+
+    These are a footnote mark at the end, and brackets, quotation marks, dashes and
+    punctuation around the whole.
+    """
+    bare = _OUTER_MARKS.sub("", without_closing_marks(plain_text(text)))
+    article = _ARTICLE.match(bare)
+    return frozenset({bare, bare[article.end() :] if article else bare})
+
+
 def name_and_short_name(text: str) -> tuple[str, str] | None:
     """Split "World Bank (WB)", "WB - World Bank" and the like, the long part first.
 
-    Returns None for a text without exactly two such parts of different length.
+    "Ceylon (now Sri Lanka)" and "Ceylon, now Sri Lanka" are split too, and their parts
+    may have one length. Returns None for a text without exactly two such parts.
     """
+    if dated := _NAME_OF_OTHER_TIME.fullmatch(text.strip()):
+        parts = (dated[1], dated[2] or dated[3])
+        short, long = sorted(map(str.strip, parts), key=len)
+        return (long, short) if short else None
     bracketed = _IN_BRACKETS.fullmatch(text.strip())
     parts = bracketed.groups() if bracketed else _AFTER_DASH.split(text.strip())
     if len(parts) != 2 or len(parts[0]) == len(parts[1]):
@@ -178,13 +212,41 @@ def name_and_short_name(text: str) -> tuple[str, str] | None:
     return (long, short) if short else None
 
 
+# A place, its district, region and country, and a comma in two of the names.
+_MOST_PARTS: Final = 6
+
+
+def places_and_areas(text: str) -> Iterator[tuple[str, tuple[str, ...]]]:
+    """Yield the ways to read *text* as a place and the areas around it.
+
+    "Munich, Bavaria, Germany" is "Munich, Bavaria" in Germany, or else "Munich" in
+    Bavaria and in Germany. Any method that reads such a text can use this. Whether the
+    parts are names, and whether the areas hold the place, is for the caller to find out.
+    A text with more than six parts is a list.
+
+    The code of a state, as in "Toledo, OH", names no area. Several are also codes of
+    countries, and the places of those states are stored with them.
+    """
+    parts = [part.strip() for part in text.split(",")]
+    if not all(parts) or len(parts) > _MOST_PARTS:
+        return
+    for at in range(len(parts) - 1, 0, -1):
+        areas = tuple(parts[at:])
+        if REGION_CODES.isdisjoint(without_end_stop(area).upper() for area in areas):
+            name = ", ".join(parts[:at])
+            # The name of an area can have a comma: "Seoul, Korea, Republic of".
+            for ways in dict.fromkeys(((", ".join(areas),), areas)):
+                yield name, ways
+
+
 def other_forms(text: str) -> Iterator[tuple[str, ...]]:
     """Yield *text* as the same name is written elsewhere, the closest form first.
 
     The forms differ in the article "the", or a French or Spanish one, in the order of
     a name such as "Korea (Republic of)", in "&" for "and", in a Roman numeral for a
     number, in the full stops of initials or at the end, in "St" for "Saint" and the
-    like, and in common abbreviations with a full stop. Each item holds the readings of
+    like, in common abbreviations with a full stop, and in the comma and the postcode of
+    "HOUSTON TX 77002". Each item holds the readings of
     one form, which are several for an abbreviation such as "Is.", islands or island, or
     a first "S.", south or saint. "Southern" is a later form than "south". "N Korea" is
     read as "N. Korea". A form is only worth something when it is a stored name.
@@ -259,6 +321,8 @@ def _says(word: str) -> str:
 
 def _orders(text: str) -> Iterator[str]:
     yield text
+    if region := _REGION_AT_END.fullmatch(text):
+        yield f"{region['place']}, {region['code']}"
     name = _ARTICLE_AT_END.sub("", text)
     if name != text:
         yield f"the {name}"
@@ -334,6 +398,7 @@ def _written_out(text: str) -> Iterator[tuple[str, ...]]:
 
 
 __all__ = [
+    "bare_forms",
     "name_and_short_name",
     "other_forms",
     "plain_text",

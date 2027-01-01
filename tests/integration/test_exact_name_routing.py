@@ -827,6 +827,10 @@ def test_country_typed_without_accents_is_a_correction(bundled, text, expected):
         ("Banque mondiale (BM)", "undata-geo/G00700300"),
         # Two countries have the name, and one of them the code.
         ("Congo (COD)", "country/COD"),
+        # A name with the one of another time.
+        ("Ceylon (now Sri Lanka)", "country/LKA"),
+        ("Burma, now Myanmar", "country/MMR"),
+        ("North Macedonia (formerly Macedonia)", "country/MKD"),
         ("la France", "country/FRA"),
         ("les \u00c9tats-Unis", "country/USA"),
         ("el Reino Unido", "country/GBR"),
@@ -859,6 +863,13 @@ def test_name_written_in_another_form_is_an_exact_match(bundled, text, expected)
         ("Republic of Slovakia (a)", "country/SVK"),
         ("Republic of Iran.", "country/IRN"),
         ("\u53f0\u6e7e\u00b9", "country/TWN"),
+        # Enough of the name of a company
+        ("Cummins (1)", "figi/BBG001S5Q9M3"),
+        ("Cummins [a]", "figi/BBG001S5Q9M3"),
+        # "The" makes an ordinary word more likely
+        ("The Target", None),
+        ("The Cook", None),
+        ("Ceylon (now Kenya)", None),
         # Without the mark, this is the code of Colombia.
         ("CO\u00b2", None),
     ],
@@ -882,6 +893,22 @@ def test_snap_reads_a_mark_at_the_end_as_typed(bundled):
     names = ["Ethiopia", "Netherlands", "Ukraine"]
     assert bundled.snap(query="Ukr.", candidates=names) == "Ukraine"
     assert bundled.snap(query="Neth.", candidates=names) is None
+    slovakia = ["country/SVK", "country/EGY"]
+    for text in ("Republic of Slovakia (a)", "Republic of Slovakia *"):
+        assert bundled.snap(query=text, candidates=slovakia) == "country/SVK"
+
+
+@pytest.mark.parametrize("text", ["France (1)", "fran (1)"])
+def test_suggest_reads_a_name_before_a_footnote_mark(bundled, text):
+    assert bundled.suggest(text)[0].entity_id == "country/FRA"
+    assert bundled.suggest("CO\u00b2") == []
+
+
+def test_suggest_keeps_the_mark_of_a_record_of_the_caller():
+    names = ["Orange (1)", "Orange (2)", "Orangerie"]
+    with Resolver.from_records([{"n": n} for n in names], name="n", cache=False) as own:
+        for text in ("Orange (2)", "Ornge (2)"):
+            assert own.suggest(text)[0].display == "Orange (2)"
 
 
 def test_brackets_that_hold_something_else_stay(bundled):
@@ -1067,7 +1094,45 @@ def test_an_ordinary_word_behind_an_article_is_no_name(bundled, text):
 def test_blocked_text_is_no_name_in_another_form():
     blocklist = SentinelBlocklist(extra={"World Bank"})
     with Resolver.auto(sentinel_blocklist=blocklist, warm=False) as resolver:
-        assert resolver.resolve("The World Bank").status == "no_match"
+        for form in ("The {}", "({})", "{}*", "{} (1)", "- {}", "[the {}]"):
+            text = form.format("World Bank")
+            assert resolver.resolve(text).reasons == (ReasonCode.SENTINEL_BLOCKED,)
+        # pandas writes a missing value like this. "NA" is the code of Namibia.
+        assert resolver.resolve_id("<NA>") is None
+        assert resolver.snap(query="<NA>", candidates=["country/NAM"]) is None
+
+
+def test_own_records_with_marks_around_a_default_entry_are_found():
+    rows = [
+        {"name": "Other (1)", "code": "-999", "aka": "The Others"},
+        {"name": "Test", "code": "TEST", "aka": "Lab"},
+        {"name": "Bench", "code": "TEST-", "aka": "TBD (1)"},
+    ]
+    options = {"codes": ["code"], "aliases": ["aka"], "cache": False}
+    with Resolver.from_records(rows, name="name", **options) as own:
+        for row in rows:
+            for text in row.values():
+                assert own.resolve(text, to="name") == row["name"]
+        assert own.parse("We saw Other (1) here.").entities
+
+
+def test_a_blocklist_class_decides_what_is_blocked():
+    class NoCapitals(SentinelBlocklist):
+        def is_blocked(self, text):
+            return text.strip() == "chad"
+
+    with Resolver.auto(sentinel_blocklist=NoCapitals(), warm=False) as resolver:
+        for text in ("chad", "(chad)"):
+            reasons = resolver.resolve(text).reasons
+            assert reasons == (ReasonCode.SENTINEL_BLOCKED,)
+        assert resolver.resolve_id("Chad") == "country/TCD"
+
+
+def test_an_entry_covers_marks_but_no_other_word():
+    blocklist = SentinelBlocklist(extra={"Cote", "C"})
+    with Resolver.auto(sentinel_blocklist=blocklist, warm=False) as resolver:
+        for text in ("Cote\u0301", "C++", "C#"):
+            assert ReasonCode.SENTINEL_BLOCKED not in resolver.resolve(text).reasons
 
 
 @pytest.mark.parametrize("domain", ["custom", "org", "geo"])

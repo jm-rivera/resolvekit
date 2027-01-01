@@ -150,6 +150,16 @@ class ResolverBackend(Protocol):
         """Return the type of each entity. Missing and retired IDs are left out."""
         ...
 
+    def ids_with_other_type(
+        self, entity_ids: set[str], types: frozenset[str]
+    ) -> set[str]:
+        """Return those of *entity_ids* that have one of *types* in another module.
+
+        Two of resolvekit's modules can hold one place under different types. Its
+        record has the type of the first.
+        """
+        ...
+
     def canonical_names_by_id(self, entity_ids: set[str]) -> dict[str, str]:
         """Return the name of each entity. Missing and retired IDs are left out."""
         ...
@@ -749,6 +759,18 @@ class DecisionPolicy(ABC):
         """Whether an entity belongs to another country than *context* names.
 
         Such an entity does not compete when the text is not enough of its name.
+
+        Returns:
+            False by default.
+        """
+        return False
+
+    def _is_foreign(self, entity: EntityRecord, context: ResolutionContext) -> bool:
+        """Whether ``on_ambiguous="best"`` leaves *entity* out for its country.
+
+        Args:
+            entity: A candidate of an ambiguous result.
+            context: Names a country, as ``country`` or as a parent.
 
         Returns:
             False by default.

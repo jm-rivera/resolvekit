@@ -121,12 +121,31 @@ resolvekit ships 16 modules across two domains:
 | `geo.admin3` | `geo.admin3` | Third-level |
 | `geo.admin4` | `geo.admin4` | Fourth-level |
 | `geo.admin5` | `geo.admin5` | Fifth-level |
-| `geo.cities` | `geo.city` | Populated places (221 MB on disk) |
+| `geo.cities` | `geo.city` | Cities, towns and villages (203 MB on disk). [Many small towns are missing](#coverage-of-towns) |
 
 About 12,800 places are in an administrative module and in `geo.cities`, because they are both an
 area and a city, such as Paris, Munich and Berlin. They have the same ID, names and codes in both.
 In `geo.cities` their type is `geo.city`. If both modules are loaded, the place has one record, with
-the type of the administrative area.
+the type of the administrative area. `within()` still lists it for either type.
+
+#### Coverage of towns
+
+The data has most large cities and lacks many small towns. The table shows what `resolve()` gives
+for the towns of [GeoNames](https://www.geonames.org/) with their country in the context. It uses
+all 559 places with a million people or more, and 1,500 random places of each other size.
+
+| People | Right, with `geo.cities` and all `geo.admin*` | Not found | Right, with `geo.cities` only | Not found |
+|---|---|---|---|---|
+| 1 million or more | 88% | 4% | 88% | 7% |
+| 100,000 to 1 million | 65% | 15% | 57% | 33% |
+| 15,000 to 100,000 | 47% | 31% | 31% | 57% |
+| 5,000 to 15,000 | 41% | 38% | 22% | 65% |
+| 1,000 to 5,000 | 36% | 46% | 12% | 76% |
+| 500 to 1,000 | 27% | 55% | 6% | 84% |
+
+An answer is right if its coordinates are less than 30 km from the town. In the remaining cases
+the name was ambiguous, or the answer was farther away or had no coordinates. Many towns are
+stored only as an administrative area, so load `geo.admin1` to `geo.admin5` if you look up towns.
 
 `geo.region` and `geo.subregion` are distinct entity types. A `geo.subregion` is a sub-region of UN M.49. A `geo.region` is another area that the
 UN, the World Bank or the OECD uses in its statistics: an aggregate such as "Africa, regional" or
@@ -281,7 +300,7 @@ one. For recipes, see
 
 The graph drives three features:
 
-- **Containment queries** — `Resolver.within()` walks `contained_in` and `in_country` edges to
+- **Containment queries** — `Resolver.within()` walks `contained_in` edges to
   return every entity inside a region, continent, or UN M.49 sub-region; see
   [List entities in a region](../how-to/list-entities-in-a-region.md).
 - **Free-text extraction** — `rk.parse()` and `rk.parse_bulk()` scan text and

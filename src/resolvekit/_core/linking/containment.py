@@ -12,10 +12,8 @@ from resolvekit._core.store import EntityStore
 from resolvekit._core.util.iso_codes import iso_code_of
 
 COUNTRY_TYPE = "geo.country"
-# Links a place to its country in the data packs that must be downloaded. The areas in
-# between are in several packs, and some may not be loaded. A walk without a limit on
-# its depth follows these links besides ``contained_in``.
-COUNTRY_RELATION = "in_country"
+# The types of places that a postal address puts after the name of a town.
+AREA_TYPES = frozenset({COUNTRY_TYPE, *(f"geo.admin{level}" for level in range(1, 6))})
 # No record of these types stands for a country group. A group can define such a
 # region, which stays a place.
 PLACE_TYPES = frozenset(

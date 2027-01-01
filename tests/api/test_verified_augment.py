@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import sqlite3
+import warnings
 from contextlib import ExitStack, closing
 from datetime import date
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -280,7 +282,7 @@ def test_name_sentinel_coexists_with_code_system_named_dunder_name() -> None:
         report = base.augment(
             [
                 {"name": "Other", "__name__": "CF17", "first": 1, "shared": 1},
-                {"name": "Copper Finch", "__name__": False, "second": 2, "shared": 2},
+                {"name": "Copper Finch", "__name__": False, "second": 2, "shared": 1},
                 {"name": "Missing", "__name__": True},
             ],
             link_on=["name", "__name__"],
@@ -579,3 +581,66 @@ def test_a_name_links_only_to_an_entity_of_the_same_time() -> None:
         )
         with report.resolver:
             assert report.linked == 1
+
+
+def _clinics(**options: Any) -> Resolver:
+    return Resolver.from_records(
+        [
+            {"id": "1", "name": "Amani", "mfl": "100", "beds": 5},
+            {"id": "2", "name": "Upendo", "mfl": None, "beds": 7},
+            {"id": "3", "name": "Tumaini", "mfl": "300", "beds": 9},
+            {"id": "4", "name": "Tumaini", "mfl": "400", "beds": 9},
+        ],
+        name="name",
+        id="id",
+        codes=["mfl"],
+        attrs=["beds"],
+        cache=False,
+        **options,
+    )
+
+
+def test_a_name_does_not_link_a_row_to_an_entity_with_another_code() -> None:
+    rows = [
+        {"mfl": "999", "name": "Amani", "beds": 2},
+        {"mfl": "200", "name": "Upendo", "beds": 8},
+    ]
+    options: dict[str, Any] = {
+        "link_on": ["mfl", "name"],
+        "add_codes": ["mfl"],
+        "add_attrs": ["beds"],
+        "return_report": True,
+        "cache": False,
+    }
+    with _clinics() as base:
+        report = base.augment(rows, on_miss="mint", **options)
+        with report.resolver as grown:
+            assert (report.linked, report.minted) == (1, 1)
+            old = grown.entity("custom/1")
+            assert (old.codes_dict, old.attributes) == ({"mfl": "100"}, {"beds": 5})
+            assert grown.resolve_id("999", from_system="mfl") != "custom/1"
+            # An entity without a code of the system takes the row's.
+            assert grown.resolve_id("200", from_system="mfl") == "custom/2"
+        with pytest.warns(ResolvekitWarning, match="custom/1"):
+            report = base.augment(rows, **options)
+        with report.resolver:
+            assert (report.linked, report.skipped) == (1, 1)
+        # The name alone still links, whatever the code.
+        report = base.augment(rows, **options | {"link_on": ["name"]})
+        with report.resolver:
+            assert report.linked == 2
+
+
+def test_augment_warns_about_rows_that_it_leaves_out(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("RESOLVEKIT_CACHE_DIR", str(tmp_path))
+    rows = [{"name": "Amani"}, {"name": "Tumaini"}, {"name": "Furaha"}]
+    with _clinics() as base:
+        for _ in ("built", "cached"):
+            with pytest.warns(ResolvekitWarning, match="Tumaini"):
+                base.augment(rows, link_on=["name"], on_miss="mint").close()
+        # on_miss="skip" asks to leave out a row that matches nothing.
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            base.augment([rows[0], rows[2]], link_on=["name"]).close()

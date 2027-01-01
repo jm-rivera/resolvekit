@@ -8,7 +8,7 @@ from __future__ import annotations
 import itertools
 import os
 import shutil
-from collections.abc import Callable, Iterator, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal, NamedTuple
@@ -52,8 +52,8 @@ if TYPE_CHECKING:
     from resolvekit._shared.build.base_builder import ByodWriteMode
 
 
-class _CreatingRow(NamedTuple):
-    """A row of ``augment()`` for an entity that the loaded data does not have.
+class _EntityRow(NamedTuple):
+    """A row of ``augment()`` and what it gives its entity.
 
     Attributes:
         row: Position of the row.
@@ -78,7 +78,7 @@ _LISTED_VALUES = 3
 
 
 def _lost_values(
-    rows: Sequence[_CreatingRow],
+    rows: Sequence[_EntityRow],
     id_column: str | None,
     *,
     normalize: Callable[[str, str], str],
@@ -92,9 +92,24 @@ def _lost_values(
     first = rows[0]
     stored = set(first.forms).union(*(row.aliases for row in rows))
     given = set().union(*(row.record.codes for row in rows))
-    kept: dict[tuple[str, str], tuple[object, object, int]] = {}
     dated = next(((p, row.row) for row in rows if (p := row.record.period)), None)
-    for row in rows:
+    conflicts = _conflicts(
+        [
+            (
+                row.row,
+                row.record.codes
+                | {
+                    system: value
+                    for system, value in row.looked_up.items()
+                    if system not in given
+                },
+                row.record.attrs,
+            )
+            for row in rows
+        ],
+        normalize=normalize,
+    )
+    for row, conflicting in zip(rows, conflicts, strict=True):
         lost = []
         if row.named and row.forms and stored.isdisjoint(row.forms):
             lost.append(
@@ -107,26 +122,7 @@ def _lost_values(
                 f"the dates {_period_text(period)!r} (record {dated[1]} has "
                 f"{_period_text(dated[0])!r})"
             )
-        codes = row.record.codes | {
-            system: value
-            for system, value in row.looked_up.items()
-            if system not in given
-        }
-        values: list[tuple[str, str, object, object]] = [
-            ("code", system, value, normalize(system, value))
-            for system, value in codes.items()
-        ]
-        values += [
-            # True equals 1, and is stored as another value.
-            ("attribute", name, value, (isinstance(value, bool), value))
-            for name, value in row.record.attrs.items()
-        ]
-        for role, name, value, key in values:
-            held, shown, holder = kept.setdefault((role, name), (key, value, row.row))
-            if held != key:
-                lost.append(
-                    f"the {name!r} {role} {value!r} (record {holder} has {shown!r})"
-                )
+        lost += conflicting
         if lost:
             yield RecordProblem(
                 row.row,
@@ -136,6 +132,58 @@ def _lost_values(
                 f"would be lost: {_listed(lost)}",
                 same_as=first.row,
             )
+
+
+def _conflicting_links(
+    entity_id: str,
+    rows: Sequence[tuple[int, ByodRecord]],
+    *,
+    normalize: Callable[[str, str], str],
+) -> Iterator[RecordProblem]:
+    """Report the rows linked to one loaded entity that disagree about a value."""
+    conflicts = _conflicts(
+        [(row, record.codes, record.attrs) for row, record in rows],
+        normalize=normalize,
+    )
+    for (row, _), conflicting in zip(rows, conflicts, strict=True):
+        if conflicting:
+            yield RecordProblem(
+                row,
+                None,
+                "conflicting_values",
+                f"several records link to {entity_id!r}, and these values would be "
+                f"lost: {_listed(conflicting)}",
+                same_as=rows[0][0],
+            )
+
+
+def _conflicts(
+    rows: Sequence[tuple[int, Mapping[str, str], Mapping[str, Any]]],
+    *,
+    normalize: Callable[[str, str], str],
+) -> list[list[str]]:
+    """Describe the codes and attributes of each row that differ from an earlier row."""
+    kept: dict[tuple[str, str], tuple[object, object, int]] = {}
+    described = []
+    for position, codes, attrs in rows:
+        values: list[tuple[str, str, object, object]] = [
+            ("code", system, value, normalize(system, value))
+            for system, value in codes.items()
+        ]
+        values += [
+            # True equals 1, and is stored as another value.
+            ("attribute", name, value, (isinstance(value, bool), value))
+            for name, value in attrs.items()
+        ]
+        lost = []
+        for role, name, value, key in values:
+            held, shown, holder = kept.setdefault((role, name), (key, value, position))
+            if held != key:
+                lost.append(
+                    f"the {name!r} {role} {value!r} (record {holder} has {shown!r})"
+                )
+        described.append(lost)
+    return described
 
 
 def _period_text(period: Period) -> str:
@@ -180,6 +228,7 @@ class ByodBuildOutcome(NamedTuple):
         ambiguous: Rows with >1 base match (always skipped).
         errors: One message for each skipped and ambiguous row.
         unused_dates: Linked rows with dates, which the entity does not take.
+        left_out: The messages of rows that ``on_miss`` does not ask to leave out.
         numbered: Whether the position of a row gave its entity the ID.
     """
 
@@ -191,6 +240,7 @@ class ByodBuildOutcome(NamedTuple):
     ambiguous: int
     errors: list[str]
     unused_dates: int
+    left_out: list[str]
     verified_pack: LoadedDataPack | None = None
     numbered: bool = False
 
@@ -371,7 +421,9 @@ def build_byod_pack(
             shutil.rmtree(build_dir, ignore_errors=True)
 
 
-def _report_fields(tally: BuildTally) -> tuple[int, int, int, int, list[str], int]:
+def _report_fields(
+    tally: BuildTally,
+) -> tuple[int, int, int, int, list[str], int, list[str]]:
     return (
         tally.linked,
         tally.minted,
@@ -379,6 +431,7 @@ def _report_fields(tally: BuildTally) -> tuple[int, int, int, int, list[str], in
         tally.ambiguous,
         tally.errors,
         tally.unused_dates,
+        tally.left_out,
     )
 
 
@@ -420,8 +473,10 @@ def _run_build(
         ambiguous = 0
         unused_dates = 0
         errors: list[str] = []
+        left_out: list[str] = []
         problems: list[RecordProblem] = []
-        created: dict[str, list[_CreatingRow]] = {}
+        created: dict[str, list[_EntityRow]] = {}
+        updated: dict[str, list[tuple[int, ByodRecord]]] = {}
 
         reserved_seeds = {
             seed for record in records if (seed := record.entity_id_seed) is not None
@@ -527,13 +582,15 @@ def _run_build(
 
             if result.action == "link":
                 linked += 1
+                assert result.entity_id is not None
+                updated.setdefault(result.entity_id, []).append((row_index, record))
                 unused_dates += record.period is not None
             elif result.action == "mint":
                 minted += 1
                 assert result.entity_id is not None
                 if pack_type == "overlay":
                     created.setdefault(result.entity_id, []).append(
-                        _CreatingRow(
+                        _EntityRow(
                             row_index,
                             record,
                             forms,
@@ -563,16 +620,23 @@ def _run_build(
                     f"record {row_index}{_asked(record, resolved_link_on)}: "
                     f"Multiple entities match: {_listed(result.candidates)}"
                 )
+                left_out.append(errors[-1])
             else:
                 skipped += 1
                 errors.append(
                     f"record {row_index}{_asked(record, resolved_link_on)}: "
                     f"{result.message}"
                 )
+                if on_miss == "mint" or result.candidates:
+                    left_out.append(errors[-1])
 
         for creating in created.values():
             problems += _lost_values(
                 creating, schema.id, normalize=normalizer.normalize_code
+            )
+        for entity_id, linking in updated.items():
+            problems += _conflicting_links(
+                entity_id, linking, normalize=normalizer.normalize_code
             )
         if problems:
             raise RecordsError(sorted(problems, key=lambda problem: problem.row))
@@ -618,4 +682,5 @@ def _run_build(
         ambiguous=ambiguous,
         errors=errors,
         unused_dates=unused_dates,
+        left_out=left_out,
     )

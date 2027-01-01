@@ -397,3 +397,29 @@ def test_augment_reports_a_new_entity_with_two_names(base: Resolver) -> None:
         base.augment(rows, **options)
     [problem] = caught.value.problems
     assert (problem.row, problem.code, problem.same_as) == (6, "repeated_id", 0)
+
+
+def test_augment_reports_linked_rows_that_disagree() -> None:
+    rows = [
+        {"sku": "S1", "unit": "kg", "price": 1},
+        {"sku": "s1", "unit": "KG", "price": None},
+        {"sku": "S1", "unit": "kg", "price": 2},
+        {"sku": "S1", "unit": "lb", "price": 1},
+    ]
+    options: dict[str, Any] = {
+        "link_on": ["sku"],
+        "add_codes": ["unit"],
+        "add_attrs": ["price"],
+        "cache": False,
+    }
+    with Resolver.from_records(
+        [{"name": "Cedar", "sku": "S1"}], name="name", codes=["sku"], cache=False
+    ) as own:
+        with own.augment(rows[:2], **options) as grown:
+            assert grown.entity("Cedar").attributes == {"price": 1}
+        with pytest.raises(RecordsError) as caught:
+            own.augment(rows, **options)
+    assert [(p.row, p.code, p.same_as) for p in caught.value.problems] == [
+        (2, "conflicting_values", 0),
+        (3, "conflicting_values", 0),
+    ]

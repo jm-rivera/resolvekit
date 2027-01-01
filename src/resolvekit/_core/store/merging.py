@@ -547,6 +547,15 @@ class MergingCompositeStore(EntityStore):
             types.update(store.entity_types_by_id(self._visible_in(i, unresolved)))
         return types
 
+    @override
+    def ids_with_other_type(
+        self, entity_ids: set[str], types: frozenset[str]
+    ) -> set[str]:
+        found: set[str] = set()
+        for i, store in enumerate(self._stores):
+            found |= store.ids_with_other_type(self._visible_in(i, entity_ids), types)
+        return found
+
     def codes_by_id(self, entity_ids: set[str], system: str) -> dict[str, str]:
         # The merger puts the codes of a later store first.
         codes: dict[str, str] = {}

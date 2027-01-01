@@ -14,6 +14,7 @@ from typing import Self, get_type_hints
 from zlib import crc32
 
 import numpy as np
+import pandas as pd
 import pytest
 
 import resolvekit as rk
@@ -21,6 +22,7 @@ from resolvekit import Resolver, ResolverSpec
 from resolvekit._core.errors import (
     AmbiguousResolutionError,
     ResolutionError,
+    ResolutionTimeoutError,
     UnknownDomainError,
 )
 from resolvekit._core.errors_base import FingerprintError
@@ -1323,6 +1325,55 @@ def test_search_returns_candidates(world, answer):
             assert raised.value.status is ERROR
 
 
+def test_best_chooses_nothing_that_capabilities_disagree_about(world):
+    other, third = Match(id=world.other), Match(id=world.third)
+    close = [
+        inexact(near(0.8, id=entity_id), name=name)
+        for name, entity_id in (("one", world.other), ("two", world.third))
+    ]
+    for pair in (
+        [rejects(), exact(other)],
+        [exact(other, name="one"), exact(third, name="two")],
+        close,
+    ):
+        for capabilities in (pair, pair[::-1]):
+            selection = [*world.base.capabilities, *capabilities]
+            with world.base.variant(capabilities=selection) as resolver:
+                assert resolver.resolve(UNKNOWN).is_ambiguous
+                assert resolver.resolve_id(UNKNOWN, on_ambiguous="best") is None
+    # One names a code that two records share, and the other one of the two.
+    rows = [{"id": n, "name": n, "reg": "77"} for n in ("A", "B")]
+    both = exact(Match(code=("reg", "77")), name="one")
+    with Resolver.from_records(
+        rows, name="name", id="id", codes=["reg"], cache=False
+    ) as own:
+        pair = [both, exact(Match(id="custom/B"), name="two")]
+        for capabilities in (pair, pair[::-1]):
+            selection = [*own.capabilities, *capabilities]
+            with own.variant(capabilities=selection) as resolver:
+                assert resolver.resolve_id(UNKNOWN, on_ambiguous="best") is None
+    # A single capability disagrees with nobody, and a stored name comes first.
+    text, owner = world.stored
+    lost = Match(id="nowhere/1")
+    unsure = inexact(near(0.9, id=world.other), near(0.8, id="nowhere/1"))
+    for asked, capability, best in (
+        (text, exact(other), owner),
+        (text, exact(lost), owner),
+        (UNKNOWN, unsure, world.other),
+    ):
+        selection = [*world.base.capabilities, capability]
+        with world.base.variant(capabilities=selection) as resolver:
+            assert resolver.resolve(asked).is_ambiguous
+            assert resolver.resolve_id(asked, on_ambiguous="best") == best
+
+
+def test_candidate_accepts_only_true_or_false():
+    assert Candidate(id="a", score=0.5, accept=np.float64(0.9) > 0.8).accept is True
+    for value in ("false", "", None, pd.NA):
+        with pytest.raises(ValueError):
+            Candidate(id="a", score=0.5, accept=value)
+
+
 def test_capability_time_counts_towards_the_timeout(world):
     def slow(questions):
         time.sleep(0.3)
@@ -1333,6 +1384,10 @@ def test_capability_time_counts_towards_the_timeout(world):
     with world.base.variant(capabilities=capabilities) as resolver:
         result = resolver.resolve(UNKNOWN, timeout=0.2)
         assert (result.status, result.reasons) == (ERROR, (ReasonCode.TIMEOUT,))
+        assert "'slow'" in result.explain().applied_rules[0]
+        with pytest.raises(ResolutionTimeoutError) as raised:
+            resolver.resolve_id(UNKNOWN, timeout=0.2)
+        assert "'slow'" in (raised.value.hint or "")
         assert resolver.resolve_id(UNKNOWN) == world.other
 
 

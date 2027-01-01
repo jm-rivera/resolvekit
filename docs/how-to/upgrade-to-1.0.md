@@ -1,6 +1,6 @@
 # How to upgrade to 1.0
 
-This guide lists what to change in code and files written for 0.1. Find your section by how you use ResolveKit:
+This guide lists what to change in code and files written for 0.1. It compares 1.0 with 0.1.13, the last release before it. An older 0.1 can have other scores and other members in its groups. Find your section by how you use ResolveKit:
 
 - [You resolve names](#you-resolve-names) with `resolve()`, `bulk()`, `parse()` or `snap()`.
 - [You load your own data](#you-load-your-own-data) with `from_records()` or `augment()`.
@@ -54,9 +54,12 @@ for name, old in before.items():
 | The name of a ministry or office that many countries have, such as "Ministry of Commerce" | The agency of the one country in the data, here Thailand | Ambiguous. Pass the country, as in `context={"country": "TH"}` |
 | The name of a party that many countries have, such as "Green Party" | The party of the United States | Ambiguous. Pass `context={"country": "US"}` for that one |
 | A misspelt acronym of up to five characters, such as "NATOO" for NATO or "OPECC" for OPEC, also in `snap()` | The body or group | No match, usually with the body in `candidates`. A longer acronym, such as "COMESSA" for COMESA, still matches |
+| `on_ambiguous="best"` with a country in the context, for an agency or party that only other countries have in the data | The agency of another country | `None`, and `bulk()` counts the row in its warning |
+| "<NA>", which pandas writes for a missing value | Namibia | No match |
 | A code that several places own, such as "76" | One of them | Ambiguous. Pass the system of your column, such as `from_system="iso_numeric"` |
 | A FIPS 10-4 code that is no ISO code, such as "SW" or "WA" | The country, here Sweden or Namibia | No match. Pass `from_system="fips104"` |
 | An organization, such as "UNICEF" or "GAVI" | One of several records for it, or an ambiguous result | Its only record, often with another ID |
+| "UNICEF" or "World Bank", in a resolver with only the `geo` domain, such as `Resolver.auto(domains=["geo"])` | A record of the UN statistics, or the list of low-income countries | No match. These organizations are in the modules of the `org` domain. Those with member countries, such as the UN and NATO, still match. Open the resolver with both domains |
 | "EU Institutions" or "European Commission" | `DAC/EUInstitutions` or an agency | `EuropeanUnion`, which has the donor code 918 |
 | `domain="org"`, or `entity_type="org"` in `suggest()`, with "NATO", "UN" or another body with member countries | `ValueError` from `resolve()` of the default resolver. With `routing_mode="explicit"` or in `suggest()`, other organizations or no match | The body, such as `groups/NATO`. Its ID has not changed. A resolver opened with `domains=["org"]` does not load these bodies: name `geo.continental_unions` and `geo.regions` in `from_modules()` |
 | `entity_types=["geo.organization"]` in `context=`, with a list of countries such as "Least Developed Countries", "Africa (DAC)" or a World Bank income group | The list, such as `groups/UN.LDC` | No match. Lists have the type `geo.region`, which also accepts bodies such as ECOWAS and the UN |
@@ -104,7 +107,7 @@ In pandas, the columns of text from `bulk(to=...)`, `BulkResult.to()`, `add_colu
 
 `resolve(to=...)`, `resolve_id()`, `require_id()` and `snap()` still give the same values, and now warn when the text was read by correcting its spelling, such as "Germny" for Germany.
 
-`BulkResult.unnest()` keeps the index of a pandas Series. It used to number the rows from 0. It also has a column `match_reason` at the end.
+`BulkResult.unnest()` keeps the index of a pandas Series. It used to number the rows from 0. It also has a column `match_reason` at the end. Its column `confidence` is now `score`, and so is that of `ParseResult.to_dataframe()`.
 
 `BulkResult.summary()` has three more fields at the end: `blank`, `ignored` and `corrected`. Rows without text, and texts that `Corrections` ignores, are no longer in `no_match`, and `failures` leaves them out. Code that unpacks five values, or that reads blank rows from `failures`, needs a change. `ParseResult.summary()` has the same fields.
 
@@ -162,7 +165,8 @@ These lists have other members:
 | `resolver.members_of("EU")` | `resolver.group("EU").countries()` |
 | `resolver.members_of("EU", as_of=day, as_codes="iso3")` | `resolver.group("EU", as_of=day).countries(to="iso3")` |
 | `resolver.is_member("France", "EU")` | `resolver.group("EU").contains("France")` |
-| `resolver.known_groups()` | `[group.name for group in resolver.groups()]`. Many [names differ](#group-names-and-members) |
+| `resolver.known_groups()` | `sorted({group.name for group in resolver.groups()})`. Many [names differ](#group-names-and-members) |
+| `for name in resolver.known_groups(): resolver.members_of(name)` | `for group in resolver.groups(): group.countries()`. Several publishers use one name, so `group(name)` can give another list, or raise `AmbiguousGroupError` |
 | `resolver.resolve_explained(text)` | `result = resolver.resolve(text)`, then `result.explain()` |
 | `resolver.resolve_detailed(text)` | `resolver.resolve(text)`, with the candidates in `result.candidates` and their evidence in `result.explain()` |
 | `features_ms`, `scoring_ms`, `constraints_ms` and `decision_ms` in `scorecard.timing` | Leave them out. They did not measure those steps |
@@ -210,10 +214,13 @@ These lists have other members:
 - `suggest()` corrects misspelt names of your own cities and of `geo.admin2` to `geo.admin5`, unless you load them with `domain="geo"`. These names count towards the limit of 25,000 names, above which `fuzzy="auto"` corrects none.
 - `from_records(domain="org")`, and `augment()` on data that has a spelling dictionary, now correct misspelt names. "Horizonn Logistics" finds your record called Horizon Logistics, with `is_spelling_correction=True`. Pass `min_tier="exact"` to refuse corrections.
 - `errors` in the report of `augment()` has a message for each skipped and ambiguous row. It was always empty.
+- `augment()` warns when it leaves out a row that `on_miss` does not ask to leave out, such as an ambiguous one.
 
 ### Data to change
 
 - A blank `entity_type` in `from_records()` raises `ValueError`. An empty string used to give the domain as the type. Leave the argument out for that.
+- Rows of `augment()` that link to one entity and differ in a code or an attribute raise `RecordsError`. One of the values used to be kept. For a table with one row for each country and year, keep one year or give each year its own column.
+- With `link_on=["code", "name"]` in `augment()`, a row with a code that no entity has does not link by name to an entity with another code. Use `link_on=["name"]` to link such rows.
 - Two records with the same ID raise `RecordsError`. Put the aliases of one entity in a list, in one record.
 - A list, a dict, bytes or an infinite number in an ID, name, code or type column raises `RecordsError`. So does a dict, bytes or an infinite number in an alias column. Convert the value to text, or leave the column out.
 - A CSV row with more filled cells than the header raises `RecordsError`. Put quotation marks around a value that holds the separator.
@@ -260,7 +267,7 @@ To use the corrections in `rk.bulk()`, open a block with `rk.override(resolver)`
 ## You store results or IDs
 
 - Entity IDs: no country ID has changed. 377 IDs of organizations, groups and UN statistics regions have a replacement, which `rk.entity(old_id).entity_id` gives. Store the new ones, because `resolve()` does not read every old one.
-- `politicalParty/None`, `politicalParty/Other` and `politicalParty/Unknown` are gone, and have no replacement. They stood for a missing value. A review file that names one raises `CorrectionsError`.
+- `politicalParty/None`, `politicalParty/Other` and `politicalParty/Unknown` are gone, and have no replacement. They stood for a missing value. `undata-geo/G00003070`, which the data of early 0.1 releases had for "Taiwan province of China", has none either. Use `country/TWN`. A review file that names one raises `CorrectionsError`.
 - Stored results: rename `confidence` to `score`. A result ignores fields that it does not have, so the old name is lost without an error. The keys `trace` and `refinement_hints` are gone from `to_dict()` and `to_json()`.
 - Pickled results: 1.0 does not open a pickle that 0.1 wrote. Store a `ResolutionResult` with its `to_dict()` or `to_json()`.
 - Saved evaluation datasets: a suggest case with an empty, blank or renamed `entity_type` no longer loads. Remove the field from the file, or use the new name, such as `org.institution` for `org.lending_entity`. A case with an empty list or a dotted name in `domain` does not load either.

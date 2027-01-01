@@ -32,6 +32,7 @@ from resolvekit.builder.sqlite import (
     validate_domain_db,
 )
 from resolvekit.builder.sqlite.context import connect_sqlite, transaction
+from resolvekit.builder.sqlite.export import copy_links_above
 from resolvekit.builder.utils import ensure_dir, sha256_file, utc_now_iso
 
 if TYPE_CHECKING:
@@ -215,6 +216,7 @@ def export_domain_datapack(
         resolved_selected_ids,
         allowed_targets=allowed_targets,
     )
+    copy_links_above(source_db, sqlite_path, allowed_targets=allowed_targets)
 
     metrics, issues = validate_domain_db(
         sqlite_path,

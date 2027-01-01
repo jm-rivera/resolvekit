@@ -765,6 +765,10 @@ class UnknownDomainError(ValueError, ResolverError):
         )
 
 
+# The context keys of earlier versions, and why none is needed now.
+_REMOVED_CONTEXT_KEYS = {"languages": "names in every language are searched"}
+
+
 class UnknownContextKeyError(ValueError, ResolverError):
     """A context has keys that the call cannot use.
 
@@ -817,6 +821,11 @@ class UnknownContextKeyError(ValueError, ResolverError):
             return
         close_matches = []
         for name in unknown:
+            if name in _REMOVED_CONTEXT_KEYS:
+                close_matches.append(
+                    f"leave out '{name}': {_REMOVED_CONTEXT_KEYS[name]}"
+                )
+                continue
             close = difflib.get_close_matches(name, valid, n=1, cutoff=0.5)
             if close:
                 close_matches.append(f"'{name}' → did you mean '{close[0]}'?")
@@ -949,10 +958,11 @@ class RecordProblem:
         column: Column that holds the fault, or None when no single one does.
         code: Kind of fault. ``"missing_id"``, ``"repeated_id"``,
             ``"empty_name"`` and ``"invalid_value"`` concern the record itself.
-            ``"not_found"``, ``"ambiguous"``, ``"invalid_key"`` and
-            ``"id_in_use"`` concern a record that ``augment()`` cannot add.
+            ``"not_found"``, ``"ambiguous"``, ``"invalid_key"``, ``"id_in_use"`` and
+            ``"conflicting_values"`` concern a record that ``augment()`` cannot add.
         message: Description for a person. Its wording can change.
-        same_as: For ``"repeated_id"``, the row that holds the ID already.
+        same_as: For ``"repeated_id"``, the row that holds the ID already, and for
+            ``"conflicting_values"`` the first row for the same entity.
     """
 
     row: int
@@ -966,6 +976,7 @@ class RecordProblem:
         "ambiguous",
         "invalid_key",
         "id_in_use",
+        "conflicting_values",
     ]
     message: str
     same_as: int | None = None
@@ -981,6 +992,7 @@ _PROBLEM_NOUNS = {
     "ambiguous": "records that match several entities",
     "invalid_key": "records without a usable link key",
     "id_in_use": "records with the ID of a loaded entity",
+    "conflicting_values": "records that disagree about a loaded entity",
 }
 # The message of one such problem says no more than its kind.
 _TOLD_BY_KIND = frozenset({"missing_id", "empty_name"})
@@ -1100,7 +1112,10 @@ class OutputMissingError(ResolverError):
 def _resolution_error(text: str, result: ResolutionResult) -> ResolutionError:
     """Build the error for a result that is neither resolved nor ambiguous."""
     if ReasonCode.TIMEOUT in result.reasons:
-        return ResolutionTimeoutError(f"the lookup of {text!r} ran out of time")
+        return ResolutionTimeoutError(
+            f"the lookup of {text!r} ran out of time",
+            hint=" ".join(result._applied_rules) or None,
+        )
     message = (
         f"Resolution error for {text!r}: reasons={[r.value for r in result.reasons]}"
     )

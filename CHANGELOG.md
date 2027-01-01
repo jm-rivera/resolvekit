@@ -8,6 +8,39 @@
 
 **Geography and groups** now include 86 World Bank high-income economies and 43 least developed countries after Lao PDR's graduation. Czechoslovakia, East Germany and Yugoslavia have dated regional and UN memberships. M49 searches ignore political links between countries to avoid counting overseas territories in two regions. The OECD DAC source lists, government names, geographic regions and data sources have been refreshed.
 
+**Changed behaviour.** `augment()` no longer drops or replaces values of your rows without telling you:
+
+- With `link_on=["code", "name"]`, a row with a code that no entity has linked by name to an entity with another code, and replaced its values. It now counts as unmatched, so `on_miss` applies. That includes a row with the right name and an outdated code that the data does not know, such as "ROM" for Romania. `link_on=["name"]` still links it.
+- Rows that link to one loaded entity and differ in a code or an attribute raise `RecordsError` with the code `conflicting_values`. The last code and the first attribute were kept. A table with one row for each country and year loaded before and now raises, so keep one year or give each year a column.
+- It warns when it leaves out a row that `on_miss` does not ask to leave out, such as a row whose name two entities have.
+
+**Changed behaviour.** `on_ambiguous="best"` gives no value where nothing speaks for a candidate, and `bulk(to=...)` counts such rows in its warning:
+
+- With a country in the context, it no longer gives the agency or party of another country. "Ministry of Health" with Kenya gave Azerbaijan's.
+- It no longer gives an entity that one of your capabilities rejected, or one of two that they disagree about. The order of the capabilities decided.
+
+**Changed behaviour.** An entry that you add to the blocklist also covers a text with a footnote mark, "the" or brackets and dashes around it. With "Chad" blocked, "(Chad)" and "The Chad" gave Chad. "<NA>", which pandas writes for a missing value, is blocked by default. It gave Namibia.
+
+**Fixed.** `snap()` and `suggest()` read a name before a footnote mark, as `resolve()` does. `snap()` gave None for "Republic of Slovakia (a)", and `suggest("France (1)")` gave only a fund of the Inter-American Development Bank.
+
+**Fixed.** `unnest()` has the entity, score and tier of a row that `on_ambiguous="best"` settled. They were missing, while `to()` and `add_columns()` had the value. The status is still `ambiguous`.
+
+**Fixed.** `Candidate(accept=...)` raises `ValueError` for anything but `True` or `False`, also for 1 and 0. The text "false" counted as true.
+
+**Added.** If the time runs out while a method of a capability is running, `result.explain()`, the hint of `ResolutionTimeoutError` and the log name the method and how long it took.
+
+**Fixed.** An empty country or attribute in the context means the same for `resolve()` as for `bulk()`: no filter. `{"country": ""}` and NaN raised `ValueError`, and `{"attributes": {"district": ""}}` matched nothing.
+
+**Changed.** In `bulk()`, a column of `entity_types` or `parent_ids` can have one text in a cell, such as "geo.city". Each cell had to be a list.
+
+**Changed.** The reason of a row whose context cannot be read, such as the country "N/A", is `invalid_context`. It was `internal_error`. `result.explain()` says what is wrong with it.
+
+**Changed.** `bulk()` names the position and the column of a value that is neither text nor a number, and says how to convert a PyArrow array, a pandas `Index` and a pandas array. If an attribute filter leaves out a record, `result.explain()` says which value the record has.
+
+**Changed.** The error for the context key `languages` says to leave it out, and the one for `confidence_threshold` says to compare `result.score`. The [upgrade guide](docs/how-to/upgrade-to-1.0.md) covers loops over `known_groups()`, the renamed `confidence` column, and organizations in a resolver with only the `geo` domain.
+
+**Fixed.** The short name of a company is found before a footnote mark in brackets, as in "Cummins (1)". So is a former name beside the one of today, as in "Ceylon (now Sri Lanka)" and "Burma, now Myanmar".
+
 **Fixed.** Names with a French or Spanish article, such as "la France", "les États-Unis" and "Kenya (le)", with "(country)" behind them, as in "Micronesia (country)", and with an exclamation or question mark, such as "Kenya!", are found. "NO!" is Norway, as "NO" is. `suggest()` finds a name of two or three words in another order, such as "States United".
 
 **Fixed.** A result with the reason `no_candidates` has no candidates. The reason is `weak_spelling_correction` when the text has too many wrong letters for the names listed, as in "Mumbai" with Dubai, and `partial_name` when the names listed only share words with it, as in "United Nations Volunteers" with the United Nations.
@@ -66,13 +99,23 @@
 
 **Changed behaviour.** Cities and administrative areas are ranked on one scale, by the number of Wikipedia and other Wikimedia pages about them. The ranks since 0.1.3 put small places above large ones, so "Gainesville" gave the one in Virginia, and "Nanjing" gave a small place. Now "Cairo", "Lima", "Melbourne", "Manila" and "San Antonio" give the large city, where they were ambiguous. "Gainesville" and other names without one well-known place are ambiguous. So are more names that a city shares with its province, such as "Udine". `result.candidates` lists them. A country now wins over smaller places in more languages, so "Santa Elena" gives Saint Helena and "Granada" gives Grenada.
 
-**Changed behaviour.** `within()` and `context={"country": ...}` find the places of a country without the administrative areas in between. "London" with `{"country": "GB"}` gave no match with only `geo.countries` and `geo.cities` loaded. The downloaded packs link each place to its country with a new relation, `in_country`. The direct children of a country are as before.
+**Changed behaviour.** `within()` and `context` with `country` or `parent_ids` find the places of a country or province when the administrative areas in between are not loaded. "London" with `{"country": "GB"}` gave no match with only `geo.countries` and `geo.cities` loaded, and "Cambridge" inside Ontario gave none with `geo.admin1` and `geo.cities`. The downloaded packs hold the links of the areas that are in other packs. The direct children of a country are as before.
 
 **Added.** Cities and administrative areas have 8,675 English names that they lacked, such as "Lombardy", "Tuscany" and "Andalusia", and 4,908 names in an official language of their country that belonged only to another place. "القاهرة" gives Cairo. Another 948 names add "City" to the name of a place, such as "Kisumu City".
 
-**Added.** `geo.cities` has 12,812 cities that were only in the administrative modules, such as Paris, Munich and Berlin. They are found with only `geo.countries` and `geo.cities` loaded. IDs are the same in both modules. With both loaded, such a place has one record, with the type of the administrative area as before.
+**Added.** `geo.cities` has 12,812 cities that were only in the administrative modules, such as Paris, Munich and Berlin. They are found with only `geo.countries` and `geo.cities` loaded. IDs are the same in both modules. With both loaded, such a place has one record, with the type of the administrative area as before, and `within()` lists it for that type and for `geo.city`.
 
 **Added.** Cities and administrative areas have 72,947 English names with a comma, such as "Cambridge, Ontario", "Abbeville, AL" and "Berlin, Germany". They match only as a whole. `parse()` links such a name once, to the place, where it linked "Berlin" and "Germany".
+
+**Changed behaviour.** `resolve()` and `bulk()` read a place and its area, as in "Munich, Bavaria" and "Lyon, France". They look for the place inside the area, and correct its spelling only there. Most such texts gave no match, or a similar name elsewhere: "Boston, Massachusetts" gave Bolton. A known area that holds no such place gives no match.
+
+**Fixed.** "HOUSTON TX", "Houston TX 77002" and "Ft. Worth, TX" are found. The code of a state or province of the United States, Canada or Australia after a name counts as in "Houston, TX", with or without a US postal code.
+
+**Added.** Cities and administrative areas have 3,585 more names. Former names such as "Saigon", "Leningrad" and "Madras" are found, and so are provinces by their short names, such as "Kogi" for Kogi State. A city that has such a name and is nearly as well known comes first, as for "Lviv" and "Toyama". Pass `entity_types` to get the province. 36,513 places without coordinates have them now, such as Delhi, Moscow and Jakarta.
+
+**Changed.** Brittany and 17 other first-level areas had two records, and have one. The old IDs, such as `nuts/FRH`, give the record that stays.
+
+**Documented.** [Coverage of towns](docs/explanation/entities-and-modules.md#coverage-of-towns) says how many towns of each size `resolve()` finds.
 
 **Changed behaviour.** A spelling correction does not change an abbreviation of up to three letters after a comma in the name of a place. "Cambridge, MD" does not find "Cambridge, MA". This applies to your own places as well.
 

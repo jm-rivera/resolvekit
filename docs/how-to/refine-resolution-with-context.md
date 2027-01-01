@@ -45,7 +45,7 @@ The same error is raised for a valid key that none of the searched data can appl
 
 A value that nothing loaded can match raises a `ResolvekitWarning`. Calls that look nothing up, such as those with empty text or a spent `timeout`, do not warn.
 
-- `entity_types` takes a full type or the name of a domain. Some types also match others. `geo.city`, for example, also matches `geo.admin1` to `geo.admin5`, so it does not warn while one of those is loaded. The warning names the module that holds the type, such as `geo.cities` for `geo.city`, or the nearest loaded type. With your own records, the types are those of the loaded records. `entity_type=` in `suggest()` and `within()` also warns about a type that is not loaded, and there `geo.city` matches only cities. `suggest()` and `within()` accept the name of a domain too.
+- `entity_types` takes a full type or the name of a domain. Some types also match others. `geo.city`, for example, also matches `geo.admin1` to `geo.admin5`, so it does not warn while one of those is loaded. The warning names the module that holds the type, such as `geo.cities` for `geo.city`, or the nearest loaded type. With your own records, the types are those of the loaded records. `entity_type=` in `suggest()` and `within()` also warns about a type that is not loaded. There, `geo.city` matches only cities. `within()` also lists the administrative areas that `geo.cities` has too, such as Munich. `suggest()` and `within()` accept the name of a domain too.
 - A name that publishers use for different countries, such as `"MENA"`, raises `AmbiguousGroupError` if no region with that name has any of them.
 - A `parent_ids` entry warns when no loaded module describes that entity or links to it, and it is no group. Organization modules also accept any ISO 3166-1 country, such as `country/KEN`, without geography data, because they limit national agencies to the donor countries you name.
 - An attribute name warns when no loaded record has the attribute.
@@ -195,7 +195,7 @@ except ValueError as e:
     # pass an ISO code
 ```
 
-In a column of context for `bulk()`, such a name is [an error of its row](clean-a-dataframe-column.md#per-row-context), and a blank cell is no context.
+In a column of context for `bulk()`, such a name is [an error of its row](clean-a-dataframe-column.md#per-row-context), and a blank cell is no context. In `resolve()`, `{"country": ""}` and `{"country": None}` are no context either.
 
 !!! note
     City-level disambiguation with `country=` requires the remote geo data packs. For "London" with `{"country": "GB"}`, call `rk.download("geo.cities")` once and use `Resolver.from_modules(module_ids=["geo.countries", "geo.cities"])`. Cities that are also administrative areas, such as Paris and Munich, are in `geo.cities` too. Country-level resolution and org resolution work with the bundled packs.
@@ -233,7 +233,7 @@ results = resolver.bulk(df["indicator"], context={"attributes": {"sex": df["sex"
 
 `resolve()` raises `ValueError` for a Series or an array. Pass a list to accept any of several values.
 
-With several attributes, a record must pass all of them. Values are compared exactly, so `"female"` and `"Female"` differ. A record without the attribute does not pass, so the filter also leaves out every record of the bundled data that lacks it.
+With several attributes, a record must pass all of them. Values are compared exactly, so `"female"` and `"Female"` differ. If nothing passes, `result.explain().applied_rules` has the value of a record that the filter left out. An empty value, such as `{"sex": ""}`, is no filter. A record without the attribute does not pass, so the filter also leaves out every record of the bundled data that lacks it.
 
 ## Point-in-time filtering with `as_of`
 
