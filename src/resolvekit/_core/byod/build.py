@@ -36,7 +36,6 @@ from resolvekit._core.datapack import (
 )
 from resolvekit._core.errors import RecordProblem, RecordsError
 from resolvekit._core.linking.base_linker import NameLinkKey
-from resolvekit._core.linking.exact_code import padded_cik
 from resolvekit._core.overlay_loader import OverlayLoader, is_legacy_byod
 from resolvekit._core.registry import (
     builtin_record_rules,
@@ -168,9 +167,8 @@ def _conflicts(
     described = []
     for position, codes, attrs in rows:
         values: list[tuple[str, str, object, object]] = [
-            ("code", system, value, padded_cik(system, key) or key)
+            ("code", system, value, normalize(system, value))
             for system, value in codes.items()
-            for key in (normalize(system, value),)
         ]
         values += [
             # True equals 1, and is stored as another value.
