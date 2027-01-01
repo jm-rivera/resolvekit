@@ -3,12 +3,13 @@
 from __future__ import annotations
 
 import math
+import sys
+from array import array
+from bisect import bisect_left
 from collections import Counter
 from functools import cache
 from importlib.resources import files
 from typing import Final
-
-import numpy as np
 
 from resolvekit._core.matching.words import key_of, load_data
 
@@ -45,18 +46,19 @@ def _run_counts() -> tuple[dict[str, int], Counter[str], Counter[str]]:
 
 
 @cache
-def _town_words() -> np.ndarray:
-    path = files("resolvekit._core.matching").joinpath("data", "town_words.npy")
-    with path.open("rb") as file:
-        return np.load(file)
+def _town_words() -> array[int]:
+    path = files("resolvekit._core.matching").joinpath("data", "town_words.bin")
+    words = array("I", path.read_bytes())
+    if sys.byteorder != "little":
+        words.byteswap()
+    return words
 
 
 def is_town_word(word: str) -> bool:
     """Whether the name of some town has the word, in any pack of resolvekit."""
-    words = _town_words()
-    key = np.uint32(key_of("word", word) >> 32)
-    at = int(words.searchsorted(key))
-    return at < len(words) and bool(words[at] == key)
+    words, key = _town_words(), key_of("word", word) >> 32
+    at = bisect_left(words, key)
+    return at < len(words) and words[at] == key
 
 
 def bits_as_a_name(word: str) -> float:

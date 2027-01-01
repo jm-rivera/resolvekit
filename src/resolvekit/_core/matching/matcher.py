@@ -62,9 +62,9 @@ _SHORT: Final = 5
 _BREAK: Final = re.compile(r"[,()]")
 # What a name adds about itself, as in "FSD Africa (FSDA)".
 _DESCRIPTION: Final = re.compile(r"\s*[(\[]|\s[-–—]\s")  # noqa: RUF001 - a dash
-_HANGING: Final = re.compile(r"\w\s+[-–—]\s*$")
+_HANGING: Final = re.compile(r"\w\s+[-–—]\s*$")  # noqa: RUF001 - a dash
 _INITIALS_IN_BRACKETS: Final = re.compile(r"\(([A-Z]{3,})\)")
-_MARK: Final = re.compile(r"[^\w\s.,;:&'’`()\[\]-]")
+_MARK: Final = re.compile(r"[^\w\s.,;:&'’`()\[\]-]")  # noqa: RUF001 - an apostrophe
 
 
 class Refusal(Enum):
@@ -841,9 +841,8 @@ class NameMatcher:
         kinds = {catalogue.rules(record).name == CITY_TYPE for record in (one, other)}
         if distance != distance:  # noqa: PLR0124 - one has no place
             return len(kinds) == 2 and catalogue.home(one) == catalogue.home(other)
-        if catalogue.home(one) == catalogue.home(other):
-            if len(kinds) == 2:
-                near = _PRICES["city_of_region_km"]
+        if len(kinds) == 2 and catalogue.home(one) == catalogue.home(other):
+            near = _PRICES["city_of_region_km"]
         return distance < near
 
     def _refuse(self, refused: list[Match]) -> Decision:

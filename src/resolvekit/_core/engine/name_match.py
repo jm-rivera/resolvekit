@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import hashlib
 import os
-import shutil
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import replace
 from functools import lru_cache
@@ -131,16 +130,12 @@ def _cached(key: str, once: _Once) -> Segment:
     root = os.environ.get("RESOLVEKIT_INDEX_CACHE")
     if root is None:
         return once.build()
-    folder = Path(root) / key
-    if not folder.exists():
-        part = folder.with_suffix(f".{os.getpid()}")
-        part.mkdir(parents=True)
+    path = Path(root) / f"{key}.names"
+    if not path.exists():
+        part = path.with_suffix(f".{os.getpid()}")
         once.build().save(part)
-        try:
-            part.rename(folder)
-        except OSError:
-            shutil.rmtree(part)
-    return Segment.load(folder)
+        part.replace(path)
+    return Segment.load(path) or once.build()
 
 
 @lru_cache(maxsize=1)

@@ -59,7 +59,7 @@ _LABEL: Final = re.compile(r"(?<=\w\s)[^\W\d_](?![.'\u2019\w])")
 _DECIMAL: Final = re.compile(r"(?<!\S)0?[.,](?=\d)")
 _POINT: Final = re.compile(r"(?<=\d)\.(?=\d)")
 _COOPERATION: Final = re.compile(r"\bco[- ]operat")
-_POSSESSIVE: Final = re.compile(r"(?<=\w\w)['’`]s\b")
+_POSSESSIVE: Final = re.compile(r"(?<=\w\w)['’`]s\b")  # noqa: RUF001 - an apostrophe
 BRACKET: Final = re.compile(r"\s*[(\[]([^)\]]+)[)\]]\s*")
 
 

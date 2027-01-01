@@ -3,16 +3,17 @@
 from __future__ import annotations
 
 import math
+from bisect import bisect_right
 from collections.abc import Iterable, Sequence
 from functools import lru_cache
+from itertools import accumulate
 from typing import Final, NamedTuple
-
-import numpy as np
 
 from resolvekit._core.matching.index import (
     CLASS_OF_TYPE,
     COUNTRY_TYPE,
     NATIONAL_TYPES,
+    OWN,
     NameKind,
     Segment,
 )
@@ -85,25 +86,16 @@ class Catalogue:
     def __init__(self, segments: Sequence[tuple[str, Segment]]) -> None:
         self._segments = [segment for _, segment in segments]
         self._packs = [pack for pack, _ in segments]
-        self._records = np.cumsum([0, *(len(s.arrays["type"]) for s in self._segments)])
-        self._rows = np.cumsum([0, *(len(s.arrays["row"]) for s in self._segments)])
-        names = dict.fromkeys(name for s in self._segments for name in s.types)
-        number = {name: at for at, name in enumerate(names)}
-        self._rules = [TypeRules.of(name) for name in names]
-        self._type = np.concatenate(
-            [
-                np.array([number[name] for name in s.types] or [0])[s.arrays["type"]]
-                for s in self._segments
-            ]
-        )
-        self._place = np.concatenate([s.arrays["place"] for s in self._segments])
-        self._home = np.concatenate([s.arrays["home"] for s in self._segments])
-        self.has_cities = CITY_TYPE in names
+        self._records = list(accumulate(map(len, self._segments), initial=0))
+        rows = (len(segment.arrays["row"]) for segment in self._segments)
+        self._rows = list(accumulate(rows, initial=0))
+        self._rules = [[TypeRules.of(name) for name in s.types] for s in self._segments]
+        self.has_cities = any(CITY_TYPE in s.types for s in self._segments)
         self._replaced = self._replacements()
         self._with_own = {
-            self._current(int(self._records[i]) + int(at))
+            self._current(self._records[i] + at)
             for i, segment in enumerate(self._segments)
-            for at in segment.arrays["row"][segment.arrays["row"][:, 2] > 0, 0]
+            for at in segment.arrays["own"]
         }
         self._word_use = lru_cache(maxsize=4096)(self._read_word_use)
         self._country_starts = self._read_country_starts()
@@ -115,47 +107,55 @@ class Catalogue:
             earlier = [i for i in range(later) if self._packs[i] == pack]
             if not earlier:
                 continue
-            for at in range(len(self._segments[later].arrays["type"])):
+            for at in range(len(self._segments[later])):
                 key = key_of("id", self._segments[later].text("id", at))
-                new = int(self._records[later]) + at
+                new = self._records[later] + at
                 for i in earlier:
                     for old in self._segments[i].find(key):
-                        found[int(self._records[i]) + old] = new
+                        found[self._records[i] + old] = new
         return {old: found.get(new, new) for old, new in found.items()}
 
     # Records
 
-    def _at(self, starts: np.ndarray, number: int) -> tuple[int, int]:
-        segment = int(starts.searchsorted(number, side="right")) - 1
-        return segment, number - int(starts[segment])
+    def _at(self, starts: list[int], number: int) -> tuple[Segment, int, int]:
+        """Return the segment of a number, its place, and the number in it."""
+        i = bisect_right(starts, number) - 1
+        return self._segments[i], i, number - starts[i]
 
     def entity_id(self, record: int) -> str:
-        segment, at = self._at(self._records, record)
-        return self._segments[segment].text("id", at)
+        segment, _, at = self._at(self._records, record)
+        return segment.text("id", at)
 
     def pack(self, record: int) -> str:
-        return self._packs[self._at(self._records, record)[0]]
+        return self._packs[self._at(self._records, record)[1]]
 
     def has_own(self, record: int) -> bool:
         """Whether the record has a name that the caller gave it."""
         return record in self._with_own
 
     def rules(self, record: int) -> TypeRules:
-        return self._rules[self._type[record]]
+        segment, i, at = self._at(self._records, record)
+        return self._rules[i][segment.arrays["type"][at]]
 
     def home(self, record: int) -> str:
         """Return the ISO code of the record's country, or an empty text."""
-        return str(self._home[record])
+        segment, _, at = self._at(self._records, record)
+        return bytes(segment.arrays["home"][3 * at : 3 * at + 3]).decode().strip()
 
     def prominence(self, record: int) -> float:
-        return float(self._place[record][0])
+        segment, _, at = self._at(self._records, record)
+        return segment.arrays["prominence"][at]
 
     def distance(self, one: int, other: int) -> float:
         """Return the kilometres between two records, or NaN if one has no place."""
-        here, there = self._place[one].tolist(), self._place[other].tolist()
-        if math.isnan(here[1]) or math.isnan(there[1]):
+        here, there = self._place(one), self._place(other)
+        if math.isnan(here[0]) or math.isnan(there[0]):
             return math.nan
-        return kilometres(here[1], here[2], there[1], there[2])
+        return kilometres(*here, *there)
+
+    def _place(self, record: int) -> tuple[float, float]:
+        segment, _, at = self._at(self._records, record)
+        return segment.arrays["lat"][at], segment.arrays["lon"][at]
 
     def records(self, entity_id: str, pack: str | None = None) -> list[int]:
         return self._records_of(key_of("id", entity_id), pack)
@@ -163,7 +163,7 @@ class Catalogue:
     def _records_of(self, key: int, pack: str | None = None) -> list[int]:
         return list(
             dict.fromkeys(
-                self._current(int(self._records[i]) + at)
+                self._current(self._records[i] + at)
                 for i, segment in enumerate(self._segments)
                 if pack is None or self._packs[i] == pack
                 for at in segment.find(key)
@@ -174,10 +174,9 @@ class Catalogue:
         return self._replaced.get(record, record)
 
     def _parents(self, record: int) -> list[int]:
-        segment, at = self._at(self._records, record)
-        arrays = self._segments[segment].arrays
-        ends = arrays["parent_at"]
-        keys = arrays["parent"][ends[at] : ends[at + 1]].tolist()
+        segment, _, at = self._at(self._records, record)
+        ends = segment.arrays["parent_at"]
+        keys = segment.arrays["parent"][ends[at] : ends[at + 1]]
         return [parent for key in keys for parent in self._records_of(key)]
 
     def is_inside(self, record: int, areas: set[int]) -> bool:
@@ -211,25 +210,25 @@ class Catalogue:
         """Return the names filed under *parts*."""
         key = key_of(*parts)
         return [
-            int(self._rows[i]) + row
+            self._rows[i] + row
             for i, segment in enumerate(self._segments)
             for row in segment.find(key)
         ]
 
     def owner(self, row: int) -> tuple[int, NameKind]:
         """Return the record of a name and the kind of the name."""
-        segment, at = self._at(self._rows, row)
-        record, kind, _ = self._segments[segment].arrays["row"][at].tolist()
-        return self._current(int(self._records[segment]) + record), NameKind(kind)
+        segment, i, at = self._at(self._rows, row)
+        record, kind = segment.arrays["row"][at], segment.arrays["kind"][at]
+        return self._current(self._records[i] + record), NameKind(kind % OWN)
 
     def is_own(self, row: int) -> bool:
         """Whether the caller gave the record this name."""
-        segment, at = self._at(self._rows, row)
-        return bool(self._segments[segment].arrays["row"][at][2])
+        segment, _, at = self._at(self._rows, row)
+        return segment.arrays["kind"][at] >= OWN
 
     def name(self, row: int) -> str:
-        segment, at = self._at(self._rows, row)
-        return self._segments[segment].text("name", at)
+        segment, _, at = self._at(self._rows, row)
+        return segment.text("name", at)
 
     # Words
 
@@ -250,8 +249,8 @@ class Catalogue:
         hits = [(s.arrays, at) for s in self._segments for at in s.find(key)]
         return WordUse(
             known=bool(hits),
-            follows=sum(int(arrays["word_follows"][at]) for arrays, at in hits),
-            national=max((int(a["word_national"][at]) for a, at in hits), default=0),
+            follows=sum(arrays["word_follows"][at] for arrays, at in hits),
+            national=max((a["word_national"][at] for a, at in hits), default=0),
         )
 
     # Countries
@@ -291,8 +290,5 @@ class Catalogue:
 
     def _country_rows(self) -> Iterable[int]:
         for i, segment in enumerate(self._segments):
-            if COUNTRY_TYPE not in segment.types or not len(segment.arrays["row"]):
-                continue
-            country = segment.arrays["type"] == segment.types.index(COUNTRY_TYPE)
-            rows = np.flatnonzero(country[segment.arrays["row"][:, 0]])
-            yield from (rows + int(self._rows[i])).tolist()
+            for row in segment.arrays["country"]:
+                yield self._rows[i] + row

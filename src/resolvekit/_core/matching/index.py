@@ -4,14 +4,17 @@ from __future__ import annotations
 
 import json
 import math
+import mmap
+import sys
+from array import array
+from bisect import bisect_left
 from collections import defaultdict
-from collections.abc import Callable, Iterable, Iterator, Mapping
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from enum import IntEnum
+from itertools import accumulate
 from pathlib import Path
-from typing import Final, NamedTuple
-
-import numpy as np
+from typing import Any, Final, NamedTuple
 
 from resolvekit._core.matching.spelling import shortened_starts
 from resolvekit._core.matching.words import (
@@ -37,6 +40,9 @@ _INSIDE: Final = frozenset({"contained_in", "in_country"})
 _TOWN_TYPES: Final = frozenset({"geo.city", "geo.admin2", "geo.admin3"})
 _NEAREST_REGION_KM: Final = 30
 FORMAT: Final = 1
+_ALIGNED: Final = 8  # bytes
+_LOW: Final = (1 << 32) - 1
+OWN: Final = 8  # added to the kind of a name that the caller gave
 
 
 class NameKind(IntEnum):
@@ -91,56 +97,89 @@ def _home_of_id(entity_id: str) -> str:
     return ""
 
 
-@dataclass
+@dataclass(frozen=True)
 class Segment:
-    """The index of one store, as arrays that can be mapped from a file."""
+    """The index of one store, as arrays that can be read from a file in place."""
 
-    arrays: dict[str, np.ndarray]
+    # Each is an array.array, or a memoryview of the same type of number.
+    arrays: Mapping[str, Any]
     types: list[str]
 
-    def save(self, folder: Path) -> None:
-        for name, array in self.arrays.items():
-            np.save(folder / f"{name}.npy", array)
-        (folder / "types.json").write_text(json.dumps(self.types), encoding="utf-8")
+    def __len__(self) -> int:
+        """Return the number of records."""
+        return len(self.arrays["type"])
+
+    def save(self, path: Path) -> None:
+        """Write the index as one file: a header, and the arrays in the same order."""
+        header = {
+            "format": FORMAT,
+            "types": self.types,
+            "arrays": [
+                (name, values.typecode, len(values))
+                for name, values in self.arrays.items()
+                if isinstance(values, array)
+            ],
+        }
+        start = json.dumps(header).encode()
+        with path.open("wb") as file:
+            file.write(len(start).to_bytes(_ALIGNED, "little"))
+            file.write(start)
+            for values in self.arrays.values():
+                file.write(bytes(-file.tell() % _ALIGNED))
+                file.write(memoryview(values))
 
     @classmethod
-    def load(cls, folder: Path) -> Segment:
-        return cls(
-            {
-                path.stem: np.load(path, mmap_mode="r").view(np.ndarray)
-                for path in folder.glob("*.npy")
-            },
-            json.loads((folder / "types.json").read_text(encoding="utf-8")),
-        )
+    def load(cls, path: Path) -> Segment | None:
+        """Map an index from a file, or return None if this version cannot read it."""
+        with path.open("rb") as file:
+            data = memoryview(mmap.mmap(file.fileno(), 0, access=mmap.ACCESS_READ))
+        at = _ALIGNED + int.from_bytes(data[:_ALIGNED], "little")
+        header = json.loads(bytes(data[_ALIGNED:at]))
+        if header["format"] != FORMAT or sys.byteorder != "little":
+            return None
+        arrays = {}
+        for name, typecode, count in header["arrays"]:
+            at += -at % _ALIGNED
+            end = at + count * array(typecode).itemsize
+            arrays[name] = data[at:end].cast(typecode)
+            at = end
+        return cls(arrays, header["types"])
 
     def find(self, key: int) -> list[int]:
         """Return the numbers filed under a key."""
-        return _find(self.arrays["key"], self.arrays["key_to"], np.uint64(key))
+        return _find(self.arrays["key"], self.arrays["key_to"], key)
 
     def near_words(self, keys: Iterable[int]) -> set[int]:
         """Return the words of the vocabulary with one of these shortened starts."""
         starts, to = self.arrays["start"], self.arrays["start_to"]
-        return {hit for key in keys for hit in _find(starts, to, np.uint32(key))}
+        return {hit for key in keys for hit in _find(starts, to, key)}
 
     def text(self, table: str, at: int) -> str:
         ends = self.arrays[f"{table}_at"]
-        return self.arrays[table][ends[at] : ends[at + 1]].tobytes().decode()
+        return bytes(self.arrays[table][ends[at] : ends[at + 1]]).decode()
 
 
-def _find(keys: np.ndarray, to: np.ndarray, key: np.generic) -> list[int]:
-    at, found = int(keys.searchsorted(key)), []
+def _find(keys: Sequence[int], to: Sequence[int], key: int) -> list[int]:
+    at, found = bisect_left(keys, key), []
     while at < len(keys) and keys[at] == key:
-        found.append(int(to[at]))
+        found.append(to[at])
         at += 1
     return found
 
 
+def _filed(key: int, to: int) -> int:
+    """Return a key and the number under it as one number, which takes less memory."""
+    return key << 32 | to
+
+
 @dataclass
 class _Builder:
-    keys: list[tuple[int, int]] = field(default_factory=list)
-    rows: list[tuple[int, int, bool]] = field(default_factory=list)
+    keys: list[int] = field(default_factory=list)
+    rows: array[int] = field(default_factory=lambda: array("i"))
+    kinds: array[int] = field(default_factory=lambda: array("B"))
+    countries: array[int] = field(default_factory=lambda: array("i"))
     texts: list[str] = field(default_factory=list)
-    owner_of_word: dict[str, int] = field(default_factory=dict)
+    words: set[str] = field(default_factory=set)
     follows: dict[str, set[int]] = field(default_factory=lambda: defaultdict(set))
     national: dict[str, set[str]] = field(default_factory=lambda: defaultdict(set))
 
@@ -152,10 +191,13 @@ class _Builder:
             return
         class_ = CLASS_OF_TYPE.get(draft.type, "other")
         row, body = len(self.rows), content(words, class_)
-        self.rows.append((at, kind, own))
+        self.rows.append(at)
+        self.kinds.append(kind + OWN * own)
+        if draft.type == COUNTRY_TYPE:
+            self.countries.append(row)
         self.texts.append(value)
         if kind is NameKind.AREA:
-            self.keys.append((key_of("area", *words), row))
+            self.keys.append(_filed(key_of("area", *words), row))
             return
         filed = [("bag", class_, *sorted(body)), ("run", class_, "".join(words))]
         if kind in (NameKind.NAME, NameKind.WITHOUT_COUNTRY):
@@ -165,61 +207,58 @@ class _Builder:
                 ("hole", class_, *sorted(body[:i] + body[i + 1 :]))
                 for i in range(len(body))
             ]
-        self.keys += [(key_of(*parts), row) for parts in filed]
+        self.keys += [_filed(key_of(*parts), row) for parts in filed]
         if class_ == "company":
             for word in body[1:]:
                 self.follows[word].add(at)
         for word in words:
-            if self.owner_of_word.setdefault(word, at) != at:
-                self.owner_of_word[word] = -1
+            self.words.add(word)
             if draft.type in NATIONAL_TYPES and draft.home:
                 self.national[word].add(draft.home)
 
     def finish(self, ids: list[str], drafts: list[_Draft]) -> Segment:
-        vocabulary = sorted(self.owner_of_word)
-        starts = sorted(
-            (key_of("del", start) >> 32, at)
+        vocabulary = sorted(self.words)
+        self.keys += [_filed(key_of("word", w), at) for at, w in enumerate(vocabulary)]
+        self.keys += [_filed(key_of("id", eid), at) for at, eid in enumerate(ids)]
+        starts = [
+            _filed(key_of("del", start) >> 32, at)
             for at, word in enumerate(vocabulary)
             if len(word) > 2 and not word.isdigit()
             for start in shortened_starts(word)
-        )
-        keys = {
-            *self.keys,
-            *((key_of("word", word), at) for at, word in enumerate(vocabulary)),
-            *((key_of("id", entity_id), at) for at, entity_id in enumerate(ids)),
-        }
-        arrays: dict[str, np.ndarray] = {}
-        for name, pairs, size in (
-            ("key", sorted(keys), np.uint64),
-            ("start", starts, np.uint32),
-        ):
-            arrays[name] = np.array([key for key, _ in pairs], size)
-            arrays[f"{name}_to"] = np.array([to for _, to in pairs], np.int32)
-        for name, items in (
-            ("name", self.texts),
-            ("word", vocabulary),
-            ("id", ids),
-        ):
+        ]
+        arrays: dict[str, Any] = {}
+        for name, typecode, filed in (("key", "Q", self.keys), ("start", "I", starts)):
+            filed.sort()
+            arrays[name] = array(typecode)
+            arrays[f"{name}_to"] = array("i")
+            last = -1
+            for pair in filed:
+                if pair != last:
+                    arrays[name].append(pair >> 32)
+                    arrays[f"{name}_to"].append(pair & _LOW)
+                    last = pair
+            filed.clear()
+        for name, items in (("name", self.texts), ("word", vocabulary), ("id", ids)):
             blob = [item.encode() for item in items]
-            arrays[name] = np.frombuffer(b"".join(blob), np.uint8)
-            arrays[f"{name}_at"] = np.cumsum([0, *map(len, blob)], dtype=np.int64)
-        types = sorted({draft.type for draft in drafts})
-        number = {name: at for at, name in enumerate(types)}
-        arrays["row"] = np.array(self.rows, np.int32).reshape(-1, 3)
-        arrays["word_owner"] = np.array(
-            [self.owner_of_word[word] for word in vocabulary], np.int32
-        )
+            arrays[name] = array("B", b"".join(blob))
+            arrays[f"{name}_at"] = array("I", accumulate(map(len, blob), initial=0))
         for name, uses in (("follows", self.follows), ("national", self.national)):
             counts = [len(uses.get(word, ())) for word in vocabulary]
-            arrays[f"word_{name}"] = np.array(counts, np.int16)
-        arrays["type"] = np.array([number[draft.type] for draft in drafts], np.int16)
-        arrays["home"] = np.array([draft.home[:3] for draft in drafts], "U3")
-        arrays["place"] = np.array(
-            [(d.prominence, d.lat, d.lon) for d in drafts], np.float32
-        ).reshape(-1, 3)
+            arrays[f"word_{name}"] = array("H", counts)
+        types = sorted({draft.type for draft in drafts})
+        number = {name: at for at, name in enumerate(types)}
+        arrays["row"], arrays["kind"] = self.rows, self.kinds
+        arrays["country"] = self.countries
+        pairs = zip(self.rows, self.kinds, strict=True)
+        arrays["own"] = array("i", sorted({at for at, kind in pairs if kind >= OWN}))
+        arrays["type"] = array("H", [number[draft.type] for draft in drafts])
+        homes = [draft.home[:3].ljust(3) for draft in drafts]
+        arrays["home"] = array("B", "".join(homes).encode("ascii"))
+        for name in ("prominence", "lat", "lon"):
+            arrays[name] = array("f", [getattr(draft, name) for draft in drafts])
         parents = [[key_of("id", p) for p in dict.fromkeys(d.parents)] for d in drafts]
-        arrays["parent"] = np.array([p for ps in parents for p in ps], np.uint64)
-        arrays["parent_at"] = np.cumsum([0, *map(len, parents)], dtype=np.int64)
+        arrays["parent"] = array("Q", [key for keys in parents for key in keys])
+        arrays["parent_at"] = array("I", accumulate(map(len, parents), initial=0))
         return Segment(arrays, types)
 
 
