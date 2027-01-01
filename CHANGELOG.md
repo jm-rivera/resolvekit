@@ -88,7 +88,7 @@
 
 **Fixed.** "HOUSTON TX", "Houston TX 77002" and "Ft. Worth, TX" are found. The code of a state or province of the United States, Canada or Australia after a name counts as in "Houston, TX", with or without a US postal code.
 
-**Added.** Cities and administrative areas have 3,585 more names. Former names such as "Saigon", "Leningrad" and "Madras" are found, and so are short names of provinces, such as "Valencia" and "Toyama". 36,513 places without coordinates have them now, such as Delhi, Moscow and Jakarta.
+**Added.** Cities and administrative areas have 3,585 more names. Former names such as "Saigon", "Leningrad" and "Madras" are found, and so are provinces by their short names, such as "Kogi" for Kogi State. A city that has such a name and is nearly as well known comes first, as for "Lviv" and "Toyama". Pass `entity_types` to get the province. 36,513 places without coordinates have them now, such as Delhi, Moscow and Jakarta.
 
 **Changed.** Brittany and 17 other first-level areas had two records, and have one. The old IDs, such as `nuts/FRH`, give the record that stays.
 

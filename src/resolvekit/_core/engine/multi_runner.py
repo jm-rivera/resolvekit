@@ -13,7 +13,7 @@ from collections.abc import (
     Sequence,
 )
 from datetime import date
-from functools import cached_property, partial
+from functools import cache, cached_property, partial
 from itertools import chain, compress, count, islice, pairwise, zip_longest
 from typing import Final, Literal
 
@@ -89,8 +89,11 @@ from resolvekit._core.util.name_forms import (
     without_end_stop,
     without_note_marks,
 )
-from resolvekit._core.util.name_words import are_initials
-from resolvekit._core.util.normalization import NormalizationError, TextNormalizer
+from resolvekit._core.util.name_words import are_initials, has_same_words
+from resolvekit._core.util.normalization import (
+    NormalizationError,
+    TextNormalizer,
+)
 
 # Cross-pack ambiguity threshold - when top results from different packs
 # are within this gap, we return AMBIGUOUS
@@ -1155,19 +1158,30 @@ class MultiPackRunner:
         "Munich, Bavaria" is the "Munich" inside Bavaria. If Bavaria has no such place,
         the result is the closest name there or no match, so *whole*, the inexact match
         of the whole text, does not count. Returns None when *whole* is in another
-        domain, as for "Green Party, Kenya", and when the text names no area.
+        domain, as for "Green Party, Kenya", when it is a name with these words or a
+        record of the caller's, and when the text names no area.
         """
-        areas_named = partial(
-            self._areas_named, query, deadline=deadline, is_blocked=is_blocked
+        areas_named = cache(
+            partial(self._areas_named, query, deadline=deadline, is_blocked=is_blocked)
         )
         readings = [
-            (name, areas, owners)
+            (name, areas, [areas_named(area) for area in areas])
             for name, areas in places_and_areas(query.raw_text)
-            if all(owners := [areas_named(area) for area in areas])
+            if all(areas_named(area) for area in areas)
         ]
+        # "Saudi Arabia" has the words of "Arabia, Saudi".
+        if not readings or self._is_any_of(
+            whole, partial(self._has_the_words_of, query)
+        ):
+            return None
         for name, areas, owners in readings:
-            # "Berlin, Berlin". "Congo, DR Congo" names two countries.
-            own = [area.casefold() == name.casefold() for area in areas]
+            # "Berlin, Berlin" and "Seoul, Seoul Special City". "Congo, DR Congo" names
+            # two countries.
+            own = [
+                area.casefold() == name.casefold()
+                or not areas_named(area, kinds=frozenset({COUNTRY_TYPE}))
+                for area in areas
+            ]
             if found := self._stored_inside(
                 query,
                 context,
@@ -1178,15 +1192,15 @@ class MultiPackRunner:
                 is_blocked=is_blocked,
             ):
                 return found
-        if not readings:
-            return None
         name, _, owners = readings[-1]
         packs = _packs_of(owners)
+        is_in_other_domain = (
+            whole.status is not ResolutionStatus.NO_MATCH and whole.pack_id not in packs
+        )
         if (
-            (
-                whole.status is not ResolutionStatus.NO_MATCH
-                and whole.pack_id not in packs
-            )
+            is_in_other_domain
+            # A record of the caller's may have no link to the area.
+            or self._is_any_of(whole, self._is_own_record)
             # "China, Hong Kong SAR" and "Denmark, Greenland, Faeroe Islands" have
             # another order.
             or areas_named(name, kinds=frozenset({COUNTRY_TYPE}))
@@ -1204,17 +1218,44 @@ class MultiPackRunner:
             deadline=deadline,
             _is_blocked=is_blocked,
         )
-        if context.parent_ids and found.result.is_resolved:
-            hit = (found.result.pack_id or "", found.result.entity_id or "")
-            if not self.retain_in_scope(place, context, [hit], deadline=deadline):
-                reasons = (ReasonCode.FILTERED_BY_CONSTRAINT,)
-                return PipelineResult(
-                    result=ResolutionResult(
-                        status=ResolutionStatus.NO_MATCH, reasons=reasons
-                    ),
-                    candidates=None,
-                )
+        result = found.result
+        is_match = result.is_resolved or (
+            result.status is ResolutionStatus.AMBIGUOUS and bool(result.candidates)
+        )
+        if context.parent_ids and result.is_resolved:
+            hit = (result.pack_id or "", result.entity_id or "")
+            is_match = bool(
+                self.retain_in_scope(place, context, [hit], deadline=deadline)
+            )
+        if not is_match:
+            if whole.status is ResolutionStatus.NO_MATCH:
+                return None  # *whole* lists the closest names.
+            return PipelineResult(
+                result=ResolutionResult(
+                    status=ResolutionStatus.NO_MATCH,
+                    reasons=(ReasonCode.NO_CANDIDATES,),
+                ),
+                candidates=None,
+            )
         return found
+
+    def _has_the_words_of(self, query: Query, pack_id: str, entity_id: str) -> bool:
+        record = self._stores[pack_id].get_entity(entity_id)
+        return record is not None and any(
+            has_same_words(query.raw_text, name.value) for name in record.names
+        )
+
+    def _is_any_of(
+        self, result: ResolutionResult, test: Callable[[str, str], bool]
+    ) -> bool:
+        """Whether *test* holds for the match, or for one that is as likely."""
+        if result.entity_id and result.pack_id:
+            return test(result.pack_id, result.entity_id)
+        return result.status is ResolutionStatus.AMBIGUOUS and any(
+            test(pack_id, candidate.entity_id)
+            for candidate in result.candidates
+            for pack_id in self._stores
+        )
 
     def _stored_inside(
         self,
@@ -1230,13 +1271,14 @@ class MultiPackRunner:
         """Return the result for the places with exactly *name* inside all *areas*.
 
         Each of *areas* holds the records that share its name, and one is enough. *own*
-        says which of them are written like the place. Such an area counts as inside
-        itself when no other place is. Returns None when there is no such place.
+        says which of them can also be the place. Such an area counts as inside itself
+        when no other place is. Returns None when there is no such place.
         """
         scopes = [_inside(context, named) for named in areas]
         if context.parent_ids:
             scopes.append(context)
         for form in chain([name], chain.from_iterable(other_forms(name))):
+            check_deadline(deadline)
             if is_blocked(form):
                 continue
             place = _with_text(query, form)
@@ -1274,6 +1316,7 @@ class MultiPackRunner:
         """Return the areas of these types with the name or code *text*."""
         areas = ResolutionContext(entity_types=kinds)
         for form in chain([text], chain.from_iterable(other_forms(text))):
+            check_deadline(deadline)
             if is_blocked(form):
                 continue
             named = _with_text(query, form)

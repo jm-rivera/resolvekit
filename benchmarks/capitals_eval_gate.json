@@ -2,15 +2,15 @@
   "geo": {
     "place_names": 2585,
     "acronyms": 1221,
-    "min_right": 1600,
-    "max_wrong": 63,
+    "min_right": 1608,
+    "max_wrong": 62,
     "max_acronyms_matched": 26
   },
   "geo_and_org": {
     "place_names": 2585,
     "acronyms": 1221,
-    "min_right": 1599,
-    "max_wrong": 63,
+    "min_right": 1607,
+    "max_wrong": 62,
     "max_acronyms_matched": 22
   },
   "note": "The limits are the measured counts, because a run is deterministic. When a change to matching or data moves them on purpose, copy the counts that scripts/benchmark/check_capitals_eval_gate.py prints, and state the names gained and lost in the pull request."

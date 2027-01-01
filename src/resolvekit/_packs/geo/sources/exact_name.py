@@ -1,7 +1,7 @@
 """Exact name source for geo entities."""
 
 from collections.abc import Mapping, Sequence
-from typing import override
+from typing import Final, override
 
 from rapidfuzz.distance import OSA
 
@@ -187,6 +187,10 @@ def evidence_for_names(
     return evidence
 
 
+# Share of the prominence of an area that a place in it needs to have its name first.
+_NEARLY: Final = 2 / 3
+
+
 def _areas_named_after_a_place(
     ctx: GenerationContext,
     eligible: Sequence[str],
@@ -196,10 +200,11 @@ def _areas_named_after_a_place(
     """Return the areas that have the name only as an alias, around its main owner.
 
     "Lviv" is the city and also short for Lviv Oblast, which contains it. Without the
-    city in the scope of the call, the name is the oblast. Two areas of one type, such
-    as a district and a municipality in it, can both be meant.
+    city in the scope of the call, the name is the oblast. The place must be nearly as
+    well known as the area: "Kogi" is the state in Nigeria before a district in it.
     """
     types = {eid: record.entity_type for eid, record in records.items() if record}
+    known = {eid: record.prominence or 0.0 for eid, record in records.items() if record}
     aliased = {
         eid
         for eid in eligible
@@ -210,7 +215,7 @@ def _areas_named_after_a_place(
         return aliased
     found: set[str] = set()
     for owner in eligible:
-        if matches[owner][1] != "name.canonical":
+        if matches[owner][1] != "name.canonical" or not known.get(owner):
             continue
         seen = {owner}
         level = seen
@@ -221,7 +226,7 @@ def _areas_named_after_a_place(
                 for parent in ctx.store.get_relations(place, "contained_in")
             } - seen
             seen = seen | level
-        found |= {eid for eid in aliased & seen if types[eid] != types.get(owner)}
+        found |= {eid for eid in aliased & seen if known[owner] >= _NEARLY * known[eid]}
     return found
 
 

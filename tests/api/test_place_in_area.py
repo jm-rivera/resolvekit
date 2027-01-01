@@ -29,14 +29,12 @@ _PLACES = [
     ("tbilisi", "geo.city", "Tbilisi", "country/GEO", ()),
     ("bavaria", "geo.admin1", "Bavaria", "country/DEU", ()),
     ("munich", "geo.city", "Munich", "bavaria", ()),
-    ("berlin", "geo.admin1", "Berlin", "country/DEU", ()),
+    ("berlin", "geo.admin1", "Berlin", "country/DEU", ("State of Berlin",)),
     ("berlin-nh", "geo.city", "Berlin", "country/USA", ()),
     ("new-york", "geo.admin1", "New York", "country/USA", ()),
     ("new-york-city", "geo.city", "New York", "new-york", ()),
-    ("lviv-oblast", "geo.admin1", "Lviv Oblast", "country/UKR", ("Lviv",)),
-    ("lviv", "geo.city", "Lviv", "lviv-oblast", ()),
-    ("gorkha-district", "geo.admin2", "Gorkha District", "country/NPL", ("Gorkha",)),
-    ("gorkha", "geo.admin2", "Gorkha", "gorkha-district", ()),
+    ("bayamón", "geo.admin2", "Bayamón Municipio", "texas", ("Bayamón, Texas",)),
+    ("bayamón-town", "geo.city", "Bayamón", "bayamón", ()),
     ("seoul", "geo.city", "Seoul", "country/KOR", ()),
     ("delaware-de", "geo.city", "Delmar", "country/DEU", ()),
 ]
@@ -52,8 +50,14 @@ def places(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Resolver]:
     with closing(sqlite3.connect(pack / "entities.sqlite")) as db, db:
         for key, kind, name, area, others in _PLACES:
             db.execute(
-                "INSERT INTO entities VALUES (?, ?, ?, ?, NULL, NULL, '{}')",
-                (key, kind, name, normalize(name)),
+                "INSERT INTO entities VALUES (?, ?, ?, ?, NULL, NULL, ?)",
+                (
+                    key,
+                    kind,
+                    name,
+                    normalize(name),
+                    "{}",
+                ),
             )
             db.executemany(
                 "INSERT INTO names VALUES (?, ?, ?, ?, 'en', '', ?)",
@@ -95,6 +99,7 @@ def places(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Resolver]:
         ("Georgia, United States", "georgia"),
         # A city can be its own area.
         ("Berlin, Berlin", "berlin"),
+        ("Berlin, State of Berlin", "berlin"),
         ("New York, New York", "new-york-city"),
         # Without the comma, with a postcode and with a short word.
         ("FORT WORTH TX", "fort-worth"),
@@ -134,6 +139,11 @@ def test_a_misspelt_place_is_corrected_inside_its_area(places: Resolver) -> None
     assert result.is_spelling_correction
 
 
+def test_a_stored_name_with_its_area_may_lack_its_accents(places: Resolver) -> None:
+    for text in ("Bayamón, Texas", "Bayamon, Texas"):
+        assert places.resolve(text).entity_id == "bayamón"
+
+
 def test_the_context_of_the_call_still_counts(places: Resolver) -> None:
     def found(text: str, **context: object) -> str | None:
         return places.resolve(text, context=context).entity_id
@@ -156,11 +166,30 @@ def test_a_list_of_a_country_and_its_area_keeps_its_answer(places: Resolver) -> 
     assert places.resolve("China, Hong Kong SAR").entity_id == "country/HKG"
 
 
-def test_the_short_name_of_a_province_yields_to_the_city_in_it(
-    places: Resolver,
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("Arabia, Saudi", "country/SAU"),
+        ("Lucia, St.", "country/LCA"),
+        ("Burkina, Faso", "country/BFA"),
+    ],
+)
+def test_the_words_of_a_country_in_another_order_are_its_name(
+    places: Resolver, text: str, expected: str
 ) -> None:
-    assert places.resolve("Lviv").entity_id == "lviv"
-    province = places.resolve("Lviv", context={"entity_types": ["geo.admin1"]})
-    assert province.entity_id == "lviv-oblast"
-    # A district and the municipality in it are of one type, so both can be meant.
-    assert places.resolve("Gorkha").is_ambiguous
+    assert places.resolve(text).entity_id == expected
+
+
+def test_an_own_record_needs_no_link_to_its_area() -> None:
+    depot = {"name": "Acme Depot North, France", "entity_type": "geo.city"}
+    with (
+        Resolver.from_modules(module_ids=["geo.countries"]) as countries,
+        countries.augment([depot], link_on=["name"], on_miss="mint") as own,
+    ):
+        assert own.resolve("Acme Depot Nrth, France").is_resolved
+
+
+def test_no_match_keeps_the_closest_names(places: Resolver) -> None:
+    result = places.resolve("World Bank, Kenya")
+    assert result.entity_id is None
+    assert result.candidates

@@ -198,18 +198,22 @@ def name_and_short_name(text: str) -> tuple[str, str] | None:
     return (long, short) if short else None
 
 
+# A place, its district, region and country, and a comma in two of the names.
+_MOST_PARTS: Final = 6
+
+
 def places_and_areas(text: str) -> Iterator[tuple[str, tuple[str, ...]]]:
     """Yield the ways to read *text* as a place and the areas around it.
 
     "Munich, Bavaria, Germany" is "Munich, Bavaria" in Germany, or else "Munich" in
-    Bavaria and in Germany. Any method that reads such a text can use this. Whether the
+    Bavaria and in Germany. Any method that reads such a text can use this. A text with more than six parts is a list. Whether the
     parts are names, and whether the areas hold the place, is for the caller to find out.
 
     The code of a state, as in "Toledo, OH", names no area. Several are also codes of
     countries, and the places of those states are stored with them.
     """
     parts = [part.strip() for part in text.split(",")]
-    if not all(parts):
+    if not all(parts) or len(parts) > _MOST_PARTS:
         return
     for at in range(len(parts) - 1, 0, -1):
         areas = tuple(parts[at:])

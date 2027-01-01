@@ -806,6 +806,18 @@ def is_shortened_name(text: str, name: str) -> bool:
     )
 
 
+def has_same_words(text: str, name: str) -> bool:
+    """Tell whether *text* has the words of *name* in any order.
+
+    "Lucia, St." has those of "Saint Lucia". Accents do not count.
+    """
+    typed, stored = (
+        Counter(SHORT_FORMS.get(word, word) for word in _words(without_accents(value)))
+        for value in (text, name)
+    )
+    return typed == stored
+
+
 def is_whole_name(text: str, name: str) -> bool:
     """Tell whether *text* is *name* but for its "The", legal form and "Group".
 
@@ -918,6 +930,7 @@ __all__ = [
     "ends_in_name",
     "has_every_word",
     "has_number_or_direction",
+    "has_same_words",
     "identifies_owner",
     "identifying_words",
     "in_other_numerals",
