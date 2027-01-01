@@ -149,6 +149,13 @@ def _collect_domain_issues(
         SELECT COUNT(*) FROM relations r
         LEFT JOIN entities e1 ON r.entity_id = e1.entity_id
         WHERE e1.entity_id IS NULL
+          -- A pack has the links of the areas above its places, without the areas.
+          AND NOT (
+              r.relation_type = 'contained_in'
+              AND r.entity_id IN (
+                  SELECT target_id FROM relations WHERE relation_type = 'contained_in'
+              )
+          )
         """
         if allow_external_relation_targets
         else """

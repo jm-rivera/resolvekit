@@ -807,3 +807,40 @@ def test_scope_can_only_refuse_the_country(republics, text, allowed, expected):
         allowed_entity_ids=frozenset({allowed}),
     )
     assert [e.entity_id for e in source.generate(ctx)] == expected
+
+
+@pytest.mark.parametrize(
+    ("place_prominence", "found"),
+    [(0.22, {"sumy"}), (0.02, {"sumy", "oblast"}), (None, {"sumy", "oblast"})],
+)
+def test_an_area_yields_its_short_name_to_a_well_known_place_in_it(
+    place_prominence: float | None, found: set[str]
+) -> None:
+    records = {
+        "oblast": _make_entity("oblast", "geo.admin1", prominence=0.23),
+        "sumy": _make_entity("sumy", "geo.admin2", prominence=place_prominence),
+    }
+
+    class Store(EntityStore):
+        def get_entity(self, entity_id):
+            return records.get(entity_id)
+
+        def bulk_get_entities(self, entity_ids):
+            return {key: records[key] for key in entity_ids if key in records}
+
+        def lookup_code(self, system, value_norm):
+            return []
+
+        def lookup_name_exact(self, value_norm, name_kinds=None):
+            owner = {"canonical": "sumy", "alias": "oblast"}
+            kinds = owner if name_kinds is None else name_kinds
+            return [owner[kind] for kind in owner if kind in kinds]
+
+        def search_fulltext(self, query_norm, fields=None, limit=10):
+            return []
+
+        def get_relations(self, entity_id, relation_type=None):
+            return ["oblast"] if entity_id == "sumy" else []
+
+    evidence = GeoExactNameSource().generate(_make_ctx("Sumy", "sumy", Store()))
+    assert {item.entity_id for item in evidence} == found

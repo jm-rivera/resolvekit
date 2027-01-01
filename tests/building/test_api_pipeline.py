@@ -1030,7 +1030,7 @@ def test_geo_preset_builds_disjoint_module_outputs(monkeypatch, tmp_path: Path) 
     # The members of the union are in the group catalogue, so no country links to it.
     assert countries_meta["module_dependencies"] == ["geo.regions"]
     assert admin1_meta["module_dependencies"] == ["geo.countries"]
-    assert cities_meta["module_dependencies"] == ["geo.admin1", "geo.countries"]
+    assert cities_meta["module_dependencies"] == ["geo.admin1"]
 
     regions_loader = DataPackLoader().load(outputs["geo.regions"])
     countries_loader = DataPackLoader().load(outputs["geo.countries"])
@@ -1059,6 +1059,15 @@ def test_geo_preset_builds_disjoint_module_outputs(monkeypatch, tmp_path: Path) 
         city_ids = {
             row[0] for row in conn.execute("SELECT entity_id FROM entities").fetchall()
         }
+        city_links = conn.execute(
+            "SELECT entity_id, target_id FROM relations ORDER BY entity_id"
+        ).fetchall()
+    # The link of the state is there without the state, so the path to the country is
+    # complete when geo.admin1 is not loaded.
+    assert city_links == [
+        ("admin1/US-CA", "country/USA"),
+        ("city/US-CA-SF", "admin1/US-CA"),
+    ]
 
     # geo.regions also holds the OECD DAC recipient aggregates that the enricher
     # adds as ``geo.region/oecd:*``, more than 170 IDs, so they are not listed.
@@ -1166,7 +1175,7 @@ def test_geo_partial_refresh_packages_from_shared_store_for_dependencies(
     metadata = json.loads(
         (second.releases[0].output_path / "metadata.json").read_text()
     )
-    assert metadata["module_dependencies"] == ["geo.admin1", "geo.countries"]
+    assert metadata["module_dependencies"] == ["geo.admin1"]
 
     second_state = RunStateStore(options.runs_root / second.run_id / "state.sqlite")
     coverage = second_state.get_meta("geo_shared_coverage")
