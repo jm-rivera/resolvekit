@@ -8,6 +8,12 @@
 
 **Geography and groups** now include 86 World Bank high-income economies and 43 least developed countries after Lao PDR's graduation. Czechoslovakia, East Germany and Yugoslavia have dated regional and UN memberships. M49 searches ignore political links between countries to avoid counting overseas territories in two regions. The OECD DAC source lists, government names, geographic regions and data sources have been refreshed.
 
+**Changed behaviour.** `augment()` no longer drops or replaces values of your rows without telling you:
+
+- With `link_on=["code", "name"]`, a row with a code that no entity has linked by name to an entity with another code, and replaced its values. It now counts as unmatched, so `on_miss` applies, also to a row with an outdated code and the right name. `link_on=["name"]` still links it.
+- Rows that link to one loaded entity and differ in a code or an attribute raise `RecordsError` with the code `conflicting_values`. The last code and the first attribute were kept. A table with one row for each country and year loaded before and now raises, so keep one year or give each year a column.
+- It warns when it leaves out a row that `on_miss` does not ask to leave out, such as a row whose name two entities have.
+
 **Fixed.** Names with a French or Spanish article, such as "la France", "les États-Unis" and "Kenya (le)", with "(country)" behind them, as in "Micronesia (country)", and with an exclamation or question mark, such as "Kenya!", are found. "NO!" is Norway, as "NO" is. `suggest()` finds a name of two or three words in another order, such as "States United".
 
 **Fixed.** A result with the reason `no_candidates` has no candidates. The reason is `weak_spelling_correction` when the text has too many wrong letters for the names listed, as in "Mumbai" with Dubai, and `partial_name` when the names listed only share words with it, as in "United Nations Volunteers" with the United Nations.

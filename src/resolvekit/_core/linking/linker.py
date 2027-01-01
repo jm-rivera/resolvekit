@@ -17,7 +17,8 @@ class LinkResult:
     Attributes:
         status: One of "linked", "not_found", "ambiguous", "invalid_key"
         entity_id: The matched entity ID (set when status == "linked")
-        candidates: Entity IDs that matched (set when status == "ambiguous")
+        candidates: Entity IDs that matched (set when status == "ambiguous"), or when
+            status == "not_found", those left out for another code in a system of the row
         message: Diagnostic info for errors
         action: Write action when returned by a builder. Lookups leave it unset.
     """
@@ -43,16 +44,19 @@ class LinkResult:
         return cls(status="linked", entity_id=entity_id)
 
     @classmethod
-    def not_found(cls, message: str | None = None) -> "LinkResult":
+    def not_found(
+        cls, message: str | None = None, *, candidates: tuple[str, ...] = ()
+    ) -> "LinkResult":
         """Create a not-found result.
 
         Args:
             message: Optional diagnostic message
+            candidates: Entity IDs that a later key found and an earlier one ruled out
 
         Returns:
             LinkResult with status="not_found"
         """
-        return cls(status="not_found", message=message)
+        return cls(status="not_found", candidates=candidates, message=message)
 
     @classmethod
     def ambiguous(

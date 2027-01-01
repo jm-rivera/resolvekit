@@ -393,7 +393,7 @@ print("\n".join(report.errors))
 
 If the loaded data corrects misspelt names, those that `augment` added are corrected too.
 
-`augment` warns when no row links or becomes a new entity, or when the table has no column for an entry in `link_on`. The warning gives the row counts. An empty table does not warn. A missing column raises `ValueError` if it is named in `add_codes`, `add_aliases`, `add_attrs`, `valid_from` or `valid_until`, or if `columns` maps the name, the ID, or an entry of `link_on`, `add_codes` or `add_aliases` to it. `columns` does not apply to `add_attrs`, `valid_from` and `valid_until`, which name their columns themselves. A code or attribute that a [built-in output](#column-mapping) would hide also raises `ValueError`.
+`augment` warns when no row links or becomes a new entity, when the table has no column for an entry in `link_on`, or when it leaves out a row that `on_miss` does not ask to leave out. These are ambiguous rows, rows with another code than the entity of their name, and rows without a usable key with `on_miss="mint"`. The warning gives the row counts and one such row. An empty table does not warn. A missing column raises `ValueError` if it is named in `add_codes`, `add_aliases`, `add_attrs`, `valid_from` or `valid_until`, or if `columns` maps the name, the ID, or an entry of `link_on`, `add_codes` or `add_aliases` to it. `columns` does not apply to `add_attrs`, `valid_from` and `valid_until`, which name their columns themselves. A code or attribute that a [built-in output](#column-mapping) would hide also raises `ValueError`.
 
 The BYOD build cache checks the contents of source datapacks and verifies the
 saved build report before reuse. An unchanged copy of a source pack can reuse
@@ -415,12 +415,20 @@ report without `add_codes` or `add_aliases`. A legacy row with no name can
 link by its sole supplied alias. A
 populated name that misses does not fall back to its alias. Linking preserves
 the target's visible canonical name and type. Repeated links combine aliases
-and disjoint attributes. The first value for an attribute and the last value
-for a code system take precedence within one build. Rows that create one entity,
-because they have the same ID, must agree: `augment` raises
-[`RecordsError`](../reference/api.md#recordserror) if a name, a code, an
-attribute or the dates of one row would be lost. A row without dates takes those of the
-others.
+and attributes. A linked row replaces the values that the entity has for the codes in
+`add_codes` and the attributes in `add_attrs`. An empty cell replaces nothing.
+
+Rows for one entity must agree: `augment` raises
+[`RecordsError`](../reference/api.md#recordserror) if a code or an attribute of one
+row would be lost. For a table with one row for each country and year, keep one year or
+give each year its own column first. Rows that create one entity, because they have the
+same ID, must also agree on the name and the dates. A row without dates takes those of
+the others.
+
+`link_on` is tried in order. With `link_on=["sku", "name"]`, a row whose `sku` no entity
+has links by name only to an entity without a `sku`. An entity with the same name and
+another `sku` is another record, so the row counts as unmatched and `on_miss` applies.
+To link by name whatever the codes are, use `link_on=["name"]`.
 
 A name links a row only to an entity that is valid on some day on which the row is
 valid. A clinic that opens on the day on which another one with its name closed is a new
