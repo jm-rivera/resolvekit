@@ -28,7 +28,9 @@ from resolvekit._core.linking.exact_code import check_deadline, lookup_exact_cod
 from resolvekit._core.linking.record_links import follow_successors
 from resolvekit._core.linking.retired import RetiredRecords
 from resolvekit._core.model import (
+    CandidateSummary,
     MatchClass,
+    MatchTier,
     Query,
     ReasonCode,
     ResolutionContext,
@@ -394,6 +396,55 @@ class PackRunner:
             ranked=has_type(entity.entity_type, self._suggest_rules.ranked_types),
             ended=suggest_rank.has_ended(entity),
             is_code=True,
+            _store=store,
+        )
+
+    def _suggested_name(
+        self,
+        named: CandidateSummary,
+        text: str,
+        fuzzy: Literal["auto", "always", "never"],
+    ) -> SuggestCandidate | None:
+        """Return an answer of ``resolve()`` to *text* as a suggestion.
+
+        Returns None for a misspelt name that *fuzzy* leaves out.
+        """
+        from resolvekit._core.engine import suggest_rank
+
+        store = self._store
+        record = store.get_entity(named.entity_id)
+        if record is None:
+            return None
+        entity = SuggestEntity.from_record(record, with_names=False)
+        name = named.top_evidence[0].matched_value if named.top_evidence else None
+        name = name or entity.canonical_name or named.entity_id
+        corrected = named.match_tier is MatchTier.FUZZY
+        score = None
+        if corrected:
+            skipped = self._suggest_rules.skip_fuzzy_types
+            if fuzzy == "never" or (
+                fuzzy == "auto" and has_type(entity.entity_type, skipped)
+            ):
+                return None
+            from rapidfuzz import fuzz
+
+            score = fuzz.partial_ratio(match_text(text), match_text(name))
+        return suggest_rank.SuggestCandidate(
+            entity_id=named.entity_id,
+            match_class=MatchClass.FUZZY if corrected else MatchClass.EXACT_PREFIX,
+            exact_match=named.match_tier
+            in (MatchTier.EXACT_CODE, MatchTier.EXACT_NAME),
+            typo_count=int(corrected),
+            prominence=entity.prominence,
+            name_kind_rank=suggest_rank.name_kind_rank("alias"),
+            matched_value_norm=name.casefold(),
+            match_score=score,
+            pack_id=self._pack_id,
+            entity_type=entity.entity_type,
+            canonical_name=entity.canonical_name,
+            matched_value=name,
+            ranked=has_type(entity.entity_type, self._suggest_rules.ranked_types),
+            ended=suggest_rank.has_ended(entity),
             _store=store,
         )
 
