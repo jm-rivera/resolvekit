@@ -72,7 +72,7 @@
 
 **Added.** `geo.cities` has 12,812 cities that were only in the administrative modules, such as Paris, Munich and Berlin. They are found with only `geo.countries` and `geo.cities` loaded. IDs are the same in both modules. With both loaded, such a place has one record, with the type of the administrative area as before.
 
-**Added.** Cities and administrative areas have 72,947 English names with a comma, such as "Cambridge, Ontario", "Abbeville, AL" and "Berlin, Germany". `parse()` links such a name once, to the place, where it linked "Berlin" and "Germany".
+**Added.** Cities and administrative areas have 72,947 English names with a comma, such as "Cambridge, Ontario", "Abbeville, AL" and "Berlin, Germany". They match only as a whole. `parse()` links such a name once, to the place, where it linked "Berlin" and "Germany".
 
 **Changed behaviour.** A spelling correction does not change an abbreviation of up to three letters after a comma in the name of a place. "Cambridge, MD" does not find "Cambridge, MA". This applies to your own places as well.
 

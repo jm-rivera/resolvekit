@@ -33,7 +33,6 @@ from resolvekit._shared.sources.short_input import emit_short_input
 from resolvekit._shared.sources.symspell_base import (
     SymSpellSource,
     _load_symspell_verbosity,
-    changes_region,
     corrects_to_abbreviation,
     is_scoped,
     max_correction_distance,
@@ -222,7 +221,5 @@ class FuzzyRetrievalSource(SymSpellSource):
 
         Other names that hold it, as "ASEAN Free Trade Area" does, are then no better.
         """
-        if changes_region(text_norm, corrected):
-            return True
         owners = store.lookup_name_exact(corrected, name_kinds=self._name_kinds)
         return bool(owners) and not self._accepted(text_norm, corrected, owners, store)

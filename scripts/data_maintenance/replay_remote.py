@@ -15,6 +15,7 @@ from pathlib import Path
 from urllib.request import urlopen
 
 from resolvekit._core.linking.containment import COUNTRY_RELATION
+from resolvekit._core.store.name_index import WHOLE_NAME
 from resolvekit._core.util.normalization import TextNormalizer
 from resolvekit._packs.geo.pack import GEO_NORMALIZATION_PROFILE
 from resolvekit.builder.country_links import country_links
@@ -84,14 +85,24 @@ def place_names() -> list[dict[str, str]]:
 
 
 def add_names(database: Path, rows: list[dict[str, str]]) -> None:
-    """Add as aliases those of *rows* whose place is in *database*."""
+    """Add those of *rows* whose place is in *database*.
+
+    A name with a comma matches only as a whole: "Roswell, Mexico" is a part of
+    "Roswell, New Mexico".
+    """
     normalize = TextNormalizer(GEO_NORMALIZATION_PROFILE).normalize
     with closing(sqlite3.connect(database)) as db, db:
         ids = {key for (key,) in db.execute("SELECT entity_id FROM entities")}
         db.executemany(
-            "INSERT INTO names VALUES (?, 'alias', ?, ?, ?, '', 0)",
+            "INSERT INTO names VALUES (?, ?, ?, ?, ?, '', 0)",
             [
-                (row["entity_id"], row["name"], normalize(row["name"]), row["lang"])
+                (
+                    row["entity_id"],
+                    WHOLE_NAME if "," in row["name"] else "alias",
+                    row["name"],
+                    normalize(row["name"]),
+                    row["lang"],
+                )
                 for row in rows
                 if row["entity_id"] in ids
             ],

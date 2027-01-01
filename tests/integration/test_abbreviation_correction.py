@@ -193,9 +193,11 @@ def test_a_correction_keeps_the_region_after_a_comma(
             for text in (
                 "Cambridge, MA",
                 "Cambrigde, MA",
+                "Cambrigde MA",
                 "Cambridge, MD",
                 "Uxbridge, OK",
             )
         }
-    assert found["Cambridge, MA"] == found["Cambrigde, MA"] is not None
+    assert found["Cambridge, MA"] is not None
+    assert found["Cambrigde, MA"] == found["Cambrigde MA"] == found["Cambridge, MA"]
     assert found["Cambridge, MD"] is found["Uxbridge, OK"] is None

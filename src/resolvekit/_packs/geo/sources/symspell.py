@@ -15,13 +15,13 @@ from resolvekit._core.store import EntityStore
 from resolvekit._packs._places import small_place_scope
 from resolvekit._packs.geo.sources._acronym_typos import without_group_acronym_typos
 from resolvekit._packs.geo.sources._other_meanings import without_other_places
+from resolvekit._packs.geo.sources._region_typos import changes_region
 from resolvekit._packs.geo.sources._short_input import stops_source
 from resolvekit._packs.geo.sources.query_shapes import (
     is_geo_code_like_query,
     is_subdivision_code_query,
 )
 from resolvekit._shared.sources import SymSpellSource
-from resolvekit._shared.sources.symspell_base import changes_region
 
 # A SymSpell correction within this many edits also counts as an exact_name hit,
 # so that "Mexco" is not scored by the weaker fuzzy heuristic.
@@ -138,6 +138,8 @@ class GeoSymSpellSource(SymSpellSource):
     def _accepted(
         self, text_norm: str, corrected: str, entity_ids: list[str], store: EntityStore
     ) -> list[str]:
+        if changes_region(text_norm, corrected):
+            return []
         return without_group_acronym_typos(text_norm, corrected, entity_ids, store)
 
     @override

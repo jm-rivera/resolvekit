@@ -160,20 +160,6 @@ def corrects_to_abbreviation(text_norm: str, corrected: str) -> bool:
     )
 
 
-def changes_region(text_norm: str, corrected: str) -> bool:
-    """Tell whether a correction changes the abbreviation after the last comma.
-
-    "rainbow, ab" is then in another region than "rainbow, ca".
-    """
-    _, comma, region = corrected.rpartition(",")
-    region = region.strip().replace(".", "")
-    return (
-        bool(comma)
-        and 0 < len(region) <= ABBREVIATION_MAX_LENGTH
-        and text_norm.rpartition(",")[2].strip().replace(".", "") != region
-    )
-
-
 def is_scoped(ctx: GenerationContext) -> bool:
     """Tell whether the caller gave the entity types or the candidates."""
     return bool(ctx.context.entity_types) or ctx.allowed_entity_ids is not None
@@ -818,11 +804,8 @@ class SymSpellSource(CandidateSource):
         A correction may not replace the name of another entity.
         An abbreviation finds an entity only when the query is the start of one of
         its names, as "swed" is for Sweden. With *scoped*, the caller has given the
-        entity types or the candidates, and one edit is accepted too. A correction
-        that changes the region, as :func:`changes_region` says, finds none.
+        entity types or the candidates, and one edit is accepted too.
         """
-        if changes_region(text_norm, corrected):
-            return []
         entity_ids = self._accepted(
             text_norm,
             corrected,
