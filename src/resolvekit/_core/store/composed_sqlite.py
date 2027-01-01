@@ -807,7 +807,8 @@ def _conflict(
     domain: str, earlier: list[LoadedDataPack], loaded: LoadedDataPack
 ) -> ModuleConflictError:
     """Name the first entity IDs that *loaded* shares with an *earlier* pack."""
-    overlaps: list[tuple[str, str]] = []
+    # resolvekit's own modules can share an ID, so the first module with it is named.
+    overlaps: dict[str, str] = {}
     for other in earlier:
         with (
             connect_sqlite(Path(":memory:"), uri=True) as conn,
@@ -819,13 +820,14 @@ def _conflict(
                 " INNER JOIN other.entities other ON other.entity_id = src.entity_id"
                 " ORDER BY src.entity_id LIMIT 10"
             ).fetchall()
-        overlaps += [(str(entity_id), other.module_id) for (entity_id,) in rows]
-    overlaps.sort()
+        for (entity_id,) in rows:
+            overlaps.setdefault(entity_id, other.module_id)
+    shared = sorted(overlaps)[:10]
     return ModuleConflictError(
         domain=domain,
-        left_module_id=overlaps[0][1] if overlaps else loaded.module_id,
+        left_module_id=overlaps[shared[0]] if shared else loaded.module_id,
         right_module_id=loaded.module_id,
-        overlapping_entity_ids=[entity_id for entity_id, _ in overlaps[:10]],
+        overlapping_entity_ids=shared,
     )
 
 

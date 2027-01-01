@@ -20,18 +20,18 @@
       "entity_types": [
         "geo.admin1"
       ],
-      "size_mb": 12.04,
+      "size_mb": 12.09,
       "remote_artifacts": {
         "sqlite": {
           "url": "https://github.com/jm-rivera/resolvekit/releases/download/data-v2026.12/geo-admin1-entities.sqlite.gz",
-          "sha256": "fb2d25b3c68ea5fdc8275c430008775fec734445e4c9f98a0164616bbd4adeba",
-          "gz_sha256": "a664b622672b5a94474cd0dc65ccd94231dfd1f4ca1003cc36cec900645cfdf0",
-          "size_mb": 11.76
+          "sha256": "0ddf59ad6187fe7052543ebcc75be402353b53a5d435c732ccd7fa1b9b925d72",
+          "gz_sha256": "aa1d2b7d911acca1b424a9a4af85f5cc065a113931eb8160b866e294442631f8",
+          "size_mb": 11.81
         },
         "symspell": {
           "url": "https://github.com/jm-rivera/resolvekit/releases/download/data-v2026.12/geo-admin1-symspell.dict.gz",
-          "sha256": "7e26c72c51d5524e04f1a04ca7eed2c3767b966428dcdf63825f64dbd065799e",
-          "gz_sha256": "19157c3ce434bdf9231593f137c47314d14342522020e89fc509a63a666428d7",
+          "sha256": "52b62e8169916f665b24d7c70d9aee66002b8400a871f8ffe1bf9ddf5946bcb9",
+          "gz_sha256": "4a0e5ffc40ee9de0b3348af484107dcf1d0162b3db3248b5d1f6756d443dcc31",
           "size_mb": 0.28
         }
       }
@@ -43,19 +43,19 @@
       "entity_types": [
         "geo.admin2"
       ],
-      "size_mb": 113.24000000000001,
+      "size_mb": 113.14,
       "remote_artifacts": {
         "sqlite": {
           "url": "https://github.com/jm-rivera/resolvekit/releases/download/data-v2026.12/geo-admin2-entities.sqlite.gz",
-          "sha256": "a780c02fea757097f41f64fd03eec477947a90c2cb4e86d8d28d152a674563e0",
-          "gz_sha256": "0945570f0fafe7703c7bfe40a7e36cec586e66fbbe227c791c112fe06dfbcfb5",
-          "size_mb": 111.04
+          "sha256": "88fa924a141962797a07e0aa3ceaf6200361690c70d8b946c69443999b1db20e",
+          "gz_sha256": "cf079245f0aec090890290f208933ea9c8d6c4544392c12137598346f32e0b19",
+          "size_mb": 110.96
         },
         "symspell": {
           "url": "https://github.com/jm-rivera/resolvekit/releases/download/data-v2026.12/geo-admin2-symspell.dict.gz",
-          "sha256": "c0ed1568158bfb364cdcc9e5674eefe1871102c9e347116cce74b4a739e80bf1",
-          "gz_sha256": "af0b02b8da41b41a74eb1e1ca49b82ef69b66733d79a66d818234f0ece69ae9b",
-          "size_mb": 2.2
+          "sha256": "69a6c6c9d0e26fa0293e90c97d5425662b40f8fafc1813851b5ecb5160c72d55",
+          "gz_sha256": "08cc78f9c08d22133ad73e33c543de9fd173f05c5ea1f2519a95052c2d140dec",
+          "size_mb": 2.18
         }
       }
     },
@@ -66,19 +66,19 @@
       "entity_types": [
         "geo.admin3"
       ],
-      "size_mb": 188.03,
+      "size_mb": 187.34,
       "remote_artifacts": {
         "sqlite": {
           "url": "https://github.com/jm-rivera/resolvekit/releases/download/data-v2026.12/geo-admin3-entities.sqlite.gz",
-          "sha256": "514d0881bb76a3e016fa4f63767889abd8b2b54911b55c5c38673791a47beb84",
-          "gz_sha256": "e4a1e08f864bb3d583bd4fd4c4a79fa1847357a1edde6c615c05276bdb17db8c",
-          "size_mb": 185.36
+          "sha256": "e1a2424e561f88106b343eec600e8df1cbd2695361e058055bc01dec173cf720",
+          "gz_sha256": "56ce8e733357d3bb5d39f35a74a46a59c87166ec6923a55fcd0a3dddefc040b5",
+          "size_mb": 184.69
         },
         "symspell": {
           "url": "https://github.com/jm-rivera/resolvekit/releases/download/data-v2026.12/geo-admin3-symspell.dict.gz",
-          "sha256": "a36c65cc3118df1efa77142cb56c3705a9819c2b90d152e4abe4364602ec252b",
-          "gz_sha256": "e60e5f528939c23afc3dde4e43a83151bcc653dc7f9747547a0fc443b4026c34",
-          "size_mb": 2.67
+          "sha256": "db92cd0dc7ba57e3c89e8475884e9ec59129b0fa3bf41a11867d03626b046cf1",
+          "gz_sha256": "7fabb94278f133419a529a60375c1a1eb0a21d2cfb35358ee034575d84105b69",
+          "size_mb": 2.65
         }
       }
     },
@@ -89,19 +89,19 @@
       "entity_types": [
         "geo.admin4"
       ],
-      "size_mb": 449.32,
+      "size_mb": 449.25,
       "remote_artifacts": {
         "sqlite": {
           "url": "https://github.com/jm-rivera/resolvekit/releases/download/data-v2026.12/geo-admin4-entities.sqlite.gz",
-          "sha256": "0d3fa21f6e0a51b42002380a8d43e54922ba016a59d81428304def3b445ce9ec",
-          "gz_sha256": "e7b072be396b62acb703fef51a0d2651d6ceaed1b2b76c995522cb3545b892e6",
-          "size_mb": 444.52
+          "sha256": "8841b413be717f51038bd7e01140d6fc7dce595078fe2daad800cf90e3c01127",
+          "gz_sha256": "84dfcbe2c4f273edddbd155b6d67807c1133356207038b67402c099bd4a92d2a",
+          "size_mb": 444.46
         },
         "symspell": {
           "url": "https://github.com/jm-rivera/resolvekit/releases/download/data-v2026.12/geo-admin4-symspell.dict.gz",
-          "sha256": "b56439cf6c605d6deea0ce52117962de46f0f806f34c43e1fb5250c688e61156",
-          "gz_sha256": "9e9a1b16909f91046336b6d3ce5b6516403ad642e5ee30dd48a5c286773f7776",
-          "size_mb": 4.8
+          "sha256": "a6e449afad426bf3e1f39b87b9ee2afaf98cf76d34f1b26c0a15c5e38ecf97b0",
+          "gz_sha256": "79fe0872e5cc0c839fbfa3a058b8a0bcb3ff7e0e90ddd30cb2aac4b20e61200a",
+          "size_mb": 4.79
         }
       }
     },
@@ -116,14 +116,14 @@
       "remote_artifacts": {
         "sqlite": {
           "url": "https://github.com/jm-rivera/resolvekit/releases/download/data-v2026.12/geo-admin5-entities.sqlite.gz",
-          "sha256": "98cf92d71c59c5228d2bc3e74d4c4487f616e923dad4ab14f7869b529c124203",
-          "gz_sha256": "e28b147112fcbffc15ebc9088af0f3393ac8fac6af2ff0beed046346958093db",
+          "sha256": "8196fd72aa750d9251233ccb24b21d545981ad3516ce543af20c75e946ad7dfc",
+          "gz_sha256": "7f9004405d138b57bab10cbd0b8fb19b1bcf614452c8f585d418c75687a0be28",
           "size_mb": 11.11
         },
         "symspell": {
           "url": "https://github.com/jm-rivera/resolvekit/releases/download/data-v2026.12/geo-admin5-symspell.dict.gz",
-          "sha256": "0d1aaf16aaac75b4840b02ece8d2d61da01aee77e28ffcf4a017fa048eb8e154",
-          "gz_sha256": "4ee01ec172a412743d17243e1a67fbcac8bd643c94a75d44cc6952e8f1bc6485",
+          "sha256": "d4313c735ece05dbd79de49ed3928138761379e7befa683d14e00b370293e4f8",
+          "gz_sha256": "437459f498cec965f7fcdfc597b2d8f3c65ebe0352454983d2ce0f93819ef911",
           "size_mb": 0.53
         }
       }
@@ -135,19 +135,19 @@
       "entity_types": [
         "geo.city"
       ],
-      "size_mb": 220.61,
+      "size_mb": 220.45999999999998,
       "remote_artifacts": {
         "sqlite": {
           "url": "https://github.com/jm-rivera/resolvekit/releases/download/data-v2026.12/geo-cities-entities.sqlite.gz",
-          "sha256": "d0431d3d0b640900d1413482445e95659a9e5f79b2990390c09e12811c011474",
-          "gz_sha256": "68975e40d0c95859a8e70f5d1d98325f48b5c0ce0b97273498594c7c2a04ab05",
-          "size_mb": 216.5
+          "sha256": "24d733a2328013d818468d88498f5b6787e1b0187875e8fcd1e8390b826f0842",
+          "gz_sha256": "28b2679e71e016e8f9126ae33d3db2e447d96e84c79c05cb5a5ce4804cb278c6",
+          "size_mb": 216.39
         },
         "symspell": {
           "url": "https://github.com/jm-rivera/resolvekit/releases/download/data-v2026.12/geo-cities-symspell.dict.gz",
-          "sha256": "9a1f9da46bb7349ca767bbe0a4ed881dd445be559557f04c04ac976e22df6a57",
-          "gz_sha256": "62c3b852664ebb476e53efbb32f3f362c8457babb36666b8094231f93efd1f9e",
-          "size_mb": 4.11
+          "sha256": "ee29d31d1d0552460757141da51704d488d43b1956a85fc48a98f6aa395755e6",
+          "gz_sha256": "6823bdea6922524aa13296a70bceb56eab972dfea317e53096db6d5ee0ec49d0",
+          "size_mb": 4.07
         }
       }
     },

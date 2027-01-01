@@ -264,6 +264,7 @@ def test_resolvekits_own_modules_can_hold_the_same_place(
     with pytest.raises(ModuleConflictError) as error:
         compose_base_module_store(domain="geo", loaded_packs=[own, city, area])
     assert error.value.right_module_id == "acme.places"
+    assert error.value.overlapping_entity_ids == ["nuts/DE212"]
 
 
 def test_cache_hit_returns_identical_entity_set(

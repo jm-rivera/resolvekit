@@ -61,7 +61,7 @@ Chilcoot-Vinton, are the same place. About 3,000 of them have the count 0, so th
 with the official code ranks above its double, or for merged items the record of the
 item that remains.
 
-`place-names-2026-12.csv.gz` has 13,583 Wikidata labels and 76,470 other English
+`place-names-2026-12.csv.gz` has 13,583 Wikidata labels and 73,895 other English
 names, read on 31 December 2026,
 that `replay_remote` adds as aliases to the places of the optional packs. 8,675 are
 the English label of a place that lacked it, such as "Lombardy". The others are the
@@ -69,9 +69,14 @@ label in an official language of the country, where the packs had that name for
 another place only. "القاهرة" was the name of a village in Yemen and not of Cairo.
 Labels with brackets are left out. The other names are English alternative labels. 948
 add "City" to a name of the place, such as "Kisumu City", where no other place has them.
-75,522 have a comma and no digit, such as "Cambridge, Ontario". Names made of two names of
-countries, such as "Luxembourg, Belgium", are left out, because a text can list both
-countries. Several places can share one.
+72,947 have a comma, such as "Cambridge, Ontario". Several places can share one. These are left out:
+
+- names with a digit, an empty part, or more than four parts
+- names whose last part is no area that the place is in, such as "Fargo, AK" for a place in Arkansas
+- names made of names of countries or of first-level areas of the country, such as "Luxembourg, Belgium"
+  and "California, Maryland", because a text can list both
+- names that end in a country, such as "Berlin, USA", where `resolve()` gives another place or several
+  for the first part in that country
 
 `city-areas-2026-12.txt.gz` has the IDs of the 12,812 administrative areas that public Data
 Commons also types as `City`, read on 31 December 2026. `replay_remote` copies their records to

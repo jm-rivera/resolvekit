@@ -21,6 +21,7 @@ from resolvekit._packs.geo.sources.query_shapes import (
     is_subdivision_code_query,
 )
 from resolvekit._shared.sources import SymSpellSource
+from resolvekit._shared.sources.symspell_base import changes_region
 
 # A SymSpell correction within this many edits also counts as an exact_name hit,
 # so that "Mexco" is not scored by the weaker fuzzy heuristic.
@@ -113,6 +114,8 @@ class GeoSymSpellSource(SymSpellSource):
                 ),
                 key=lambda start: OSA.distance(text_norm, start),
             )
+            if changes_region(text_norm, closest):
+                continue
 
             evidence.append(
                 CandidateEvidence(

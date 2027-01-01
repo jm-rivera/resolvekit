@@ -170,3 +170,32 @@ def test_usaid_is_not_a_country_among_given_countries(resolver: Resolver) -> Non
 )
 def test_corrects_to_abbreviation(text: str, corrected: str, expected: bool) -> None:
     assert corrects_to_abbreviation(text, corrected) is expected
+
+
+@pytest.mark.parametrize("context", [None, {"entity_types": ["geo.city"]}])
+def test_a_correction_keeps_the_region_after_a_comma(
+    context: dict[str, list[str]] | None,
+) -> None:
+    places = [
+        {"id": "1", "name": "Cambridge", "full": "Cambridge, MA"},
+        {"id": "2", "name": "Uxbridge", "full": "Uxbridge, ON"},
+    ]
+    with Resolver.from_records(
+        places,
+        domain="geo",
+        id="id",
+        name="name",
+        aliases="full",
+        entity_type="geo.city",
+    ) as own:
+        found = {
+            text: own.resolve(text, context=context).entity_id
+            for text in (
+                "Cambridge, MA",
+                "Cambrigde, MA",
+                "Cambridge, MD",
+                "Uxbridge, OK",
+            )
+        }
+    assert found["Cambridge, MA"] == found["Cambrigde, MA"] is not None
+    assert found["Cambridge, MD"] is found["Uxbridge, OK"] is None

@@ -49,15 +49,15 @@
   "remote_artifacts": {
     "sqlite": {
       "url": "https://github.com/jm-rivera/resolvekit/releases/download/data-v2026.12/geo-cities-entities.sqlite.gz",
-      "sha256": "d0431d3d0b640900d1413482445e95659a9e5f79b2990390c09e12811c011474",
-      "gz_sha256": "68975e40d0c95859a8e70f5d1d98325f48b5c0ce0b97273498594c7c2a04ab05",
-      "size_mb": 216.5
+      "sha256": "24d733a2328013d818468d88498f5b6787e1b0187875e8fcd1e8390b826f0842",
+      "gz_sha256": "28b2679e71e016e8f9126ae33d3db2e447d96e84c79c05cb5a5ce4804cb278c6",
+      "size_mb": 216.39
     },
     "symspell": {
       "url": "https://github.com/jm-rivera/resolvekit/releases/download/data-v2026.12/geo-cities-symspell.dict.gz",
-      "sha256": "9a1f9da46bb7349ca767bbe0a4ed881dd445be559557f04c04ac976e22df6a57",
-      "gz_sha256": "62c3b852664ebb476e53efbb32f3f362c8457babb36666b8094231f93efd1f9e",
-      "size_mb": 4.11
+      "sha256": "ee29d31d1d0552460757141da51704d488d43b1956a85fc48a98f6aa395755e6",
+      "gz_sha256": "6823bdea6922524aa13296a70bceb56eab972dfea317e53096db6d5ee0ec49d0",
+      "size_mb": 4.07
     }
   },
   "data_version": "2026.12",
@@ -70,7 +70,7 @@
   "allow_new_entities": false,
   "quality_metrics": {
     "entity_count": 118321,
-    "names_count": 247750,
+    "names_count": 246334,
     "canonical_placeholder_count": 0,
     "codes_count": 449352,
     "relations_count": 272746,

@@ -2,14 +2,14 @@
   "geo": {
     "place_names": 2585,
     "acronyms": 1221,
-    "min_right": 1596,
+    "min_right": 1600,
     "max_wrong": 63,
     "max_acronyms_matched": 26
   },
   "geo_and_org": {
     "place_names": 2585,
     "acronyms": 1221,
-    "min_right": 1595,
+    "min_right": 1599,
     "max_wrong": 63,
     "max_acronyms_matched": 22
   },

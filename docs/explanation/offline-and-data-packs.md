@@ -36,7 +36,7 @@ geo.admin2                          remote  (113 MB on disk)
 geo.admin3                          remote  (187 MB on disk)
 geo.admin4                          remote  (449 MB on disk)
 geo.admin5                          remote  (12 MB on disk)
-geo.cities                          remote  (221 MB on disk)
+geo.cities                          remote  (220 MB on disk)
 geo.continental_unions              bundled
 geo.continents                      bundled
 geo.countries                       bundled
