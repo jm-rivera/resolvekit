@@ -191,12 +191,15 @@ def list_guesses(settled: PipelineResult, guesses: PipelineResult) -> PipelineRe
         return settled
     listed = {c.entity_id for c in guesses.result.candidates}
     own = [c for c in settled.result.candidates if c.entity_id not in listed]
-    kept = guesses.result.candidates[: MAX_RESULT_CANDIDATES - len(own)]
+    suggested = [c for c in own if c.match_tier is MatchTier.SUGGESTED]
+    near = [c for c in own if c.match_tier is not MatchTier.SUGGESTED]
+    kept = [*guesses.result.candidates, *near]
+    kept = [*kept[: MAX_RESULT_CANDIDATES - len(suggested)], *suggested]
     known = {c.entity_id for c in settled.candidates or ()}
     found = [c for c in guesses.candidates or () if c.entity_id not in known]
     listing = replace(
         settled,
-        result=settled.result.model_copy(update={"candidates": (*kept, *own)}),
+        result=settled.result.model_copy(update={"candidates": tuple(kept)}),
         candidates=[*(settled.candidates or ()), *found],
     )
     listing._set_pack_normalizations(guesses._pack_normalizations)

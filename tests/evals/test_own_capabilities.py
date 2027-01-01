@@ -277,7 +277,7 @@ def test_a_timed_case_pays_for_its_capabilities(register):
     assert report.capabilities[0].seconds >= 4 * 0.6
 
 
-@pytest.mark.parametrize("method", ["stored_text", "_run"])
+@pytest.mark.parametrize("method", ["stored_text", "resolve_detailed"])
 def test_built_in_lookups_are_charged_to_the_case(method, monkeypatch):
     """A case runs out of time when the public call does."""
     capability = Inexact("model", lambda asked: [None for _ in asked], version="1")
@@ -383,7 +383,7 @@ def test_open_mentions_are_asked_together_and_shared_by_both_arms():
     dataset = Dataset(
         cases=[
             mention("FK and others", "FK", agency, id=1, domain="org"),
-            mention("Sent to AG", "AG", None, id=2, domain="org"),
+            mention("Sent to MF", "MF", None, id=2, domain="org"),
             mention("Then FK again", "FK", agency, id=3, domain="org"),
         ]
     )
@@ -393,7 +393,7 @@ def test_open_mentions_are_asked_together_and_shared_by_both_arms():
         baseline.variant(capabilities=[*selection, PreferTypes("org.agency")]) as other,
     ):
         comparison = dataset.compare(baseline=baseline, candidate=other)
-    assert calls == [["FK", "AG"]]
+    assert calls == [["FK", "MF"]]
     for report in (comparison.baseline, comparison.candidate):
         assert [row.passed for row in report.rows] == [True] * 3
         assert [row.observed.capabilities for row in report.rows] == [

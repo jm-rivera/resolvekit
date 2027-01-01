@@ -45,6 +45,8 @@ LEGAL_FAMILY: Final = {
 
 # Words that say what a body is. Without one, as in "Climate change", the text is a topic.
 KINDS: Final = frozenset(_KNOWLEDGE["kinds"].split())
+# Words before what a name does not include.
+LIMITS: Final = frozenset(_KNOWLEDGE["limits"].split())
 _DIRECTIONS: Final = frozenset(_KNOWLEDGE["directions"].split())
 # Words that tell two names apart, so none of them is a slip for another.
 _FIXED_WORDS: Final = _DIRECTIONS | {*_KNOWLEDGE["fixed_words"].split()}
@@ -53,9 +55,11 @@ _FIXED_WORDS: Final = _DIRECTIONS | {*_KNOWLEDGE["fixed_words"].split()}
 COMMON_SPELLINGS: Final = frozenset(_ONE_SPELLING.values())
 _HAN: Final = re.compile(r"[\u3400-\u9fff]")
 _WIDE_MARKS: Final = str.maketrans("（）［］，：；", "()[],:;")  # noqa: RUF001 - full width
-_LETTERS: Final = str.maketrans("łøđðþıæœ", "loddtiao")
+_LETTERS: Final = str.maketrans("łøđðþıæœºª", "loddtiaooa")
 _WORD: Final = re.compile(r"[^\W_]+")
-_INITIALS: Final = re.compile(r"\b[^\W\d_](?:\.[^\W\d_])+\b\.?|\b(?:[^\W\d_]\.\s?){2,}")
+_INITIALS: Final = re.compile(
+    r"\b[^\W\d_](?:\.[^\W\d_])+\b\.?|\b(?:[^\W\d_]\.\s?){2,}|\b(?:[A-Z] )+[A-Z]\b"
+)
 # "Eq. Guinea", "Cayman Is." and "Falkland Is (Malvinas)".
 _SHORT: Final = re.compile(
     rf"\b(?i:({'|'.join(_ABBREVIATIONS)}))\.(?=\s|$|\W)|(?<=\w\s)I[sS](?=\s*(?:$|[(,]))"

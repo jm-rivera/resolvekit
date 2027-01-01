@@ -550,7 +550,9 @@ def test_no_match_keeps_a_specific_reason(bundled):
         ("Bolivia Plurinational", "country/BOL"),
     ],
 )
-def test_a_name_with_other_marks_or_fewer_words_is_not_a_correction(bundled, text, country):
+def test_a_name_with_other_marks_or_fewer_words_is_not_a_correction(
+    bundled, text, country
+):
     result = bundled.resolve(text)
     assert result.entity_id == country
     assert result.match_tier in {MatchTier.EXACT_NAME, MatchTier.FTS}

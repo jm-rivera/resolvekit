@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import heapq
 import itertools
+import math
 import re
 from collections import Counter, defaultdict
 from collections.abc import Callable, Iterable, Iterator, Set
@@ -39,6 +40,7 @@ from resolvekit._core.matching.words import (
     KINDS,
     LEGAL_FAMILY,
     LIGHT_WORDS,
+    LIMITS,
     accents,
     content,
     has_han,
@@ -146,6 +148,7 @@ class Scope:
         packs: The packs whose records can match.
         country: The ISO code of the country that the call gives.
         countries: Those of every country that it names, also as a parent.
+        parents: The IDs of the records that the one meant is a part of.
         exists: Keeps the records that the call searches at all.
         admits: Keeps the records that the filters of the call accept.
         successor: Gives the record that followed another by the date of the call.
@@ -158,6 +161,7 @@ class Scope:
     packs: frozenset[str]
     country: str | None = None
     countries: frozenset[str] = frozenset()
+    parents: frozenset[str] = frozenset()
     exists: Callable[[str, list[str]], Iterable[str]] | None = None
     admits: Callable[[str, list[str]], Iterable[str]] | None = None
     successor: Callable[[str, str], str] | None = None
@@ -196,6 +200,7 @@ class _Reading:
     words: list[str]
     areas: list[frozenset[int]] = field(default_factory=list)
     also: list[str] = field(default_factory=list)
+    unmarked: bool = False  # nothing in the text says that *also* is a second name
     cut_first: bool = False  # the text has the first letter of the first word
     corrections: tuple[Correction, ...] = ()
     was_known: bool = False  # the corrected word is in the catalogue as it is
@@ -282,6 +287,9 @@ class NameMatcher:
                 ways.append((self._begun, True))
         for search, corrected in ways:
             check_deadline(scope.deadline)
+            if search == self._whole and corrected:
+                # Two whole names side by side are not misspelt as well.
+                readings = [reading for reading in readings if not reading.unmarked]
             if corrected:
                 if repaired is None:
                     repaired = [c for r in readings for c in self._corrected(r)]
@@ -304,11 +312,11 @@ class NameMatcher:
                 if decided := self._choose(found, text, scope):
                     return decided
                 refused += found
-            elif any(not m.with_area and not m.stops_early for m in found) or (
+            elif any(map(_is_settled, found)) or (
                 not scope.countries and self._has_other_meaning(words)
             ):
                 break
-        return self._refuse(refused or self._nearest(text, words, scope))
+        return self._refuse(text, words, scope, refused)
 
     def rank(
         self, text: str, scope: Scope, codes: Iterable[CodeHit] = (), *, most: int
@@ -399,6 +407,9 @@ class NameMatcher:
         if len(words) > 1 and words[-1] in LEGAL_FAMILY:
             yield _Reading(words[:-1], price=_PRICES["type_unsaid"])
         bracket = BRACKET.search(text)
+        if len(words) > 2 and words[-1] not in words[:-1]:
+            # "World Trade Organization WTO"
+            yield _Reading(words[:-1], also=words[-1:], unmarked=True)
         if parts := name_and_short_name(text):
             yield _Reading(split_words(parts[0]), also=split_words(parts[1]))
         elif bracket:
@@ -483,10 +494,12 @@ class NameMatcher:
                 (OSA.distance(words[i], word), word)
                 for word in self._catalogue.near_words(words[i])
             )
+            least = min((distance for distance, _ in near if distance), default=0)
             found = [
                 Correction(words[i], word, distance)
                 for distance, word in near
                 if 0 < distance <= _most_slips(words[i], word)
+                and not (alone and distance > least)
                 and not tells_apart(words[i], word)
                 and word not in FUNCTION_WORDS
                 and not word.isdigit()
@@ -526,7 +539,10 @@ class NameMatcher:
         bodies = {class_: content(reading.words, class_) for class_ in CLASSES}
         for row, class_ in self._catalogue.named("begins", bodies):
             rest = self._content_of(row, class_)[len(bodies[class_]) :]
-            yield _Hit(row, class_, rest)
+            if len(rest) < 2 or not self._is_closer_to_another(
+                row, class_, bodies[class_]
+            ):
+                yield _Hit(row, class_, rest)
         cut = {
             class_: body[:-1]
             for class_, body in bodies.items()
@@ -537,6 +553,17 @@ class NameMatcher:
             word, *rest = self._content_of(row, class_)[len(cut[class_]) :]
             if word != last and word.startswith(last):
                 yield _Hit(row, class_, rest, completed=word)
+
+    def _is_closer_to_another(self, row: int, class_: str, body: list[str]) -> bool:
+        """Whether a shorter name of another record has every word of *body*."""
+        catalogue = self._catalogue
+        record, length = catalogue.owner(row)[0], len(self._content_of(row, class_))
+        shared = set.intersection(*(set(catalogue.rows_with(word)) for word in body))
+        return any(
+            catalogue.owner(other)[0] != record
+            and len(self._content_of(other, class_)) < length
+            for other in shared
+        )
 
     def _one_off(self, reading: _Reading) -> Iterator[tuple[_Reading, _Hit]]:
         """Yield the names of three words or more that differ by a slip in one."""
@@ -569,12 +596,17 @@ class NameMatcher:
                 distance = OSA.distance(typed, meant)
                 if not distance or tells_apart(typed, meant):
                     continue
+                if self._catalogue.is_own(row) and self._caller_writes(typed):
+                    continue  # the caller writes the word in another name
                 if (
                     distance <= _most_slips(typed, meant) - known
                     and len(meant) - distance > 1
                 ):
                     corrected = self._one_word(reading, typed, meant, known)
                     yield corrected, _Hit(row, class_, [])
+
+    def _caller_writes(self, word: str) -> bool:
+        return any(map(self._catalogue.is_own, self._catalogue.rows_with(word)))
 
     def _one_word(
         self, reading: _Reading, typed: str, meant: str, known: bool
@@ -662,14 +694,17 @@ class NameMatcher:
             return None
         name, own = catalogue.name(hit.row), catalogue.is_own(hit.row)
         corrections = reading.corrections
-        if (not own and self._is_written_otherwise(reading, name, text, rules)) or (
-            # Another letter makes other initials, as in "the USAF" and "UN DPO".
-            corrections
-            and len(initials := _written_content(name)) < 7
-            and initials.isupper()
-        ):
+        if not own and self._is_written_otherwise(reading, name, text, rules):
             return None
-        if hit.missing and rules.name == COUNTRY_TYPE:
+        # Another letter makes other initials, as in "the USAF" and "UN DPO".
+        other_initials = (
+            len(initials := _written_content(name)) < 7
+            and initials.isupper()
+            and any(not _doubles_a_letter(*c) for c in corrections)
+        )
+        if hit.missing and (
+            rules.name == COUNTRY_TYPE or not LIMITS.isdisjoint(hit.missing)
+        ):
             return None
         if len(words) == 1 and words[0].isdigit() and _plain(text) != _plain(name):
             return None  # "0915" is another number than "915"
@@ -718,7 +753,7 @@ class NameMatcher:
         if missing and not (placed and catalogue.names_country(missing, home)):
             price += (
                 _PRICES["own_missing_word"]
-                if own
+                if own and not rules.is_place
                 else sum(self._price_of_missing(word, body, class_) for word in missing)
             )
             notes.append(f'the name also has "{" ".join(missing)}"')
@@ -751,7 +786,11 @@ class NameMatcher:
         if _MARK.search(text) and _plain(name) != _plain(text):
             price += _PRICES["type_unsaid"]  # "C#" is not "C++"
 
-        stops = _stops_early(words, text) and theirs[-1] != words[-1]
+        stops = theirs[-1] != words[-1] and (
+            _stops_early(words, text)
+            # "Write In" and "The Bahamas, The"
+            or theirs[-1] in FUNCTION_WORDS - {*words, "the"}
+        )
         if stops:
             price += _PRICES["missing_word"]
             notes.append("the text stops in the middle")
@@ -775,10 +814,16 @@ class NameMatcher:
             and catalogue.names_country(theirs, home)
         ):
             refusal = Refusal.OTHER_AREA  # "Russia" in France is no agency of Russia
+        elif own and any(map(str.isdecimal, reading.note)):
+            refusal = Refusal.OTHER_NUMBER  # the caller can number the records
         elif reading.also and not self._is_also(record, reading):
+            if reading.unmarked:
+                return None
             refusal = Refusal.OTHER_NAME_IN_BRACKETS
-        elif (
-            corrections and doubt - price + own * _PRICES["own_bits"] < _PRICES["bits"]
+        elif other_initials or (
+            corrections
+            and doubt - price + (own and not reading.was_known) * _PRICES["own_bits"]
+            < _PRICES["bits"]
         ):
             refusal = Refusal.NAME_OF_ITS_OWN
         elif (
@@ -788,8 +833,6 @@ class NameMatcher:
             & {*words} - {*theirs}
             or (stops and not hit.missing)
             or (lacks_accents and not scope.folds)
-            # The caller can number the records: "Kitale Clinic (2)".
-            or (own and any(map(str.isdecimal, reading.note)))
         ):
             refusal = Refusal.TOO_DIFFERENT
         elif (
@@ -864,7 +907,11 @@ class NameMatcher:
             if record not in named:
                 return self._catalogue.has_parent(record, named)
             # "Gambia, The Gambia" and "Kenya KEN", and not "Korea, South Korea".
-            return len(named) == 1 and self._is_repeat(record, text, words)
+            return (
+                len(named) == 1
+                and self._countries_of(self._catalogue.areas(words)) == {record}
+                and self._is_repeat(record, text, words)
+            )
         return record in area or self._catalogue.is_inside(record, area)
 
     def _is_written_otherwise(
@@ -878,11 +925,14 @@ class NameMatcher:
             return True  # other publishers have the code for another place
         if re.sub(r"^[Tt]he ", "", text).isupper():
             return False
-        if _is_short_capitals(initials) and (
-            reading.corrections
-            or len(initials) < 4
-            or initials.casefold() != "".join(words)
-            or self._is_ordinary(words[0])
+        if (
+            _is_short_capitals(initials)
+            and not reading.corrections
+            and (
+                len(initials) < 4
+                or initials.casefold() != "".join(words)
+                or self._is_ordinary(words[0])
+            )
         ):
             return True
         return _is_another_way(text, name, words, rules)
@@ -908,6 +958,10 @@ class NameMatcher:
         class_ = self._catalogue.rules(record).class_
         if {*reading.also} in ({*reading.words}, {"country"} & {class_}):
             return True
+        if class_ == "company" and (
+            reading.also[0] == "class" or {*reading.also} <= {*reading.words}
+        ):
+            return True  # a class of shares, or the short name of the company
         return self._has_name(record, reading.also)
 
     def _has_name(self, record: int, words: list[str]) -> bool:
@@ -988,6 +1042,9 @@ class NameMatcher:
             near = [r for r in best if catalogue.home(r) == scope.country]
             if near:
                 best = {r: m for r, m in best.items() if r in near or m.is_own}
+        if scope.parents:
+            within = [r for r in best if catalogue.leads_to(r, scope.parents)]
+            best = {r: best[r] for r in within or best}
         # "RU" is the code of Russia before it is a name of the United Kingdom.
         sure = {
             catalogue.rules(r).name
@@ -1105,7 +1162,8 @@ class NameMatcher:
         With *most*, as many records are read, and only those that the call searches.
         """
         catalogue = self._catalogue
-        typed = list(dict.fromkeys(w for w in words if w not in FUNCTION_WORDS))
+        said = [word for word in words if word not in FUNCTION_WORDS]
+        typed = list(dict.fromkeys(said))
         weights: dict[int, float] = {}
         meant_by: dict[str, str] = {}
         total = 0.0
@@ -1114,7 +1172,12 @@ class NameMatcher:
             forms = [word]
             if not catalogue.word_use(word).known and len(word) > 2:
                 near = ((OSA.distance(word, w), w) for w in catalogue.near_words(word))
-                forms = [w for d, w in sorted(near) if d <= _most_slips(word, w)][:8]
+                forms = [
+                    w
+                    for d, w in sorted(near)
+                    if d <= 1 + (min(len(word), len(w)) > 3)
+                    and not tells_apart(word, w)
+                ][:8]
             best = 0.0
             for form in forms:
                 rows = catalogue.rows_with(form)
@@ -1137,11 +1200,16 @@ class NameMatcher:
                 NameKind.AREA,
             ):
                 continue
-            theirs = {*split_words(catalogue.name(row))} - FUNCTION_WORDS
+            theirs = [
+                w for w in split_words(catalogue.name(row)) if w not in FUNCTION_WORDS
+            ]
             shared = {meant_by[w]: w for w in theirs if w in meant_by}
             extra = [word for word in typed if word not in shared]
-            lacking = [word for word in theirs if word not in shared.values()]
+            lacking = list(
+                (Counter(theirs) - Counter(shared.get(w, w) for w in said)).elements()
+            )
             price = total - weights[row] + sum(map(catalogue.telling, lacking))
+            price += _PRICES["near_letter"] * OSA.distance(text, catalogue.name(row))
             if record in found and price >= found[record].price:
                 continue
             found[record] = Match(
@@ -1160,9 +1228,7 @@ class NameMatcher:
                 refusal=_why_other(extra, lacking),
                 is_partial=True,
             )
-        kept = self._filter(
-            sorted(found.values(), key=lambda m: m.price - m.agree), scope
-        )
+        kept = self._filter(sorted(found.values(), key=_difference), scope)
         return [match for match in kept if match.refusal is not Refusal.OUT_OF_SCOPE]
 
     def _only_existing(
@@ -1185,7 +1251,9 @@ class NameMatcher:
         }
         return {row: w for row, w in weights.items() if owners[row] in kept}
 
-    def _refuse(self, refused: list[Match]) -> Decision:
+    def _refuse(
+        self, text: str, words: list[str], scope: Scope, refused: list[Match]
+    ) -> Decision:
         """Return the closest names, as an answer if they only lack their country."""
         ranked = sorted(refused, key=lambda match: match.price - match.agree)
         shared = [
@@ -1198,6 +1266,16 @@ class NameMatcher:
             and shared[0].price - shared[0].agree <= ranked[0].price - ranked[0].agree
         ):
             return Decision(matches=_one_each(shared), needs_country=True)
+        if any(match.is_exact for match in ranked):
+            return Decision(near=_one_each(ranked)[:_MAX_NEAR])
+        if all(map(self._is_known, words)):
+            # Names with the word itself are closer than those two slips away.
+            ranked = [m for m in ranked if sum(c.distance for c in m.corrections) < 2]
+            ranked += self._nearest(text, words, scope)
+            ranked.sort(key=lambda m: (bool(m.corrections), _difference(m)))
+        else:
+            ranked += self._nearest(text, words, scope)
+            ranked.sort(key=_difference)
         return Decision(near=_one_each(ranked)[:_MAX_NEAR])
 
 
@@ -1226,9 +1304,29 @@ def _is_cut(typed: str, meant: str, name: str) -> bool:
     )
 
 
+def _is_settled(match: Match) -> bool:
+    """Whether the text is this name as it is, so no word of it is misspelt."""
+    return not (
+        match.with_area
+        or match.stops_early
+        or match.refusal is Refusal.OTHER_NAME_IN_BRACKETS
+    )
+
+
+def _difference(match: Match) -> float:
+    """Return how much differs for what agrees."""
+    return match.price / match.agree if match.agree else math.inf
+
+
 def _most_slips(typed: str, meant: str) -> int:
     """Return how many slips can lie between two words: one if they are short."""
-    return 2 if min(len(typed), len(meant)) > 3 and len(typed + meant) > 8 else 1
+    return 2 if min(len(typed), len(meant)) > 4 else 1
+
+
+def _doubles_a_letter(typed: str, meant: str, distance: int) -> bool:
+    """Whether a letter is doubled or single by mistake, as in "COMESSA"."""
+    single = [re.sub(r"(.)\1", r"\1", word) for word in (typed, meant)]
+    return distance == 1 and single[0] == single[1] and len(meant) > 4
 
 
 def _with_digits(words: list[str]) -> list[str]:
@@ -1256,7 +1354,9 @@ def _why_other(extra: list[str], lacking: list[str]) -> Refusal:
     if not extra and not lacking:
         return Refusal.NAME_OF_ITS_OWN
     sides = (extra, lacking)
-    if all(any(map(_has_digit, side)) for side in sides):
+    if all(any(map(_has_digit, side)) for side in sides) or all(
+        map(_has_digit, extra + lacking)
+    ):
         return Refusal.OTHER_NUMBER
     if all(any(map(is_direction, side)) for side in sides):
         return Refusal.OTHER_DIRECTION

@@ -630,7 +630,9 @@ def tied() -> Iterator[Resolver]:
         yield records
 
 
-@pytest.mark.parametrize(("text", "tier"), [("Aster Fund", "exact"), ("Astr Fund", None)])
+@pytest.mark.parametrize(
+    ("text", "tier"), [("Aster Fund", "exact"), ("Astr Fund", None)]
+)
 def test_a_preferred_type_settles_a_tie(tied, text, tier):
     assert tied.resolve(text).is_ambiguous
     assert tied.resolve(text).explain().applied_rules == []

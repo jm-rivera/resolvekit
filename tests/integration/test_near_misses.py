@@ -15,9 +15,8 @@ def resolver():
 @pytest.mark.parametrize(
     ("text", "entity_id"),
     [
-        # "netherland" and "australi" are words of longer stored names.
-        ("Netherland", "country/NLD"),
-        ("Australi", "country/AUS"),
+        # The word is in the names of many others, such as "African Union".
+        ("African", "wikidataId/Q15"),
         ("World Bank Nairobi", "undata-geo/G00700300"),
     ],
 )

@@ -298,7 +298,8 @@ def _verify_national_names(
     A name that begins as those of ministries do, without a word of its country, must
     be in the list: "Ministry of Commerce" is a name in many countries. So must every
     name of a political party. Every listed name must be one that an agency or party of
-    its country still has.
+    its country still has, or the rest of one that begins with its country: resolvekit
+    reads "Czech National Bank" as "National Bank" too.
     """
     owners: dict[str, set[str]] = {}
     with closing(sqlite3.connect(countries)) as db:
@@ -318,6 +319,12 @@ def _verify_national_names(
             donor = agency_donor(entity_id)
             if donor is not None and donor.isalpha():
                 stored[donor, text_key(name)] = name
+    after_country = {
+        (donor, rest)
+        for donor, key in stored
+        for first, _, rest in [key.partition(" ")]
+        if donor in named.get(first[:_STEM_LETTERS], ())
+    }
     party_names: dict[tuple[str, str], str] = {}
     with closing(sqlite3.connect(parties)) as db:
         for country, name in db.execute(
@@ -355,7 +362,9 @@ def _verify_national_names(
         ),
         *(
             f"{where}: '{key}' ({donor}) is no name of an agency or party of the country"
-            for donor, key in sorted(listed - stored.keys() - party_names.keys())
+            for donor, key in sorted(
+                listed - stored.keys() - party_names.keys() - after_country
+            )
         ),
         *(
             f"{where}: '{key}' ({donor}) is in both lists"

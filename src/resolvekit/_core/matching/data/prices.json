@@ -6,6 +6,7 @@
  "margin": 3,
  "prominence_ratio": 3,
  "same_place_km": 25,
+ "near_letter": 0.6,
  "order": 6,
  "common_start": 3,
  "type_unsaid": 4,

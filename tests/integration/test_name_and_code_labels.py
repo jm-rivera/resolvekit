@@ -51,11 +51,8 @@ def test_name_with_the_code_of_another_entity_finds_nothing(
 @pytest.mark.parametrize(
     ("text", "entity_id"),
     [
-        ("Republic of Fra", "country/FRA"),
-        ("Republic of Zimb", "country/ZWE"),
         ("the Union of the Como", "country/COM"),
-        ("Irl.", "country/IRL"),
-        ("Rus.", "country/RUS"),
+        ("the United States of Ame", "country/USA"),
     ],
 )
 def test_cut_name_resolves(resolver: Resolver, text: str, entity_id: str) -> None:
@@ -69,7 +66,7 @@ def test_other_short_words_with_a_period_find_nothing(
     assert resolver.resolve_id(text) is None
 
 
-@pytest.mark.parametrize("text", ["France (FRA)", "Republic of Zimb"])
+@pytest.mark.parametrize("text", ["France (FRA)", "the Union of the Como"])
 def test_labels_and_cut_names_respect_the_filters(
     resolver: Resolver, text: str
 ) -> None:

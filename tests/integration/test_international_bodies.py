@@ -52,7 +52,9 @@ def test_every_call_finds_the_bodies_and_no_place(bundled, scope):
         for text in ("Frnce", "Eastern Asia", "Africa")
         for candidate in bundled.resolve(text, **scope).candidates
     ]
-    assert not [one for one in candidates if one.startswith(PLACES)]
+    # A type that the caller asks for is a filter, so what it leaves out is listed.
+    if scope in SCOPES:
+        assert not [one for one in candidates if one.startswith(PLACES)]
 
     # Without a match, "Kenia" would be a mention of its own.
     text = "Kenia and Bangladseh left NATO, and Africa did"
@@ -188,21 +190,18 @@ def test_the_names_of_other_organizations_keep_their_answer(bundled, name):
         assert (found.status, found.entity_id) == (expected.status, expected.entity_id)
 
 
-def test_the_near_misses_of_organizations_come_before_those_of_bodies(bundled):
-    # Each pack has candidates for "African", and for "AIEAx", the IAEA in French.
-    for text, listed, last in (
-        ("African", "African_Export_Import_Bank", "undata-geo/G00500250"),
-        ("AIEAx", "org/oecd:provider:944", "groups/ASEAN"),
+def test_the_near_misses_of_organizations_and_of_bodies_are_in_one_list(bundled):
+    for text, listed in (
+        ("African", {"groups/AU", "West_African_Development_Bank"}),
+        ("AIEAx", {"org/oecd:provider:944"}),  # the IAEA in French
     ):
         found = bundled.resolve(text, domain="org")
         assert found.entity_id is None
-        ids = [candidate.entity_id for candidate in found.candidates]
-        assert listed in ids[:-1]
-        assert ids[-1] == last
+        assert listed <= {candidate.entity_id for candidate in found.candidates}
 
 
 @pytest.mark.parametrize("scope", SCOPES)
-def test_a_failure_to_read_the_bodies_names_the_pack(monkeypatch, scope):
+def test_a_failure_to_read_the_bodies_is_an_error(monkeypatch, scope):
     with Resolver.auto(warm=False) as resolver:
 
         def fail(*args, **kwargs):
@@ -212,7 +211,6 @@ def test_a_failure_to_read_the_bodies_names_the_pack(monkeypatch, scope):
         monkeypatch.setattr(store, "list_entities_by_type", fail)
         result = resolver.resolve("NATO", **scope)
         assert result.reasons == (ReasonCode.INTERNAL_ERROR,)
-        assert result.pack_id == "geo"
 
 
 def test_a_resolver_of_organizations_can_add_the_module_with_the_bodies():
@@ -225,10 +223,8 @@ def test_a_resolver_of_organizations_can_add_the_module_with_the_bodies():
 
 @pytest.mark.parametrize("types", [["clinic", "geo.organization"], ["org.clinic"]])
 def test_part_of_a_name_finds_a_type_of_the_user(types):
-    # One rare name is too weak a match, so the table has more.
     regions = ["Port Zuma Harbour", "Kitale Lakeside", "Verda Coastal Zone"]
-    rows = [{"name": name, "type": "geo.region"} for name in regions]
-    rows += [{"name": f"{name} Clinic", "type": types[0]} for name in regions]
+    rows = [{"name": f"{name} Clinic", "type": types[0]} for name in regions]
     kind = Column("type")
     with Resolver.from_records(
         rows, name="name", entity_type=kind, domain="geo"

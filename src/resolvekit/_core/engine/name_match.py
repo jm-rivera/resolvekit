@@ -389,6 +389,7 @@ class NameMatching:
             packs=frozenset(search.queries) - frozenset(without),
             country=_iso3(context.country) if context.country else None,
             countries=_countries_of(context),
+            parents=frozenset(context.parent_ids or ()),
             exists=exists
             if any(only is not None for only in search.shown.values())
             else None,

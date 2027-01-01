@@ -45,7 +45,9 @@ def resolver(request: pytest.FixtureRequest) -> Iterator[Resolver]:
     ("text", "nearest"),
     [
         ("Ward 4 Clinic", "Ward 3 Clinic"),
-        ("Ward 1", "Ward 11 Clinic"),
+        ("Ward 1 Clinic", "Ward 3 Clinic"),
+        # The caller can number the records.
+        ("Riverside Hospital 2", "Riverside Hospital"),
         ("Amoxicillin 250mg", "Amoxicillin 500mg"),
         ("Heparin 5ml", "Heparin 0.5ml"),
         ("Digoxin 0,125mg", "Digoxin 125mg"),
@@ -56,13 +58,15 @@ def resolver(request: pytest.FixtureRequest) -> Iterator[Resolver]:
         ("Southwest Laboratory", "Southeast Laboratory"),
         ("Dispensaire du Sud", "Dispensaire du Nord"),
         ("N Quay Surgery", "South Quay Surgery"),
+        # "est" is "east" in French.
+        ("est Lodge, West Bay", "West Lodge, West Bay"),
     ],
 )
 def test_another_number_or_direction_is_no_match(
     resolver: Resolver, text: str, nearest: str
 ) -> None:
     result = resolver.resolve(text)
-    other_number = any(char.isdigit() for char in nearest) or "Phase" in text
+    other_number = any(char.isdigit() for char in text) or "Phase" in text
     reason = "OTHER_NUMBER" if other_number else "OTHER_DIRECTION"
     assert result.status is ResolutionStatus.NO_MATCH
     assert result.reasons == (ReasonCode[reason],)
@@ -85,12 +89,8 @@ def test_another_number_or_direction_is_no_match(
         ("Heparin 0,5ml", "Heparin 0.5ml"),
         ("Heparin .5ml", "Heparin 0.5ml"),
         ("Phase 2 Trial", "Phase II Trial"),
-        # A number that replaces none may be a footnote.
-        ("Riverside Hospital 2", "Riverside Hospital"),
         ("South Quay Surgry", "South Quay Surgery"),
         ("South-East Laboratry", "Southeast Laboratory"),
-        # "est" is "east" in French, and here "West" cut short.
-        ("est Lodge, West Bay", "West Lodge, West Bay"),
         # "E" is a point of the compass in both.
         ("Wing E Nroth Block", "Wing E North Block"),
     ],

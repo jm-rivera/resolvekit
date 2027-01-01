@@ -183,10 +183,13 @@ class Catalogue:
         return self._replaced.get(record, record)
 
     def _parents(self, record: int) -> list[int]:
+        keys = self._parent_keys(record)
+        return [parent for key in keys for parent in self._records_of(key)]
+
+    def _parent_keys(self, record: int) -> Sequence[int]:
         segment, _, at = self._at(self._records, record)
         ends = segment.arrays["parent_at"]
-        keys = segment.arrays["parent"][ends[at] : ends[at + 1]]
-        return [parent for key in keys for parent in self._records_of(key)]
+        return segment.arrays["parent"][ends[at] : ends[at + 1]]
 
     def is_inside(self, record: int, areas: Set[int]) -> bool:
         """Whether the relations place the record in one of the areas."""
@@ -199,6 +202,19 @@ class Catalogue:
             ):
                 return True
         return self.has_parent(record, areas)
+
+    def leads_to(self, record: int, ids: Iterable[str]) -> bool:
+        """Whether the relations of the record lead to an ID, also one of no record."""
+        keys = {key_of("id", entity_id) for entity_id in ids}
+        todo, seen = [record], {record}
+        while todo:
+            one = todo.pop()
+            if not keys.isdisjoint(self._parent_keys(one)):
+                return True
+            new = [parent for parent in self._parents(one) if parent not in seen]
+            seen.update(new)
+            todo += new
+        return False
 
     def has_parent(self, record: int, areas: Set[int]) -> bool:
         """Whether the relations of the record lead to one of the areas."""
