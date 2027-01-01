@@ -27,7 +27,9 @@ class AugmentResult:
             rows. It gives the position of the row, counted from 0, and the reason,
             such as no match, a missing or invalid link key, or the IDs of the
             entities that match. ``on_miss="error"`` raises
-            :class:`~resolvekit.errors.RecordsError` instead.
+            :class:`~resolvekit.errors.RecordsError` instead. A linked or new row has
+            a message for each code that it gives its entity and that another entity
+            also has, or had before the row created a new one.
 
     Note:
         When ``augment`` reuses a previously cached overlay (``cache=True`` and

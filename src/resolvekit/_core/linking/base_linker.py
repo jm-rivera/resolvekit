@@ -1,6 +1,6 @@
 """Base linker with common link resolution logic."""
 
-from collections.abc import Callable, Collection
+from collections.abc import Callable, Collection, Mapping
 from datetime import date
 from typing import TYPE_CHECKING, NamedTuple
 
@@ -101,10 +101,37 @@ def _holding_in(
     ]
 
 
+def current_owners(
+    system: str,
+    value: str,
+    store: "EntityStore",
+    *,
+    normalize: Callable[[str, str], str],
+) -> tuple[str, list[str], list[str]]:
+    """Return the normalized code, its owners, and those that now have another one."""
+    replaced: list[str] = []
+
+    def lookup(system: str, key: str) -> list[str]:
+        owners = store.lookup_code(system, key)
+        former = store.owners_with_new_code(system, key, owners) if owners else ()
+        replaced.extend(eid for eid in owners if eid in former)
+        return [eid for eid in owners if eid not in former]
+
+    normalized, owners = lookup_exact_code(
+        system, value, normalize=normalize, lookup=lookup
+    )
+    return normalized, owners, replaced
+
+
 def _without_systems(
-    entity_ids: list[str], systems: Collection[str], store: "EntityStore"
+    entity_ids: list[str],
+    systems: Mapping[str, Collection[str]],
+    store: "EntityStore",
 ) -> list[str]:
-    """Return the entities that have no code in any of *systems*."""
+    """Return the entities that have no code in any of *systems*.
+
+    Each system maps to the entities that had the code of the row, which stay.
+    """
     if not entity_ids or not systems:
         return entity_ids
     entities = store.bulk_get_entities(entity_ids)
@@ -112,7 +139,9 @@ def _without_systems(
         entity_id
         for entity_id in entity_ids
         if (entity := entities.get(entity_id)) is None
-        or all(code.system not in systems for code in entity.codes)
+        or all(
+            entity_id in systems.get(code.system, (entity_id,)) for code in entity.codes
+        )
     ]
 
 
@@ -121,6 +150,7 @@ class BaseLinker:
 
     - Tries link keys in order until one succeeds
     - Leaves out entities with another code in a system that an earlier key tried
+    - Links by a code that the entity no longer has only if a later key confirms it
     - Returns linked on single match
     - Returns ambiguous on multiple matches
     - Returns not_found if no keys match
@@ -167,6 +197,7 @@ class BaseLinker:
 
         evaluated = False
         unknown: dict[str, str] = {}
+        former: dict[str, list[str]] = {}
         ruled_out: tuple[str, ...] = ()
         reason = "No match for any link key"
         for key in link_keys:
@@ -219,15 +250,21 @@ class BaseLinker:
                     if lookup_value is None:
                         continue
                 assert isinstance(lookup_value, str)
-                normalized, matches = lookup_exact_code(
+                normalized, matches, replaced = current_owners(
                     key,
                     lookup_value,
+                    base_store,
                     normalize=normalize_code or _identity_code,
-                    lookup=base_store.lookup_code,
                 )
                 if not normalized:
                     continue
-                if not matches:
+                if not matches and replaced:
+                    ruled_out = tuple(dict.fromkeys((*ruled_out, *replaced)))
+                    reason += (
+                        f". {_listed(replaced)} had {key}={lookup_value!r} and has "
+                        "another code now"
+                    )
+                elif not matches:
                     matches = _replaced_owner(key, normalized, base_store)
                 if len(matches) > 1:
                     matches = drop_shared_codes(
@@ -237,10 +274,11 @@ class BaseLinker:
             evaluated = True
             if not matches and not is_name_key:
                 unknown[key] = str(lookup_value)
+                former[key] = replaced
             # No entity has these codes, so one with another code is another record.
             found, matches = (
                 matches,
-                _without_systems(matches, unknown, base_store),
+                _without_systems(matches, former, base_store),
             )
             if found and not matches:
                 ruled_out = tuple(dict.fromkeys((*ruled_out, *found)))

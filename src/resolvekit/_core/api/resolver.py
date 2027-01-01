@@ -3516,7 +3516,8 @@ class Resolver:
                 ``self.code_systems()``.  Empty list is rejected (use
                 :meth:`from_records` to stand up a standalone pack). If no entity
                 has a code of the row, a later entry does not link the row to an
-                entity with another code in that system.
+                entity with another code in that system. A code that an entity had
+                before an earlier call replaced it links only with a later entry.
             columns: Column name to read for each role or code system.
             add_codes: Code columns to write. A dict maps systems to output
                 columns independently from the lookup columns in ``columns``.
@@ -3538,7 +3539,8 @@ class Resolver:
                 desired.  Must match ``^[a-zA-Z0-9][a-zA-Z0-9_-]*$``.
             return_report: When ``True``, return an :class:`AugmentResult`
                 carrying the new resolver, tally counters and a message for
-                each skipped and ambiguous row.  The default returns only the
+                each skipped and ambiguous row, and for each code of a row that
+                another entity has or had.  The default returns only the
                 resolver.  When the overlay is served from
                 the cache (``cache=True`` and identical inputs), tally counters
                 are read from a ``byod_tally.json`` sidecar persisted at build
@@ -3553,8 +3555,9 @@ class Resolver:
         Warns:
             ResolvekitWarning: If no row was linked or added, or if the table has no column for an
                 entry in *link_on*. Also if it leaves out a row that *on_miss* does not
-                ask to leave out, such as an ambiguous one, or if rows with dates link
-                to a loaded entity.
+                ask to leave out, such as an ambiguous one, if rows with dates link
+                to a loaded entity, if a row gives its entity a code that another one
+                has, or if it creates an entity with a code that another one had.
 
         Raises:
             RecordsError: If records have a value that cannot be stored, do not

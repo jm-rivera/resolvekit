@@ -19,6 +19,7 @@ from datetime import date
 from itertools import batched
 from typing import TYPE_CHECKING, TypeVar, override
 
+from resolvekit._core.linking.exact_code import code_spellings
 from resolvekit._core.merge import EntityMerger
 from resolvekit._core.model import EntityRecord, RelationRecord
 from resolvekit._core.store.interface import (
@@ -252,11 +253,67 @@ class MergingCompositeStore(EntityStore):
         return merged
 
     def lookup_code(self, system: str, value_norm: str) -> list[str]:
-        """Lookup by code, merging IDs from all stores."""
-        return self._merge_ids_indexed(
-            (i, store.lookup_code(system, value_norm))
-            for i, store in enumerate(self._stores)
+        """Lookup by code, merging IDs from all stores.
+
+        An entity whose code an overlay replaced is found by the old one until
+        another entity has it.
+        """
+        return self._in_use(
+            system,
+            value_norm,
+            lambda key: self._merge_ids_indexed(
+                (i, store.lookup_code(system, key))
+                for i, store in enumerate(self._stores)
+            ),
         )
+
+    @override
+    def owners_with_new_code(
+        self, system: str, value_norm: str, entity_ids: Collection[str]
+    ) -> set[str]:
+        replaced: set[str] = set()
+        wanted = set(entity_ids)
+        spelled = code_spellings(system, value_norm)
+        for i, store in enumerate(self._stores):
+            if not (visible := self._visible_in(i, wanted)):
+                continue
+            # Several base stores can hold codes of one entity side by side.
+            if self._overlay_policies[i] is not None:
+                replaced |= {
+                    entity_id
+                    for entity_id, code in store.codes_by_id(visible, system).items()
+                    if code_spellings(system, code.casefold())[0] != spelled[0]
+                }
+            replaced -= set(store.lookup_code(system, value_norm))
+        return replaced
+
+    def _in_use(
+        self, system: str, value_norm: str, read: Callable[[str], list[str]]
+    ) -> list[str]:
+        """Return the entities that have a code, or else the last one that had it.
+
+        *read* returns the entities that have or had a spelling of the code.
+        """
+        owners = read(value_norm)
+        spellings = code_spellings(system, value_norm)
+        if not owners or (len(owners) == 1 and len(spellings) == 1):
+            return owners
+        had: dict[str, None] = {}
+        for spelling in dict.fromkeys((value_norm, *spellings)):
+            found = read(spelling)
+            replaced = self.owners_with_new_code(system, spelling, found)
+            if current := [eid for eid in found if eid not in replaced]:
+                return current
+            had |= dict.fromkeys(found)
+        for store in reversed(self._stores):
+            held = {
+                eid
+                for spelling in spellings
+                for eid in store.lookup_code(system, spelling)
+            }
+            if last := [eid for eid in had if eid in held]:
+                return last
+        return owners
 
     def lookup_code_any(self, value_norm: str) -> list[tuple[str, str]]:
         """Lookup across all code systems, merging with overlay filtering."""
@@ -271,7 +328,13 @@ class MergingCompositeStore(EntityStore):
                     continue
                 seen.add(pair)
                 merged.append(pair)
-        return merged
+        in_use = {
+            (entity_id, system): None
+            for system in dict.fromkeys(system for _, system in merged)
+            for entity_id in self.lookup_code(system, value_norm)
+        }
+        kept = [pair for pair in merged if pair in in_use]
+        return list(dict.fromkeys([*kept, *in_use]))
 
     def lookup_name_exact(
         self, value_norm: str, name_kinds: set[str] | None = None
@@ -284,14 +347,18 @@ class MergingCompositeStore(EntityStore):
 
     def lookup_user_code(self, system: str, value_norm: str) -> list[str]:
         """Lookup by code in overlays and in the user rows of base stores."""
-        return self._merge_ids_indexed(
-            (
-                i,
-                store.lookup_code(system, value_norm)
-                if self._overlay_policies[i] is not None
-                else store.lookup_user_code(system, value_norm),
-            )
-            for i, store in enumerate(self._stores)
+        return self._in_use(
+            system,
+            value_norm,
+            lambda key: self._merge_ids_indexed(
+                (
+                    i,
+                    store.lookup_code(system, key)
+                    if self._overlay_policies[i] is not None
+                    else store.lookup_user_code(system, key),
+                )
+                for i, store in enumerate(self._stores)
+            ),
         )
 
     def lookup_user_name_exact(
