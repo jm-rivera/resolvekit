@@ -298,17 +298,20 @@ class MergingCompositeStore(EntityStore):
         spellings = code_spellings(system, value_norm)
         if not owners or (len(owners) == 1 and len(spellings) == 1):
             return owners
-        replaced = self.owners_with_new_code(system, value_norm, owners)
-        if current := [eid for eid in owners if eid not in replaced]:
-            return current
-        for spelling in spellings:
-            if spelling != value_norm and (others := read(spelling)):
-                replaced = self.owners_with_new_code(system, spelling, others)
-                if current := [eid for eid in others if eid not in replaced]:
-                    return current
+        had: dict[str, None] = {}
+        for spelling in dict.fromkeys((value_norm, *spellings)):
+            found = read(spelling)
+            replaced = self.owners_with_new_code(system, spelling, found)
+            if current := [eid for eid in found if eid not in replaced]:
+                return current
+            had |= dict.fromkeys(found)
         for store in reversed(self._stores):
-            held = set(store.lookup_code(system, value_norm))
-            if last := [eid for eid in owners if eid in held]:
+            held = {
+                eid
+                for spelling in spellings
+                for eid in store.lookup_code(system, spelling)
+            }
+            if last := [eid for eid in had if eid in held]:
                 return last
         return owners
 

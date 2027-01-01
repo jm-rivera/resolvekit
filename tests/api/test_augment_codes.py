@@ -214,6 +214,29 @@ def test_a_code_without_an_entity_finds_the_last_one_that_had_it(
     assert resolver.resolve_id("001", from_system="regno") == "school/S2"
 
 
+@pytest.mark.parametrize("spelling", ["4", "004"])
+def test_the_last_entity_can_have_had_another_spelling(spelling: str) -> None:
+    resolver = Resolver.from_records(
+        [
+            {"id": "a", "name": "Alpha Mill", "m49": "004"},
+            {"id": "b", "name": "Beta Quay", "m49": "005"},
+        ],
+        name="name",
+        id="id",
+        domain="firm",
+        codes=["m49"],
+        cache=False,
+    )
+    for name, code in [("Alpha Mill", "900"), ("Beta Quay", "4"), ("Beta Quay", "901")]:
+        resolver = resolver.augment(
+            [{"name": name, "m49": code}],
+            link_on=["name"],
+            add_codes=["m49"],
+            cache=False,
+        )
+    assert resolver.resolve_id(spelling, from_system="m49") == "firm/b"
+
+
 def test_entities_can_swap_codes_without_a_warning(schools: Resolver) -> None:
     with warnings.catch_warnings():
         warnings.simplefilter("error")
