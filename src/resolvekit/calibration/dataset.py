@@ -13,7 +13,6 @@ from pydantic import BaseModel, ConfigDict
 if TYPE_CHECKING:
     from resolvekit._core.api.resolver import Resolver
     from resolvekit._core.engine.interfaces import ResolverBackend
-    from resolvekit._core.engine.runner import PipelineRunner
     from resolvekit._core.model import Query, ResolutionContext
     from resolvekit._core.store.interface import EntityStore
 
@@ -33,7 +32,6 @@ class LabeledExample(BaseModel):
         None  # heuristic score (= calibrated score when calibrate is identity)
     )
     label: int | None = None  # 1 if correct, 0 if wrong
-    features_dict: dict[str, float] | None = None  # vectorized features for ML training
 
 
 def save_examples_jsonl(examples: list[LabeledExample], path: str | Path) -> None:
@@ -53,21 +51,8 @@ def load_examples_jsonl(path: str | Path) -> list[LabeledExample]:
     return examples
 
 
-def _domain_backend(
-    resolver: Resolver, domain: str
-) -> tuple[PipelineRunner | ResolverBackend, EntityStore]:
-    """Return the runner and the store that hold *domain*."""
-    from resolvekit._core.engine.multi_runner import MultiPackRunner
-
-    runner = resolver._runner
-    store = runner.store_for_domain(domain)
-    if isinstance(runner, MultiPackRunner):
-        return runner._runners[domain], store
-    return runner, store
-
-
 def _describe_failure(
-    runner: PipelineRunner | ResolverBackend, query: Query, context: ResolutionContext
+    runner: ResolverBackend, query: Query, context: ResolutionContext
 ) -> str:
     """Repeat a failed resolution with a trace and return the errors it caught."""
     from resolvekit._core.explain import EventType, MemoryTraceSink
@@ -130,7 +115,6 @@ def label_examples(
     examples: list[LabeledExample],
     resolver: Resolver,
     *,
-    include_features: bool = False,
     context_enrichment_rate: float = 0.0,
 ) -> list[LabeledExample]:
     """Resolve unlabelled examples and label each by whether the top candidate is right.
@@ -145,7 +129,6 @@ def label_examples(
     Args:
         examples: Unlabelled examples.
         resolver: Loaded Resolver instance.
-        include_features: Whether to record the top candidate's raw features.
         context_enrichment_rate: Fraction of examples (0.0 to 1.0) resolved with
             the expected entity's country as a hint. A seeded RNG (seed=42)
             picks them. An example with no known country gets no hint.
@@ -166,8 +149,9 @@ def label_examples(
 
     default_context = ResolutionContext(as_of=date.today())
 
-    backends = {
-        domain: _domain_backend(resolver, domain)
+    runner = resolver._runner
+    stores = {
+        domain: runner.store_for_domain(domain)
         for domain in {ex.domain for ex in examples}
     }
 
@@ -179,18 +163,16 @@ def label_examples(
         ]
 
     for idx, ex in enumerate(examples):
-        runner, store = backends[ex.domain]
-
-        # A country hint runs the containment constraint, so that the model learns
-        # from containment_pass.
         context = default_context
         if should_enrich and should_enrich[idx]:
-            iso2 = _get_iso2_for_entity(ex.expected_entity_id, store)
+            iso2 = _get_iso2_for_entity(ex.expected_entity_id, stores[ex.domain])
             if iso2:
                 context = ResolutionContext(as_of=date.today(), country=iso2)
                 n_enriched += 1
 
-        query, context = resolver._prepare_query(ex.query_text, context, None)
+        query, context = resolver._prepare_query(
+            ex.query_text, context, frozenset({ex.domain})
+        )
         pipeline_result = runner.resolve_detailed(query, context)
         result = pipeline_result.result
         candidates = pipeline_result.candidates
@@ -230,17 +212,12 @@ def label_examples(
 
         label = 1 if top_id == ex.expected_entity_id else 0
 
-        features_dict = None
-        if include_features and candidates and candidates[0].features is not None:
-            features_dict = candidates[0].features.to_dict()
-
         labeled.append(
             ex.model_copy(
                 update={
                     "top_entity_id": top_id,
                     "raw_score": raw_score,
                     "label": label,
-                    "features_dict": features_dict,
                 }
             )
         )

@@ -301,6 +301,45 @@ class NameMatcher:
             found += self._nearest(text, split_words(text), scope, most=most)
         return _one_each(found)[:most]
 
+    def owners(
+        self, text: str, scope: Scope, codes: Iterable[CodeHit] = ()
+    ) -> tuple[Match, ...]:
+        """Return every record that has *text* as its name or code.
+
+        A pack where it is a code gives no names. The filters of the call are only
+        noted, as a refusal.
+        """
+        text = narrow_marks(text)
+        words = split_words(text)
+        if not words:
+            return ()
+        named = self._by_code(codes, text)
+        reading = _Reading(words)
+        tried = ((reading, hit) for hit in self._whole(reading))
+        coded = {match.pack_id for match in named}
+        allowed = (None, Refusal.NEEDS_COUNTRY, Refusal.OUT_OF_SCOPE)
+        return _one_each(
+            [
+                match
+                for match in self._compare(tried, text, scope, named)
+                if match.code_system is not None
+                or (
+                    match.is_exact
+                    and not match.lacks_accents
+                    and match.refusal in allowed
+                    and match.pack_id not in coded
+                )
+            ]
+        )
+
+    def country_of_body(self, pack_id: str, entity_id: str) -> str | None:
+        """Return the ISO code of the country that a national body belongs to."""
+        catalogue = self._catalogue
+        for record in catalogue.records(entity_id, pack_id):
+            if catalogue.rules(record).national and (home := catalogue.home(record)):
+                return home
+        return None
+
     def _by_code(self, codes: Iterable[CodeHit], text: str) -> list[Match]:
         return [
             Match(

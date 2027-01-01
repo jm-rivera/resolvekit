@@ -91,13 +91,13 @@ class ResolverCatalogue:
         resolver = self._resolver
         # A question of your own may leave the domains out.
         domains = self.domains & (question.domains or self.domains)
-        query, context = resolver._query_preparer.prepare_query(
+        _, context = resolver._query_preparer.prepare_query(
             question.text, question.context._with_scopes(question._scopes), domains
         )
         runner = cast("MultiPackRunner", resolver._runner)
         if domains == self.domains and runner.admits_all(context, domains):
             return None
-        return runner.admitted(query, context, domains)
+        return runner.admitted(context, domains)
 
 
 class OpenCapabilities:

@@ -1,6 +1,6 @@
 """Domain pack registry for managing available packs."""
 
-from collections.abc import Callable, Collection, Mapping
+from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass
 from importlib import import_module
 from typing import TYPE_CHECKING, Any, Protocol
@@ -8,17 +8,12 @@ from typing import TYPE_CHECKING, Any, Protocol
 from pydantic import BaseModel, ConfigDict, Field
 
 if TYPE_CHECKING:
-    from resolvekit._core.engine import (
-        CandidateSource,
-        Constraint,
-        DecisionPolicy,
-    )
-    from resolvekit._core.engine.interfaces import FeatureExtractor, Scorer
+    from resolvekit._core.engine import CodeOwner, CodeQuery, Constraint
     from resolvekit._core.linking import Normalizer
     from resolvekit._core.model import EntityRecord
     from resolvekit._core.model.query import ResolutionContext
     from resolvekit._core.util.normalization import NormalizationProfile
-    from resolvekit.capabilities._profile import Availability
+    from resolvekit.calibration.models import Calibrator
 
 
 class RoutingHints(BaseModel):
@@ -32,13 +27,6 @@ class RoutingHints(BaseModel):
         description=(
             "Whether the pack accepts records of any entity type, so that "
             "type_prefixes does not list all it can hold."
-        ),
-    )
-    abbreviations_in_capitals: bool = Field(
-        default=False,
-        description=(
-            "Whether the pack's short names are abbreviations written in capitals, "
-            "so that the words 'in' and 'Aus' do not mean one of them."
         ),
     )
     types_of_other_domains: Mapping[str, frozenset[str]] = Field(
@@ -104,7 +92,7 @@ class RecordRules:
     domain, or the generic ones.
     """
 
-    # Must be the schema version of the pack's feature extractor.
+    # Written to the metadata of the packs that hold the user's records.
     feature_schema_version: str
     # Gives the keys that names and codes are stored under.
     normalizer: "Normalizer"
@@ -119,25 +107,18 @@ class RecordRules:
 
 
 @dataclass(frozen=True, slots=True)
-class ArtifactRules:
-    """How the loader builds a pack for a selection of matching methods.
+class MatchingMethods:
+    """How the names of a pack match, besides the exact ones.
 
-    A pack declares them as the class attribute ``artifact_rules``, and its
-    constructor then takes ``plan``. A subclass must declare them again, because its
-    constructor can differ. The loader reads the signature of any other pack and
-    accepts only the default matching for it.
+    Attributes:
+        codes: Whether a code finds its owner.
+        parts: Whether part of a name finds it.
+        spelling: Whether a misspelt name, or one without its accents, finds it.
     """
 
-    # The only domain that the pack serves. None is any domain, which the
-    # constructor then takes as ``domain``.
-    domain: str | None = None
-    # Gives the constructor argument for the spelling dictionary of a module. None if
-    # the pack reads no data files.
-    spelling_parameter: Callable[[str], str] | None = None
-    # The availability of fuzzy retrieval, and the reason, by how many modules have a
-    # spelling dictionary. Needs the keys "available" (all), "partial" (some) and
-    # "unavailable" (none). None if retrieval depends on the number of names.
-    fuzzy_retrieval: "Mapping[Availability, tuple[Availability, str]] | None" = None
+    codes: bool = True
+    parts: bool = True
+    spelling: bool = True
 
 
 @dataclass(frozen=True, slots=True)
@@ -157,10 +138,11 @@ class SuggestRules:
 
 
 class DomainPack(Protocol):
-    """Protocol for domain packs.
+    """What a domain gives to the engine: its codes, its filters and its rules.
 
-    Domain packs define the sources, constraints, and scoring logic
-    for a specific entity domain (e.g., geo, org).
+    The constructor is called with those of ``calibrator_path``, ``domain`` and
+    ``methods`` that it declares. Only a pack that takes ``methods`` can be opened
+    with other capabilities than the default matching.
     """
 
     @property
@@ -169,28 +151,18 @@ class DomainPack(Protocol):
         ...
 
     @property
-    def sources(self) -> list["CandidateSource"]:
-        """Candidate sources for this pack."""
+    def methods(self) -> MatchingMethods:
+        """How the names of this pack match."""
         ...
 
     @property
-    def constraints(self) -> list["Constraint"]:
-        """Constraints for this pack."""
+    def constraints(self) -> "Sequence[Constraint]":
+        """The filters that this pack applies."""
         ...
 
     @property
-    def feature_extractor(self) -> "FeatureExtractor | None":
-        """Feature extractor for this pack."""
-        ...
-
-    @property
-    def scorer(self) -> "Scorer | None":
-        """Scorer for this pack."""
-        ...
-
-    @property
-    def decision_policy(self) -> "DecisionPolicy":
-        """Decision policy for this pack."""
+    def calibrator(self) -> "Calibrator | None":
+        """What turns the scores of this pack into calibrated ones."""
         ...
 
     @property
@@ -208,16 +180,8 @@ class DomainPack(Protocol):
         """Normalizer for entity merge deduplication."""
         ...
 
-    def candidate_ordering_key(self, entity_type: str) -> int | None:
-        """Return a sort key for re-ordering candidates by entity type.
-
-        Used by the pipeline to promote specific entity types (e.g. country)
-        above aggregating ones (e.g. region) when scores are equal.
-
-        Returns:
-            An integer rank (lower = higher priority), or None when this pack
-            has no opinion on ordering.
-        """
+    def find_codes(self, asked: "CodeQuery") -> "list[CodeOwner]":
+        """Return the records that have the text as a code."""
         ...
 
 
@@ -343,16 +307,6 @@ def record_rules_for(domain: str) -> RecordRules:
     return builtin_record_rules(domain)
 
 
-def needs_spelling_dictionary(domain: str) -> bool:
-    """Tell whether the pack of a domain corrects spelling only with a dictionary."""
-    factory = _pack_factories.get(domain) or _builtin_pack_type(domain)
-    rules = getattr(factory, "artifact_rules", None)
-    if not isinstance(rules, ArtifactRules) or rules.fuzzy_retrieval is None:
-        return False
-    availability, _reason = rules.fuzzy_retrieval["unavailable"]
-    return availability == "unavailable"
-
-
 # A dict, so that default_registry() needs no global statement.
 _registry_state: dict[str, DomainRegistry | None] = {"instance": None}
 
@@ -361,8 +315,6 @@ def default_registry() -> DomainRegistry:
     """Get the default global registry.
 
     Lazily initializes with built-in packs on first access.
-    Built-in packs are registered without SymSpell dictionaries.
-    For full functionality with SymSpell support, use Resolver.from_datapacks().
     """
     if _registry_state["instance"] is None:
         _ensure_builtin_factories()

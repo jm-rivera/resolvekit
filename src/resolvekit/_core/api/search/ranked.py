@@ -47,7 +47,7 @@ def ranked_search(
     Raises:
         TimeoutError: If *deadline* passes before the search is complete.
     """
-    from resolvekit._core.engine import build_candidate_summary
+    from resolvekit._core.engine.tier_utils import build_candidate_summary
     from resolvekit._core.util.normalization import NormalizationError
 
     if not isinstance(text, str) or not text or not text.strip():
@@ -147,8 +147,7 @@ def _run_among(
     return runner.resolve_detailed(
         query,
         context,
-        _ranked=most > 0,
-        _budget=most,
+        _most=most,
         _allowed=allowed_identities,
         deadline=deadline,
     )

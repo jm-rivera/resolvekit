@@ -68,15 +68,15 @@ from unittest.mock import patch
 
 import pandas as pd
 import pooch
+from resolvekit._shared.sources import other_meanings
 
 from resolvekit import Resolver
 from resolvekit._core.model import MatchTier, ReasonCode, ResolutionResult
 from resolvekit._core.util.normalization import (
     straighten_punctuation,
+    text_key,
     without_accents,
 )
-from resolvekit._shared.sources import other_meanings
-from resolvekit._shared.sources.other_meanings import text_key
 from resolvekit.calibration.adapters._cldr_source import (
     CLDR_URL,
     CLDR_VERSION,

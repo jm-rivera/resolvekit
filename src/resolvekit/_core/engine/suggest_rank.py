@@ -1,6 +1,6 @@
 """Cascade ranker and fuzzy pool helper for the suggest() autocomplete path.
 
-All ranking state lives here. ``PipelineRunner`` finds the candidates of one pack,
+All ranking state lives here. ``PackRunner`` finds the candidates of one pack,
 and ``MultiPackRunner.suggest_prefix`` merges them. Both sort the same
 ``SuggestCandidate`` struct with the same ``sort_key``.
 """

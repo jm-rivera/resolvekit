@@ -147,7 +147,7 @@ class ContextChecks:
             try:
                 if isinstance(
                     self._runner, MultiPackRunner
-                ) and self._runner._accepts_parent(parent):
+                ) and self._runner.accepts_parent(parent):
                     if context.as_of is None:
                         self._resolver._group_finder.check_parents((parent,), None)
                     self._found_parents.add(parent)
@@ -219,7 +219,7 @@ class ContextChecks:
             try:
                 if isinstance(
                     self._runner, MultiPackRunner
-                ) and self._runner._accepts_parent(parent):
+                ) and self._runner.accepts_parent(parent):
                     lists = self._resolver._group_finder.limited_lists(parent)
             except sqlite3.Error:
                 return ()  # Unknown. The pipeline reports the failing store.

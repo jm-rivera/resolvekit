@@ -1,4 +1,4 @@
-"""Calibration and scoring-model fitting for ResolveKit.
+"""Calibration of the scores of a resolver.
 
 Every name is imported on first use. Loading a calibrator from JSON needs only
 the core dependencies.
@@ -33,11 +33,6 @@ if TYPE_CHECKING:
         load_calibrator,
         save_calibrator,
     )
-    from resolvekit.calibration.scoring_model import (
-        LogisticScoringModel,
-        load_scoring_model,
-        save_scoring_model,
-    )
     from resolvekit.calibration.train import run_adapters
 else:
     # Loading a calibrator needs one of these modules. ``train`` needs NumPy and
@@ -67,16 +62,11 @@ else:
                 "load_calibrator",
                 "save_calibrator",
             ],
-            "resolvekit.calibration.scoring_model": [
-                "LogisticScoringModel",
-                "load_scoring_model",
-                "save_scoring_model",
-            ],
             "resolvekit.calibration.train": [
                 "run_adapters",
             ],
         },
-        submodules=["dataset", "evaluation", "models", "scoring_model", "vectorize"],
+        submodules=["dataset", "evaluation", "models"],
     )
 
 __all__ = [
@@ -85,7 +75,6 @@ __all__ = [
     "Calibrator",
     "IsotonicCalibrator",
     "LabeledExample",
-    "LogisticScoringModel",
     "PlattCalibrator",
     "StratifiedCalibrator",
     "brier_score",
@@ -95,9 +84,7 @@ __all__ = [
     "label_examples",
     "load_calibrator",
     "load_examples_jsonl",
-    "load_scoring_model",
     "run_adapters",
     "save_calibrator",
     "save_examples_jsonl",
-    "save_scoring_model",
 ]

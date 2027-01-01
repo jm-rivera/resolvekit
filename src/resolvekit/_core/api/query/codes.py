@@ -138,7 +138,7 @@ class CodeLookup:
 
         runner = self._runner
         if isinstance(runner, MultiPackRunner):
-            return runner._exact_code_matches(
+            return runner.exact_code_matches(
                 system,
                 value,
                 context,

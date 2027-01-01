@@ -102,6 +102,17 @@ def emit_candidates_generated(
     )
 
 
+def emit_note(trace: TraceSink, source: str, note: str) -> None:
+    """Emit a note for ``explain()`` on a text that *source* left alone."""
+    trace.emit(
+        TraceEvent(
+            event_type=EventType.CANDIDATES_GENERATED,
+            source=source,
+            data={"count": 0, "note": note},
+        )
+    )
+
+
 def emit_constraint_applied(
     trace: TraceSink,
     source: str,

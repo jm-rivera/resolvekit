@@ -70,18 +70,27 @@ class CapabilityProfile:
 
 @dataclass(frozen=True, slots=True)
 class DomainProfile:
-    """Matching and decision behavior for one active domain."""
+    """Matching behaviour for one active domain.
+
+    Attributes:
+        exact_matching: Whether codes match. Whole names always do.
+        full_text_search: Whether part of a name matches.
+        fuzzy_retrieval: Whether misspelt names match.
+        code_systems: The code systems in the data.
+        code_systems_complete: Whether ``code_systems`` lists all of them.
+        score_basis: ``"agreement"`` if a score is the share of the text and the name
+            that agree, and ``"calibrated"`` if a calibrator has changed it.
+        preferred_types: The types of ``PreferTypes``, the first one preferred most.
+        preference_declaration: Where the selection declares them.
+        custom: The custom capabilities of the domain.
+    """
 
     exact_matching: Feature
     full_text_search: Feature
     fuzzy_retrieval: Feature
-    fuzzy_reranking: Feature
     code_systems: frozenset[str]
     code_systems_complete: bool
-    threshold: float | None = None
-    threshold_scope: str = "Ordinary decision after any pack early-accept rules"
-    score_basis: str = "unknown"
-    early_accept: str | None = None
+    score_basis: str = "agreement"
     preferred_types: tuple[str, ...] = ()
     preference_declaration: str | None = None
     custom: tuple[CapabilityProfile, ...] = ()

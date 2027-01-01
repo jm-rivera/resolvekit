@@ -74,8 +74,6 @@ def _versions() -> dict[str, str | None]:
                 "pydantic",
                 "pydantic-core",
                 "rapidfuzz",
-                "symspellpy",
-                "editdistpy",
             )
         },
     }
@@ -320,7 +318,7 @@ def fingerprint(resolver: Resolver) -> str:
             # Present only when used, as for the preferences in the plan.
             **({"capabilities": capabilities} if capabilities else {}),
             "decisions": {
-                domain: (_number(profile.threshold), profile.score_basis)
+                domain: profile.score_basis
                 for domain, profile in resolver.profile.domains.items()
             },
             "policies": _policy_identity(resolver),

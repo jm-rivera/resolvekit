@@ -123,7 +123,6 @@ from resolvekit._core.datapack import LoadedDataPack
 from resolvekit._core.engine import (
     MultiPackRunner,
     PipelineResult,
-    PipelineRunner,
 )
 from resolvekit._core.engine.interfaces import _TIMEOUT_RESULT, ResolverBackend
 from resolvekit._core.engine.multi_runner import scoped
@@ -356,18 +355,9 @@ class Resolver:
 
                     resolver = Resolver.auto(sentinel_blocklist=None)
             warm: When ``True`` (default), start a background daemon thread
-                immediately after construction that calls the runner's
-                ``warm()`` to pre-build any lazily-constructed indexes (e.g.
-                the geo large-tier SymSpell index on remote-data installs,
-                which can take ~6 s).  Queries that arrive mid-build simply
-                block on the per-source build lock for the remainder of the
-                build.  With ``False``, each index is built on first use.
+                that reads the index of names. A query that arrives before it is
+                done waits for it. With ``False``, the first query reads it.
         """
-        if isinstance(runner, PipelineRunner):
-            raise TypeError(
-                "A PipelineRunner is the pipeline of one pack. Pass "
-                "runner=MultiPackRunner(packs=..., stores=...), also for one pack."
-            )
         self._runner = runner
         self._normalizer = normalizer or TextNormalizer()
         self._directories: list[SharedDirectory] = []
@@ -465,7 +455,6 @@ class Resolver:
             self._profile = compiled.profile_for(
                 opened.packs,
                 settings=self._profile_settings(),
-                decision_policies=runner._decision_policies(),
                 methods=methods,
             )
             self._context_checks.warn_unknown(

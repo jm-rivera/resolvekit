@@ -7,8 +7,7 @@ custom capabilities share batches.
 
 Cost model
 ----------
-Per document: ``O(spans x packs x passes x pipeline)``; each span is a
-full ``PipelineRunner._run`` call.
+Each span of a document is one search of the index of names.
 
 One type lookup per pack covers the document. Same-typed spans share
 a prepared context and repeated surfaces can reuse cached decisions.

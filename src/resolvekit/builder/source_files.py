@@ -29,8 +29,8 @@ from resolvekit._core.util.normalization import (
     NormalizationError,
     TextNormalizer,
     fold_for_match,
+    text_key,
 )
-from resolvekit._shared.sources.other_meanings import text_key
 from resolvekit.builder.sqlite.context import connect_sqlite
 
 _normalize = TextNormalizer().normalize

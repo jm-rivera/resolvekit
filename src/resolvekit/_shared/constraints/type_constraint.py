@@ -1,143 +1,43 @@
-"""Shared type constraint implementation.
+"""Shared filter on the type of an entity."""
 
-Filters candidates by entity type matching context.entity_types.
-This is a hard constraint, so non-matching candidates are removed.
-"""
-
-from typing import override
+from collections.abc import Mapping
 
 from resolvekit._core.engine import Constraint
-from resolvekit._core.explain import TraceSink, emit_constraint_applied
-from resolvekit._core.model import (
-    Candidate,
-    ConstraintOutcome,
-    ConstraintRole,
-    Query,
-    ResolutionContext,
-    Severity,
-)
+from resolvekit._core.model import ResolutionContext
 from resolvekit._core.store import EntityStore
 
 
 class TypeConstraint(Constraint):
-    """Filter candidates by entity type.
-
-    Hard constraint: removes candidates whose entity_type is not in entity_types.
-    If entity_types is empty, all candidates pass.
-
-    When a compatibility map is supplied, each requested type is expanded to
-    include the stored types listed for it.  Only the mapped types are widened;
-    types absent from the map remain strict.  A pack can thus widen one
-    type (geo.city accepts geo.admin1 to admin5) while another (geo.country)
-    stays strict.
-    """
+    """Keep the entities of the types in ``context.entity_types``."""
 
     context_keys = frozenset({"entity_types"})
 
     def __init__(
-        self,
-        name: str,
-        *,
-        role: ConstraintRole | None = None,
-        compatibility: dict[str, frozenset[str]] | None = None,
-    ):
+        self, name: str, *, compatibility: Mapping[str, frozenset[str]] | None = None
+    ) -> None:
         """Create a type constraint.
 
         Args:
-            name: Unique name for this constraint (e.g., "org_type_constraint")
-            role: Semantic role to stamp on emitted ConstraintOutcome records.
-            compatibility: Optional map from a requested entity_type to the set
-                of stored entity_types that are considered compatible with it.
-                Types not present in the map are matched strictly.  Defaults to
-                None (pure strict matching for all types).
+            name: Unique name for this constraint.
+            compatibility: The other stored types that a requested type accepts. A
+                type that is not listed accepts only itself.
         """
         self._name = name
-        self._role = role
-        self._compatibility: dict[str, frozenset[str]] = compatibility or {}
+        self._compatibility = compatibility or {}
 
     @property
     def name(self) -> str:
         return self._name
 
-    def acceptable_types(self, requested: frozenset[str]) -> set[str]:
-        """Expand type hints identically for retrieval and final filtering."""
-        acceptable = set(requested)
-        for t in requested:
-            acceptable.update(self._compatibility.get(t, ()))
-        return acceptable
-
-    def retrieval_scope(self, context: ResolutionContext) -> bool | None:
-        if type(self).apply is not TypeConstraint.apply:
-            return None
+    def is_active(self, context: ResolutionContext) -> bool:
         return bool(context.entity_types)
 
-    @override
-    def _admitted(
+    def keep(
         self, context: ResolutionContext, entity_ids: set[str], store: EntityStore
-    ) -> set[str] | None:
-        if type(self).apply is not TypeConstraint.apply or context.entity_types is None:
-            return None
-        acceptable = self.acceptable_types(context.entity_types)
-        types = store.entity_types_by_id(entity_ids)
-        return {eid for eid, kind in types.items() if kind in acceptable}
-
-    def apply(
-        self,
-        query: Query,
-        context: ResolutionContext,
-        candidates: list[Candidate],
-        store: EntityStore,
-        trace: TraceSink,
-    ) -> list[Candidate]:
-        if not context.entity_types:
-            return candidates
-
-        acceptable = self.acceptable_types(context.entity_types)
-
-        entity_types = store.entity_types_by_id({c.entity_id for c in candidates})
-
-        result = []
-        filtered_count = 0
-
-        for candidate in candidates:
-            entity_type = entity_types.get(candidate.entity_id)
-            if entity_type is None:
-                # Can't verify, so keep and mark as unknown
-                candidate.constraint_outcomes.append(
-                    ConstraintOutcome(
-                        constraint_name=self.name,
-                        passed=None,
-                        severity=Severity.HARD,
-                        reason="Entity not found",
-                        role=self._role,
-                    )
-                )
-                result.append(candidate)
-                continue
-
-            passed = entity_type in acceptable
-
-            candidate.constraint_outcomes.append(
-                ConstraintOutcome(
-                    constraint_name=self.name,
-                    passed=passed,
-                    severity=Severity.HARD,
-                    reason=(
-                        None
-                        if passed
-                        else f"Type {entity_type} not in {context.entity_types}"
-                    ),
-                    role=self._role,
-                )
-            )
-
-            if passed:
-                result.append(candidate)
-            else:
-                filtered_count += 1
-
-        emit_constraint_applied(
-            trace, self.name, filtered=filtered_count, remaining=len(result)
+    ) -> set[str]:
+        requested = context.entity_types or frozenset()
+        accepted = requested.union(
+            *(self._compatibility.get(kind, ()) for kind in requested)
         )
-
-        return result
+        types = store.entity_types_by_id(entity_ids)
+        return {eid for eid, kind in types.items() if kind in accepted}

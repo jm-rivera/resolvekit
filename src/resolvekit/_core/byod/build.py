@@ -39,7 +39,6 @@ from resolvekit._core.linking.base_linker import NameLinkKey
 from resolvekit._core.overlay_loader import OverlayLoader, is_legacy_byod
 from resolvekit._core.registry import (
     builtin_record_rules,
-    needs_spelling_dictionary,
     record_rules_for,
 )
 from resolvekit._core.util.normalization import NormalizationError, TextNormalizer
@@ -307,10 +306,6 @@ def build_byod_pack(
     cache = cache and rules is builtin_record_rules(domain)
 
     base_packs = tuple(base_packs)
-    if pack_type == "overlay":
-        spelling = any(pack.artifact_path("symspell") for pack in base_packs)
-    else:
-        spelling = needs_spelling_dictionary(domain)
     mode: ByodWriteMode = "verified" if borrowed_store is not None else "standalone"
     parents = tuple(parents) if parents is not None else ()
     for pack in parents:
@@ -355,7 +350,7 @@ def build_byod_pack(
         options=key_options,
         base_identity=[pack.content for pack in base_packs],
     )
-    key = cache_key_for_build(identity, spelling=spelling)
+    key = cache_key_for_build(identity)
 
     if cache:
         hit_dir = cached_pack_dir(key)
@@ -391,7 +386,6 @@ def build_byod_pack(
             borrowed_store=borrowed_store,
             byod_missing_declared_id=byod_missing_declared_id,
             declared_outputs=declared_outputs,
-            spelling=spelling,
         )
         verified_pack = validate_output(build_dir)
         if final_dir is None:
@@ -454,7 +448,6 @@ def _run_build(
     borrowed_store: EntityStore | None,
     byod_missing_declared_id: bool,
     declared_outputs: tuple[str, ...],
-    spelling: bool,
 ) -> BuildTally:
     """Execute the build inside *build_dir* and return tallies."""
     verified = mode == "verified"
@@ -641,8 +634,6 @@ def _run_build(
         if problems:
             raise RecordsError(sorted(problems, key=lambda problem: problem.row))
         builder.finalize()
-        if spelling:
-            builder.write_spelling_dictionary()
 
         if pack_type == "overlay":
             byod = ByodOverlayMetadata(

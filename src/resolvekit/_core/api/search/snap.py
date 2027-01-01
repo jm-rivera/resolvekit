@@ -272,7 +272,6 @@ def _equal_match(
             )
             searched = query.domains or runner.available_packs
             kept = runner.retain_in_scope(
-                query,
                 scope,
                 [each for each in found if each[0] in searched],
                 deadline=deadline,

@@ -54,8 +54,8 @@ from resolvekit._core.api.loading.module_catalog import ON_REQUEST_MODULE_IDS
 from resolvekit._core.module_registry import module_id_to_suffix
 from resolvekit._core.store import SQLiteEntityStore
 from resolvekit._core.util.iso_codes import iso2_to_iso3
+from resolvekit._core.util.normalization import text_key
 from resolvekit._packs.org._donor import agency_donor
-from resolvekit._shared.sources.other_meanings import text_key
 from resolvekit.builder.group_snapshots import (
     CATALOGUE_PATH,
     PAGE_PATH,

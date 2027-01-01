@@ -450,3 +450,15 @@ def fold_with_offsets(text: str) -> tuple[str, list[int]]:
             offset_map.append(orig_idx)
 
     return "".join(folded_chars), offset_map
+
+
+_WORD = re.compile(r"[^\W_]+")
+
+
+def text_key(text: str) -> str:
+    """Return the words of *text* without case, accents or punctuation.
+
+    An apostrophe does not end a word, so "Tai'an" and "Taian" have the same key.
+    """
+    folded = fold_for_match(straighten_punctuation(text)).replace("'", "")
+    return " ".join(_WORD.findall(folded))

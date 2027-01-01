@@ -5,31 +5,21 @@ from collections.abc import Iterable, Set
 from copy import copy
 from dataclasses import dataclass
 from datetime import date
-from typing import Self, override
-
-from rapidfuzz.distance import OSA
+from typing import Final, Self, override
 
 from resolvekit._core.engine import GroupConstraint, LoadedGroups
-from resolvekit._core.explain import TraceSink, emit_constraint_applied
 from resolvekit._core.linking.containment import (
     countries_with_code,
     counts_country_links,
     has_countries,
     is_country_link,
 )
-from resolvekit._core.model import (
-    Candidate,
-    ConstraintOutcome,
-    ConstraintRole,
-    MatchTier,
-    Query,
-    ResolutionContext,
-    Severity,
-)
+from resolvekit._core.model import ResolutionContext
 from resolvekit._core.store import EntityStore
-from resolvekit._core.util.normalization import without_accents
-from resolvekit._packs.geo.sources.exact_code import find_code_owners
-from resolvekit._packs.geo.sources.optional_phrase import _split_phrases
+
+# For more records, following the links down from the parents is faster than
+# following them up from each record.
+_MOST_RECORDS: Final = 50
 
 
 @dataclass(frozen=True, slots=True)
@@ -49,10 +39,6 @@ class _Scope:
     groupings: set[str]
     members: set[str]
 
-    def is_named_by(self, namesakes: set[str]) -> bool:
-        """Whether a text with these *namesakes* is the name of a parent."""
-        return not namesakes.isdisjoint(self.countries | self.groupings)
-
 
 class GeoContainmentConstraint(GroupConstraint):
     """Check if candidates are within a parent or the context country.
@@ -62,10 +48,6 @@ class GeoContainmentConstraint(GroupConstraint):
     candidate has to pass each of them. A country code that no loaded country has
     accepts nothing.
 
-    Follow the full ancestor chain by default. Local units can be more than
-    five links below their country when statistical areas intervene. An explicit
-    max_depth limits the number of edges traversed along each path.
-
     A link from a territory to its sovereign counts only when the parent is
     itself a country, as ``core.linking.containment`` defines.
 
@@ -73,27 +55,11 @@ class GeoContainmentConstraint(GroupConstraint):
     ``context.as_of``, or today, and what is below them. It also contains what a
     ``contained_in`` link places in it. A name stands for what
     ``LoadedGroups.container`` says. Before ``with_groups`` every parent is an ID.
-
-    Text that is the name of a parent or of the context country asks for that
-    entity. Only candidates with that exact name remain, so "France" within
-    France cannot become French Guiana on a weaker match.
-
-    The context country matches only text that names it in full: its name, its
-    code, or its name with one wrong letter. Text that is a stored name of other
-    entities only does not, so "Guinea" with the country GW is not Guinea-Bissau.
-    Nor does part of a name, because "Uited States" with the country MX would then
-    be the United Mexican States.
     """
 
     context_keys = frozenset({"country", "parent_ids"})
 
-    def __init__(self, max_depth: int | None = None) -> None:
-        """Create the constraint.
-
-        Args:
-            max_depth: Number of links to follow. None means all.
-        """
-        self._max_depth = max_depth
+    def __init__(self) -> None:
         self._groups: LoadedGroups | None = None
 
     def with_groups(self, groups: LoadedGroups) -> Self:
@@ -105,25 +71,31 @@ class GeoContainmentConstraint(GroupConstraint):
     def name(self) -> str:
         return "geo_containment_constraint"
 
-    def retrieval_scope(self, context: ResolutionContext) -> bool:
+    def is_active(self, context: ResolutionContext) -> bool:
         return bool(context.parent_ids or context.country)
 
-    def _accepts_parent(self, parent_id: str) -> bool:
+    @override
+    def accepts_parent(self, parent_id: str) -> bool:
         # Most groups have no record in the packs.
         return self._groups is not None and any(self._groups.container(parent_id))
 
-    @override
-    def _admitted(
+    def keep(
         self, context: ResolutionContext, entity_ids: set[str], store: EntityStore
-    ) -> set[str] | None:
-        if self._max_depth is not None:
-            return None
+    ) -> set[str]:
         for scope in self._scopes(context, store):
-            entity_ids = entity_ids & self._admitted_by(scope, store)
+            if len(entity_ids) > _MOST_RECORDS:
+                entity_ids = entity_ids & self._admitted_by(scope, store)
+            else:
+                entity_ids = {
+                    entity_id
+                    for entity_id in entity_ids
+                    if entity_id in scope.hinted
+                    or self._is_contained(entity_id, scope, store)
+                }
         return entity_ids
 
     def _admitted_by(self, scope: _Scope, store: EntityStore) -> set[str]:
-        """Return the entities that *scope* accepts for most texts."""
+        """Return every entity that *scope* accepts."""
         countries, groupings, members = scope.countries, scope.groupings, scope.members
         found = _linked_below(countries, store)
         if groupings:
@@ -134,82 +106,9 @@ class GeoContainmentConstraint(GroupConstraint):
         # A parent is found when it links to itself, which does not place it.
         parents = countries | groupings
         for parent in parents & found:
-            if not self._is_contained(
-                parent,
-                countries=countries,
-                groupings=groupings,
-                members=members,
-                store=store,
-            ):
+            if not self._is_contained(parent, scope, store):
                 found.remove(parent)
         return found | scope.hinted
-
-    @override
-    def _named(
-        self, query: Query, context: ResolutionContext, store: EntityStore
-    ) -> set[str] | None:
-        scopes = self._scopes(context, store)
-        if not scopes:
-            return None
-        namesakes = set(store.lookup_name_exact(query.normalized.normalized))
-        named = any(scope.is_named_by(namesakes) for scope in scopes)
-        return namesakes if named else None
-
-    def apply(
-        self,
-        query: Query,
-        context: ResolutionContext,
-        candidates: list[Candidate],
-        store: EntityStore,
-        trace: TraceSink,
-    ) -> list[Candidate]:
-        scopes = self._scopes(context, store)
-        if not scopes:
-            return candidates
-
-        result = []
-        filtered_count = 0
-        namesakes = set(store.lookup_name_exact(query.normalized.normalized))
-        names_parent = any(scope.is_named_by(namesakes) for scope in scopes)
-        hinted = set[str]().union(*(scope.hinted for scope in scopes))
-        accepted = hinted and _named_by(query, hinted, namesakes, store)
-
-        for candidate in candidates:
-            named = candidate.entity_id in hinted and (
-                candidate.entity_id in accepted or _matched_elsewhere(candidate)
-            )
-            contained = (not names_parent or candidate.entity_id in namesakes) and all(
-                (named and candidate.entity_id in scope.hinted)
-                or self._is_contained(
-                    candidate.entity_id,
-                    countries=scope.countries,
-                    groupings=scope.groupings,
-                    members=scope.members,
-                    store=store,
-                )
-                for scope in scopes
-            )
-
-            candidate.constraint_outcomes.append(
-                ConstraintOutcome(
-                    constraint_name=self.name,
-                    passed=contained,
-                    severity=Severity.HARD,
-                    reason=None if contained else "Not contained in specified parent",
-                    role=ConstraintRole.CONTAINMENT_SCOPE,
-                )
-            )
-
-            if contained:
-                result.append(candidate)
-            else:
-                filtered_count += 1
-
-        emit_constraint_applied(
-            trace, self.name, filtered=filtered_count, remaining=len(result)
-        )
-
-        return result
 
     def _scopes(self, context: ResolutionContext, store: EntityStore) -> list[_Scope]:
         """Return what each key of the context asks for. A candidate must pass all.
@@ -259,32 +158,24 @@ class GeoContainmentConstraint(GroupConstraint):
         entity = store.get_entity(entity_id)
         return entity.entity_type if entity is not None else None
 
-    def _is_contained(
-        self,
-        entity_id: str,
-        *,
-        countries: set[str],
-        groupings: set[str],
-        members: set[str],
-        store: EntityStore,
-    ) -> bool:
-        if countries and self._check_containment(entity_id, countries, store)[0]:
+    def _is_contained(self, entity_id: str, scope: _Scope, store: EntityStore) -> bool:
+        if scope.countries and self._is_below(entity_id, scope.countries, store):
             return True
-        # Telling countries apart loads entities, so do it only for a candidate
-        # that some path links to a grouping.
+        # Telling countries apart loads entities, so do it only for an entity that
+        # some path links to a grouping.
         return (
-            bool(groupings)
-            and self._check_containment(entity_id, groupings, store, members=members)[0]
-            and self._check_containment(
+            bool(scope.groupings)
+            and self._is_below(entity_id, scope.groupings, store, members=scope.members)
+            and self._is_below(
                 entity_id,
-                groupings,
+                scope.groupings,
                 store,
-                members=members,
+                members=scope.members,
                 skip_sovereign_links=True,
-            )[0]
+            )
         )
 
-    def _check_containment(
+    def _is_below(
         self,
         entity_id: str,
         parent_ids: set[str],
@@ -292,40 +183,30 @@ class GeoContainmentConstraint(GroupConstraint):
         *,
         members: Set[str] = frozenset(),
         skip_sovereign_links: bool = False,
-    ) -> tuple[bool, int]:
-        """Check if entity is contained in any parent, using BFS.
+    ) -> bool:
+        """Whether ``contained_in`` links lead from the entity to one of the parents.
 
         A member counts as linked to a parent.
         """
         visited = {entity_id}
-        # Queue of (entity_id, depth)
-        queue = deque([(entity_id, 0)])
-
+        queue = deque([entity_id])
         while queue:
-            current, depth = queue.popleft()
-
-            if self._max_depth is not None and depth >= self._max_depth:
-                continue
-
+            current = queue.popleft()
             if current in members:
-                return True, depth + 1
-
-            parents = store.get_relations(current, "contained_in")
-
-            for parent in parents:
+                return True
+            for parent in store.get_relations(current, "contained_in"):
                 if parent == entity_id:
                     continue
                 if parent in parent_ids:
-                    return True, depth + 1
+                    return True
                 if skip_sovereign_links and is_country_link(
                     self._type_of(current, store), self._type_of(parent, store)
                 ):
                     continue
                 if parent not in visited:
                     visited.add(parent)
-                    queue.append((parent, depth + 1))
-
-        return False, 0
+                    queue.append(parent)
+        return False
 
 
 def _linked_below(
@@ -356,36 +237,3 @@ def _linked_below(
         level = below - found
         found |= below
     return found
-
-
-def _named_by(
-    query: Query, countries: set[str], namesakes: set[str], store: EntityStore
-) -> set[str]:
-    """Return those of the *countries* that the whole text names.
-
-    *namesakes* are the entities with the text as a stored name. One wrong letter
-    is allowed only when there are none. Accents do not count as wrong letters.
-    """
-    text = query.normalized.normalized
-    _, code_owners = find_code_owners(query.raw_text, text, store)
-    named = countries & namesakes.union(entity_id for entity_id, _ in code_owners)
-    if namesakes:
-        return named
-    typed = without_accents(text)
-    after_phrase = {without_accents(rest) for _, rest in _split_phrases(text)}
-    for entity_id in countries - named:
-        entity = store.get_entity(entity_id)
-        names = {without_accents(n.value_norm) for n in entity.names} if entity else ()
-        if not after_phrase.isdisjoint(names) or any(
-            OSA.distance(typed, name, score_cutoff=1) <= 1 for name in names
-        ):
-            named.add(entity_id)
-    return named
-
-
-def _matched_elsewhere(candidate: Candidate) -> bool:
-    """Whether a custom capability chose the entity, whatever the text is.
-
-    A candidate from the stored names has no evidence yet when it is checked.
-    """
-    return any(e.match_tier is MatchTier.EXACT_CODE for e in candidate.sources)

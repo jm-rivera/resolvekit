@@ -1,4 +1,4 @@
-"""Gates that stop geo sources from resolving degenerate inputs.
+"""Texts that are too short to be read as a code of a place.
 
 Inputs such as "us", "i", "NULL", "#N/A" and "NA" should not give a confident
 country. A short alpha input is read as a country code only when typed in
@@ -7,22 +7,9 @@ uppercase ASCII, or when ``ResolutionContext.entity_types`` asks for a geo type.
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
-
-from resolvekit._core.explain.helpers import emit_candidate_evidence
-from resolvekit._core.linking.containment import COUNTRY_TYPE
+from resolvekit._core.model import ResolutionContext
 from resolvekit._core.model.query import _SpanContext
-from resolvekit._core.util.iso_codes import FORMER_ISO3
-from resolvekit._core.util.sentinel import DEFAULT_BLOCKLIST
-from resolvekit._shared.sources import short_input
-
-if TYPE_CHECKING:
-    from resolvekit._core.model import GenerationContext, ResolutionContext
-    from resolvekit._core.store import EntityStore
-
-# Code system of the International Olympic Committee.
-OLYMPIC_SYSTEM = "ioccountrycode"
-
+from resolvekit._shared import short_input
 
 # Geo entity types that signal the caller explicitly wants a country/region
 # match. When any of these appear in ``ResolutionContext.entity_types``, the
@@ -104,7 +91,7 @@ def is_dotted_initialism(normalized_text: str) -> bool:
 def is_punctuation_noise(normalized_text: str) -> bool:
     """Return True for punctuation noise that is not a dotted initialism.
 
-    ``U.S.A.`` and ``U.K.`` are aliases of geo entities, so geo sources keep them.
+    ``U.S.A.`` and ``U.K.`` are aliases of geo entities, so they are kept.
     """
     if is_dotted_initialism(normalized_text):
         return False
@@ -114,11 +101,7 @@ def is_punctuation_noise(normalized_text: str) -> bool:
 def short_input_blocked(
     raw_text: str, normalized_text: str, context: ResolutionContext
 ) -> bool:
-    """Combined short-input gate used by every geo source.
-
-    Returns True when the source should suppress itself entirely. False when
-    the source should run as normal. A source that the gate stops calls
-    ``stops_source()``, which records it.
+    """Whether a text is too short to be read as a code of a place.
 
     Precedence (earlier checks win):
       1. Degenerate missing-value markers (``NA``, ``#N/A``, ``--``, …), blocked
@@ -143,88 +126,3 @@ def short_input_blocked(
     if short_input.is_single_letter(raw_text):
         return True
     return is_punctuation_noise(normalized_text)
-
-
-def is_code_of_another_place(text_norm: str, store: EntityStore) -> bool:
-    """Whether an Olympic code is also a code that others use for another place.
-
-    "BUR" is Burkina Faso's Olympic code and was Burma's ISO code. "CHI" is Chile's,
-    and the World Bank's code for the Channel Islands. ISO codes in force keep their
-    meaning.
-    """
-    if not store.lookup_code(OLYMPIC_SYSTEM, text_norm) or store.lookup_code(
-        "iso3", text_norm
-    ):
-        return False
-    code = text_norm.upper()
-    if code in FORMER_ISO3:
-        return True
-    # Most texts do not get here, so they do not load the group files.
-    from resolvekit._core.groups import shipped_groups
-
-    return shipped_groups().own_line(code) is not None
-
-
-def names_owner_by_olympic_code(
-    entity_id: str, text_norm: str, store: EntityStore
-) -> bool:
-    """Whether a bundled name of an entity only repeats such an Olympic code of it.
-
-    A name that the caller gave to the entity keeps its meaning.
-    """
-    return (
-        is_code_of_another_place(text_norm, store)
-        and entity_id in store.lookup_code(OLYMPIC_SYSTEM, text_norm)
-        and entity_id not in store.lookup_user_name_exact(text_norm)
-    )
-
-
-def _is_country_as_written(ctx: GenerationContext) -> bool:
-    """Whether a country has the text as a name with one capital, such as "Lao"."""
-    text = ctx.query.raw_text.strip()
-    if not text.istitle() or text.isupper():
-        return False
-    owners = ctx.store.lookup_name_exact(ctx.text_norm)
-    return any(
-        entity.entity_type == COUNTRY_TYPE
-        and any(name.value == text for name in entity.names)
-        for entity in ctx.store.bulk_get_entities(owners).values()
-    )
-
-
-def stops_exact_source(ctx: GenerationContext, source_name: str) -> bool:
-    """Whether the gate stops a source of stored codes or names.
-
-    The trace then says so. A blocklisted text such as "None" gets here if the caller
-    has a record with that name.
-    """
-    if not short_input_blocked(ctx.query.raw_text, ctx.text_norm, ctx.context):
-        return False
-    if DEFAULT_BLOCKLIST.is_blocked(
-        ctx.query.raw_text
-    ) and ctx.store.lookup_user_name_exact(ctx.text_norm):
-        return False
-    if _is_country_as_written(ctx):
-        return False
-    short_input.emit_short_input(ctx, source_name)
-    return True
-
-
-def stops_source(ctx: GenerationContext, source_name: str) -> bool:
-    """Whether the gate stops a source of similar names, which the trace then says.
-
-    Exact matches leave out what the bundled data says about an Olympic code that
-    others use. A similar name is no better evidence, so these sources stop.
-    """
-    if is_code_of_another_place(ctx.text_norm, ctx.store):
-        emit_candidate_evidence(
-            ctx.trace,
-            source_name,
-            (),
-            query=ctx.text_norm,
-            reason="code_elsewhere",
-            note=f"{ctx.query.raw_text!r} is an Olympic code that others use for "
-            f"another place, so it needs from_system={OLYMPIC_SYSTEM!r}.",
-        )
-        return True
-    return stops_exact_source(ctx, source_name)

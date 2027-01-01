@@ -71,13 +71,6 @@ class ResolveFlow:
         self._cache = resolver._query_cache
         self._max_query_length = resolver._max_query_length
         self._sentinel_blocklist = resolver._sentinel_blocklist
-        # Any other backend knows only the public signature.
-        self._runner_options: dict[str, Any] = (
-            {"_is_blocked": self._sentinel_blocklist.is_blocked}
-            if self._sentinel_blocklist is not None
-            and isinstance(self._runner, MultiPackRunner)
-            else {}
-        )
         self._default_timeout = resolver._default_timeout
         # Set once, by the loader, when the selection holds custom capabilities.
         self.capabilities: CapabilityStep | None = None
@@ -183,7 +176,7 @@ class ResolveFlow:
         if own := self.own_names(text, domains):
             # Bundled agencies are called "Other" too.
             return {"_allowed": own}
-        return self._runner_options
+        return {}
 
     def uses_context(self, text: str, from_system: str | None) -> bool:
         """Whether the context can change the result for a text or a code."""
@@ -560,7 +553,7 @@ class ResolveFlow:
             c.entity_id
             for c in (*result.candidates, *([guess] if guess is not None else []))
             if (pack_id := c.pack_id or result.pack_id) is not None
-            and runner._is_foreign(pack_id, c.entity_id, context)
+            and runner.is_foreign_body(pack_id, c.entity_id, context)
         }
         if not foreign:
             return result

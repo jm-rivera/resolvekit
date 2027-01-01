@@ -4,15 +4,16 @@ from __future__ import annotations
 
 import hashlib
 import os
-from collections.abc import Callable, Iterable, Mapping
-from dataclasses import replace
+from collections.abc import Callable, Collection, Iterable, Mapping
+from dataclasses import dataclass
 from functools import lru_cache
 from importlib.resources import files
 from pathlib import Path
 from typing import TYPE_CHECKING, Final
 
-from resolvekit._core.engine import _stages
+from resolvekit._core.engine.enrichment import derive_parent_context, first_found
 from resolvekit._core.engine.interfaces import PipelineResult
+from resolvekit._core.engine.settle import Owner, StoredText
 from resolvekit._core.engine.tier_utils import (
     MAX_RESULT_CANDIDATES,
     SPELLING_EDITS_SIGNAL,
@@ -39,13 +40,13 @@ from resolvekit._core.model import (
     CandidateEvidence,
     CandidateSummary,
     EntityRecord,
-    GenerationContext,
     MatchTier,
     Query,
     ReasonCode,
     ResolutionContext,
     ResolutionResult,
     ResolutionStatus,
+    RetrievalSummary,
     ScoreSummary,
 )
 from resolvekit._core.store import EntityStore, SQLiteEntityStore
@@ -53,7 +54,7 @@ from resolvekit._core.store.merging import MergingCompositeStore
 from resolvekit._core.util.iso_codes import iso2_to_iso3, iso_code_of
 
 if TYPE_CHECKING:
-    from resolvekit._core.engine.runner import PipelineRunner
+    from resolvekit._core.engine.runner import PackRunner
 
 CODE_SCORE: Final = 0.97
 NAME_SCORE: Final = 0.95
@@ -220,17 +221,50 @@ def _iso3(country: str) -> str:
     return code if len(code) == 3 else iso2_to_iso3(code) or code
 
 
+@dataclass(frozen=True, slots=True)
+class Search:
+    """A text, and what to search for it in each pack.
+
+    Attributes:
+        query: The query as the call gave it.
+        text: The text to read as a name.
+        context: What the call asks for.
+        queries: The query as each pack normalizes it.
+        code_queries: The same for the text that can be a code.
+        contexts: What the call asks for in each pack.
+        shown: The only records of a pack that the call searches, or None for all.
+        deadline: The monotonic time at which the search stops.
+        trace: Receives what the filters removed.
+    """
+
+    query: Query
+    text: str
+    context: ResolutionContext
+    queries: Mapping[str, Query]
+    code_queries: Mapping[str, Query]
+    contexts: Mapping[str, ResolutionContext]
+    shown: Mapping[str, frozenset[str] | None]
+    deadline: float | None
+    trace: TraceSink
+
+
 class NameMatching:
     """Runs the matcher for a resolver and describes what it decides."""
 
     def __init__(
         self,
         stores: Mapping[str, EntityStore],
-        runners: Mapping[str, PipelineRunner],
+        runners: Mapping[str, PackRunner],
+        get_entity: Callable[[str], EntityRecord | None],
     ) -> None:
         self._stores = stores
         self._runners = runners
+        self._get_entity = get_entity
         self._built: NameMatcher | None = None
+
+    def warm(self) -> None:
+        """Build the index now."""
+        self._matcher()
 
     def _matcher(self) -> tuple[NameMatcher, dict[str, Exception]]:
         """Return the matcher, and the error of each pack that it lacks."""
@@ -257,125 +291,117 @@ class NameMatching:
         return matcher, failed
 
     def resolve(
-        self,
-        query: Query,
-        text: str,
-        *,
-        queries: Mapping[str, Query],
-        code_queries: Mapping[str, Query],
-        contexts: Mapping[str, ResolutionContext],
-        shown: Mapping[str, frozenset[str] | None],
-        context: ResolutionContext,
-        deadline: float | None,
-        trace: TraceSink,
-        names_only: bool = False,
-        most: int = 0,
+        self, search: Search, *, whole_only: bool = False, most: int = 0
     ) -> tuple[PipelineResult, dict[str, Exception]]:
-        """Resolve *text* among the packs of *queries*.
+        """Decide what the text of *search* names.
 
-        With *names_only*, only a whole name or code matches. With *most*, the
+        With *whole_only*, only a whole name or a code matches. With *most*, the
         candidates are that many of the closest records, and nothing is decided.
 
         Returns the answer and the error of each pack that could not be read.
         """
+        matcher, failed = self._matcher()
+        codes = self._codes(search, failed)
+        scope = self._scope(search, failed.keys(), whole_only=whole_only)
+        if most:
+            closest = matcher.rank(search.text, scope, codes, most=most)
+            return PipelineResult(
+                result=ResolutionResult(status=ResolutionStatus.NO_MATCH),
+                candidates=[self._candidate(match, search.query) for match in closest],
+            ), failed
+        decision = matcher.find(search.text, scope, codes)
+        return self._describe(decision, search), failed
+
+    def owners(self, search: Search) -> StoredText:
+        """Return every record that has the text as its name or code.
+
+        Raises:
+            Exception: What the first pack that could not be read failed with.
+        """
+        matcher, failed = self._matcher()
+        codes = self._codes(search, failed)
+        for error in failed.values():
+            raise error
+        found = matcher.owners(search.text, self._scope(search), codes)
+        kept = [match for match in found if match.refusal is not Refusal.OUT_OF_SCOPE]
+        return StoredText(
+            tuple(Owner(m.pack_id, m.entity_id, _tier(m)) for m in kept),
+            hidden_code=not kept
+            and any(match.code_system is not None for match in found),
+        )
+
+    def is_foreign_body(
+        self, pack_id: str, entity_id: str, context: ResolutionContext
+    ) -> bool:
+        """Whether the entity is a body of another country than *context* names."""
+        matcher, _ = self._matcher()
+        country = matcher.country_of_body(pack_id, entity_id)
+        return country is not None and country not in _countries_of(context)
+
+    def _scope(
+        self,
+        search: Search,
+        without: Collection[str] = (),
+        *,
+        whole_only: bool = False,
+    ) -> Scope:
+        context = search.context
 
         def exists(pack_id: str, ids: list[str]) -> list[str]:
-            only = shown.get(pack_id)
+            only = search.shown.get(pack_id)
             return ids if only is None else [eid for eid in ids if eid in only]
 
         def admits(pack_id: str, ids: list[str]) -> list[str]:
-            return self._runners[pack_id]._retain(
-                queries[pack_id], contexts[pack_id], ids, deadline=deadline, trace=trace
+            return self._runners[pack_id].retain(
+                search.contexts[pack_id],
+                ids,
+                deadline=search.deadline,
+                trace=search.trace,
             )
 
         def successor(pack_id: str, entity_id: str) -> str:
             store = self._stores[pack_id]
             return follow_successors([entity_id], store=store, as_of=context.as_of)[0]
 
-        country = _iso3(context.country) if context.country else None
-        countries = {country} if country else set()
-        countries |= {
-            parent.removeprefix("country/")
-            for parent in context.parent_ids or ()
-            if parent.startswith("country/")
-        }
-        tiers = {
-            source.tier for pack in queries for source in self._runners[pack]._sources
-        }
-        scope = Scope(
-            packs=frozenset(queries),
-            country=country,
-            countries=frozenset(countries),
-            exists=exists if any(only is not None for only in shown.values()) else None,
+        methods = [self._runners[pack_id].pack.methods for pack_id in search.queries]
+        return Scope(
+            packs=frozenset(search.queries) - frozenset(without),
+            country=_iso3(context.country) if context.country else None,
+            countries=_countries_of(context),
+            exists=exists
+            if any(only is not None for only in search.shown.values())
+            else None,
             admits=admits,
             successor=successor if context.as_of else None,
-            corrects=MatchTier.FUZZY in tiers and not names_only,
-            completes=MatchTier.FTS in tiers and not names_only,
-            folds=MatchTier.FUZZY in tiers,
-            deadline=deadline,
+            corrects=any(one.spelling for one in methods) and not whole_only,
+            completes=any(one.parts for one in methods) and not whole_only,
+            folds=any(one.spelling for one in methods),
+            deadline=search.deadline,
         )
-        matcher, failed = self._matcher()
-        codes: list[CodeHit] = []
-        for pack_id, pack_query in code_queries.items():
+
+    def _codes(self, search: Search, failed: dict[str, Exception]) -> list[CodeHit]:
+        """Look the text up as a code. A pack that fails is added to *failed*."""
+        hits: list[CodeHit] = []
+        for pack_id, query in search.code_queries.items():
             try:
-                codes += self._codes(
-                    pack_id, pack_query, contexts[pack_id], trace, typed=query.raw_text
+                owners = self._runners[pack_id].codes(
+                    query, search.contexts[pack_id], trace=search.trace
                 )
             except ResolverClosedError:
                 raise
             except Exception as error:
                 failed.setdefault(pack_id, error)
-        scope = replace(scope, packs=scope.packs - failed.keys())
-        if most:
-            closest = matcher.rank(text, scope, codes, most=most)
-            candidates = [self._candidate(match, query) for match in closest]
-            nothing = ResolutionResult(status=ResolutionStatus.NO_MATCH)
-            return PipelineResult(result=nothing, candidates=candidates), failed
-        details = self._describe(
-            matcher.find(text, scope, codes),
-            query,
-            context,
-            next(iter(queries)) if len(queries) == 1 else None,
-        )
-        return details, failed
-
-    def _codes(
-        self,
-        pack_id: str,
-        query: Query,
-        context: ResolutionContext,
-        trace: TraceSink,
-        *,
-        typed: str,
-    ) -> list[CodeHit]:
-        runner = self._runners[pack_id]
-        ctx = GenerationContext(
-            query=query,
-            context=context,
-            store=self._stores[pack_id],
-            budget=runner._budget,
-            trace=trace,
-            _after_retirement=runner._view.owners_after_retirement,
-        )
-        return [
-            CodeHit(
-                pack_id,
-                evidence.entity_id,
-                (evidence.matched_field or "").removeprefix("code."),
-                behind_article=query.raw_text != typed,
+                continue
+            behind_article = query.raw_text != search.query.raw_text
+            hits += (
+                CodeHit(pack_id, owner.entity_id, owner.system, behind_article)
+                for owner in owners
             )
-            for source in runner._exact_sources()
-            if source.tier is MatchTier.EXACT_CODE
-            for evidence in source.generate(ctx)
-        ]
+        return hits
 
-    def _describe(
-        self,
-        decision: Decision,
-        query: Query,
-        context: ResolutionContext,
-        only_pack: str | None,
-    ) -> PipelineResult:
+    def _describe(self, decision: Decision, search: Search) -> PipelineResult:
+        packs = list(search.queries)
+        only_pack = packs[0] if len(packs) == 1 else None
         matches = decision.matches or decision.near
         alone = len(matches) == 1 and not decision.needs_country
         if decision.matches and alone:
@@ -387,65 +413,35 @@ class NameMatching:
                 pack_id=only_pack,
             )
             return PipelineResult(result=result, candidates=None)
-        candidates = [self._candidate(match, query) for match in matches]
+        candidates = [self._candidate(match, search.query) for match in matches]
         best, first = matches[0], candidates[0]
-        if not decision.matches:
-            status = ResolutionStatus.NO_MATCH
-            reason = _REASON_OF_REFUSAL.get(
-                best.refusal or Refusal.TOO_DIFFERENT, ReasonCode.PARTIAL_NAME
+        found_in = {match.pack_id for match in matches}
+        resolved = bool(decision.matches) and alone
+        status, reason = (
+            (ResolutionStatus.RESOLVED, _REASON_OF_TIER[_tier(best)])
+            if resolved
+            else (ResolutionStatus.AMBIGUOUS, _why_ambiguous(decision))
+            if decision.matches
+            else (ResolutionStatus.NO_MATCH, _why_refused(best))
+        )
+        summaries = [
+            self._summary(
+                match, candidate, with_parent=status is ResolutionStatus.AMBIGUOUS
             )
-        elif alone:
-            status = ResolutionStatus.RESOLVED
-            reason = _REASON_OF_TIER[_tier(best)]
-        else:
-            status = ResolutionStatus.AMBIGUOUS
-            reason = (
-                ReasonCode.AMBIGUOUS_WITHOUT_COUNTRY
-                if decision.needs_country
-                else ReasonCode.AMBIGUOUS_DOMAIN_COLLISION
-                if best.is_exact and len({match.pack_id for match in matches}) > 1
-                else ReasonCode.AMBIGUOUS_MULTIPLE_EXACT
-                if best.is_exact
-                else ReasonCode.AMBIGUOUS_LOW_GAP
+            for match, candidate in zip(
+                matches[:MAX_RESULT_CANDIDATES], candidates, strict=False
             )
-        resolved = status is ResolutionStatus.RESOLVED
-        packs = list(dict.fromkeys(match.pack_id for match in matches))
-        described: dict[tuple[str, str], CandidateSummary] = {}
-        result = None
-        for pack_id in packs:
-            own = [
-                candidate
-                for candidate, match in zip(candidates, matches, strict=True)
-                if match.pack_id == pack_id
-            ][:MAX_RESULT_CANDIDATES]
-            raw = ResolutionResult(
-                status=status,
-                entity_id=first.entity_id if resolved else None,
-                score=first.scores.calibrated_score if resolved else None,
-                reasons=(reason,),
-                candidates=tuple(
-                    build_candidate_summary(candidate) for candidate in own
-                ),
-            )
-            found = self._runners[pack_id]._enricher.finalize_result(
-                raw, own, context, None
-            )
-            result = result or found
-            described |= {
-                (pack_id, summary.entity_id): summary.model_copy(
-                    update={"pack_id": pack_id}
-                )
-                if len(packs) > 1
-                else summary
-                for summary in found.candidates
-            }
-        assert result is not None
-        listed = [
-            described[match.pack_id, match.entity_id]
-            for match in matches
-            if (match.pack_id, match.entity_id) in described
-        ][:MAX_RESULT_CANDIDATES]
-        result = result.model_copy(update={"candidates": tuple(listed)})
+        ]
+        result = ResolutionResult(
+            status=status,
+            entity_id=first.entity_id if resolved else None,
+            score=first.scores.calibrated_score if resolved else None,
+            pack_id=best.pack_id if resolved or len(found_in) == 1 else None,
+            match_tier=_tier(best),
+            is_spelling_correction=_is_corrected(best),
+            reasons=(reason,),
+            candidates=tuple(summaries),
+        )
         unlisted = matches[MAX_RESULT_CANDIDATES:] if decision.matches else ()
         if not alone:
             unlisted += decision.outranked
@@ -459,31 +455,48 @@ class NameMatching:
             for match in unlisted
             if match.is_exact
         )
-        if len(packs) > 1 and not resolved:
-            result = result.model_copy(update={"pack_id": None})
         result._is_partial = resolved and best.is_partial
         if best.country_named:
             result._named_after = f"country/{best.country_named}"
-        if context.as_of is not None:
+        if as_of := search.context.as_of:
             result._out_of_date = tuple(
                 note
                 for match in decision.near
                 if match.refusal is Refusal.OUT_OF_SCOPE
                 and (record := self._stores[match.pack_id].get_entity(match.entity_id))
-                and (note := dates_note(record, context.as_of))
+                and (note := dates_note(record, as_of))
             )
         return PipelineResult(
-            result=result,
-            candidates=candidates,
-            pack_id=best.pack_id if resolved or len(packs) == 1 else None,
+            result=result, candidates=candidates, pack_id=result.pack_id
         )
 
+    def _summary(
+        self, match: Match, candidate: Candidate, *, with_parent: bool
+    ) -> CandidateSummary:
+        """Describe a candidate, with what tells it from others of its name."""
+        summary = build_candidate_summary(candidate)
+        record = self._stores[match.pack_id].get_entity(match.entity_id)
+        update: dict[str, object] = {"pack_id": match.pack_id}
+        if record is not None:
+            update["canonical_name"] = record.canonical_name
+            update["entity_type"] = record.entity_type
+            if with_parent:
+                # An organization can belong to a country, which another pack holds.
+                find = first_found(
+                    self._stores[match.pack_id].get_entity, self._get_entity
+                )
+                update["parent_name"], update["parent_country"] = derive_parent_context(
+                    record, find
+                )
+        return summary.model_copy(update=update)
+
     def _candidate(self, match: Match, query: Query) -> Candidate:
-        tier = _tier(match)
+        tier, score = _tier(match), _score(match)
+        calibrator = self._runners[match.pack_id].pack.calibrator
         evidence = CandidateEvidence(
             entity_id=match.entity_id,
-            source_name=self._source_name(match.pack_id, tier),
-            raw_score=_score(match),
+            source_name=tier.value,
+            raw_score=score,
             matched_field=f"code.{match.code_system}" if match.code_system else "name",
             matched_value=match.name,
             signals={
@@ -495,24 +508,61 @@ class NameMatching:
             else {},
             match_tier=tier,
         )
-        (candidate,) = _stages.merge_candidates({match.entity_id: [evidence]})
-        scorer = self._runners[match.pack_id]._scorer
-        fitted = getattr(getattr(scorer, "_calibrator", None), "fit_n_samples", 0)
-        # Temporary: the shipped curve is for the old scores.
-        if scorer is not None and scorer._scores_are_probabilities and fitted != 12665:
-            score = scorer.calibrate(_score(match), query, candidate)
-            candidate.scores = ScoreSummary(
-                raw_score=_score(match), calibrated_score=min(max(score, 0.0), 1.0)
+        fitted = (
+            score
+            if calibrator is None
+            else min(
+                max(calibrator.predict(score, query_len=len(query.raw_text)), 0.0), 1.0
             )
+        )
+        candidate = Candidate(
+            entity_id=match.entity_id,
+            sources=[evidence],
+            retrieval=RetrievalSummary(
+                best_source=evidence.source_name,
+                best_raw_score=score,
+                signals=evidence.signals,
+            ),
+            scores=ScoreSummary(raw_score=score, calibrated_score=fitted),
+        )
         candidate._set_origin_pack_id(match.pack_id)
         ruled_out = _TEXT_OF_REFUSAL.get(match.refusal) if match.refusal else None
         candidate._set_notes((*match.notes, *([ruled_out] if ruled_out else ())))
         return candidate
 
-    def _source_name(self, pack_id: str, tier: MatchTier) -> str:
-        """Return the name of the part of the pack's matching that finds a tier."""
-        sources = self._runners[pack_id]._sources
-        return next((s.name for s in sources if s.tier is tier), f"{pack_id}_{tier}")
+
+def _countries_of(context: ResolutionContext) -> frozenset[str]:
+    """Return the ISO codes of the countries that a call names."""
+    named = {_iso3(context.country)} if context.country else set()
+    return frozenset(
+        named.union(
+            parent.removeprefix("country/")
+            for parent in context.parent_ids or ()
+            if parent.startswith("country/")
+        )
+    )
+
+
+def _why_ambiguous(decision: Decision) -> ReasonCode:
+    if decision.needs_country:
+        return ReasonCode.AMBIGUOUS_WITHOUT_COUNTRY
+    several = len({match.pack_id for match in decision.matches}) > 1
+    if decision.matches[0].is_exact:
+        return (
+            ReasonCode.AMBIGUOUS_DOMAIN_COLLISION
+            if several
+            else ReasonCode.AMBIGUOUS_MULTIPLE_EXACT
+        )
+    return (
+        ReasonCode.AMBIGUOUS_LOW_GAP
+        if several
+        else ReasonCode.AMBIGUOUS_SIBLING_ENTITIES
+    )
+
+
+def _why_refused(match: Match) -> ReasonCode:
+    refusal = match.refusal or Refusal.TOO_DIFFERENT
+    return _REASON_OF_REFUSAL.get(refusal, ReasonCode.PARTIAL_NAME)
 
 
 def _is_corrected(match: Match) -> bool:
