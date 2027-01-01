@@ -454,6 +454,7 @@ def test_records_of_your_own_match_on_the_first_words() -> None:
         (("Group 1", "Group 11"), "Group 1, 1", set()),
         (("Item 1.5", "Item 15"), "Item 1,5", {"Item 1.5"}),
         (("Form 1000", "Form 2000"), "Form 1,000", {"Form 1000"}),
+        (("Form 1000, Part B", "Form 2"), "Form 1,000, Part B", {"Form 1000, Part B"}),
         (("Dose 0.125", "Dose 125"), "Dose 0,125", {"Dose 0.125"}),
         (("Ward 1, 2", "Ward 12"), "Ward 1,2", {"Ward 1, 2"}),
         (("Wards 1,2,3", "Wards 123"), "Wards 1, 2, 3", {"Wards 1,2,3"}),
