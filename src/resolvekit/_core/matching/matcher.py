@@ -62,6 +62,7 @@ _SHORT: Final = 5
 _BREAK: Final = re.compile(r"[,()]")
 # What a name adds about itself, as in "FSD Africa (FSDA)".
 _DESCRIPTION: Final = re.compile(r"\s*[(\[]|\s[-–—]\s")  # noqa: RUF001 - a dash
+_HANGING: Final = re.compile(r"\w\s+[-–—]\s*$")
 _INITIALS_IN_BRACKETS: Final = re.compile(r"\(([A-Z]{3,})\)")
 _MARK: Final = re.compile(r"[^\w\s.,;:&'’`()\[\]-]")
 
@@ -98,6 +99,7 @@ class Match:
     refusal: Refusal | None = None
     with_area: bool = False
     is_exact: bool = False  # the text has the words of the name, and no others
+    stops_early: bool = False
     lacks_accents: bool = False  # or has others
     is_partial: bool = False  # the name has more words
     is_own: bool = False  # the caller gave the record this name
@@ -254,7 +256,7 @@ class NameMatcher:
                 found = self._compare(tried, text, scope)
                 if decided := self._choose(found, text, scope):
                     return decided
-            elif any(not match.with_area for match in found) or (
+            elif any(not m.with_area and not m.stops_early for m in found) or (
                 not scope.countries and self._has_other_meaning(words)
             ):
                 break
@@ -586,7 +588,9 @@ class NameMatcher:
 
         theirs = split_words(name)
         their_body = content(theirs, class_)
+        is_whole = not missing
         if body != their_body[: len(body)] and sorted(body) == sorted(their_body):
+            is_whole = False
             if not (_BREAK.search(text + name) and _is_turned(body, their_body)):
                 price += _PRICES["order"]
                 notes.append("the words have another order")
@@ -605,10 +609,10 @@ class NameMatcher:
         if _MARK.search(text) and _plain(name) != _plain(text):
             price += _PRICES["type_unsaid"]  # "C#" is not "C++"
 
-        if words[-1] in FUNCTION_WORDS - {"the"} and not _BREAK.search(text):
-            if theirs[-1] != words[-1]:
-                price += _PRICES["missing_word"]
-                notes.append("the text stops in the middle")
+        stops = _stops_early(words, text) and theirs[-1] != words[-1]
+        if stops:
+            price += _PRICES["missing_word"]
+            notes.append("the text stops in the middle")
         small = 0 if class_ == "country" else _letters_of_function_words(words, theirs)
         refusal = None
         if not all(self._is_in(record, area, words, text) for area in reading.areas):
@@ -619,7 +623,7 @@ class NameMatcher:
             corrections and doubt - price + own * _PRICES["own_bits"] < _PRICES["bits"]
         ):
             refusal = Refusal.NAME_OF_ITS_OWN
-        elif price + small > agree:
+        elif price + small > agree or (stops and not hit.missing):
             refusal = Refusal.TOO_DIFFERENT
         elif (
             rules.national
@@ -628,11 +632,11 @@ class NameMatcher:
             and not (reading.areas or home in scope.countries)
             and not self._identifies(
                 [hit.completed if hit.completed and w == body[-1] else w for w in words]
-                if missing
+                if hit.missing
                 else theirs,
                 record,
                 text,
-                is_whole=not missing,
+                is_whole=is_whole,
             )
         ):
             refusal = Refusal.NEEDS_COUNTRY
@@ -650,6 +654,7 @@ class NameMatcher:
             is_exact=not price and not corrections and _said(words) == _said(theirs),
             is_partial=bool(missing),
             is_own=own,
+            stops_early=stops,
             lacks_accents=accents(text) != accents(name),
         )
 
@@ -713,22 +718,22 @@ class NameMatcher:
         If one of its names needs the country, so do its translations. Initials do not.
         """
         home = self._catalogue.home(record)
+        facts = self._facts.get(" ".join(words), frozenset())
         listed = {
-            k for k, country in self._facts.get(" ".join(words), ()) if country == home
+            kind
+            for kind, country in facts
+            if country == home or kind == "needs_country"
         }
+        if "identifies_alone" in listed:
+            return True
         if "needs_country" in listed:
             return False
-        if "identifies_alone" in listed or (
-            is_whole
-            and (
-                len(words) == 1
-                or record not in self._shared_names
-                or any(
-                    self._has_name(record, split_words(initials))
-                    for initials in _INITIALS_IN_BRACKETS.findall(text)
-                )
-            )
+        if any(
+            self._has_name(record, split_words(initials))
+            for initials in _INITIALS_IN_BRACKETS.findall(text)
         ):
+            return True
+        if is_whole and (len(words) == 1 or record not in self._shared_names):
             return True
         parts = (
             words[i:j]
@@ -759,6 +764,8 @@ class NameMatcher:
             fitting, key=lambda match: (match.price, match.lacks_accents)
         ):
             best.setdefault(match.record, match)
+        most = next(iter(best.values())).price + _PRICES["margin"]
+        best = {r: m for r, m in best.items() if m.price <= most}
         if scope.country:
             near = {r: m for r, m in best.items() if catalogue.home(r) == scope.country}
             best = near or best
@@ -778,8 +785,6 @@ class NameMatcher:
         closest = min(_likeness(text, match) for match in best.values())
         best = {r: m for r, m in best.items() if _likeness(text, m) == closest}
         matches = list(best.values())
-        most = matches[0].price + _PRICES["margin"]
-        matches = [match for match in matches if match.price <= most]
         if len({match.corrections for match in matches}) == 1:
             matches = self._most_prominent(matches)
         return Decision(matches=tuple(matches))
@@ -901,6 +906,14 @@ def _is_turned(body: list[str], other: list[str]) -> bool:
 
 def _is_short_capitals(name: str) -> bool:
     return len(name) <= _SHORT and name.isupper() and name.isascii()
+
+
+def _stops_early(words: list[str], text: str) -> bool:
+    """Whether the text ends where a name goes on, as in "Asia and the"."""
+    if _HANGING.search(text):
+        return True
+    last = next((word for word in reversed(words) if word != "the"), "the")
+    return last in FUNCTION_WORDS - {"the"} and not _BREAK.search(text)
 
 
 def _likeness(text: str, match: Match) -> int:
