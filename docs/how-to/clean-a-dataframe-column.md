@@ -144,7 +144,7 @@ Check how these were read:
 bulk() without to= gives the result of each row. To accept rows without a value, pass on_no_match="null".
 ```
 
-The same warning counts values that were read as codes when the column also holds other values. A column of departments gives Croatia for "HR" and Italy for "IT". Numbers match only if they are codes in your own data, and are then counted in every column. If the column does hold codes, [name their system](convert-between-code-systems.md) with `from_system=`.
+The same warning counts values that were read as codes when the column also holds other values. A column of departments gives Croatia for "HR" and Italy for "IT". Numbers that are read as codes, such as those of your own data, are counted in every column. If the column does hold codes, [name their system](convert-between-code-systems.md) with `from_system=`.
 
 The warning gives the name of the Series. A list, or a Series without a name, is not named.
 

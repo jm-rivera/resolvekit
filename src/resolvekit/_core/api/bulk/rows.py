@@ -980,16 +980,21 @@ def _bulk_dispatch(
         if isinstance(to, SeveralOutputs)
         else "bulk() without to= gives the result of each row."
     )
-    if from_system is None and any(
-        (decisions[position].query_text or "").strip().isdecimal()
-        for position in causes.get("on_no_match", ())
+    # Rows that were read as a code bring the advice to name the system anyway.
+    if (
+        from_system is None
+        and not codes
+        and (systems := resolver.code_systems())
+        and any(
+            (decisions[position].query_text or "").strip().isdecimal()
+            for position in causes.get("on_no_match", ())
+        )
     ):
         advice += (
             " If the numbers without a match are codes, pass the name of their system "
             "as from_system="
         )
-        known = "iso_numeric" in resolver.code_systems()
-        advice += ', such as "iso_numeric".' if known else "."
+        advice += ', such as "iso_numeric".' if "iso_numeric" in systems else "."
     told = list(zip(targets, (lacking for _, lacking in read), strict=True))
     # The first warning names an output that such rows lack, if there is one.
     told.sort(key=lambda one: _names_the_match(one[0]))

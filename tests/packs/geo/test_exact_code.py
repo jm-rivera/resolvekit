@@ -59,7 +59,9 @@ class TestBareCodes:
             assert own.resolve_id("840") is None
 
     @pytest.mark.parametrize("code", ["BUR", "SUN"])
-    def test_a_former_code_that_the_caller_added_wins(self, countries, code):
+    def test_a_former_code_that_the_caller_added_is_read_as_theirs(
+        self, countries, code
+    ):
         rows = [{"name": "France", "code": code}]
         with countries.augment(
             rows, link_on=["name"], add_codes={"iso3": "code"}
