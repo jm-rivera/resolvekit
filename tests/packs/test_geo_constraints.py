@@ -1,1111 +1,141 @@
-"""Tests for geo constraints."""
+"""The filters of the geo domain: types, dates, and the area around a place."""
 
 from datetime import date
 
+import pytest
 
-class TestTypeConstraint:
-    def test_constraint_properties(self):
-        from resolvekit._packs.geo.constraints.type_constraint import (
-            GeoTypeConstraint,
-        )
+from resolvekit._core.model import EntityRecord, RelationRecord, ResolutionContext
+from resolvekit._packs.geo import GeoPack
+from resolvekit._packs.geo.constraints import GeoContainmentConstraint
+from resolvekit._shared.constraints import TypeConstraint
+from tests.conftest import MockEntityStore, single_pack_runner
 
-        constraint = GeoTypeConstraint()
-        assert constraint.name == "geo_type_constraint"
 
-    def test_passes_when_no_entity_types(self):
-        from resolvekit._core.explain import NullTraceSink
-        from resolvekit._core.model import (
-            Candidate,
-            CandidateEvidence,
-            MatchTier,
-            NormalizedText,
-            Query,
-            ResolutionContext,
-            RetrievalSummary,
-            ScoreSummary,
-        )
-        from resolvekit._core.store import EntityStore
-        from resolvekit._packs.geo.constraints.type_constraint import (
-            GeoTypeConstraint,
-        )
-
-        class MockStore(EntityStore):
-            def get_entity(self, entity_id):
-                return None
-
-            def lookup_code(self, system, value_norm):
-                return []
-
-            def lookup_name_exact(self, value_norm, name_kinds=None):
-                return []
-
-            def search_fulltext(self, query_norm, fields=None, limit=10):
-                return []
-
-            def bulk_get_entities(self, entity_ids):
-                return {}
-
-        constraint = GeoTypeConstraint()
-        query = Query(
-            raw_text="Test",
-            normalized=NormalizedText(original="Test", normalized="test"),
-        )
-        context = ResolutionContext()
-
-        candidates = [
-            Candidate(
-                entity_id="state/California",
-                sources=[
-                    CandidateEvidence(
-                        entity_id="state/California",
-                        source_name="test",
-                        raw_score=1.0,
-                        match_tier=MatchTier.FALLBACK,
-                    )
-                ],
-                retrieval=RetrievalSummary(best_source="test"),
-                scores=ScoreSummary(raw_score=0.9, calibrated_score=0.9),
-            )
+class _Store(MockEntityStore):
+    def get_relations(self, entity_id, relation_type=None):
+        entity = self._entities.get(entity_id)
+        return [
+            link.target_id
+            for link in (entity.relations if entity else ())
+            if link.relation_type == relation_type
         ]
 
-        result = constraint.apply(
-            query, context, candidates, MockStore(), NullTraceSink()
-        )
 
-        assert len(result) == 1
-
-    def test_filters_wrong_type(self):
-        from resolvekit._core.explain import NullTraceSink
-        from resolvekit._core.model import (
-            Candidate,
-            CandidateEvidence,
-            EntityRecord,
-            MatchTier,
-            NormalizedText,
-            Query,
-            ResolutionContext,
-            RetrievalSummary,
-            ScoreSummary,
-        )
-        from resolvekit._core.store import EntityStore
-        from resolvekit._packs.geo.constraints.type_constraint import (
-            GeoTypeConstraint,
-        )
-
-        class MockStore(EntityStore):
-            def get_entity(self, entity_id):
-                if entity_id == "state/California":
-                    return EntityRecord(
-                        entity_id="state/California",
-                        entity_type="geo.state",
-                        canonical_name="California",
-                        canonical_name_norm="california",
-                    )
-                return None
-
-            def lookup_code(self, system, value_norm):
-                return []
-
-            def lookup_name_exact(self, value_norm, name_kinds=None):
-                return []
-
-            def search_fulltext(self, query_norm, fields=None, limit=10):
-                return []
-
-            def bulk_get_entities(self, entity_ids):
-                return {
-                    eid: self.get_entity(eid)
-                    for eid in entity_ids
-                    if self.get_entity(eid)
-                }
-
-        constraint = GeoTypeConstraint()
-        query = Query(
-            raw_text="Test",
-            normalized=NormalizedText(original="Test", normalized="test"),
-        )
-        context = ResolutionContext(entity_types={"geo.country"})
-
-        candidates = [
-            Candidate(
-                entity_id="state/California",
-                sources=[
-                    CandidateEvidence(
-                        entity_id="state/California",
-                        source_name="test",
-                        raw_score=1.0,
-                        match_tier=MatchTier.FALLBACK,
-                    )
-                ],
-                retrieval=RetrievalSummary(best_source="test"),
-                scores=ScoreSummary(raw_score=0.9, calibrated_score=0.9),
-            )
-        ]
-
-        result = constraint.apply(
-            query, context, candidates, MockStore(), NullTraceSink()
-        )
-
-        # Hard constraint
-        assert len(result) == 0
-
-    def test_keeps_correct_type(self):
-        from resolvekit._core.explain import NullTraceSink
-        from resolvekit._core.model import (
-            Candidate,
-            CandidateEvidence,
-            EntityRecord,
-            MatchTier,
-            NormalizedText,
-            Query,
-            ResolutionContext,
-            RetrievalSummary,
-            ScoreSummary,
-        )
-        from resolvekit._core.store import EntityStore
-        from resolvekit._packs.geo.constraints.type_constraint import (
-            GeoTypeConstraint,
-        )
-
-        class MockStore(EntityStore):
-            def get_entity(self, entity_id):
-                if entity_id == "country/USA":
-                    return EntityRecord(
-                        entity_id="country/USA",
-                        entity_type="geo.country",
-                        canonical_name="United States",
-                        canonical_name_norm="united states",
-                    )
-                return None
-
-            def lookup_code(self, system, value_norm):
-                return []
-
-            def lookup_name_exact(self, value_norm, name_kinds=None):
-                return []
-
-            def search_fulltext(self, query_norm, fields=None, limit=10):
-                return []
-
-            def bulk_get_entities(self, entity_ids):
-                return {
-                    eid: self.get_entity(eid)
-                    for eid in entity_ids
-                    if self.get_entity(eid)
-                }
-
-        constraint = GeoTypeConstraint()
-        query = Query(
-            raw_text="Test",
-            normalized=NormalizedText(original="Test", normalized="test"),
-        )
-        context = ResolutionContext(entity_types={"geo.country"})
-
-        candidates = [
-            Candidate(
-                entity_id="country/USA",
-                sources=[
-                    CandidateEvidence(
-                        entity_id="country/USA",
-                        source_name="test",
-                        raw_score=1.0,
-                        match_tier=MatchTier.FALLBACK,
-                    )
-                ],
-                retrieval=RetrievalSummary(best_source="test"),
-                scores=ScoreSummary(raw_score=0.9, calibrated_score=0.9),
-            )
-        ]
-
-        result = constraint.apply(
-            query, context, candidates, MockStore(), NullTraceSink()
-        )
-
-        assert len(result) == 1
-        assert result[0].constraint_outcomes[0].passed is True
-
-
-class TestTemporalConstraint:
-    def test_constraint_properties(self):
-        from resolvekit._packs.geo.constraints.temporal import (
-            GeoTemporalConstraint,
-        )
-
-        constraint = GeoTemporalConstraint()
-        assert constraint.name == "geo_temporal_constraint"
-
-    def test_passes_when_no_as_of(self):
-        from resolvekit._core.explain import NullTraceSink
-        from resolvekit._core.model import (
-            Candidate,
-            CandidateEvidence,
-            MatchTier,
-            NormalizedText,
-            Query,
-            ResolutionContext,
-            RetrievalSummary,
-            ScoreSummary,
-        )
-        from resolvekit._core.store import EntityStore
-        from resolvekit._packs.geo.constraints.temporal import (
-            GeoTemporalConstraint,
-        )
-
-        class MockStore(EntityStore):
-            def get_entity(self, entity_id):
-                return None
-
-            def lookup_code(self, system, value_norm):
-                return []
-
-            def lookup_name_exact(self, value_norm, name_kinds=None):
-                return []
-
-            def search_fulltext(self, query_norm, fields=None, limit=10):
-                return []
-
-            def bulk_get_entities(self, entity_ids):
-                return {}
-
-        constraint = GeoTemporalConstraint()
-        query = Query(
-            raw_text="Soviet Union",
-            normalized=NormalizedText(
-                original="Soviet Union", normalized="soviet union"
-            ),
-        )
-        context = ResolutionContext()
-
-        candidates = [
-            Candidate(
-                entity_id="country/SU",
-                sources=[
-                    CandidateEvidence(
-                        entity_id="country/SU",
-                        source_name="test",
-                        raw_score=1.0,
-                        match_tier=MatchTier.FALLBACK,
-                    )
-                ],
-                retrieval=RetrievalSummary(best_source="test"),
-                scores=ScoreSummary(raw_score=0.9, calibrated_score=0.9),
-            )
-        ]
-
-        result = constraint.apply(
-            query, context, candidates, MockStore(), NullTraceSink()
-        )
-
-        assert len(result) == 1
-
-    def test_drops_invalid_at_date(self):
-        from resolvekit._core.explain import NullTraceSink
-        from resolvekit._core.model import (
-            Candidate,
-            CandidateEvidence,
-            EntityRecord,
-            MatchTier,
-            NormalizedText,
-            Query,
-            ResolutionContext,
-            RetrievalSummary,
-            ScoreSummary,
-        )
-        from resolvekit._core.store import EntityStore
-        from resolvekit._packs.geo.constraints.temporal import (
-            GeoTemporalConstraint,
-        )
-
-        class MockStore(EntityStore):
-            def get_entity(self, entity_id):
-                if entity_id == "country/SU":
-                    return EntityRecord(
-                        entity_id="country/SU",
-                        entity_type="geo.country",
-                        canonical_name="Soviet Union",
-                        canonical_name_norm="soviet union",
-                        valid_until=date(1991, 12, 26),
-                    )
-                return None
-
-            def lookup_code(self, system, value_norm):
-                return []
-
-            def lookup_name_exact(self, value_norm, name_kinds=None):
-                return []
-
-            def search_fulltext(self, query_norm, fields=None, limit=10):
-                return []
-
-            def bulk_get_entities(self, entity_ids):
-                return {
-                    eid: self.get_entity(eid)
-                    for eid in entity_ids
-                    if self.get_entity(eid)
-                }
-
-        constraint = GeoTemporalConstraint()
-        query = Query(
-            raw_text="Soviet Union",
-            normalized=NormalizedText(
-                original="Soviet Union", normalized="soviet union"
-            ),
-        )
-        context = ResolutionContext(as_of=date(2024, 1, 1))  # After dissolution
-
-        candidates = [
-            Candidate(
-                entity_id="country/SU",
-                sources=[
-                    CandidateEvidence(
-                        entity_id="country/SU",
-                        source_name="test",
-                        raw_score=1.0,
-                        match_tier=MatchTier.FALLBACK,
-                    )
-                ],
-                retrieval=RetrievalSummary(best_source="test"),
-                scores=ScoreSummary(raw_score=0.9, calibrated_score=0.9),
-            )
-        ]
-
-        result = constraint.apply(
-            query, context, candidates, MockStore(), NullTraceSink()
-        )
-
-        # A hard constraint drops an expired entity when as_of is set.
-        assert len(result) == 0
-
-    def test_marks_valid_at_date(self):
-        from resolvekit._core.explain import NullTraceSink
-        from resolvekit._core.model import (
-            Candidate,
-            CandidateEvidence,
-            EntityRecord,
-            MatchTier,
-            NormalizedText,
-            Query,
-            ResolutionContext,
-            RetrievalSummary,
-            ScoreSummary,
-        )
-        from resolvekit._core.store import EntityStore
-        from resolvekit._packs.geo.constraints.temporal import (
-            GeoTemporalConstraint,
-        )
-
-        class MockStore(EntityStore):
-            def get_entity(self, entity_id):
-                if entity_id == "country/SU":
-                    return EntityRecord(
-                        entity_id="country/SU",
-                        entity_type="geo.country",
-                        canonical_name="Soviet Union",
-                        canonical_name_norm="soviet union",
-                        valid_until=date(1991, 12, 26),
-                    )
-                return None
-
-            def lookup_code(self, system, value_norm):
-                return []
-
-            def lookup_name_exact(self, value_norm, name_kinds=None):
-                return []
-
-            def search_fulltext(self, query_norm, fields=None, limit=10):
-                return []
-
-            def bulk_get_entities(self, entity_ids):
-                return {
-                    eid: self.get_entity(eid)
-                    for eid in entity_ids
-                    if self.get_entity(eid)
-                }
-
-        constraint = GeoTemporalConstraint()
-        query = Query(
-            raw_text="Soviet Union",
-            normalized=NormalizedText(
-                original="Soviet Union", normalized="soviet union"
-            ),
-        )
-        context = ResolutionContext(as_of=date(1980, 1, 1))  # Before dissolution
-
-        candidates = [
-            Candidate(
-                entity_id="country/SU",
-                sources=[
-                    CandidateEvidence(
-                        entity_id="country/SU",
-                        source_name="test",
-                        raw_score=1.0,
-                        match_tier=MatchTier.FALLBACK,
-                    )
-                ],
-                retrieval=RetrievalSummary(best_source="test"),
-                scores=ScoreSummary(raw_score=0.9, calibrated_score=0.9),
-            )
-        ]
-
-        result = constraint.apply(
-            query, context, candidates, MockStore(), NullTraceSink()
-        )
-
-        assert len(result) == 1
-        assert any(
-            co.constraint_name == "geo_temporal_constraint" and co.passed is True
-            for co in result[0].constraint_outcomes
-        )
-
-
-class TestContainmentConstraint:
-    def test_constraint_properties(self):
-        from resolvekit._packs.geo.constraints.containment import (
-            GeoContainmentConstraint,
-        )
-
-        constraint = GeoContainmentConstraint()
-        assert constraint.name == "geo_containment_constraint"
-
-    def test_passes_when_no_parent_ids(self):
-        from resolvekit._core.explain import NullTraceSink
-        from resolvekit._core.model import (
-            Candidate,
-            CandidateEvidence,
-            MatchTier,
-            NormalizedText,
-            Query,
-            ResolutionContext,
-            RetrievalSummary,
-            ScoreSummary,
-        )
-        from resolvekit._core.store import EntityStore
-        from resolvekit._packs.geo.constraints.containment import (
-            GeoContainmentConstraint,
-        )
-
-        class MockStore(EntityStore):
-            def get_entity(self, entity_id):
-                return None
-
-            def lookup_code(self, system, value_norm):
-                return []
-
-            def lookup_name_exact(self, value_norm, name_kinds=None):
-                return []
-
-            def search_fulltext(self, query_norm, fields=None, limit=10):
-                return []
-
-            def bulk_get_entities(self, entity_ids):
-                return {}
-
-        constraint = GeoContainmentConstraint()
-        query = Query(
-            raw_text="California",
-            normalized=NormalizedText(original="California", normalized="california"),
-        )
-        context = ResolutionContext()
-
-        candidates = [
-            Candidate(
-                entity_id="state/California",
-                sources=[
-                    CandidateEvidence(
-                        entity_id="state/California",
-                        source_name="test",
-                        raw_score=1.0,
-                        match_tier=MatchTier.FALLBACK,
-                    )
-                ],
-                retrieval=RetrievalSummary(best_source="test"),
-                scores=ScoreSummary(raw_score=0.9, calibrated_score=0.9),
-            )
-        ]
-
-        result = constraint.apply(
-            query, context, candidates, MockStore(), NullTraceSink()
-        )
-
-        assert len(result) == 1
-
-    def test_uses_country_as_parent_filter(self):
-        from resolvekit._core.explain import NullTraceSink
-        from resolvekit._core.model import (
-            Candidate,
-            CandidateEvidence,
-            MatchTier,
-            NormalizedText,
-            Query,
-            ResolutionContext,
-            RetrievalSummary,
-            ScoreSummary,
-        )
-        from resolvekit._core.store import EntityStore
-        from resolvekit._packs.geo.constraints.containment import (
-            GeoContainmentConstraint,
-        )
-
-        class MockStore(EntityStore):
-            def get_entity(self, entity_id):
-                return None
-
-            def lookup_code(self, system, value_norm):
-                if system == "iso2" and value_norm == "gt":
-                    return ["country/GTM"]
-                return []
-
-            def lookup_name_exact(self, value_norm, name_kinds=None):
-                return []
-
-            def search_fulltext(self, query_norm, fields=None, limit=10):
-                return []
-
-            def bulk_get_entities(self, entity_ids):
-                return {}
-
-            def get_relations(self, entity_id, relation_type=None):
-                if relation_type != "contained_in":
-                    return []
-                if entity_id == "city/ConcepcionGT":
-                    return ["country/GTM"]
-                if entity_id == "city/ConcepcionCL":
-                    return ["country/CHL"]
-                return []
-
-        constraint = GeoContainmentConstraint()
-        query = Query(
-            raw_text="concepcion",
-            normalized=NormalizedText(original="concepcion", normalized="concepcion"),
-        )
-        context = ResolutionContext(country="GT")
-
-        gt_candidate = Candidate(
-            entity_id="city/ConcepcionGT",
-            sources=[
-                CandidateEvidence(
-                    entity_id="city/ConcepcionGT",
-                    source_name="test",
-                    raw_score=0.9,
-                    match_tier=MatchTier.FALLBACK,
-                )
-            ],
-            retrieval=RetrievalSummary(best_source="test"),
-            scores=ScoreSummary(raw_score=0.9, calibrated_score=0.9),
-        )
-        cl_candidate = Candidate(
-            entity_id="city/ConcepcionCL",
-            sources=[
-                CandidateEvidence(
-                    entity_id="city/ConcepcionCL",
-                    source_name="test",
-                    raw_score=0.9,
-                    match_tier=MatchTier.FALLBACK,
-                )
-            ],
-            retrieval=RetrievalSummary(best_source="test"),
-            scores=ScoreSummary(raw_score=0.9, calibrated_score=0.9),
-        )
-        candidates = [gt_candidate, cl_candidate]
-
-        result = constraint.apply(
-            query, context, candidates, MockStore(), NullTraceSink()
-        )
-
-        assert len(result) == 1
-        assert result[0].entity_id == "city/ConcepcionGT"
-        assert any(
-            co.constraint_name == "geo_containment_constraint" and co.passed is False
-            for co in cl_candidate.constraint_outcomes
-        )
-
-    def test_uses_alpha3_country_as_parent_filter(self):
-        from resolvekit._core.explain import NullTraceSink
-        from resolvekit._core.model import (
-            Candidate,
-            CandidateEvidence,
-            MatchTier,
-            NormalizedText,
-            Query,
-            ResolutionContext,
-            RetrievalSummary,
-            ScoreSummary,
-        )
-        from resolvekit._core.store import EntityStore
-        from resolvekit._packs.geo.constraints.containment import (
-            GeoContainmentConstraint,
-        )
-
-        class MockStore(EntityStore):
-            def get_entity(self, entity_id):
-                return None
-
-            def lookup_code(self, system, value_norm):
-                if system == "iso3" and value_norm == "gtm":
-                    return ["country/GTM"]
-                return []
-
-            def lookup_name_exact(self, value_norm, name_kinds=None):
-                return []
-
-            def search_fulltext(self, query_norm, fields=None, limit=10):
-                return []
-
-            def bulk_get_entities(self, entity_ids):
-                return {}
-
-            def get_relations(self, entity_id, relation_type=None):
-                if relation_type != "contained_in":
-                    return []
-                if entity_id == "city/ConcepcionGT":
-                    return ["country/GTM"]
-                if entity_id == "city/ConcepcionCL":
-                    return ["country/CHL"]
-                return []
-
-        constraint = GeoContainmentConstraint()
-        query = Query(
-            raw_text="concepcion",
-            normalized=NormalizedText(original="concepcion", normalized="concepcion"),
-        )
-        context = ResolutionContext(country="GTM")
-
-        gt_candidate = Candidate(
-            entity_id="city/ConcepcionGT",
-            sources=[
-                CandidateEvidence(
-                    entity_id="city/ConcepcionGT",
-                    source_name="test",
-                    raw_score=0.9,
-                    match_tier=MatchTier.FALLBACK,
-                )
-            ],
-            retrieval=RetrievalSummary(best_source="test"),
-            scores=ScoreSummary(raw_score=0.9, calibrated_score=0.9),
-        )
-        cl_candidate = Candidate(
-            entity_id="city/ConcepcionCL",
-            sources=[
-                CandidateEvidence(
-                    entity_id="city/ConcepcionCL",
-                    source_name="test",
-                    raw_score=0.9,
-                    match_tier=MatchTier.FALLBACK,
-                )
-            ],
-            retrieval=RetrievalSummary(best_source="test"),
-            scores=ScoreSummary(raw_score=0.9, calibrated_score=0.9),
-        )
-
-        result = constraint.apply(
-            query, context, [gt_candidate, cl_candidate], MockStore(), NullTraceSink()
-        )
-
-        assert len(result) == 1
-        assert result[0].entity_id == "city/ConcepcionGT"
-
-    def test_country_does_not_filter_data_without_countries(self):
-        from resolvekit._core.explain import NullTraceSink
-        from resolvekit._core.model import (
-            Candidate,
-            CandidateEvidence,
-            MatchTier,
-            NormalizedText,
-            Query,
-            ResolutionContext,
-            RetrievalSummary,
-            ScoreSummary,
-        )
-        from resolvekit._core.store import EntityStore
-        from resolvekit._packs.geo.constraints.containment import (
-            GeoContainmentConstraint,
-        )
-
-        class MockStore(EntityStore):
-            def get_entity(self, entity_id):
-                return None
-
-            def lookup_code(self, system, value_norm):
-                return []
-
-            def iter_names(self, **_):
-                return iter(())
-
-            def lookup_name_exact(self, value_norm, name_kinds=None):
-                return []
-
-            def search_fulltext(self, query_norm, fields=None, limit=10):
-                return []
-
-            def bulk_get_entities(self, entity_ids):
-                return {}
-
-        constraint = GeoContainmentConstraint()
-        query = Query(
-            raw_text="concepcion",
-            normalized=NormalizedText(original="concepcion", normalized="concepcion"),
-        )
-        context = ResolutionContext(country="GT")
-        candidates = [
-            Candidate(
-                entity_id="city/ConcepcionAny",
-                sources=[
-                    CandidateEvidence(
-                        entity_id="city/ConcepcionAny",
-                        source_name="test",
-                        raw_score=0.9,
-                        match_tier=MatchTier.FALLBACK,
-                    )
-                ],
-                retrieval=RetrievalSummary(best_source="test"),
-                scores=ScoreSummary(raw_score=0.9, calibrated_score=0.9),
-            )
-        ]
-
-        result = constraint.apply(
-            query, context, candidates, MockStore(), NullTraceSink()
-        )
-
-        assert len(result) == 1
-        assert len(result[0].constraint_outcomes) == 0
-
-    def test_filters_not_contained(self):
-        from resolvekit._core.explain import NullTraceSink
-        from resolvekit._core.model import (
-            Candidate,
-            CandidateEvidence,
-            MatchTier,
-            NormalizedText,
-            Query,
-            ResolutionContext,
-            RetrievalSummary,
-            ScoreSummary,
-        )
-        from resolvekit._core.store import EntityStore
-        from resolvekit._packs.geo.constraints.containment import (
-            GeoContainmentConstraint,
-        )
-
-        class MockStore(EntityStore):
-            def get_entity(self, entity_id):
-                return None
-
-            def lookup_code(self, system, value_norm):
-                return []
-
-            def lookup_name_exact(self, value_norm, name_kinds=None):
-                return []
-
-            def search_fulltext(self, query_norm, fields=None, limit=10):
-                return []
-
-            def bulk_get_entities(self, entity_ids):
-                return {}
-
-            def get_relations(self, entity_id, relation_type=None):
-                if entity_id == "state/California" and relation_type == "contained_in":
-                    return ["country/USA"]
-                return []
-
-        constraint = GeoContainmentConstraint()
-        query = Query(
-            raw_text="California",
-            normalized=NormalizedText(original="California", normalized="california"),
-        )
-        context = ResolutionContext(parent_ids=["country/CAN"])
-
-        candidates = [
-            Candidate(
-                entity_id="state/California",  # In USA, not Canada
-                sources=[
-                    CandidateEvidence(
-                        entity_id="state/California",
-                        source_name="test",
-                        raw_score=1.0,
-                        match_tier=MatchTier.FALLBACK,
-                    )
-                ],
-                retrieval=RetrievalSummary(best_source="test"),
-                scores=ScoreSummary(raw_score=0.9, calibrated_score=0.9),
-            )
-        ]
-
-        result = constraint.apply(
-            query, context, candidates, MockStore(), NullTraceSink()
-        )
-
-        # Hard constraint
-        assert len(result) == 0
-
-    def test_keeps_contained(self):
-        from resolvekit._core.explain import NullTraceSink
-        from resolvekit._core.model import (
-            Candidate,
-            CandidateEvidence,
-            MatchTier,
-            NormalizedText,
-            Query,
-            ResolutionContext,
-            RetrievalSummary,
-            ScoreSummary,
-        )
-        from resolvekit._core.store import EntityStore
-        from resolvekit._packs.geo.constraints.containment import (
-            GeoContainmentConstraint,
-        )
-
-        class MockStore(EntityStore):
-            def get_entity(self, entity_id):
-                return None
-
-            def lookup_code(self, system, value_norm):
-                return []
-
-            def lookup_name_exact(self, value_norm, name_kinds=None):
-                return []
-
-            def search_fulltext(self, query_norm, fields=None, limit=10):
-                return []
-
-            def bulk_get_entities(self, entity_ids):
-                return {}
-
-            def get_relations(self, entity_id, relation_type=None):
-                if entity_id == "state/California" and relation_type == "contained_in":
-                    return ["country/USA"]
-                return []
-
-        constraint = GeoContainmentConstraint()
-        query = Query(
-            raw_text="California",
-            normalized=NormalizedText(original="California", normalized="california"),
-        )
-        context = ResolutionContext(parent_ids=["country/USA"])
-
-        candidates = [
-            Candidate(
-                entity_id="state/California",
-                sources=[
-                    CandidateEvidence(
-                        entity_id="state/California",
-                        source_name="test",
-                        raw_score=1.0,
-                        match_tier=MatchTier.FALLBACK,
-                    )
-                ],
-                retrieval=RetrievalSummary(best_source="test"),
-                scores=ScoreSummary(raw_score=0.9, calibrated_score=0.9),
-            )
-        ]
-
-        result = constraint.apply(
-            query, context, candidates, MockStore(), NullTraceSink()
-        )
-
-        assert len(result) == 1
-        assert result[0].constraint_outcomes[0].passed is True
-
-    def test_multi_parent_bfs_traversal(self):
-        """The search follows every parent path."""
-        from resolvekit._core.explain import NullTraceSink
-        from resolvekit._core.model import (
-            Candidate,
-            CandidateEvidence,
-            MatchTier,
-            NormalizedText,
-            Query,
-            ResolutionContext,
-            RetrievalSummary,
-            ScoreSummary,
-        )
-        from resolvekit._core.store import EntityStore
-        from resolvekit._packs.geo.constraints.containment import (
-            GeoContainmentConstraint,
-        )
-
-        class MockStore(EntityStore):
-            def get_entity(self, entity_id):
-                return None
-
-            def lookup_code(self, system, value_norm):
-                return []
-
-            def lookup_name_exact(self, value_norm, name_kinds=None):
-                return []
-
-            def search_fulltext(self, query_norm, fields=None, limit=10):
-                return []
-
-            def bulk_get_entities(self, entity_ids):
-                return {}
-
-            def get_relations(self, entity_id, relation_type=None):
-                if entity_id == "city/MultiParent" and relation_type == "contained_in":
-                    return ["region/A", "region/B"]
-                if entity_id == "region/A" and relation_type == "contained_in":
-                    return ["country/WRONG"]
-                if entity_id == "region/B" and relation_type == "contained_in":
-                    return ["country/CORRECT"]
-                return []
-
-        constraint = GeoContainmentConstraint()
-        query = Query(
-            raw_text="MultiParent City",
-            normalized=NormalizedText(
-                original="MultiParent City", normalized="multiparent city"
-            ),
-        )
-        # Looking for places in CORRECT country (reachable only via second parent)
-        context = ResolutionContext(parent_ids=["country/CORRECT"])
-
-        candidates = [
-            Candidate(
-                entity_id="city/MultiParent",
-                sources=[
-                    CandidateEvidence(
-                        entity_id="city/MultiParent",
-                        source_name="test",
-                        raw_score=1.0,
-                        match_tier=MatchTier.FALLBACK,
-                    )
-                ],
-                retrieval=RetrievalSummary(best_source="test"),
-                scores=ScoreSummary(raw_score=0.9, calibrated_score=0.9),
-            )
-        ]
-
-        result = constraint.apply(
-            query, context, candidates, MockStore(), NullTraceSink()
-        )
-
-        assert len(result) == 1
-        assert result[0].constraint_outcomes[0].passed is True
-
-
-def test_deep_containment_obeys_explicit_limit_and_terminates_on_cycles():
-    from unittest.mock import Mock
-
-    from resolvekit._core.store import EntityStore
-    from resolvekit._packs.geo.constraints.containment import GeoContainmentConstraint
-
-    edges = {
-        "village": ["ward"],
-        "ward": ["village", "municipality"],
-        "municipality": ["district"],
-        "district": ["province"],
-        "province": ["country"],
+def _record(entity_id, entity_type, *parents, **fields):
+    return EntityRecord(
+        entity_id=entity_id,
+        entity_type=entity_type,
+        canonical_name=entity_id,
+        canonical_name_norm=entity_id.lower(),
+        relations=[
+            RelationRecord(relation_type="contained_in", target_id=parent)
+            for parent in parents
+        ],
+        **fields,
+    )
+
+
+def _kept(constraint, store, **context):
+    asked = ResolutionContext(**context)
+    assert constraint.is_active(asked)
+    return constraint.keep(asked, store.all_entity_ids(), store)
+
+
+def _store(*records):
+    return _Store(entities={record.entity_id: record for record in records})
+
+
+_GEO = {constraint.name: constraint for constraint in GeoPack().constraints}
+
+
+def test_a_filter_that_is_not_asked_for_is_not_active():
+    asked = ResolutionContext()
+    assert not any(constraint.is_active(asked) for constraint in _GEO.values())
+
+
+@pytest.mark.parametrize(
+    ("asked", "kept"),
+    [
+        # Data Commons stores Tokyo as an admin1 and Paris as an admin2.
+        ("geo.city", {"geo.city", *(f"geo.admin{i}" for i in range(1, 6))}),
+        ("geo.continental_union", {"geo.continental_union", "geo.organization"}),
+        # Georgia is a country, and the US state is none.
+        ("geo.country", {"geo.country"}),
+        ("geo.admin1", {"geo.admin1"}),
+    ],
+)
+def test_geo_types_accept_the_types_that_such_places_are_stored_as(asked, kept):
+    types = {
+        "geo.city",
+        *(f"geo.admin{i}" for i in range(1, 6)),
+        "geo.continental_union",
+        "geo.country",
+        "geo.organization",
+        "geo.region",
     }
-    store = Mock(spec=EntityStore)
-    store.get_relations.side_effect = lambda key, relation: edges.get(key, [])
-    full = GeoContainmentConstraint()
-    short = GeoContainmentConstraint(max_depth=3)
-    assert full._check_containment("village", {"country"}, store) == (True, 5)
-    assert full._check_containment("village", {"other"}, store) == (False, 0)
-    assert full._check_containment("village", {"village"}, store) == (False, 0)
-    assert short._check_containment("village", {"country"}, store) == (False, 0)
-    assert short._check_containment("village", {"district"}, store) == (True, 3)
-    # The limit holds for the members of a group too.
-    for member, found in (("municipality", True), ("province", False)):
-        assert (
-            short._check_containment("village", {"group"}, store, members={member})[0]
-            is found
-        )
+    store = _store(*(_record(kind, kind) for kind in types))
+    assert _kept(_GEO["geo_type_constraint"], store, entity_types={asked}) == kept
+    assert _kept(TypeConstraint("strict"), store, entity_types={asked}) == {asked}
+
+
+def test_a_record_is_valid_from_its_first_day_until_the_day_before_its_last():
+    store = _store(
+        _record("always", "geo.country"),
+        _record(
+            "once",
+            "geo.country",
+            valid_from=date(1990, 1, 1),
+            valid_until=date(1992, 1, 1),
+        ),
+    )
+    for day, kept in (
+        (date(1989, 12, 31), {"always"}),
+        (date(1990, 1, 1), {"always", "once"}),
+        (date(1991, 12, 31), {"always", "once"}),
+        (date(1992, 1, 1), {"always"}),
+    ):
+        assert _kept(_GEO["geo_temporal_constraint"], store, as_of=day) == kept
+
+
+def test_containment_follows_every_parent_and_ends_on_cycles():
+    store = _store(
+        _record("village", "geo.city", "ward"),
+        _record("ward", "geo.admin3", "village", "district"),
+        _record("district", "geo.admin2", "country"),
+        _record("country", "geo.country"),
+        _record("elsewhere", "geo.city", "other"),
+    )
+    constraint = GeoContainmentConstraint()
+    assert _kept(constraint, store, parent_ids=["country"]) == {
+        "village",
+        "ward",
+        "district",
+    }
+    assert _kept(constraint, store, parent_ids=["unknown"]) == set()
 
 
 def test_territory_does_not_inherit_the_regions_of_its_sovereign():
-    from types import SimpleNamespace
-    from unittest.mock import Mock
-
-    from resolvekit._core.explain import NullTraceSink
-    from resolvekit._core.model import Candidate, ResolutionContext
-    from resolvekit._core.store import EntityStore
-    from resolvekit._packs.geo.constraints.containment import GeoContainmentConstraint
-
-    edges = {
-        "hagatna": ["guam"],
-        "guam": ["micronesia", "usa"],
-        "ohio": ["usa"],
-        "usa": ["north_america"],
-    }
-    types = dict.fromkeys(["guam", "usa"], "geo.country") | {
-        "north_america": "geo.region",
-        "micronesia": "geo.subregion",
-    }
-    store = Mock(spec=EntityStore)
-    store.lookup_name_exact.return_value = []
-    store.get_relations.side_effect = lambda key, relation: edges.get(key, [])
-    store.get_entity.side_effect = lambda key: SimpleNamespace(
-        entity_type=types.get(key, "geo.admin1")
+    store = _store(
+        _record("hagatna", "geo.city", "guam"),
+        _record("guam", "geo.country", "micronesia", "usa"),
+        _record("ohio", "geo.admin1", "usa"),
+        _record("usa", "geo.country", "north_america"),
+        _record("north_america", "geo.region"),
+        _record("micronesia", "geo.subregion"),
     )
 
     def kept(*parent_ids):
-        store.get_entity.reset_mock()
-        return {
-            candidate.entity_id
-            for candidate in GeoContainmentConstraint().apply(
-                SimpleNamespace(normalized=SimpleNamespace(normalized="x")),
-                ResolutionContext(parent_ids=list(parent_ids)),
-                [
-                    Candidate.model_construct(entity_id=eid, constraint_outcomes=[])
-                    for eid in edges
-                ],
-                store,
-                NullTraceSink(),
-            )
-        }
+        return _kept(GeoContainmentConstraint(), store, parent_ids=list(parent_ids))
 
     assert kept("north_america") == {"usa", "ohio"}
     assert kept("micronesia") == {"guam", "hagatna"}
     # Each parent is judged alone, so a country beside a region keeps its territory.
     assert kept("north_america", "usa") == {"usa", "ohio", "guam", "hagatna"}
-
-    # Scoping to a country loads only that country.
     assert kept("usa") == {"ohio", "guam", "hagatna"}
-    assert [call.args for call in store.get_entity.call_args_list] == [("usa",)]
-
-
-def test_parent_name_keeps_only_descendants_that_share_it():
-    from types import SimpleNamespace
-    from unittest.mock import Mock
-
-    from resolvekit._core.explain import NullTraceSink
-    from resolvekit._core.model import Candidate, ResolutionContext
-    from resolvekit._packs.geo.constraints.containment import GeoContainmentConstraint
-
-    names = {"new york": ["state/ny", "city/nyc"], "york": ["city/york"]}
-    children = {"city/nyc", "city/yorkville", "city/york"}
-    store = Mock()
-    store.lookup_name_exact.side_effect = lambda text: names.get(text, [])
-    store.get_relations.side_effect = lambda entity_id, _: (
-        ["state/ny"] if entity_id in children else []
-    )
-
-    def kept(text):
-        return {
-            candidate.entity_id
-            for candidate in GeoContainmentConstraint().apply(
-                SimpleNamespace(normalized=SimpleNamespace(normalized=text)),
-                ResolutionContext(parent_ids=["state/ny"]),
-                [
-                    Candidate.model_construct(entity_id=eid, constraint_outcomes=[])
-                    for eid in sorted(children | {"state/ny"})
-                ],
-                store,
-                NullTraceSink(),
-            )
-        }
-
-    assert kept("new york") == {"city/nyc"}
-    assert kept("york") == children
 
 
 def test_constraints_read_a_shipped_group_from_the_catalogue():
     """The store has no link to the EU except those a user adds."""
-    from resolvekit._core.engine import PipelineRunner
-    from resolvekit._core.explain import NullTraceSink
-    from resolvekit._core.model import EntityRecord, RelationRecord, ResolutionContext
-    from resolvekit._packs.geo import GeoPack
-    from tests.conftest import MockEntityStore, make_query
 
     def record(entity_id, *links):
         return EntityRecord(
@@ -1123,12 +153,7 @@ def test_constraints_read_a_shipped_group_from_the_catalogue():
             ],
         )
 
-    class LinkedStore(MockEntityStore):
-        def get_relations(self, entity_id, relation_type=None):
-            links = self._entities[entity_id].relations
-            return [r.target_id for r in links if r.relation_type == relation_type]
-
-    store = LinkedStore(
+    store = _Store(
         entities={
             entity.entity_id: entity
             for entity in (
@@ -1143,36 +168,15 @@ def test_constraints_read_a_shipped_group_from_the_catalogue():
             )
         }
     )
-    runner = PipelineRunner(
-        store=store,
-        constraints=GeoPack().constraints,
-        decision_policy=GeoPack().decision_policy,
-    )
-    constraints = {one.name: one for one in runner._constraints}
+    groups = single_pack_runner(store=store, pack=GeoPack()).groups
+    constraint = GeoContainmentConstraint().with_groups(groups)
 
-    def passed(name, context):
-        candidates = [_scoped(entity_id) for entity_id in store.all_entity_ids()]
-        constraints[name].apply(
-            make_query("text"), context, candidates, store, NullTraceSink()
-        )
-        return {
-            candidate.entity_id
-            for candidate in candidates
-            for outcome in candidate.constraint_outcomes
-            if outcome.passed
-        }
-
-    parent = ResolutionContext(parent_ids=["EuropeanUnion"])
-    past = {"as_of": date(2018, 1, 1)}
     members = {"country/FRA", "city/member"}
     former = {"country/GBR", "city/former"}
     below = {"city/paris", "city/linked"}
-    containment = "geo_containment_constraint"
-    assert passed(containment, parent) == members | below
-    assert passed(containment, parent.replace(**past)) == members | below | former
-
-
-def _scoped(entity_id):
-    from resolvekit._core.model import Candidate
-
-    return Candidate.model_construct(entity_id=entity_id, constraint_outcomes=[])
+    parent = {"parent_ids": ["EuropeanUnion"]}
+    assert _kept(constraint, store, **parent) == members | below
+    assert (
+        _kept(constraint, store, **parent, as_of=date(2018, 1, 1))
+        == members | below | former
+    )

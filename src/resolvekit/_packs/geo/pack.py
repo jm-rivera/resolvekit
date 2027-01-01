@@ -171,7 +171,7 @@ class GeoPack:
             AttributeConstraint("geo_attribute_constraint"),
         ]
         self.calibrator = load_pack_calibrator(
-            calibrator_path, pack_id=self.pack_id, builtin_domain="geo"
+            calibrator_path, self, builtin_domain="geo"
         )
 
     @property

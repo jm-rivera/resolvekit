@@ -1,4 +1,4 @@
-"""Regression coverage for binding canonical open options and scoring artifacts."""
+"""Regression coverage for binding canonical open options and calibrators."""
 
 import hashlib
 import json
@@ -9,14 +9,7 @@ import pytest
 
 import resolvekit as rk
 from resolvekit._packs.geo import GeoPack
-from resolvekit._packs.geo.extractor import GeoFeatureExtractor
 from resolvekit._packs.org import OrgPack
-from resolvekit.calibration.dataset import LabeledExample
-from resolvekit.calibration.fitting import fit_scoring_model
-from resolvekit.calibration.scoring_model import (
-    load_scoring_model,
-    save_scoring_model,
-)
 from resolvekit.capabilities import ExactMatching
 from resolvekit.specs import Modules
 
@@ -72,19 +65,6 @@ def _write_artifact(pack, role, payload):
     return target
 
 
-def _model(**changes):
-    return {
-        "method": "logistic",
-        "feature_names": ["exact_code_hit"],
-        "weights": [2.0],
-        "bias": 0.2,
-        "domain": "geo",
-        "schema_version": "geo.features.v1",
-        "fit_n_samples": 10,
-        **changes,
-    }
-
-
 def _isotonic(**changes):
     return {
         "method": "isotonic",
@@ -94,30 +74,6 @@ def _isotonic(**changes):
         "fit_n_samples": 10,
         **changes,
     }
-
-
-@pytest.mark.parametrize(
-    ("payload", "message"),
-    [
-        (_model(domain="org"), "domain"),
-        (_model(schema_version="org.features.v1"), "schema"),
-        (_model(feature_names=["unregistered"]), "feature"),
-        (_model(feature_names=["exact_code_hit"] * 2, weights=[1.0, 1.0]), "duplicate"),
-        (_model(weights=[1.0, 2.0]), "weights"),
-        (_model(feature_names=[], weights=[]), "feature"),
-        (_model(confidence_threshold=1.1), "confidence_threshold"),
-        (_model(min_gap=-0.1), "min_gap"),
-        (_model(exact_code_min_score=1.1), "exact_code_min_score"),
-        (_model(weights=[float("inf")]), "finite"),
-    ],
-)
-def test_rejects_bad_scoring_model_when_opening_datapack(geo_pack, payload, message):
-    target = _write_artifact(geo_pack, "model", payload)
-    with (
-        pytest.raises(ValueError, match=message),
-        rk.Resolver.from_datapacks(datapack_paths=[target], warm=False),
-    ):
-        pass
 
 
 @pytest.mark.parametrize(
@@ -172,31 +128,15 @@ def test_stratified_calibrator_uses_validated_domain_for_each_stratum(geo_pack):
         pass
 
 
-def test_fitted_org_model_loads_after_save(tmp_path):
-    pytest.importorskip("sklearn")
-    examples = [
-        LabeledExample(
-            query_text="q",
-            expected_entity_id="e",
-            source_adapter="s",
-            domain="org",
-            label=label,
-            raw_score=0.5,
-            features_dict={"exact_code_hit": float(label)},
-        )
-        for label in (0, 1)
-    ]
-    path = tmp_path / "model.json"
-    save_scoring_model(fit_scoring_model(examples, "org"), path)
-
-    assert load_scoring_model(path).schema_version == "org.features.v1"
-    OrgPack(model_path=str(path))
-
-
-def test_org_model_saved_with_the_geo_schema_still_loads(tmp_path):
-    path = tmp_path / "model.json"
-    path.write_text(json.dumps(_model(domain="org")))
-    OrgPack(model_path=str(path))
+@pytest.mark.parametrize("calibrated_first", [True, False])
+def test_the_calibrator_of_any_module_serves_the_domain(geo_pack, calibrated_first):
+    payload = _isotonic(ys=[0.91, 0.91])
+    regions = Path(rk.__file__).parent / "_data" / "geo" / "regions"
+    paths = [_write_artifact(geo_pack, "calibrator", payload), regions]
+    with rk.Resolver.from_datapacks(
+        datapack_paths=paths if calibrated_first else paths[::-1], warm=False
+    ) as resolver:
+        assert resolver.resolve("France").score == pytest.approx(0.91)
 
 
 def test_reopening_keeps_default_matching_over_a_factory_override():
@@ -225,35 +165,16 @@ def test_reopening_keeps_default_matching_over_a_factory_override():
                 assert opened.capabilities == expected
 
 
-def test_pack_subclass_validates_artifacts_against_its_own_id(tmp_path):
+def test_pack_subclass_takes_a_calibrator_of_its_own_id_or_the_base(tmp_path):
     class Places(GeoPack):
         @property
         def pack_id(self):
             return "places"
 
-    # Artifacts fitted for the built-in geo pack stay usable: the schema is shared.
     for domain in ("places", "geo"):
         calibrator = tmp_path / f"{domain}-calibrator.json"
         calibrator.write_text(json.dumps(_isotonic(domain=domain)))
-        model = tmp_path / f"{domain}-model.json"
-        model.write_text(json.dumps(_model(domain=domain)))
-
-        Places(calibrator_path=str(calibrator), model_path=str(model))
-
-
-def test_pack_subclass_with_its_own_schema_keeps_builtin_calibrators(tmp_path):
-    class Extractor(GeoFeatureExtractor):
-        @property
-        def schema_version(self):
-            return "places.features.v1"
-
-    class Places(GeoPack):
-        pack_id = "places"
-        feature_extractor = Extractor()
-
-    calibrator = tmp_path / "calibrator.json"
-    calibrator.write_text(json.dumps(_isotonic(domain="geo")))
-    Places(calibrator_path=str(calibrator))
+        Places(calibrator_path=str(calibrator))
 
 
 @pytest.mark.parametrize("base", [GeoPack, OrgPack])

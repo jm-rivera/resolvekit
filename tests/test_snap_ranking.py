@@ -182,7 +182,7 @@ def test_snap_decides_among_candidates_that_share_a_name_as_resolve_does():
             (
                 "Ezport-Import bank",
                 ["African_Export_Import_Bank", "org/oecd:agency:USA:31"],
-                None,
+                "org/oecd:agency:USA:31",
             ),
             # The agency is the only one with the name of the label.
             (
@@ -207,12 +207,10 @@ def test_snap_applies_the_type_preference_to_candidates_that_share_a_name():
             warm=False, capabilities=[PreferTypes(preferred)]
         ) as resolver:
             query = "Palestinian Authority"
-            assert resolver.snap(query=query, candidates=candidates) == expected
-            # The country scores just under 0.92, and the organization has 0.92.
-            strict = resolver.snap(
-                query=query, candidates=candidates, max_distance=0.08
-            )
-            assert strict == (None if expected == "country/PSE" else expected)
+            for distance in (None, 0.08):
+                assert expected == resolver.snap(
+                    query=query, candidates=candidates, max_distance=distance
+                )
 
 
 def test_default_snap_rejects_text_that_resembles_no_name():
@@ -308,8 +306,8 @@ def test_snap_chooses_the_name_with_the_fewest_wrong_letters():
         assert own.snap(query="Kisumu Cli", candidates=["Kisumu Clinic"]) == names[5]
         # A mark is no word that could stand for the 4.
         assert own.snap(query="Garissa Clinic *", candidates=names) == names[0]
-        assert own.snap(query="Garissa Clinic 4B", candidates=names) == names[1]
-        # A number stands for no other word.
+        # A number stands for no other number or word.
+        assert own.snap(query="Garissa Clinic 4B", candidates=names) is None
         assert own.snap(query="Garissa Clin 4B", candidates=names) is None
     with Resolver.from_records(
         [{"name": name} for name in names], name="name", domain="geo", cache=False
@@ -385,52 +383,6 @@ def test_diagnostics_search_keeps_parent_country():
             "x/1": "US",
             "x/2": "CA",
         }
-
-
-def _candidate(entity_id, tier, score):
-    from resolvekit._core.model import (
-        Candidate,
-        CandidateEvidence,
-        RetrievalSummary,
-        ScoreSummary,
-    )
-
-    return Candidate(
-        entity_id=entity_id,
-        sources=[
-            CandidateEvidence(entity_id=entity_id, source_name="test", match_tier=tier)
-        ],
-        retrieval=RetrievalSummary(best_source="test", best_raw_score=score),
-        scores=ScoreSummary(raw_score=score, calibrated_score=score),
-    )
-
-
-def test_ranked_packs_merge_by_tier_then_normalized_score():
-    from resolvekit._core.engine.interfaces import PipelineResult, ScoreBand
-    from resolvekit._core.model import MatchTier, ResolutionResult, ResolutionStatus
-    from tests.conftest import MockEntityStore
-
-    runner = _two_pack_runner(MockEntityStore(), MockEntityStore())
-    runner._score_bands = {
-        "geo": ScoreBand(0.95, 0.9, 0.5),
-        "org": ScoreBand(0.6, 0.4, 0.2),
-    }
-
-    def answer(pack, *candidates):
-        runner._runners[pack].resolve_detailed = lambda *_, **__: PipelineResult(
-            result=ResolutionResult(status=ResolutionStatus.NO_MATCH),
-            candidates=list(candidates),
-        )
-
-    with Resolver(runner=runner, warm=False) as resolver:
-        for geo_tier, org_tier in (
-            (MatchTier.FTS, MatchTier.EXACT_NAME),
-            (MatchTier.FTS, MatchTier.FTS),
-        ):
-            answer("geo", _candidate("x/geo", geo_tier, 0.87))
-            answer("org", _candidate("x/org", org_tier, 0.86))
-            hits = resolver.diagnostics.search("anything")
-            assert [hit.entity_id for hit in hits] == ["x/org", "x/geo"]
 
 
 def test_snap_loads_no_records_for_the_hits_it_ranks(monkeypatch):

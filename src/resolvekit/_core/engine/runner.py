@@ -91,11 +91,11 @@ class PackRunner:
         """Return the records that have the text as a code, if codes are matched."""
         if not self.pack.methods.codes:
             return []
-        found = self._find_codes(query, context)
+        found = self._find_codes(query, context, trace)
         text = query.raw_text.strip()
         if not found and trace_enabled(trace) and not text.isupper():
             loud = query.model_copy(update={"raw_text": text.upper()})
-            if self._find_codes(loud, context):
+            if self._find_codes(loud, context, trace):
                 emit_note(
                     trace,
                     self._pack_id,
@@ -104,12 +104,20 @@ class PackRunner:
                 )
         return found
 
-    def _find_codes(self, query: Query, context: ResolutionContext) -> list[CodeOwner]:
+    def _find_codes(
+        self, query: Query, context: ResolutionContext, trace: TraceSink
+    ) -> list[CodeOwner]:
         def replacements(system: str, code: str) -> list[str]:
             return [eid for _, eid in self._view.owners_after_retirement(system, code)]
 
         owners = self.pack.find_codes(
-            CodeQuery(query, context, self._store, replacements)
+            CodeQuery(
+                query,
+                context,
+                self._store,
+                replacements,
+                say=lambda rule: emit_note(trace, self._pack_id, rule),
+            )
         )
         if not owners or not isinstance(context, _SpanContext):
             return owners

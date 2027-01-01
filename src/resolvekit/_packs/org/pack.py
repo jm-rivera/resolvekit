@@ -93,7 +93,7 @@ class OrgPack:
             AttributeConstraint("org_attribute_constraint"),
         ]
         self.calibrator = load_pack_calibrator(
-            calibrator_path, pack_id=self.pack_id, builtin_domain="org"
+            calibrator_path, self, builtin_domain="org"
         )
 
     @property

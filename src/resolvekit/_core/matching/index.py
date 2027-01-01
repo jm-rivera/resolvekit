@@ -320,7 +320,8 @@ def _names(
     )
     if names_of is None and all(v != record.canonical_name for v, _ in values):
         values.insert(0, (record.canonical_name, "canonical"))
-    values.sort(key=lambda pair: pair[1] != "canonical")
+    # Of two rows with one name, the first one counts.
+    values.sort(key=lambda pair: (pair[1] != "canonical", pair[1] != "whole"))
     for value, kind in values:
         main = MAIN * (kind == "canonical")
         yield value, main + (NameKind.WHOLE if kind == "whole" else NameKind.NAME)

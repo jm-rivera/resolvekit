@@ -158,6 +158,8 @@ def settle(
         result._is_rejected = True
         known = None
     hits = _best_hits(evidence.hits)
+    if _is_unconfirmed(result):
+        evidence = replace(evidence, stored=StoredText())
     decided = (_settle_exact if evidence.exact else _settle_suggestions)(
         result, evidence, hits, get_entity
     )
@@ -325,6 +327,18 @@ def _best_hits(hits: Iterable[CapabilityHit]) -> list[CapabilityHit]:
     return list(best.values())
 
 
+def _is_unconfirmed(result: ResolutionResult) -> bool:
+    """Whether the one record with the name is a national body whose country is missing.
+
+    The text may mean the body of another country, so this does not contradict an
+    answer.
+    """
+    return (
+        ReasonCode.AMBIGUOUS_WITHOUT_COUNTRY in result.reasons
+        and len(result.candidates) == 1
+    )
+
+
 def _settle_exact(
     result: ResolutionResult,
     evidence: CapabilityEvidence,
@@ -393,7 +407,7 @@ def _settle_suggestions(
             )
             others = [hit for hit in hits if hit.entity_id != result.entity_id]
             return _conflict(result, [winner], others, get_entity)
-    elif result.status is ResolutionStatus.NO_MATCH:
+    elif result.status is ResolutionStatus.NO_MATCH or _is_unconfirmed(result):
         if accepted:
             if evidence.unknown or len(accepted) > 1 or accepted[0].outside:
                 conflict = _conflict(result, [], hits, get_entity)
@@ -407,7 +421,7 @@ def _settle_suggestions(
             )
         if evidence.unknown:
             result = _no_match(result, ReasonCode.CAPABILITY_UNKNOWN_ENTITY)
-        elif evidence.filtered:
+        elif evidence.filtered and result.status is ResolutionStatus.NO_MATCH:
             result = _no_match(result, ReasonCode.FILTERED_BY_CONSTRAINT)
     candidates = _listing(result.candidates, hits, get_entity, most=_MAX_SUGGESTIONS)
     if candidates == result.candidates:

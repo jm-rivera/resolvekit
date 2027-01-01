@@ -5,19 +5,13 @@ from __future__ import annotations
 import logging
 import re
 from collections.abc import Callable
-from typing import TYPE_CHECKING
 
-from resolvekit._core.model import (
-    EntityRecord,
-)
+from resolvekit._core.model import EntityRecord
 from resolvekit._core.util.normalization import (
     NormalizationError,
     NormalizationProfile,
     TextNormalizer,
 )
-
-if TYPE_CHECKING:
-    pass
 
 logger = logging.getLogger(__name__)
 

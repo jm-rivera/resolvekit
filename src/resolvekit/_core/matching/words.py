@@ -117,9 +117,15 @@ def is_direction(word: str) -> bool:
     return word in _DIRECTIONS
 
 
-def labels(text: str) -> set[str]:
-    """Return the single capitals that *text* uses as words, as in "Block A Tackle"."""
-    if text.isupper():
+def labels(text: str, *, in_capitals: bool) -> set[str]:
+    """Return the single capitals that *text* uses as words, as in "Block A Tackle".
+
+    Args:
+        text: The text as written.
+        in_capitals: Whether a letter of a text in capitals counts. It is "and" in
+            "BOSNIA E HERZEGOVINA".
+    """
+    if text.isupper() and not in_capitals:
         return set()
     found = {m[0].casefold() for m in _LABEL.finditer(text) if m[0].isupper()}
     return found - (FUNCTION_WORDS - {"a", "d", "e", "i"})

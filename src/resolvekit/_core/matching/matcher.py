@@ -653,12 +653,16 @@ class NameMatcher:
         name, own = catalogue.name(hit.row), catalogue.is_own(hit.row)
         corrections = reading.corrections
         if (not own and self._is_written_otherwise(reading, name, text, rules)) or (
-            # Another letter makes other initials.
-            corrections and name.isupper() and len(name) < 7 and " " not in name
+            # Another letter makes other initials, as in "the USAF" and "UN DPO".
+            corrections
+            and len(initials := _written_content(name)) < 7
+            and initials.isupper()
         ):
             return None
         if hit.missing and rules.name == COUNTRY_TYPE:
             return None
+        if len(words) == 1 and words[0].isdigit() and _plain(text) != _plain(name):
+            return None  # "0915" is another number than "915"
 
         notes: list[str] = []
         price, slips, doubt = reading.price, 0.0, 0.0
@@ -724,7 +728,6 @@ class NameMatcher:
         if class_ == "country":
             price += _PRICES["missing_word"] * len(other - mine)
             price += _PRICES["type_unsaid"] * bool(other and mine - other)
-        price += _PRICES["missing_word"] * len(labels(text) & {*words} - {*theirs})
         if mine and other and not mine & other and not _share_form(mine, other):
             price += _PRICES["type_word"]
             notes.append(
@@ -767,6 +770,8 @@ class NameMatcher:
         elif (
             price + small > agree
             or (class_ == "country" and not self._takes_phrase(words, theirs))
+            or labels(text, in_capitals=class_ not in ("country", "place"))
+            & {*words} - {*theirs}
             or (stops and not hit.missing)
             or (lacks_accents and not scope.folds)
         ):
@@ -814,8 +819,8 @@ class NameMatcher:
 
         "Republic of" can, but "State of Georgia" is not the country.
         """
-        before = words[: -len(name)]
-        if words[-len(name) :] != name or LIGHT_WORDS["country"].isdisjoint(before):
+        before, forms = words[: -len(name)], LIGHT_WORDS["country"] - FUNCTION_WORDS
+        if words[-len(name) :] != name or forms.isdisjoint(before):
             return True
         return ("before_country", "") in self._said_of(before) and (
             "never_behind_phrase",

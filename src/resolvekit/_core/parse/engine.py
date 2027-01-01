@@ -964,6 +964,8 @@ def _combine(
         and not _names_another(result, answers, built.entity_id)
     ):
         return
+    if _is_common_word(mention) and result.reasons == built.reasons:
+        return
     # The failures of the built-in match are recorded already.
     _decide(mention, result, call, record=failed and not _failed(built))
 
@@ -1159,6 +1161,14 @@ def _is_left_out(mention: _Mention) -> bool:
 
     outcome = mention.outcome
     return isinstance(outcome, DroppedSpan) and outcome.reason == "continent_excluded"
+
+
+def _is_common_word(mention: _Mention) -> bool:
+    """Whether a mention is dropped because its text is a common word."""
+    from resolvekit._core.parse.result import DroppedSpan
+
+    outcome = mention.outcome
+    return isinstance(outcome, DroppedSpan) and outcome.reason == "deny_list"
 
 
 def _names_another(

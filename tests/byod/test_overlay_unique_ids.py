@@ -11,7 +11,7 @@ from pathlib import Path
 
 from resolvekit._core.api.resolver import Resolver
 from resolvekit._core.datapack import NORMALIZER_VERSION
-from resolvekit._shared import BaseDataPackBuilder
+from resolvekit._shared.build import BaseDataPackBuilder
 
 
 def _write_geo_base(path: Path, name: str = "geo.base") -> Path:

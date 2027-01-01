@@ -90,11 +90,17 @@ def find_codes(asked: CodeQuery) -> list[CodeOwner]:
     ]
     if _is_code_of_another_place(key, store):
         added = store.lookup_user_code(OLYMPIC_SYSTEM, key)
-        owners = [
+        kept = [
             owner
             for owner in owners
             if owner.system != OLYMPIC_SYSTEM or owner.entity_id in added
         ]
+        if not kept:
+            asked.say(
+                f"{raw.strip()!r} is an Olympic code that others use for another "
+                f"place, so it needs from_system={OLYMPIC_SYSTEM!r}."
+            )
+        owners = kept
     return owners or identifier_owners(asked)
 
 

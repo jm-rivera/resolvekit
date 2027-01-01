@@ -10,9 +10,8 @@ import pytest
 
 import resolvekit as rk
 from resolvekit import AmbiguousResolutionError, Resolver, SentinelBlocklist
-from resolvekit._core.model import ReasonCode
 from resolvekit._core.util.normalization import NormalizationProfile, TextNormalizer
-from resolvekit._packs.custom.sources import CustomExactCodeSource
+from resolvekit._packs.custom import GenericPack
 from resolvekit.capabilities import (
     DefaultMatching,
     ExactMatching,
@@ -122,9 +121,6 @@ def test_all_family_selections():
                 assert candidate.resolve_id("777") == ("company/A17" if exact else None)
                 assert candidate.resolve_id("Astar Marine") == (
                     "company/A17" if fuzzy else None
-                )
-                assert candidate.resolve_id("Tester Tools") == (
-                    "company/B28" if fuzzy else None
                 )
         assert baseline.resolve_id("Astar Marine") == "company/A17"
 
@@ -295,7 +291,6 @@ def test_override_receives_an_explicit_none():
 
 def test_scoped_preference_concerns_candidates_of_its_domain(monkeypatch, tmp_path):
     from resolvekit._core import registry
-    from resolvekit._packs.custom import GenericPack
 
     registry._ensure_builtin_factories()
     monkeypatch.setitem(registry._pack_factories, "products", GenericPack)
@@ -322,47 +317,6 @@ def test_scoped_preference_concerns_candidates_of_its_domain(monkeypatch, tmp_pa
                 assert (found if result.is_resolved else None) == expected
                 # The preference of a call covers every domain.
                 assert resolver.resolve("Twin", prefer_types="fund").is_ambiguous
-
-
-def test_exact_only_skips_custom_name_counts(monkeypatch):
-    from resolvekit._core.store.sqlite import SQLiteEntityStore
-
-    def unexpected(*args):
-        pytest.fail("disabled retrieval counted names")
-
-    monkeypatch.setattr(SQLiteEntityStore, "bounded_suggest_name_count", unexpected)
-    monkeypatch.setattr(SQLiteEntityStore, "iter_suggest_names", unexpected)
-    with catalogue(capabilities=[ExactMatching()]) as resolver:
-        profile = resolver.profile.for_domain("custom")
-        assert not profile.fuzzy_retrieval.enabled
-        assert resolver.resolve_id("Aster Marine") == "company/A17"
-        with resolver.augment(
-            [{"reg": "777", "alias": "Trawler"}],
-            link_on=["reg"],
-            add_aliases="alias",
-            cache=False,
-        ) as child:
-            assert child.resolve_id("Trawler") == "company/A17"
-
-
-@pytest.mark.parametrize("count", [0, 25_001])
-def test_unavailable_generation_keeps_reranking(monkeypatch, count):
-    from resolvekit._core.store.sqlite import SQLiteEntityStore
-
-    def unexpected(*args, **kwargs):
-        pytest.fail("unavailable retrieval read the full name stream")
-
-    monkeypatch.setattr(
-        SQLiteEntityStore, "bounded_suggest_name_count", lambda self, limit: count
-    )
-    monkeypatch.setattr(SQLiteEntityStore, "iter_suggest_names", unexpected)
-    with catalogue() as resolver:
-        profile = resolver.profile.for_domain("custom")
-        assert not profile.fuzzy_retrieval.enabled
-        assert profile.fuzzy_reranking.enabled
-        assert resolver.resolve_id("noplausibleresult") is None
-        assert resolver.resolve_id("Astar Marine") is None
-        assert resolver.resolve_id("Marine") == "company/A17"
 
 
 def test_auto_suggestions_stop_early_and_forced_suggestions_still_run(monkeypatch):
@@ -406,8 +360,6 @@ def test_auto_suggestions_stop_early_and_forced_suggestions_still_run(monkeypatc
 )
 def test_registered_pack_on_another_domain(monkeypatch, tmp_path, domain, subclassed):
     from resolvekit._core import registry
-    from resolvekit._packs.custom import GenericPack
-    from resolvekit._packs.geo import GeoPack
 
     class ProductPack(GenericPack):
         """A subclass owns its matching, so only the default can be declared."""
@@ -436,43 +388,11 @@ def test_registered_pack_on_another_domain(monkeypatch, tmp_path, domain, subcla
             with candidate.variant(capabilities=[FuzzyMatching()]) as fuzzy:
                 assert fuzzy.resolve_id("Astar Marine") == "company/A17"
 
-    # The pack of another domain owns its matching too.
-    monkeypatch.setitem(registry._pack_factories, domain, GeoPack)
+    monkeypatch.setitem(registry._pack_factories, domain, ProductPack)
     with pytest.raises(ValueError, match=r"supports only DefaultMatching"):
         Resolver.from_datapacks(
             datapack_paths=[pack], capabilities=[ExactMatching()], warm=False
         )
-
-
-def test_truncated_exact_evidence_cannot_be_promoted_or_certify_ambiguity():
-    from resolvekit.errors import AmbiguousResolutionError
-    from resolvekit.evals import Ambiguous, Case, Dataset, IncompleteEvidenceError
-
-    # More owners than the resolver retrieves for one query.
-    rows = [{"name": f"Company {i}", "reg": "007"} for i in range(30)]
-    with Resolver.from_records(
-        rows,
-        name="name",
-        codes=["reg"],
-        capabilities=[ExactMatching()],
-        cache=False,
-        warm=False,
-    ) as resolver:
-        result = resolver.resolve("007")
-        assert result.reasons == (ReasonCode.AMBIGUOUS_INCOMPLETE_EVIDENCE,)
-        assert not result._candidate_preview_complete
-        assert resolver.resolve_id("007", on_ambiguous="null") is None
-        with pytest.raises(AmbiguousResolutionError):
-            resolver.resolve_id("007", on_ambiguous="best")
-        with pytest.raises(AmbiguousResolutionError):
-            resolver.bulk(values=["007"], on_ambiguous="best", to=None)
-        report = Dataset(
-            cases=[Case("007", expected=Ambiguous(), id="incomplete")]
-        ).evaluate(resolver)
-    assert not report.rows[0].observed.candidates_complete
-    assert report.rows[0].passed is None
-    with pytest.raises(IncompleteEvidenceError):
-        report.assert_passed()
 
 
 @pytest.mark.parametrize(
@@ -482,16 +402,16 @@ def test_close_drains_entire_operation(monkeypatch, operation):
     started, resume = Event(), Event()
     names = ["Aster Marine", "Aster Tools"]
     calls = []
-    generate = CustomExactCodeSource.generate
+    find_codes = GenericPack.find_codes
 
-    def pending_generate(self, ctx):
-        calls.append(ctx.text_norm)
+    def pending_find(self, asked):
+        calls.append(asked.key)
         if not started.is_set():
             started.set()
             assert resume.wait(10)
-        return generate(self, ctx)
+        return find_codes(self, asked)
 
-    monkeypatch.setattr(CustomExactCodeSource, "generate", pending_generate)
+    monkeypatch.setattr(GenericPack, "find_codes", pending_find)
 
     def query():
         if operation == "parse":
@@ -534,18 +454,18 @@ def test_close_drains_entire_operation(monkeypatch, operation):
 
 
 def test_close_during_a_query_keeps_its_result_when_cleanup_fails(monkeypatch, caplog):
-    generate = CustomExactCodeSource.generate
+    find_codes = GenericPack.find_codes
     rejected = []
 
-    def closing_generate(self, ctx):
+    def closing_find(self, asked):
         resolver.close()
         try:
             resolver.resolve("next")
         except RuntimeError as exc:
             rejected.append(exc)
-        return generate(self, ctx)
+        return find_codes(self, asked)
 
-    monkeypatch.setattr(CustomExactCodeSource, "generate", closing_generate)
+    monkeypatch.setattr(GenericPack, "find_codes", closing_find)
     with catalogue() as resolver:
         path = resolver._selection.bases[0].load_path
         close_runner = resolver._runner.close

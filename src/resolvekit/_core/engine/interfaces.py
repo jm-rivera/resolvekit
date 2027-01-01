@@ -336,12 +336,14 @@ class CodeQuery:
         replacements: Finds the records of this pack that replaced the one with a
             code, by the code system and the code. Empty while a loaded pack still
             holds the retired record.
+        say: Adds a rule that left out a code to ``explain()``.
     """
 
     query: Query
     context: ResolutionContext
     store: EntityStore
     replacements: Callable[[str, str], list[str]]
+    say: Callable[[str], None]
 
     @property
     def key(self) -> str:
