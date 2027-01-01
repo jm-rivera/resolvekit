@@ -112,7 +112,7 @@ def test_cdc_group_is_british_international_investment(auto: Resolver) -> None:
     ("text", "country", "expected"),
     [
         # Also the short name of a US data source.
-        ("CDC", None, None),
+        ("CDC", None, None),  # ambiguous
         ("CDC", "US", "dc/s/UsCentersForDiseaseControlAndPreventionCdc"),
         ("CDC", "GB", "org/oecd:agency:GBR:2"),
         # Part of German agency names, and of the Black Sea bank's.
@@ -130,7 +130,7 @@ def test_three_letters_inside_an_agency_name_need_its_donor(
     auto: Resolver, text: str, country: str | None, expected: str | None
 ) -> None:
     context = {"country": country} if country else None
-    assert auto.resolve_id(text, context=context) == expected
+    assert auto.resolve(text, context=context).entity_id == expected
 
 
 def test_ifu_is_never_the_international_finance_corporation() -> None:
