@@ -125,6 +125,12 @@ class TestUnknownKeyError:
         assert "country" in (err.hint or "")
         assert "valid keys" in (err.hint or "")
 
+    def test_a_removed_key_says_to_leave_it_out(self) -> None:
+        resolver = _StubResolver()  # type: ignore[arg-type]
+        with pytest.raises(UnknownContextKeyError) as exc_info:
+            coerce_context({"languages": ["en"]}, resolver=resolver, domains=None)  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
+        assert "leave out 'languages'" in (exc_info.value.hint or "")
+
     def test_valid_keys_list_in_hint(self) -> None:
         resolver = _StubResolver()  # type: ignore[arg-type]
         with pytest.raises(UnknownContextKeyError) as exc_info:
