@@ -372,7 +372,7 @@ to the same entity.
 
 `AugmentResult` fields: `resolver`, `linked`, `minted`, `skipped`, `ambiguous`, `errors`.
 
-`errors` has one message for each skipped and ambiguous row. It gives the position of the row, counted from 0, the values that `link_on` looks up, and the reason:
+`errors` has one message for each skipped and ambiguous row, and one for each code that a row gives its entity and that another entity has, or had before the row created a new one. It gives the position of the row, counted from 0, the values that `link_on` looks up, and the reason:
 
 ```
 record 1 (name='Atlantis'): No match for any link key
@@ -416,8 +416,17 @@ link by its sole supplied alias. A
 populated name that misses does not fall back to its alias. Linking preserves
 the target's visible canonical name and type. Repeated links combine aliases
 and attributes. The entity then shows the codes in `add_codes` and the attributes in
-`add_attrs` of a linked row in place of its own. Its old codes still find it. An empty
-cell replaces nothing.
+`add_attrs` of a linked row in place of its own. Its old codes still find it, until
+another entity gets one of them. An empty cell replaces nothing.
+
+A row does not link by an old code alone, because its publisher may have given the code to
+another record. The row counts as unmatched. With `on_miss="mint"` it creates a new entity,
+with a warning that names the entity that had the code. To link late rows that still have
+the old code, add a key that confirms it, as in `link_on=["sku", "name"]`.
+
+`augment` warns when a row gives its entity a code that another entity has. Both keep the
+code, and a look-up of it is ambiguous. Correct the row, or use `add_attrs` for a value that
+several entities share.
 
 Rows for one entity must agree: `augment` raises
 [`RecordsError`](../reference/api.md#recordserror) if a code or an attribute of one
