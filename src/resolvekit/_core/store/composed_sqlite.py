@@ -203,6 +203,7 @@ def _name_source(domain: str, loaded_packs: list[LoadedDataPack]) -> NameSource:
         or loaded_packs[0].base_path.is_relative_to(cache_dir)
     )
     return NameSource(
+        domain=domain,
         key=_compose_cache_key(domain, loaded_packs),
         packs=tuple(
             PackNames(

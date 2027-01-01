@@ -30,8 +30,8 @@
         },
         "names": {
           "url": "https://github.com/jm-rivera/resolvekit/releases/download/data-v2026.12/geo-admin1-entities.names.gz",
-          "sha256": "fd2be91d615cfe068484dfc1d277de9d0b5e356fc3e15657721494eede982999",
-          "gz_sha256": "07f6150aea682084191773392bbd60c20817933466f458c7c267addaeca5690f",
+          "sha256": "9ddb984f10f9e0e7ea3cc2aff610a1fd036c27353c18ce7f09474102f7929fc1",
+          "gz_sha256": "db0c7d37739f2117f75465cc095d19e3911a24ffcb554f5e149e0cc949548979",
           "size_mb": 3.0
         }
       }
@@ -53,8 +53,8 @@
         },
         "names": {
           "url": "https://github.com/jm-rivera/resolvekit/releases/download/data-v2026.12/geo-admin2-entities.names.gz",
-          "sha256": "bcc6e424b5e9582cc761c523be67abe21c9aab2461ca92a25925e086553476e4",
-          "gz_sha256": "77f3fdec2d83a1d25e867fcc514ea3b7afbb931bcdfbb9e1243eb86f89f6ece5",
+          "sha256": "579d3cf12fe219e31917a4ed1215e8c01b9612a1bdba57e96b9984c697f22b9a",
+          "gz_sha256": "2387c6710f0112d9981c461949f5c000c6e6784e0091913a7b2ef46bae662b59",
           "size_mb": 21.88
         }
       }
@@ -76,8 +76,8 @@
         },
         "names": {
           "url": "https://github.com/jm-rivera/resolvekit/releases/download/data-v2026.12/geo-admin3-entities.names.gz",
-          "sha256": "5b2c3d9ac074442fde27af663a45d8c05cf2f3edadea2f5c50acb1b243217a81",
-          "gz_sha256": "038e11cc3b11ee87bf644d6e3085340d8b96624234bc6cc08545116b27abb019",
+          "sha256": "927418e65e52d967290716e683d636ec5b6c5f19745c1f2c7129774bc7c28930",
+          "gz_sha256": "6128ac46fd5f87c8270a830b15ffb779f1937772b2dff2f935c39d01e16c9dcc",
           "size_mb": 34.29
         }
       }
@@ -99,8 +99,8 @@
         },
         "names": {
           "url": "https://github.com/jm-rivera/resolvekit/releases/download/data-v2026.12/geo-admin4-entities.names.gz",
-          "sha256": "a553030ff9fb710dbc1a83a1b906e072d867e02d45e9287a1e10a7df13cf6e98",
-          "gz_sha256": "bc87a6fd5e210d8e8d119e02eb3906ff1fc1d795dfcfa2665d2cff93b637d4e7",
+          "sha256": "119b67dfc7778bfac5701dcddebf0bb5dac0e50b0ee28b2b7e174c9253bb5b44",
+          "gz_sha256": "27df55a9a95e3ad22fe653532411aafafa2f357f383589ff2eec2125bea018a1",
           "size_mb": 78.44
         }
       }
@@ -122,8 +122,8 @@
         },
         "names": {
           "url": "https://github.com/jm-rivera/resolvekit/releases/download/data-v2026.12/geo-admin5-entities.names.gz",
-          "sha256": "f995dd33a5b02e8f85dec0dd2302a77416b71cbfd22e7a65b609bee7520b7532",
-          "gz_sha256": "3eb6334878455e7c80100a24894c84e66136d40ab4126d1ca17ecfb6cf26f72e",
+          "sha256": "8bcf6cb6656f2f40f47993beebb46ad0d220d5d3d252db9770a463f73d25339e",
+          "gz_sha256": "78a3919e40061cab547b8b3f0165440d930c22f56b9fa6a49e0fab6739283bb5",
           "size_mb": 3.79
         }
       }
@@ -145,8 +145,8 @@
         },
         "names": {
           "url": "https://github.com/jm-rivera/resolvekit/releases/download/data-v2026.12/geo-cities-entities.names.gz",
-          "sha256": "281e33bfcdd554b0dc44da3eda299a7dc1b31f99b685a312e525806fd22e6dec",
-          "gz_sha256": "2310a0b2f1b18658ee8a555837c9ce86741a025e733794d62b09590986c88158",
+          "sha256": "9142f71d5194cf390a98cd72db271ff65c999f723093a99f0cc3906f2f6eb048",
+          "gz_sha256": "d90e390d8df2902f5e9e29d1dc99253d78817646e67fa3d4f9bf32c94e0cda42",
           "size_mb": 59.82
         }
       }

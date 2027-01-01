@@ -3,9 +3,10 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import logging
 import os
-from collections.abc import Callable, Collection, Iterable, Mapping
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from functools import cache
 from importlib.resources import files
 from pathlib import Path
@@ -21,6 +22,7 @@ from resolvekit._core.matching import (
 from resolvekit._core.model import EntityRecord
 from resolvekit._core.store import EntityStore, SQLiteEntityStore
 from resolvekit._core.store.merging import MergingCompositeStore
+from resolvekit._core.store.name_source import PackNames
 
 logger = logging.getLogger(__name__)
 
@@ -43,26 +45,55 @@ def _base_segments(store: EntityStore) -> list[Segment]:
     if source is None:
         return [build_index(store, store.all_entity_ids())]
     prepared: list[Segment] = []
-    rest: list[str] = []
+    rest: list[PackNames] = []
     for pack in source.packs:
         segment = None
         if pack.index is not None:
             segment = Segment.load(pack.index, source=pack.digest)
         if segment is None:
-            rest.append(pack.module_id)
+            rest.append(pack)
         else:
             prepared.append(segment)
     # The store keeps the record of the first pack that has an entity.
     prepared.reverse()
     if not rest:
         return prepared
-    key = hashlib.sha256("\n".join([source.key, *rest, _rules()]).encode()).hexdigest()
+    if shipped := _shipped_index(source.domain, rest):
+        return [*prepared, shipped]
+    parts = [source.key, *(pack.module_id for pack in rest), _rules()]
+    key = hashlib.sha256("\n".join(parts).encode()).hexdigest()
 
     def build() -> Segment:
         ids = store.all_entity_ids().difference(*map(Segment.ids, prepared))
         return build_index(store, ids)
 
     return [*prepared, _kept(key, source.cache_dir, build)]
+
+
+def shipped_index_file(domain: str, packs: Sequence[PackNames]) -> str:
+    """Return the file below ``_data`` with the index of these packs, if there is one.
+
+    resolvekit comes with one for its default packs of each domain, and with one for the
+    countries alone.
+    """
+    name = packs[0].module_id if len(packs) == 1 else domain
+    return f"names/{name}.names"
+
+
+def digest_of_packs(packs: Iterable[PackNames]) -> str:
+    """Return a digest of the databases that an index of several packs is built from."""
+    listed = sorted(f"{pack.module_id} {pack.digest}" for pack in packs)
+    return hashlib.sha256("\n".join(listed).encode()).hexdigest()
+
+
+def _shipped_index(domain: str, packs: Sequence[PackNames]) -> Segment | None:
+    """Return the index that resolvekit comes with for exactly these packs, if any."""
+    key = digest_of_packs(packs)
+    path = Path(str(files("resolvekit"))) / "_data" / shipped_index_file(domain, packs)
+    segment = _shared.get(key) or _open_kept(path, key)
+    if segment:
+        _shared[key] = segment
+    return segment
 
 
 def _kept(key: str, folder: Path | None, build: Callable[[], Segment]) -> Segment:
@@ -154,7 +185,7 @@ def build_index(
     return build_segment(
         _read_records(store, ids),
         read=read or store.bulk_get_entities,
-        country_names=_bundled_country_names(),
+        country_names=_bundled_country_names,
         own=is_own,
     )
 
@@ -179,7 +210,7 @@ def _overlay_segment(store: MergingCompositeStore) -> Segment:
     return build_segment(
         _read_records(store, ids),
         read=store.bulk_get_entities,
-        country_names=_bundled_country_names(),
+        country_names=_bundled_country_names,
         names_of=names_of,
         own=lambda entity_id, name: True,
     )
@@ -205,6 +236,11 @@ def bundled_country_segment(stores: Iterable[EntityStore]) -> Segment:
 
     It is kept where the indexes of *stores* are.
     """
+    file = files("resolvekit").joinpath("_data/geo/countries/metadata.json")
+    metadata = json.loads(file.read_bytes())
+    pack = PackNames(metadata["module_id"], metadata["checksums"]["sqlite"], index=None)
+    if shipped := _shipped_index(metadata["domain_pack_id"], [pack]):
+        return shipped
     sources = [s.name_source for s in stores if isinstance(s, SQLiteEntityStore)]
     folders = [source.cache_dir for source in sources if source]
 
@@ -212,7 +248,7 @@ def bundled_country_segment(stores: Iterable[EntityStore]) -> Segment:
         return build_segment(
             _bundled_countries(),
             read=lambda ids: {},
-            country_names=_bundled_country_names(),
+            country_names=_bundled_country_names,
         )
 
     return _kept(_rules(), next(filter(None, folders), None), build)

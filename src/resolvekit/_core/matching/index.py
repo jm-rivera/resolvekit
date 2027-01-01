@@ -147,6 +147,9 @@ class Segment:
 
         Returns None if another version wrote it or it was built from other data than
         *source*.
+
+        Raises:
+            ValueError: The file is cut short or is no index.
         """
         if isinstance(file, bytes):
             data = memoryview(file)
@@ -168,6 +171,8 @@ class Segment:
         for name, typecode, count in header["arrays"]:
             at += -at % _ALIGNED
             end = at + count * array(typecode).itemsize
+            if end > len(data):
+                raise ValueError("The index is cut short")
             arrays[name] = data[at:end].cast(typecode)
             at = end
         return cls(arrays, header["types"])
@@ -312,7 +317,7 @@ def build_segment(
     records: Mapping[str, EntityRecord],
     *,
     read: Callable[[list[str]], Mapping[str, EntityRecord]],
-    country_names: Mapping[str, frozenset[str]],
+    country_names: Callable[[], Mapping[str, frozenset[str]]],
     names_of: Callable[[EntityRecord], Iterable[tuple[str, str]]] | None = None,
     own: Callable[[str, str], bool] = lambda entity_id, name: False,
 ) -> Segment:
@@ -322,8 +327,8 @@ def build_segment(
         records: The records, by ID.
         read: Reads the records that *records* only refer to, such as the region of a
             city that the caller added.
-        country_names: The ISO codes of the countries with each name, in words joined
-            with spaces.
+        country_names: Returns the ISO codes of the countries with each name, in words
+            joined with spaces. Called only if a record is a national body.
         names_of: The values and kinds of the names to file for a record. By default
             all its names.
         own: Whether the caller gave a name to the record with an ID.
@@ -349,7 +354,7 @@ def build_segment(
 def _names(
     record: EntityRecord,
     draft: _Draft,
-    country_names: Mapping[str, frozenset[str]],
+    country_names: Callable[[], Mapping[str, frozenset[str]]],
     names_of: Callable[[EntityRecord], Iterable[tuple[str, str]]] | None,
 ) -> Iterator[tuple[str, int]]:
     values = (
@@ -371,12 +376,13 @@ def _names(
                 yield code.value.split("-", 1)[1], NameKind.AREA
     if draft.type not in NATIONAL_TYPES or not draft.home:
         return
+    countries = country_names()
     for value, _ in values:
         for spelling in spellings(value):
             parts = spelling.split()
             for i in range(1, min(4, len(parts) - 1)):
                 named = " ".join(split_words(" ".join(parts[:i])))
-                if draft.home in country_names.get(named, ()):
+                if draft.home in countries.get(named, ()):
                     yield " ".join(parts[i:]), NameKind.WITHOUT_COUNTRY
 
 

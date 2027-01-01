@@ -145,7 +145,7 @@ def index_of_places() -> Segment:
     return build_segment(
         records,
         read=lambda ids: {},
-        country_names=country_names(records.values()),
+        country_names=lambda: country_names(records.values()),
     )
 
 

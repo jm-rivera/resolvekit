@@ -18,6 +18,8 @@ it needs its country, and that it has no other names.
 Checks that no two records of the bundled modules have one name or code, unless
 ``shared_names.yaml`` lists it.
 
+Builds the indexes of names in ``_data/names`` again and compares them.
+
 Recompiles the group snapshots and compares the result with
 ``_data/groups/groups.json``.
 
@@ -64,6 +66,7 @@ from resolvekit.builder.group_snapshots import (
     overdue_lists,
 )
 from resolvekit.builder.module_catalog import catalog_entries
+from resolvekit.builder.name_files import write_shipped_indexes
 from resolvekit.builder.shared_names import shared_in_packs_problems
 from resolvekit.builder.source_files import SourceFileError, validation_problems
 from resolvekit.builder.utils import sha256_file
@@ -275,6 +278,14 @@ def _verify_groups() -> list[str]:
     ]
 
 
+def _verify_name_indexes() -> list[str]:
+    """Return an error for each index of names that the packs no longer give."""
+    return [
+        f"names/{path.name} is out of date — run scripts.build.build_name_indexes"
+        for path in write_shipped_indexes(DATA_ROOT, check=True)
+    ]
+
+
 def _verify_shared_names(modules: list[dict]) -> list[str]:
     """Return an error for each name or code that two records share by mistake."""
     try:
@@ -429,6 +440,7 @@ def run(*, settings: VerifySettings) -> None:
     all_errors.extend(_verify_groups())
     if not all_errors:  # It needs packs that are there and can be read.
         all_errors.extend(_verify_shared_names(modules))
+        all_errors.extend(_verify_name_indexes())
     if {"org.governments", "geo.countries"} <= {m.get("module_id") for m in modules}:
         all_errors.extend(
             _verify_national_names(

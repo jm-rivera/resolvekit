@@ -39,8 +39,8 @@
     },
     "names": {
       "url": "https://github.com/jm-rivera/resolvekit/releases/download/data-v2026.12/geo-admin2-entities.names.gz",
-      "sha256": "bcc6e424b5e9582cc761c523be67abe21c9aab2461ca92a25925e086553476e4",
-      "gz_sha256": "77f3fdec2d83a1d25e867fcc514ea3b7afbb931bcdfbb9e1243eb86f89f6ece5",
+      "sha256": "579d3cf12fe219e31917a4ed1215e8c01b9612a1bdba57e96b9984c697f22b9a",
+      "gz_sha256": "2387c6710f0112d9981c461949f5c000c6e6784e0091913a7b2ef46bae662b59",
       "size_mb": 21.88
     }
   },

@@ -6,7 +6,7 @@ import math
 from bisect import bisect_left, bisect_right
 from collections import defaultdict
 from collections.abc import Iterable, Iterator, Mapping, Sequence, Set
-from functools import lru_cache
+from functools import cached_property, lru_cache
 from itertools import accumulate
 from typing import Final, NamedTuple
 
@@ -33,7 +33,7 @@ _KNOWLEDGE: Final = load_data("knowledge.json")
 _RANKS: Final[dict[str, int]] = _KNOWLEDGE["rank_of_type"]
 _LEADS: Final[dict[str, float]] = _KNOWLEDGE["lead_of_type"]
 CITY_TYPE: Final[str] = _KNOWLEDGE["city_type"]
-_CONTINENT: Final = "geo.continent"
+_CONTINENT_TYPE: Final[str] = _KNOWLEDGE["continent_type"]
 _REGION_TYPES: Final = frozenset(_KNOWLEDGE["region_types"])
 
 
@@ -69,7 +69,7 @@ class TypeRules(NamedTuple):
         """Whether a name after a comma can be one of these."""
         if self.is_place:
             return self.name != CITY_TYPE
-        return self.name in (COUNTRY_TYPE, _CONTINENT) or self.is_region
+        return self.name in (COUNTRY_TYPE, _CONTINENT_TYPE) or self.is_region
 
 
 class WordUse(NamedTuple):
@@ -94,6 +94,11 @@ class Catalogue:
     def __init__(self, segments: Sequence[tuple[str, Segment]]) -> None:
         self._segments = [segment for _, segment in segments]
         self._packs = [pack for pack, _ in segments]
+        # Whether the caller added every record of a segment to a pack.
+        self._is_added = [
+            pack in self._packs[:i] and len(segment.arrays["own"]) == len(segment)
+            for i, (pack, segment) in enumerate(segments)
+        ]
         self._records = list(accumulate(map(len, self._segments), initial=0))
         rows = (len(segment.arrays["row"]) for segment in self._segments)
         self._rows = list(accumulate(rows, initial=0))
@@ -114,7 +119,7 @@ class Catalogue:
             (first, segment.arrays["key"], segment.arrays["key_to"])
             for first, segment in zip(self._rows, self._segments, strict=False)
         ]
-        self._country_starts = self._read_country_starts()
+        self._country_starts = lru_cache(maxsize=None)(self._read_country_starts)
 
     def _replacements(self) -> dict[int, int]:
         """Return the newest record of each one that a later segment of its pack has."""
@@ -328,7 +333,7 @@ class Catalogue:
         hits = [(self._segments[i].arrays, at) for i, at in found]
         return WordUse(
             known=bool(hits),
-            only_added=all(self._packs[i] in self._packs[:i] for i, _ in found),
+            only_added=all(self._is_added[i] for i, _ in found),
             names=sum(
                 arrays["with_word_at"][at + 1] - arrays["with_word_at"][at]
                 for arrays, at in hits
@@ -358,19 +363,24 @@ class Catalogue:
 
     def begins_like_country(self, word: str, home: str) -> bool:
         """Whether *word* begins like a name of the country, as "Swedish" does."""
-        return word[:3] in self._country_starts.get(home, ())
+        return word[:3] in self._country_starts(home)
 
-    def _read_country_starts(self) -> dict[str, set[str]]:
-        starts: dict[str, set[str]] = {}
-        for row in self._country_rows():
-            record, kind = self.owner(row)
-            if kind in (NameKind.NAME, NameKind.WHOLE):
-                starts.setdefault(self.home(record), set()).update(
-                    word[:3] for word in split_words(self.name(row)) if len(word) > 3
-                )
-        return starts
+    def _read_country_starts(self, home: str) -> frozenset[str]:
+        """Return how the long words in the names of a country begin."""
+        return frozenset(
+            word[:3]
+            for row in self._country_rows.get(home, ())
+            if self.owner(row)[1] in (NameKind.NAME, NameKind.WHOLE)
+            for word in split_words(self.name(row))
+            if len(word) > 3
+        )
 
-    def _country_rows(self) -> Iterable[int]:
+    @cached_property
+    def _country_rows(self) -> dict[str, list[int]]:
+        """The names of each country, by its ISO code."""
+        found: dict[str, list[int]] = {}
         for i, segment in enumerate(self._segments):
             for row in segment.arrays["country"]:
-                yield self._rows[i] + row
+                record, _ = self.owner(self._rows[i] + row)
+                found.setdefault(self.home(record), []).append(self._rows[i] + row)
+        return found

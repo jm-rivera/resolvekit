@@ -14,7 +14,7 @@ from collections import Counter, defaultdict
 from collections.abc import Callable, Iterable, Iterator, Set
 from dataclasses import dataclass, field, replace
 from enum import Enum, auto
-from functools import cache
+from functools import cache, cached_property
 from operator import itemgetter
 from typing import Final, NamedTuple
 
@@ -256,9 +256,9 @@ class NameMatcher:
     def __init__(self, catalogue: Catalogue) -> None:
         self._catalogue = catalogue
         self._facts = _read_facts()
-        self._shared_names = self._read_shared_names()
 
-    def _read_shared_names(self) -> frozenset[int]:
+    @cached_property
+    def _shared_names(self) -> frozenset[int]:
         """Return the national bodies with a name that other countries give theirs."""
         catalogue = self._catalogue
         return frozenset(

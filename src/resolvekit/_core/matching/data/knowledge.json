@@ -38,6 +38,7 @@
   "iso3166_2"
  ],
  "country_type": "geo.country",
+    "continent_type": "geo.continent",
  "city_type": "geo.city",
  "town_types": [
   "geo.city",
