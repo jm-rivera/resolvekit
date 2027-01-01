@@ -97,7 +97,7 @@ class MatchPolicy:
     def _decide(
         self, result: ResolutionResult, get_entity: _GetEntity
     ) -> ResolutionResult:
-        if self.preferred and result.is_ambiguous:
+        if self.preferred and (result.is_ambiguous or is_exact(result)):
             result = self._break_tie(result, get_entity)
         if self.weakest is not None and result.status is not ResolutionStatus.ERROR:
             result = self._enforce_tier(result)
@@ -130,9 +130,11 @@ class MatchPolicy:
                 )
             )
         ]
-        if len(winners) != 1:
+        if not winners or result.entity_id in {c.entity_id for c, _ in winners}:
             return result
         winner, preference = winners[0]
+        if len(winners) > 1:
+            return self._tie_of([c for c, _ in winners], preference, result)
         listed = any(
             (c.pack_id, c.entity_id) == (winner.pack_id, winner.entity_id)
             for c in result.candidates
@@ -163,6 +165,27 @@ class MatchPolicy:
             + (f" over {rivals}." if rivals else "."),
         )
         return resolved
+
+    def _tie_of(
+        self, tied: list[CandidateSummary], preference: str, result: ResolutionResult
+    ) -> ResolutionResult:
+        """Return the matches of a preferred type that share a name, if none won."""
+        if result.is_ambiguous:
+            return result
+        changed = result.model_copy(
+            update={
+                "status": ResolutionStatus.AMBIGUOUS,
+                "entity_id": None,
+                "score": None,
+                "candidates": tuple(tied[:MAX_RESULT_CANDIDATES]),
+                "reasons": (ReasonCode.AMBIGUOUS_MULTIPLE_EXACT,),
+            }
+        )
+        changed._applied_rules = (
+            *result._applied_rules,
+            f"{preference} replaced {result.entity_id} by a tie between {_ids(tied)}.",
+        )
+        return changed
 
     def _prefers(
         self, other: ResolutionResult, *, over: ResolutionResult, get_entity: _GetEntity

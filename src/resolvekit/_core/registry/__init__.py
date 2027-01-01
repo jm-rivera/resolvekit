@@ -88,6 +88,9 @@ class ParsePolicy:
     # Whether a name with these owners is a common word when the match is ambiguous
     # among these candidates: "ministry of health". It is then no mention.
     is_common_name: Callable[[Collection[str], Collection[str]], bool] | None = None
+    # Whether a text is sooner an acronym than the name, stored in lower case, of an
+    # entity of this type: "SWIFT" for the town. It is then no mention.
+    is_sooner_acronym: Callable[[str, str], bool] | None = None
     # Settles overlapping links of two packs with the same score. The lower wins.
     tie_rank: int = 99
 

@@ -66,6 +66,7 @@ _MAX_LEADING_COUNTRY: Final = 3
 _MAX_MISSPELT: Final = 3
 _MAX_CORRECTIONS: Final = 64
 _SHORT: Final = 5
+_SHORTEST_START: Final = 3  # letters of a word that is cut off
 _MANY_NAMES: Final = 2000  # a word of so many names is skipped if another is rarer
 _MAX_NEAR_ROWS: Final = 30
 _MAX_NEAR: Final = 10
@@ -119,6 +120,7 @@ class Match:
     is_partial: bool = False  # the name has more words
     is_own: bool = False  # the caller gave the record this name
     is_main: bool = False  # this is the canonical name
+    country_named: str | None = None  # a body whose whole name is that of its country
     is_fixed: bool = False  # the name stays with this record, not with its successor
     code_system: str | None = None
 
@@ -146,6 +148,7 @@ class Scope:
         successor: Gives the record that followed another by the date of the call.
         corrects: Whether misspelt names match.
         completes: Whether the start of a name matches.
+        folds: Whether a name matches without its accents.
         deadline: The monotonic time at which the search stops.
     """
 
@@ -157,6 +160,7 @@ class Scope:
     successor: Callable[[str, str], str] | None = None
     corrects: bool = True
     completes: bool = True
+    folds: bool = True
     deadline: float | None = None
 
 
@@ -168,11 +172,13 @@ class Decision:
         matches: The one record, or those that fit equally.
         near: The closest records, when none fits.
         needs_country: Whether the matches share a name that needs its country.
+        outranked: The records that have the same name and a less likely type.
     """
 
     matches: tuple[Match, ...] = ()
     near: tuple[Match, ...] = ()
     needs_country: bool = False
+    outranked: tuple[Match, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -180,7 +186,7 @@ class _Reading:
     """One way to read the text.
 
     The words are the name, each set of areas must hold the record, and the words of
-    a bracket must be another name of it.
+    a bracket must be another name of it. A cut word is written out among the words.
     """
 
     words: list[str]
@@ -189,6 +195,7 @@ class _Reading:
     corrections: tuple[Correction, ...] = ()
     was_known: bool = False  # the corrected word is in the catalogue as it is
     price: float = 0.0  # of a word of the text that is left out
+    cut: tuple[str, str] | None = None  # a word of which one side has only the start
 
 
 class _Hit(NamedTuple):
@@ -281,6 +288,18 @@ class NameMatcher:
             ):
                 break
         return self._refuse(refused or self._nearest(text, words, scope))
+
+    def rank(
+        self, text: str, scope: Scope, codes: Iterable[CodeHit] = (), *, most: int
+    ) -> tuple[Match, ...]:
+        """Return the records closest to *text*, whether or not it names one."""
+        text = narrow_marks(text)
+        decision = self.find(text, scope, codes)
+        found = [*decision.matches, *decision.near]
+        if len(found) < most:
+            check_deadline(scope.deadline)
+            found += self._nearest(text, split_words(text), scope, most=most)
+        return _one_each(found)[:most]
 
     def _by_code(self, codes: Iterable[CodeHit], text: str) -> list[Match]:
         return [
@@ -475,6 +494,13 @@ class NameMatcher:
                 for word in others[class_]:
                     left.remove(word)
                 meant = left[0]
+                if not known and _is_cut(typed, meant, self._catalogue.name(row)):
+                    words = [meant if w == typed else w for w in reading.words]
+                    yield (
+                        replace(reading, words=words, cut=(typed, meant)),
+                        _Hit(row, class_, []),
+                    )
+                    continue
                 distance = OSA.distance(typed, meant)
                 if not distance or tells_apart(typed, meant):
                     continue
@@ -604,6 +630,10 @@ class NameMatcher:
         if hit.completed:
             price += _PRICES["cut"]
             notes.append(f'"{body[-1]}" is the start of "{hit.completed}"')
+        if reading.cut:
+            price += _PRICES["cut"]
+            short, full = sorted(reading.cut, key=len)
+            notes.append(f'"{short}" is the start of "{full}"')
         placed = scope.countries or reading.areas
         missing = hit.missing
         if missing and rules.class_ not in ("country", "place"):
@@ -655,6 +685,7 @@ class NameMatcher:
         if stops:
             price += _PRICES["missing_word"]
             notes.append("the text stops in the middle")
+        lacks_accents = accents(text) != accents(name)
         small = 0 if class_ == "country" else _letters_of_function_words(words, theirs)
         refusal = None
         if not all(
@@ -678,7 +709,11 @@ class NameMatcher:
             corrections and doubt - price + own * _PRICES["own_bits"] < _PRICES["bits"]
         ):
             refusal = Refusal.NAME_OF_ITS_OWN
-        elif price + small > agree or (stops and not hit.missing):
+        elif (
+            price + small > agree
+            or (stops and not hit.missing)
+            or (lacks_accents and not scope.folds)
+        ):
             refusal = Refusal.TOO_DIFFERENT
         elif (
             rules.national
@@ -711,8 +746,11 @@ class NameMatcher:
             is_own=own,
             is_main=catalogue.is_main(hit.row),
             is_fixed=kind is NameKind.WHOLE,
+            country_named=home
+            if rules.national and home and catalogue.names_country(theirs, home)
+            else None,
             stops_early=stops,
-            lacks_accents=accents(text) != accents(name),
+            lacks_accents=lacks_accents,
         )
 
     def _is_repeat(self, record: int, text: str, words: list[str]) -> bool:
@@ -747,7 +785,7 @@ class NameMatcher:
         words, initials = reading.words, _written_content(name)
         if initials == name and ("other_code", "") in self._said_of(words):
             return True  # other publishers have the code for another place
-        if text.removeprefix("the ").isupper():
+        if re.sub(r"^[Tt]he ", "", text).isupper():
             return False
         if _is_short_capitals(initials) and (
             reading.corrections
@@ -860,35 +898,52 @@ class NameMatcher:
             or m.is_own
             or catalogue.rules(r).name not in sure
         }
-        # A body with only the name of its country is not meant before the country.
-        countries = self._countries_of(best)
-        named = {catalogue.home(r) for r in countries}
+        namesakes = list(best.values())
+        named = {catalogue.home(r) for r in self._countries_of(best)}
+        has_place = any(catalogue.rules(r).class_ in ("country", "place") for r in best)
+        # A body with only the name of its country is not meant before a place.
         best = {
             r: m
             for r, m in best.items()
-            if r in countries
-            or m.is_own
+            if m.is_own
             or not catalogue.rules(r).national
-            or catalogue.home(r) not in named
+            or not (catalogue.home(r) in named or (has_place and m.country_named))
         }
         closest = min(_likeness(text, match) for match in best.values())
         best = {r: m for r, m in best.items() if _likeness(text, m) == closest}
         matches = list(best.values())
         if len({match.corrections for match in matches}) == 1:
-            matches = self._most_prominent(matches)
-        return Decision(matches=tuple(matches))
+            matches = self._most_prominent(matches, text)
+        kinds = {catalogue.rules(match.record).name for match in matches}
+        return Decision(
+            matches=tuple(matches),
+            outranked=tuple(
+                match
+                for match in namesakes
+                if match.is_exact
+                and catalogue.rules(match.record).name not in kinds
+                and _likeness(text, match) == closest
+            ),
+        )
 
-    def _most_prominent(self, matches: list[Match]) -> list[Match]:
+    def _most_prominent(self, matches: list[Match], text: str) -> list[Match]:
         catalogue = self._catalogue
         rank = max(catalogue.rules(match.record).rank for match in matches)
         # What the caller added is no less likely than what was there.
         added = {match.record for match in matches if match.is_own}
         if len(added) == len(matches):
             added = set()
+        # "Nato" can be the town, whose name is written so, as well as NATO.
+        is_written_so = any(
+            match.name == text and catalogue.rules(match.record).rank == rank
+            for match in matches
+        )
         matches = [
             match
             for match in matches
-            if match.record in added or catalogue.rules(match.record).rank == rank
+            if match.record in added
+            or catalogue.rules(match.record).rank == rank
+            or (match.name == text and not is_written_so)
         ]
         matches.sort(key=lambda m: (-catalogue.prominence(m.record), not m.is_main))
         rules = [catalogue.rules(match.record) for match in matches]
@@ -939,8 +994,13 @@ class NameMatcher:
             near = _PRICES["city_of_region_km"]
         return distance < near
 
-    def _nearest(self, text: str, words: list[str], scope: Scope) -> list[Match]:
-        """Return the names that share the most telling words with the text."""
+    def _nearest(
+        self, text: str, words: list[str], scope: Scope, *, most: int = 0
+    ) -> list[Match]:
+        """Return the names that share the most telling words with the text.
+
+        With *most*, as many records are read, and only those that the call searches.
+        """
         catalogue = self._catalogue
         typed = list(dict.fromkeys(w for w in words if w not in FUNCTION_WORDS))
         weights: dict[int, float] = {}
@@ -963,7 +1023,10 @@ class NameMatcher:
                         weights[row] = weights.get(row, 0.0) + weight
             total += best or catalogue.telling(word)
         found: dict[int, Match] = {}
-        ranked = heapq.nlargest(_MAX_NEAR_ROWS, weights, key=weights.__getitem__)
+        if most and scope.exists is not None:
+            weights = self._only_existing(weights, scope.exists)
+        many = max(_MAX_NEAR_ROWS, 3 * most)  # a record has several names
+        ranked = heapq.nlargest(many, weights, key=weights.__getitem__)
         for row in ranked:
             record, kind = catalogue.owner(row)
             if catalogue.pack(record) not in scope.packs or kind in (
@@ -999,6 +1062,26 @@ class NameMatcher:
         )
         return [match for match in kept if match.refusal is not Refusal.OUT_OF_SCOPE]
 
+    def _only_existing(
+        self,
+        weights: dict[int, float],
+        exists: Callable[[str, list[str]], Iterable[str]],
+    ) -> dict[int, float]:
+        """Return the rows of *weights* whose records the call searches."""
+        catalogue = self._catalogue
+        owners = {row: catalogue.owner(row)[0] for row in weights}
+        by_pack: dict[str, dict[str, list[int]]] = {}
+        for record in dict.fromkeys(owners.values()):
+            ids = by_pack.setdefault(catalogue.pack(record), {})
+            ids.setdefault(catalogue.entity_id(record), []).append(record)
+        kept = {
+            record
+            for pack, ids in by_pack.items()
+            for entity_id in exists(pack, list(ids))
+            for record in ids[entity_id]
+        }
+        return {row: w for row, w in weights.items() if owners[row] in kept}
+
     def _refuse(self, refused: list[Match]) -> Decision:
         """Return the closest names, as an answer if they only lack their country."""
         ranked = sorted(refused, key=lambda match: match.price - match.agree)
@@ -1025,6 +1108,18 @@ def _function_word_near(typed: str) -> str | None:
             if typed not in FUNCTION_WORDS and OSA.distance(typed, word) == 1
         ),
         None,
+    )
+
+
+def _is_cut(typed: str, meant: str, name: str) -> bool:
+    """Whether one word is the start of the other, as in "Gen. Hospital".
+
+    A start in the name counts only if a full stop shows that it is one.
+    """
+    if min(len(typed), len(meant)) < _SHORTEST_START:
+        return False
+    return meant.startswith(typed) or (
+        typed.startswith(meant) and f"{meant}." in name.casefold()
     )
 
 

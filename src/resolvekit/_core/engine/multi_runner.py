@@ -130,6 +130,10 @@ def _matched_id(result: ResolutionResult) -> str | None:
 
 _DEFAULT_NORMALIZER = TextNormalizer()
 # The article of "the EU", before capitals only.
+# A pack or None for any, and an entity ID.
+type _Identity = tuple[str | None, str]
+# How many candidates a ranked search returns at least.
+_MOST_RANKED: Final = 20
 _ARTICLE: Final = re.compile(r"^\s*[Tt]he\s+(?=[A-Z][A-Z.&-]*\s*$)")
 
 
@@ -837,14 +841,17 @@ class MultiPackRunner:
                     )
                 )
 
-            if (
-                os.environ.get("RESOLVEKIT_MATCHER") == "new"
-                and not (_ranked or _as_typed)
-                and _allowed is None
-                and _names_in is None
-                and not isinstance(context, _SpanContext)
-            ):
-                return self._match_names(query, context, target_packs, deadline, trace)
+            if os.environ.get("RESOLVEKIT_MATCHER") == "new":
+                return self._match_names(
+                    query,
+                    context,
+                    target_packs,
+                    deadline,
+                    trace,
+                    allowed=_allowed,
+                    names_only=_names_in is not None,
+                    most=max(_budget, _MOST_RANKED) if _ranked else 0,
+                )
 
             results: dict[str, ResolutionResult] = {}
             candidates_by_pack: dict[str, list[Candidate]] = {}
@@ -1062,6 +1069,10 @@ class MultiPackRunner:
         packs: list[str],
         deadline: float | None,
         trace: TraceSink,
+        *,
+        allowed: frozenset[_Identity] | None,
+        names_only: bool,
+        most: int,
     ) -> PipelineResult:
         queries: dict[str, Query] = {}
         for pack_id in packs:
@@ -1081,10 +1092,12 @@ class MultiPackRunner:
                 queries=queries,
                 code_queries={p: self._query_for_pack(p, code) for p in queries},
                 contexts={p: self._context_in(p, context) for p in queries},
-                shown={p: self._shown(p, context) for p in queries},
+                shown={p: self._searched(p, context, allowed) for p in queries},
                 context=context,
                 deadline=deadline,
                 trace=trace,
+                names_only=names_only,
+                most=most,
             )
         except TimeoutError:
             return PipelineResult(result=_TIMEOUT_RESULT, candidates=None)
@@ -1104,6 +1117,19 @@ class MultiPackRunner:
             tuple((p, q.normalized.normalized) for p, q in queries.items())
         )
         return details
+
+    def _searched(
+        self,
+        pack_id: str,
+        context: ResolutionContext,
+        allowed: frozenset[_Identity] | None,
+    ) -> frozenset[str] | None:
+        """Return the only entities of a pack that a call searches, or None for all."""
+        shown = self._shown(pack_id, context)
+        if allowed is None:
+            return shown
+        ids = frozenset(eid for pack, eid in allowed if pack in (None, pack_id))
+        return ids if shown is None else ids & shown
 
     def _no_surer_than_corrected(
         self,

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from functools import cache
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Final
 
 from resolvekit._core.engine import (
     CandidateSource,
@@ -92,6 +92,15 @@ def _is_country_code(text: str, entity: EntityRecord) -> bool:
     )
 
 
+_SMALL_PLACES: Final = frozenset({"geo.city", *(f"geo.admin{i}" for i in range(1, 6))})
+
+
+def _is_sooner_acronym(text: str, entity_type: str) -> bool:
+    """Whether *text* is 4 to 10 capitals, and the entity is smaller than a country."""
+    shaped = 4 <= len(text) <= 10 and text.isupper() and "." not in text
+    return shaped and entity_type in _SMALL_PLACES
+
+
 _GEO_PARSE_POLICY = ParsePolicy(
     profile=GEO_NORMALIZATION_PROFILE,
     index_prefixes=small_place_scope,
@@ -111,6 +120,7 @@ _GEO_PARSE_POLICY = ParsePolicy(
     excluded_types=UNREPORTED_PLACES,
     code_systems=("iso2", "iso3"),
     reads_as_code=_is_country_code,
+    is_sooner_acronym=_is_sooner_acronym,
     # Geo has a calibrator and org does not.
     tie_rank=0,
 )

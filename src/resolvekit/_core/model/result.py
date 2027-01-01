@@ -397,8 +397,9 @@ class ResolutionResult(BaseModel):  # noqa: PLW1641 - Pydantic adds the hash
     # there means unknown, which counts as exact.
     _incomplete_tier: MatchTier | None = PrivateAttr(default=None)
 
-    # Exact matches that an ambiguous result has no room for in ``candidates``.
-    # A tie-break needs all of them to tell that a match is the only one.
+    # Exact matches that ``candidates`` has no room for, or whose type is less likely
+    # than that of an ambiguous result. A tie-break needs all of them to tell that a
+    # match is the only one.
     _unlisted_exact: tuple[CandidateSummary, ...] = PrivateAttr(default=())
 
     # On a match by a spelling correction that the corrected text made ambiguous, all
@@ -409,8 +410,7 @@ class ResolutionResult(BaseModel):  # noqa: PLW1641 - Pydantic adds the hash
     # the caller's scope, so other packs may not match its letters approximately.
     _code_out_of_scope: bool = PrivateAttr(default=False)
 
-    # Entity this pack's match is named after, such as the country an agency
-    # reports for. The match yields when another pack resolves the query to it.
+    # The country whose name is the whole name of the national body that matched.
     _named_after: str | None = PrivateAttr(default=None)
 
     # True when the match is a place whose government data may list under its name.

@@ -31,12 +31,7 @@ from resolvekit._core.model import (
 from resolvekit._core.util.lookup_input import coerce_lookup_input
 from resolvekit._core.util.name_forms import plain_text
 from resolvekit._core.util.name_words import (
-    count_missing_numbers,
     is_part_of_name,
-    is_shortened_name,
-    other_word,
-    replaced_part,
-    with_capital_letters,
 )
 from resolvekit._core.util.normalization import (
     NormalizationError,
@@ -493,75 +488,10 @@ def _query_and_names(
     return text, {name.value_norm for name in entity.names} if entity else set()
 
 
-def _is_named(resolver: Resolver, query: str, among: ResolutionResult) -> bool:
-    """Return whether *query* is a name of the match.
-
-    Text search finds the acronym of a national agency, such as "FIN", which many share.
-    """
-    if not among.is_resolved:
-        return False
-    text, names = _query_and_names(resolver, query, among)
-    return text in names
-
-
-def _is_abbreviated(resolver: Resolver, query: str, hit: CandidateSummary) -> bool:
-    """Return whether *query* is a name of the caller's own record with words cut off.
-
-    "Univ of Nairobi" and "Univ. of Nairboi" are University of Nairobi. ``resolve()``
-    counts the letters that are left out as wrong ones.
-    """
-    runner = resolver._runner
-    if (
-        hit.pack_id is None
-        or not isinstance(runner, MultiPackRunner)
-        or not runner._is_own_record(hit.pack_id, hit.entity_id)
-    ):
-        return False
-    text, names = _query_and_names(resolver, query, hit)
-    typed = with_capital_letters(text, query)
-    return any(
-        _word_count(text) == _word_count(name)
-        and not other_word(typed, name, may_cut=True)
-        and not count_missing_numbers(text, name)
-        and replaced_part(text, [name]) is None
-        for name in names
-    )
-
-
-def _word_count(text: str) -> int:
-    """Return the number of words in *text*. A mark such as "*" is none."""
-    return sum(any(map(str.isalnum, word)) for word in text.split())
-
-
 def _is_part(resolver: Resolver, query: str, hit: CandidateSummary) -> bool:
     """Return whether a name of the hit has every word of *query*."""
     text, names = _query_and_names(resolver, query, hit)
     return any(is_part_of_name(text, name) for name in names)
-
-
-def _edits(resolver: Resolver, query: str, hit: CandidateSummary) -> tuple[int, int]:
-    """Return how many numbers and letters of *query* are wrong for the hit's name.
-
-    A number tells one record from another, so it comes first. A missing space is no
-    wrong letter: "Clinic4" is Clinic 4, and not Clinic.
-    """
-    from rapidfuzz.distance import OSA
-
-    if is_exact(hit):
-        return 0, 0
-    text, names = _query_and_names(resolver, query, hit)
-    return min(
-        (
-            (0, 0)
-            if is_part_of_name(text, name) or is_shortened_name(text, name)
-            else (
-                count_missing_numbers(text, name),
-                OSA.distance(text.replace(" ", ""), name.replace(" ", "")),
-            )
-            for name in names
-        ),
-        default=(0, len(text)),
-    )
 
 
 def _only_listed(
@@ -574,8 +504,8 @@ def _only_listed(
     """Return the one candidate among the entities that ``resolve()`` cannot tell apart.
 
     The list is evidence that the entities outside it are not meant. It is none against
-    a name outside it that is closer to a misspelt text, nor for a word that several
-    loaded names hold and none is known by.
+    a name outside it that is closer to the text, nor for a word that several loaded
+    names hold and none is known by.
 
     Args:
         resolver: The resolver.
@@ -584,33 +514,15 @@ def _only_listed(
         among: What it would answer if only the candidates existed.
         holders: Searches all the data for names that hold the text.
     """
-    rivals, hits = list(result.candidates), list(among.candidates)
-    abbreviated = [hit for hit in hits if _is_abbreviated(resolver, query, hit)]
-    if ReasonCode.FILTERED_BY_CONSTRAINT in result.reasons and not result.is_ambiguous:
-        return None  # The text names a record that is out of date.
-    if result.is_ambiguous and (
-        cut := [h for h in abbreviated if _edits(resolver, query, h) == (0, 0)]
-    ):
-        hits = cut
-    elif result.is_ambiguous:
-        hits = [h for h in hits if h.entity_id not in among._rejected_ids]
-        # "Homa" is part of several names, and is not read as a misspelt "Mombasa".
-        tiers = {
-            h.match_tier for h in rivals if h.entity_id not in result._rejected_ids
-        }
-        wrong = {h.entity_id: _edits(resolver, query, h) for h in (*rivals, *hits)}
-        hits = [
-            hit
-            for hit in hits
-            if hit.match_tier in tiers and wrong[hit.entity_id] == min(wrong.values())
-        ]
-    elif abbreviated and not result.is_resolved:
-        hits = abbreviated
-    elif ReasonCode.PARTIAL_NAME in result.reasons:
+    hits = list(among.candidates)
+    if result.is_resolved or ReasonCode.FILTERED_BY_CONSTRAINT in result.reasons:
+        return None  # The text names another record, or one that is out of date.
+    if result.is_ambiguous:
+        least = min(rival.score or 0.0 for rival in result.candidates)
+        hits = [h for h in hits if among.is_resolved and (h.score or 0.0) >= least]
+    else:
         held = {h.entity_id for h in holders() if _is_part(resolver, query, h)}
         hits = [h for h in hits if held == {h.entity_id}]
-    else:
-        return None
     return hits[0] if len(hits) == 1 else None
 
 
@@ -662,8 +574,10 @@ def _closest(  # noqa: PLR0911 (one return for each kind of answer)
             )
         except NormalizationError:
             return None
-        needs_country = ReasonCode.AMBIGUOUS_WITHOUT_COUNTRY in among.reasons
-        if (is_exact(among) and not needs_country) or _is_named(resolver, query, among):
+        if ReasonCode.AMBIGUOUS_WITHOUT_COUNTRY in among.reasons:
+            # The list tells which country's body is meant, if it has only one.
+            return accept(among.candidates[0]) if len(among.candidates) == 1 else None
+        if is_exact(among):
             return accept(among)
         result = flow.resolve_row(
             query,

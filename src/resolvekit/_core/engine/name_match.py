@@ -60,7 +60,7 @@ NAME_SCORE: Final = 0.95
 # The ends of the scores of inexact names. Of those that match, 8 to 9 in 10 of the
 # least alike are right on the texts of compare_matching, and 19 in 20 of the others.
 _INEXACT: Final = (0.75, 0.92)
-_REFUSED: Final = (0.3, 0.7)
+_REFUSED: Final = (0.35, 0.75)
 _CACHED_FROM: Final = 200  # records; a smaller index takes less time to build
 _CHUNK: Final = 5000
 
@@ -268,8 +268,13 @@ class NameMatching:
         context: ResolutionContext,
         deadline: float | None,
         trace: TraceSink,
+        names_only: bool = False,
+        most: int = 0,
     ) -> tuple[PipelineResult, dict[str, Exception]]:
         """Resolve *text* among the packs of *queries*.
+
+        With *names_only*, only a whole name or code matches. With *most*, the
+        candidates are that many of the closest records, and nothing is decided.
 
         Returns the answer and the error of each pack that could not be read.
         """
@@ -304,8 +309,9 @@ class NameMatching:
             exists=exists if any(only is not None for only in shown.values()) else None,
             admits=admits,
             successor=successor if context.as_of else None,
-            corrects=MatchTier.FUZZY in tiers,
-            completes=MatchTier.FTS in tiers,
+            corrects=MatchTier.FUZZY in tiers and not names_only,
+            completes=MatchTier.FTS in tiers and not names_only,
+            folds=MatchTier.FUZZY in tiers,
             deadline=deadline,
         )
         matcher, failed = self._matcher()
@@ -320,6 +326,11 @@ class NameMatching:
             except Exception as error:
                 failed.setdefault(pack_id, error)
         scope = replace(scope, packs=scope.packs - failed.keys())
+        if most:
+            closest = matcher.rank(text, scope, codes, most=most)
+            candidates = [self._candidate(match, query) for match in closest]
+            nothing = ResolutionResult(status=ResolutionStatus.NO_MATCH)
+            return PipelineResult(result=nothing, candidates=candidates), failed
         details = self._describe(
             matcher.find(text, scope, codes),
             query,
@@ -366,6 +377,9 @@ class NameMatching:
         only_pack: str | None,
     ) -> PipelineResult:
         matches = decision.matches or decision.near
+        alone = len(matches) == 1 and not decision.needs_country
+        if decision.matches and alone:
+            matches = (*matches, *decision.outranked)
         if not matches:
             result = ResolutionResult(
                 status=ResolutionStatus.NO_MATCH,
@@ -380,7 +394,7 @@ class NameMatching:
             reason = _REASON_OF_REFUSAL.get(
                 best.refusal or Refusal.TOO_DIFFERENT, ReasonCode.PARTIAL_NAME
             )
-        elif len(matches) == 1 and not decision.needs_country:
+        elif alone:
             status = ResolutionStatus.RESOLVED
             reason = _REASON_OF_TIER[_tier(best)]
         else:
@@ -432,9 +446,24 @@ class NameMatching:
             if (match.pack_id, match.entity_id) in described
         ][:MAX_RESULT_CANDIDATES]
         result = result.model_copy(update={"candidates": tuple(listed)})
+        unlisted = matches[MAX_RESULT_CANDIDATES:] if decision.matches else ()
+        if not alone:
+            unlisted += decision.outranked
+        result._unlisted_exact = tuple(
+            CandidateSummary(
+                entity_id=match.entity_id,
+                pack_id=match.pack_id,
+                score=_score(match),
+                match_tier=_tier(match),
+            )
+            for match in unlisted
+            if match.is_exact
+        )
         if len(packs) > 1 and not resolved:
             result = result.model_copy(update={"pack_id": None})
         result._is_partial = resolved and best.is_partial
+        if best.country_named:
+            result._named_after = f"country/{best.country_named}"
         if context.as_of is not None:
             result._out_of_date = tuple(
                 note
@@ -504,6 +533,10 @@ def _score(match: Match) -> float:
         return CODE_SCORE
     if match.is_exact and not match.lacks_accents:
         return NAME_SCORE
-    left = max(0.0, 1 - match.price / match.agree) if match.agree else 0.0
-    least, most = _REFUSED if match.refusal in _UNLIKE else _INEXACT
-    return round(least + (most - least) * left, 4)
+    if match.refusal in _UNLIKE:
+        (least, most), whole = _REFUSED, match.agree + match.price
+        share = match.agree / whole if whole else 0.0
+    else:
+        least, most = _INEXACT
+        share = max(0.0, 1 - match.price / match.agree) if match.agree else 0.0
+    return round(least + (most - least) * share, 4)
