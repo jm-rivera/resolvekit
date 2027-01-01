@@ -42,6 +42,7 @@ def entry(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
     monkeypatch.setattr(mod, "DATA_ROOT", tmp_path)
     monkeypatch.setattr(mod, "BUILDER_DATA", tmp_path)
     monkeypatch.setattr(shared_names, "SHARED_NAMES_YAML", tmp_path / "shared.yaml")
+    monkeypatch.setattr(mod, "write_shipped_indexes", lambda root, check: [])
     _write_shared(names={}, codes={})
     _write_source_date(date.today().isoformat())
     monkeypatch.setattr(
@@ -115,6 +116,15 @@ def test_run_fails_when_the_group_file_differs(
         "catalogue_is_current",
         lambda: group_snapshots.catalogue_is_current(edited),
     )
+    assert _exit_code() == 1
+
+
+def test_run_fails_when_an_index_of_names_differs(
+    entry: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _write_manifest(entry)
+    changed = [mod.DATA_ROOT / "names" / "geo.names"]
+    monkeypatch.setattr(mod, "write_shipped_indexes", lambda root, check: changed)
     assert _exit_code() == 1
 
 

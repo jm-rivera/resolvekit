@@ -20,7 +20,7 @@ class TestOrgDataPackBuilderInit:
 
     def test_inherits_base_functionality(self, tmp_path):
         from resolvekit._packs.org.build.builder import OrgDataPackBuilder
-        from resolvekit._shared import BaseDataPackBuilder
+        from resolvekit._shared.build import BaseDataPackBuilder
 
         builder = OrgDataPackBuilder(output_dir=tmp_path)
 

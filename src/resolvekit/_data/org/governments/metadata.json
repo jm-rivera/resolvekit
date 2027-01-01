@@ -9,20 +9,16 @@
   "feature_schema_version": "org.features.v1",
   "normalizer_version": "casefold.1",
   "index_versions": {
-    "fts": "fts5",
-    "symspell": "symspell.dict"
+    "fts": "fts5"
   },
-  "build_timestamp": "2027-01-01T10:07:17.583609+00:00",
+  "build_timestamp": "2027-01-01T17:49:58.124104+00:00",
   "source_datasets": [
     "datacommons"
   ],
-  "artifacts": {
-    "symspell": "symspell.dict"
-  },
+  "artifacts": null,
   "description": null,
   "checksums": {
-    "sqlite": "db9fb059deac3a999316b2bf93b6ea5005b0cb293c9bc25c1d2367f9861c90c5",
-    "symspell": "11d47c10a586df62fb51424404e3cce17f41b6c23051215348440de1788d616a"
+    "sqlite": "8e03d39df54d1aec68c88b9003cb6eccacbe22eeef982ed52c552262e5423dfc"
   },
   "distribution": "bundled",
   "remote_artifacts": null,
@@ -36,7 +32,7 @@
   "allow_new_entities": false,
   "quality_metrics": {
     "entity_count": 1224,
-    "names_count": 3441,
+    "names_count": 3442,
     "canonical_placeholder_count": 0,
     "codes_count": 1231,
     "relations_count": 1227,

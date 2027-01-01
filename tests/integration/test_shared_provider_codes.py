@@ -62,10 +62,11 @@ def test_organizations_have_names_in_other_languages(auto: Resolver) -> None:
     assert (link.surface, link.entity_id) == ("ONU", un)
 
 
-def test_part_of_the_name_of_an_organization_is_no_match(auto: Resolver) -> None:
+def test_part_of_a_name_is_the_organization_with_the_shortest(auto: Resolver) -> None:
+    # Names of the FAO and UNESCO begin in the same way, and go on.
     text = "Organización de las Naciones"
-    assert auto.resolve_id(text) is None
-    assert not auto.bulk([text])[0].is_resolved
+    assert auto.resolve_id(text) == auto.bulk([text])[0].entity_id == "groups/UN"
+    assert auto.resolve_id("Organización de las Naciones para la") is None
 
 
 def test_names_near_those_of_an_organization_keep_their_owner(auto: Resolver) -> None:

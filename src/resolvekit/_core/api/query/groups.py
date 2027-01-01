@@ -16,12 +16,7 @@ def apply_group_preference_tiebreak(result: ResolutionResult) -> ResolutionResul
     a partial name cannot be promoted. Neither can a group that only resembles the
     text when the other candidate has it as its name or code: "Nanto" is not NATO.
     """
-    if (
-        not result.is_ambiguous
-        or ReasonCode.AMBIGUOUS_INCOMPLETE_EVIDENCE in result.reasons
-    ):
-        return result
-    if len(result.candidates) < 2:
+    if not result.is_ambiguous or len(result.candidates) < 2:
         return result
     # Imported here, because most queries need no group.
     from resolvekit._core.groups import is_published_group
@@ -31,8 +26,6 @@ def apply_group_preference_tiebreak(result: ResolutionResult) -> ResolutionResul
     if len({one.entity_id for one in groups}) != 1:
         return result
     winner = groups[0]
-    if winner.entity_id in result._rejected_ids:
-        return result
     if not is_exact(winner) and any(map(is_exact, top_two)):
         return result
     return result.model_copy(

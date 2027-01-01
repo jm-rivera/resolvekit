@@ -41,7 +41,7 @@ r = Resolver.lite()
 r.domains  # ['geo']
 ```
 
-Use this when startup time or resident memory matters and country-level resolution is sufficient. The SymSpell fuzzy index still builds lazily on the first fuzzy query, so exact-name and code resolution carries no additional overhead.
+Use this when startup time or resident memory matters and country-level resolution is sufficient.
 
 To extend the lite set with admin-1 coverage:
 
@@ -50,7 +50,7 @@ r = Resolver.lite(module_ids=["geo.countries", "geo.admin1"])
 ```
 
 !!! note
-    `geo.admin1` is a remote module (~12 MB). Call `rk.download("geo.admin1")` first on a fresh install.
+    `geo.admin1` is a remote module (15 MB). Call `rk.download("geo.admin1")` first on a fresh install.
 
 ---
 
@@ -63,7 +63,7 @@ Loads a specific list of installed modules.
 r = Resolver.from_modules(module_ids=["geo.countries"])
 result = r.resolve("Germany")
 result.entity_id   # "country/DEU"
-result.score  # 0.9521...
+result.score  # 0.95
 result.status      # <ResolutionStatus.RESOLVED: 'resolved'>
 ```
 
@@ -201,12 +201,10 @@ The four data-loading constructors accept these keyword arguments. With `from_sp
 | `normalizer` | `TextNormalizer | None` | `None` | Text transform of your own, which runs before the normalization of each pack. |
 | `sqlite_tuning` | `SQLiteTuning | None` | `None` | Connections and memory for each data file. `None` uses `SQLiteTuning(pool_size=2, cache_size_mb=8, mmap_size_mb=128)`. |
 | `trace` | `bool | TraceSink` | `False` | A [`TraceSink`](api.md#other-classes) that receives the events of the matching pipeline. To read the events, pass a sink of your own or `LoggingTraceSink()`. |
-| `warm` | `bool` | `True` | Start a background daemon thread during construction that pre-builds all lazily-constructed indexes (the SymSpell typo index and the lists of accented place and organization names). `False` keeps construction fully lazy; the index builds on the first query that reaches the fuzzy tier. See [`Resolver.warm()`](#resolverwarm). |
+| `warm` | `bool` | `True` | Start a background daemon thread during construction that opens the [index of names](../explanation/how-resolution-works.md#the-index-of-names). With `False`, the first query opens it. See [`Resolver.warm()`](#resolverwarm). |
 
 !!! info "Threads and the cache"
     Several threads can share one `Resolver`. The query cache preserves case, whitespace, context, domain and any explicit input system. Raw and projected outputs reuse a decision. A request for an entity attaches a record after that lookup. A timed call can reuse a stored decision, and stores its own only if it finishes in time. Detailed diagnostics and queries longer than `max_query_length` bypass the decision cache. Errors and unranked exact-code collisions are never stored.
-
-**Threshold** — `resolver.profile` shows the score from which each pack accepts a match. A `NO_MATCH` result caused by a score below the threshold still carries `result.score` equal to the top candidate's calibrated score. This lets you distinguish a near-miss (`score=0.66`) from a true no-candidate (`score=None`).
 
 **`sentinel_blocklist`** — Inputs like `"unknown"`, `"n/a"`, and `"null"` return `NO_MATCH` without running the pipeline. Only a record of your own with one of the default texts as its name, or a [`Capability`](api.md#capability) with `overrides_stored`, can answer for them. Extend the defaults:
 
@@ -252,7 +250,7 @@ Resolves a single string.
 - **`from_system`** (`str | None`, default: `None`) — Treat the input as a code in this system. Accepts any system known to the loaded packs (`code_systems()` lists them); common ones are `"iso2"`, `"iso3"`, `"iso_numeric"`, `"dcid"`, `"wikidata"`. An unknown system raises `UnknownCodeSystemError`. Skips name resolution.
 - **`include_entity`** (`bool`, default: `False`) — Populate `result.entity` with the full `EntityRecord`. Without it, `result.iso2`, `.iso3`, `.name` and `.flag` read the entity when you use them, so the resolver must still be open. It has no effect with `to=`. Note: the module-level `rk.resolve()` defaults this to `True` for notebook ergonomics; `Resolver.resolve()` defaults to `False`.
 - **`timeout`** (`float | None`, default: `None`) — Per-call limit in seconds. Overrides `default_timeout`. Must be positive if set. The deadline is cooperative. A blocking store operation, including a wait for a SQLite connection, can delay the timeout response.
-- **`min_tier`** (`"exact" | "acronym" | "fts" | None`, default: `None`) — Weakest kind of match to accept. `"exact"` accepts codes and names, including aliases. `"acronym"` adds acronym matches and `"fts"` adds full-text matches. Fuzzy matches, spelling corrections and [suggestions](api.md#capability) never qualify, even when a weaker full-text match supports them. A national agency's abbreviation of up to three letters, such as `"KFW"`, counts as a name only when `country` or `parent_ids` gives its donor. Weaker candidates are dropped, and an input with none left returns no match with the reason `below_min_tier`. Any other value raises `ValueError`.
+- **`min_tier`** (`"exact" | "fts" | None`, default: `None`) — Weakest kind of match to accept. `"exact"` accepts codes and names, including aliases. `"fts"` adds names with more or fewer words than the text. Spelling corrections and [suggestions](api.md#capability) never qualify. Weaker candidates are dropped, and an input with none left returns no match with the reason `below_min_tier`. Any other value raises `ValueError`.
 - **`prefer_types`** (`str | Collection[str] | None`, default: `UNSET`) — Entity type, or a collection of them, that breaks a tie, such as `"org.institution"`. An ambiguous result resolves when exactly one entity that carries the query as a code or name has one of these types or a subtype. A misspelt name counts only when the spelling correction alone gives one entity and the corrected name is ambiguous. A type that no loaded module has does nothing and raises a `ResolvekitWarning`. Other results do not change. When omitted, the resolver's [`PreferTypes`](../how-to/configure-matching.md#prefer-an-entity-type) capability applies. `None` leaves ties unbroken.
 
 **Returns**
@@ -409,7 +407,7 @@ r.bulk(
 
 ### `snap(*, query, candidates, max_distance=0.5, to=None, domain=None, context=None, timeout=None)`
 
-Returns the closest match among `candidates`, as written there, or `None` when nothing clears the threshold. When the query is a name or code of several candidates, the answer is the one `resolve()` would choose if only the candidates existed, or `None` if it would find the query ambiguous. Inexact candidates that are equally close also give `None`.
+Returns the closest match among `candidates`, as written there, or `None` when none is close enough. When the query is a name or code of several candidates, the answer is the one `resolve()` would choose if only the candidates existed, or `None` if it would find the query ambiguous. Inexact candidates that are equally close also give `None`.
 
 A candidate that equals the query is the answer, also when it names no entity ("Other") or several ("Congo"). `domain` and `context` still leave out a candidate that is the ID, a code or a name only of entities outside them. With `to=`, such a candidate gives `None` unless it names one entity. See [`rk.snap`](api.md#snap) for the details.
 
@@ -456,8 +454,8 @@ Finds the names and codes in a text and links each one to an entity. [`rk.parse`
 - **`domain`** (`str | list[str] | None`, default: `None`): Domains to search, as in `resolve()`.
 - **`context`** (`ResolutionContext | dict | None`, default: `None`): Resolution hints, applied to every mention.
 - **`to`** (`str | list[str] | None`, default: `None`): Output of each linked entity, stored in `ParsedEntity.output`.
-- **`min_score`** (`float | None`, default: `None`): Lowest score to accept, from 0 to 1. `None` uses the threshold of each pack.
-- **`include_nil`** (`bool`, default: `False`): Also return mentions below the threshold, with the status `no_match`.
+- **`min_score`** (`float | None`, default: `None`): Lowest score to accept, from 0 to 1. `None` accepts every match.
+- **`include_nil`** (`bool`, default: `False`): Also return mentions that were detected and not linked, with the status `no_match`.
 - **`correct_spelling`** (`bool`, default: `False`): Also find [misspelt country names](../how-to/extract-entities-from-text.md#find-misspelt-country-names).
 - **`timeout`** (`float | None`, default: `None`): Time budget in seconds. Mentions linked in time are kept, and [`timed_out`](api.md#parseresult) is set. `None` means no limit, whatever `default_timeout` is.
 
@@ -544,9 +542,9 @@ extended.entity("Kenya").attributes["desk"]   # "Nairobi"
 r.warm() -> None
 ```
 
-Build all lazily-constructed indexes now and block until they are ready. Idempotent — calling it again when indexes are already built returns immediately. Thread-safe.
+Open the index of names now and block until it is ready. Calling it again returns immediately. Thread-safe.
 
-By default, `Resolver` construction starts a background daemon thread that pre-builds the SymSpell typo index and the lists of accented place and organization names (see the `warm=` [shared option](#shared-options)). Call `warm()` when you need the resolver to be fully ready before processing begins — for example, in server startup or before a batch pipeline runs.
+By default, `Resolver` construction starts a background daemon thread that opens the index (see the `warm=` [shared option](#shared-options)). Call `warm()` when you need the resolver to be fully ready before processing begins — for example, in server startup or before a batch pipeline runs.
 
 ```python
 from resolvekit import Resolver
@@ -562,7 +560,7 @@ To warm the active resolver, use [`rk.warm()`](api.md#warm).
 
 ### `suggest(prefix, *, top_k=10, domain=None, entity_type=None, to=None, fuzzy="auto", context=None, timeout=None)` { #resolversuggest }
 
-Returns a ranked typeahead suggestion list for `prefix`. Built for per-keystroke autocomplete: it bypasses the resolve pipeline and the query cache, never raises a thresholded verdict, and returns `[]` for empty, whitespace-only, or below-floor prefixes. A module-level `rk.suggest()` wrapper is also available — see [`rk.suggest`](api.md#suggest).
+Returns a ranked typeahead suggestion list for `prefix`. Built for per-keystroke autocomplete: it bypasses the resolve pipeline and the query cache, and returns `[]` for empty, whitespace-only, or below-floor prefixes. A module-level `rk.suggest()` wrapper is also available — see [`rk.suggest`](api.md#suggest).
 
 **Parameters**
 
@@ -907,7 +905,7 @@ r.info.cache                # CacheInfo(hits=..., misses=..., maxsize=1024, curr
 
 Debugging namespace. Not for production resolution.
 
-**`diagnostics.inspect(text, *, domain=None)`** — Returns an `InspectionReport` showing exact code matches, exact name matches, and top-5 fuzzy candidates, unfiltered by the score threshold. Code matches are ordered by the name of the code system, and each entity is listed once. Useful when a query resolves unexpectedly. A domain that is not loaded raises `UnknownDomainError`.
+**`diagnostics.inspect(text, *, domain=None)`** — Returns an `InspectionReport` showing exact code matches, exact name matches, and top-5 fuzzy candidates. Code matches are ordered by the name of the code system, and each entity is listed once. Useful when a query resolves unexpectedly. A domain that is not loaded raises `UnknownDomainError`.
 
 **`diagnostics.search(text, *, top_k=10, domain=None, context=None)`** — Runs the full pipeline without the decision step. Returns a `list[CandidateSummary]`, bypassing the cache. With one pack, the list is ordered by score. Across packs, it is ordered by match tier, then score. A domain that is not loaded raises `UnknownDomainError`.
 

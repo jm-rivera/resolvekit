@@ -11,20 +11,16 @@
   "feature_schema_version": "geo.features.v1",
   "normalizer_version": "casefold.1",
   "index_versions": {
-    "fts": "fts5",
-    "symspell": "symspell.dict"
+    "fts": "fts5"
   },
-  "build_timestamp": "2027-01-01T10:12:55.870626+00:00",
+  "build_timestamp": "2027-01-01T20:26:28.683322+00:00",
   "source_datasets": [
     "datacommons"
   ],
-  "artifacts": {
-    "symspell": "symspell.dict"
-  },
+  "artifacts": null,
   "description": null,
   "checksums": {
-    "sqlite": "bb69b1c0c9a136be24d97f04ec77fae9ccb04ebb3bf70dc2634ef67fe52c7bf2",
-    "symspell": "accad9f018a33630624b5d6f681181cc88f0fe82fc6cabd6d1804b4e230f246a"
+    "sqlite": "b9c3cd10571f838c46ed55af61ae025647c14b945e32c01b5feb57266adfbbb7"
   },
   "distribution": "bundled",
   "remote_artifacts": null,
@@ -41,9 +37,9 @@
     "names_count": 1244,
     "canonical_placeholder_count": 0,
     "codes_count": 1657,
-    "relations_count": 837,
+    "relations_count": 846,
     "names_coverage": 1.0,
     "codes_coverage": 1.0,
-    "relations_density": 0.9928825622775801
+    "relations_density": 1.00355871886121
   }
 }

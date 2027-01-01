@@ -14,8 +14,7 @@
   "feature_schema_version": "geo.features.v1",
   "normalizer_version": "casefold.1",
   "index_versions": {
-    "fts": "fts5",
-    "symspell": "symspell.dict"
+    "fts": "fts5"
   },
   "build_timestamp": "2026-12-20T20:00:00+00:00",
   "source_datasets": [
@@ -28,7 +27,7 @@
     "wikidata"
   ],
   "artifacts": {
-    "symspell": "symspell.dict"
+    "names": "entities.names"
   },
   "description": null,
   "checksums": null,
@@ -36,15 +35,15 @@
   "remote_artifacts": {
     "sqlite": {
       "url": "https://github.com/jm-rivera/resolvekit/releases/download/data-v2026.12/geo-admin3-entities.sqlite.gz",
-      "sha256": "536bf3927c5807fcd2d94fe8e10d3794157586775ba4026b6a3014002974fb0b",
-      "gz_sha256": "856b202ea1d72d2cc03a5530454a09b95e496344015891f448cb96e448b71ee0",
-      "size_mb": 164.61
+      "sha256": "2ab8aba14ac7770ec7aee492a6ee2254deafcfd18c3efebeccd2e275986ef44c",
+      "gz_sha256": "16998f72e494f34653d606b48bd8724b6b68ddc5783428d7b22b0bda9ffdbf9d",
+      "size_mb": 164.29
     },
-    "symspell": {
-      "url": "https://github.com/jm-rivera/resolvekit/releases/download/data-v2026.12/geo-admin3-symspell.dict.gz",
-      "sha256": "d17c5d39894d31bffc25207fda36321703a0135c001905535a1f4f9d41d1b907",
-      "gz_sha256": "970a4b2d612407c50cf75159c3ce4612da7be9f1783e31287581e30999d93437",
-      "size_mb": 2.62
+    "names": {
+      "url": "https://github.com/jm-rivera/resolvekit/releases/download/data-v2026.12/geo-admin3-entities.names.gz",
+      "sha256": "a0c88da190c2e4211ae3240043c0a61239ceb2e5cc1a5fb1d178a93e49ac6824",
+      "gz_sha256": "c358153fbab51e008aafddf3b0572c2bd946f0f25a2b687b931cf29840ee7c72",
+      "size_mb": 34.3
     }
   },
   "data_version": "2026.12",

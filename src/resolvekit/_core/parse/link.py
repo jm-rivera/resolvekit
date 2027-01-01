@@ -25,9 +25,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
-from resolvekit._core.engine.name_lookup import has_user_alias_hit
 from resolvekit._core.parse.automaton import _SHORT_ALPHA_MAX_LEN
-from resolvekit._core.parse.offsets import normalize_aligned
 
 if TYPE_CHECKING:
     from collections.abc import Collection, Iterator, Sequence
@@ -168,7 +166,6 @@ def gate_span(
         detected_types=entity_types,
         ctx_cache=ctx_cache,
         pack_ids=frozenset({hit.pack_id}),
-        detected_names=hit.stored_names,
     )
     if (
         not blocked
@@ -225,9 +222,9 @@ def finish_span(
         hit: The detected mention.
         result: Its match.
         backend: The resolver, as a ``ParseBackend``.
-        min_score: Minimum calibrated score for RESOLVED.  ``None``
-            uses the pack's built-in threshold (the resolver applies it).
-        include_nil: When False, below-threshold spans return ``DroppedSpan``
+        min_score: Minimum score for RESOLVED.  ``None`` accepts
+            every match.
+        include_nil: When False, spans that were not linked return ``DroppedSpan``
             with ``reason="below_threshold"``; when True, they return a
             ``_LinkedSpan`` with ``status=NO_MATCH``.
         asked_types: The types that the caller names. A mention of one of them is
@@ -246,8 +243,6 @@ def finish_span(
     if failures is not None:
         _record_failures(hit.pack_id, result, failures)
 
-    # The resolver has applied the pack's threshold, so the caller's threshold
-    # can only be stricter.
     refused = (
         min_score is not None
         and result.score is not None
@@ -329,11 +324,6 @@ def finish_span(
         entity_id=result.entity_id,
         entity_type=entity_type,
         tie_rank=policy.tie_rank,
-        yields_to_place=result._named_after is not None
-        and not any(
-            has_user_alias_hit(candidate, backend._runner.store_for_domain(hit.pack_id))
-            for candidate in result.candidates
-        ),
     )
 
 
@@ -346,32 +336,34 @@ def is_common_name(
     """Whether the text of a mention is a common word that data lists as a name.
 
     One kind is the name of a national agency that leads to no single one, such as
-    "ministry of health" without the country. The other is the name of
-    a country that data also gives to its agency.
+    "ministry of health" without the country. Another is the name of a loaded country
+    that data also gives to its agency. The third is the name of a small place in capitals,
+    which is sooner an acronym: "SWIFT".
     """
-    from resolvekit._core.model.result import ReasonCode, ResolutionStatus
+    from resolvekit._core.model.result import MatchTier, ReasonCode, ResolutionStatus
 
     result = span.result
     if ReasonCode.AMBIGUOUS_WITHOUT_COUNTRY in result.reasons:
         return True
-    if result.status is ResolutionStatus.NO_MATCH or any(
-        has_user_alias_hit(candidate, backend._runner.store_for_domain(hit.pack_id))
-        for candidate in result.candidates
-    ):
+    if result.status is ResolutionStatus.NO_MATCH:
         return False
     if result.is_ambiguous:
+        if result._names_own_record:
+            return False
         is_common = backend._parse_policy_for(hit.pack_id).is_common_name
         candidates = {candidate.entity_id for candidate in result.candidates}
         return is_common is not None and is_common(hit.entity_ids, candidates)
-    country = result._named_after
-    if country is None or country == result.entity_id:
-        return False
-    for pack_id in backend._runner.available_packs:
-        profile = backend._parse_policy_for(pack_id).profile
-        name = normalize_aligned(hit.surface, profile)[0]
-        if country in backend._runner.store_for_domain(pack_id).lookup_name_exact(name):
-            return True
-    return False
+    if (country := result._named_after) is not None and not result._names_own_record:
+        for pack_id in backend._runner.available_packs:
+            if backend._runner.store_for_domain(pack_id).get_entity(country):
+                return True
+    is_acronym = backend._parse_policy_for(span.pack_id).is_sooner_acronym
+    return (
+        is_acronym is not None
+        and is_acronym(hit.surface, span.entity_type or "")
+        and result.match_tier is not MatchTier.EXACT_CODE
+        and not (result.candidates[0].matched_name or "").isupper()
+    )
 
 
 def dropped_span(hit: _RawHit, reason: str) -> DroppedSpan:
@@ -419,12 +411,10 @@ def _record_failures(
     result: ResolutionResult,
     failures: list[tuple[str, tuple[ReasonCode, ...]]],
 ) -> None:
-    from resolvekit._core.model.result import ReasonCode, ResolutionStatus
+    from resolvekit._core.model.result import ResolutionStatus
 
     failures.extend(result._pack_failures)
-    if (
-        result.status is ResolutionStatus.ERROR and not result._pack_failures
-    ) or ReasonCode.AMBIGUOUS_INCOMPLETE_EVIDENCE in result.reasons:
+    if result.status is ResolutionStatus.ERROR and not result._pack_failures:
         failures.append((pack_id, result.reasons))
 
 
@@ -434,21 +424,18 @@ def _intern_context(
     detected_types: frozenset[str],
     ctx_cache: dict,
     pack_ids: frozenset[str],
-    detected_names: tuple[str, ...] = (),
 ) -> ResolutionContext:
     """Reuse the validated scope of repeated mentions within one call."""
     from resolvekit._core.model.query import _SpanContext
 
     key = (
         pack_ids,
-        detected_names,
         detected_types,
         base_context._cache_key() if base_context else None,
     )
     if key not in ctx_cache:
         ctx_cache[key] = _SpanContext(
             detected_packs=pack_ids,
-            detected_names=detected_names,
             detected_types=detected_types,
             **(base_context.model_dump() if base_context else {}),
         )._with_scopes(base_context._scopes if base_context else None)

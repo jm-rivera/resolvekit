@@ -16,7 +16,7 @@ from collections.abc import (
 from contextlib import closing
 from dataclasses import dataclass
 from datetime import date
-from itertools import batched, islice
+from itertools import batched
 from typing import TYPE_CHECKING, TypeVar, override
 
 from resolvekit._core.merge import EntityMerger
@@ -151,47 +151,6 @@ def _visible_names(
         if wanted <= found:
             break
     return found
-
-
-def bounded_merged_suggest_name_count(
-    base: SQLiteEntityStore,
-    overlays: Sequence[tuple[SQLiteEntityStore, OverlayPolicy]],
-    *,
-    limit: int,
-) -> int | None:
-    """Count eligible Custom name rows without opening a merging store.
-
-    Overlay compositions deduplicate the full suggestion row and apply the
-    base entity allowlist before counting. Stop after the requested number of
-    visible rows or return None if too many blocked or duplicate rows would
-    need examination to establish that count.
-    """
-    if not overlays:
-        return base.bounded_suggest_name_count(limit)
-    if limit < 1:
-        raise ValueError("Name count limit must be positive")
-
-    raw_budget = limit * 2
-    seen: set[tuple[str, str, str, str]] = set()
-    for store, policy in ((base, None), *overlays):
-        if store is base and policy is not None:
-            continue
-        with closing(store.iter_suggest_names()) as names:
-            for rows in batched(islice(names, raw_budget + 1), 256):
-                allowed = (
-                    base.entity_types_by_id({row[1] for row in rows})
-                    if policy is not None and not policy.allow_new_entities
-                    else None
-                )
-                for row in rows:
-                    if raw_budget == 0:
-                        return None
-                    raw_budget -= 1
-                    if allowed is None or row[1] in allowed:
-                        seen.add(row)
-                        if len(seen) == limit:
-                            return limit
-    return len(seen)
 
 
 class MergingCompositeStore(EntityStore):

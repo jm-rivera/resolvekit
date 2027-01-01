@@ -174,27 +174,3 @@ def test_get_relations_as_of_null_bounds(tmp_path: Path) -> None:
             assert "group/TARGET" in result, f"Expected target for as_of={check_date}"
     finally:
         store.close()
-
-
-def _make_candidate(entity_id: str):  # type: ignore[no-untyped-def]
-    from resolvekit._core.model import (
-        Candidate,
-        CandidateEvidence,
-        MatchTier,
-        RetrievalSummary,
-        ScoreSummary,
-    )
-
-    return Candidate(
-        entity_id=entity_id,
-        sources=[
-            CandidateEvidence(
-                entity_id=entity_id,
-                source_name="test",
-                raw_score=1.0,
-                match_tier=MatchTier.FALLBACK,
-            )
-        ],
-        retrieval=RetrievalSummary(best_source="test"),
-        scores=ScoreSummary(raw_score=0.9, calibrated_score=0.9),
-    )

@@ -88,7 +88,7 @@ print(round(r.score, 2))
 0.95
 ```
 
-That's a score of about 0.95. It reflects how the match was found: exact code matches score near 1.0; alias hits like "Brasil" score a bit lower. A score below ~0.70 is abstained by default — you won't see it come back as a resolved result.
+Every name that matches as it is stored scores 0.95, and a code scores 0.97. A misspelt or incomplete name scores from 0.75 to 0.92. Anything weaker gives no match.
 
 For a full breakdown, call `.explain()`:
 
@@ -108,49 +108,33 @@ Status: RESOLVED
 Entity: country/BRA
 Score: 95.0%
 Reasons: exact_name_match
-Primary Source: geo_exact_name
+Primary Source: exact_name
 Pack: geo
 Match Tier: exact_name
 
 Match Details:
 ----------------------------------------
   Sources:
-    - geo_exact_name on name.alias (score: 0.950)
-      matched "brasil"
-    - geo_fuzzy on fuzzy (score: 1.000)
-      matched "brasil"
-  Key Features:
-    exact_name_hit: Yes
-    query_len: 6
-    fuzzy_edit_sim: 1.000
-    fuzzy_token_sim: 1.000
-    retrieval_rank_inv: 1.000
-    candidate_prominence: 0.891
-    hierarchy_rank: 0.850
-    exact_code_hit: No
+    - exact_name on name (score: 0.950)
+      matched "Brasil"
   Why this match:
-    - matched name "brasil" exactly
-    - very close edit-distance match
+    - matched name "Brasil" exactly
 
-Trace Events (17):
+Trace Events (1):
 ----------------------------------------
 ...
 
 Timing:
 ----------------------------------------
-  Generation: 0.28ms
   Total: 0.95ms
 ```
 
-!!! note
-    Score floats and feature values like `hierarchy_rank` vary with the calibrator version. The structure, tier (`exact_name`), and reason codes are stable. Timing numbers vary per run.
-
-The scorecard tells you which source matched first (`geo_exact_name` on an alias), what the fuzzy similarity was, and what tier the match landed in. This is the fastest way to debug an unexpected result.
+The scorecard shows the name that matched, the tier of the match, and why. This is the fastest way to debug an unexpected result. Timing numbers vary per run.
 
 The result object also carries convenience shortcuts: `r.iso3`, `r.iso2`, `r.flag`, `r.name`, `r.entity_id`, `r.status`, `r.match_tier`, and `r.is_resolved`.
 
 ??? abstract "Under the hood"
-    Resolution runs entirely offline: exact-code lookup → exact-name lookup → fuzzy (rapidfuzz) → typo correction (SymSpell). Candidates from each stage are scored by a calibrated model using features like edit distance, token similarity, candidate prominence, and hierarchy rank. No LLM, no network call. The pipeline is deterministic.
+    Resolution runs entirely offline. The text is looked up as a code and as a name, then as a misspelt name, and then as the start of a longer name. The first of these that gives an answer wins. No LLM, no network call. [How resolution works](../explanation/how-resolution-works.md) has the details.
 
 ## Clean a whole column
 

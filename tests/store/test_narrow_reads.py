@@ -14,7 +14,7 @@ from resolvekit._core.linking import BaseNormalizer
 from resolvekit._core.store.interface import EntityStore
 from resolvekit._core.store.merging import MergingCompositeStore, OverlayPolicy
 from resolvekit._core.store.sqlite import SQLiteEntityStore
-from resolvekit._shared import BaseDataPackBuilder
+from resolvekit._shared.build import BaseDataPackBuilder
 
 # More than one chunk of any read.
 _COUNT = 2000

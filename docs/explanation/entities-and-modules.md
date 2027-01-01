@@ -121,27 +121,27 @@ resolvekit ships 16 modules across two domains:
 | `geo.admin3` | `geo.admin3` | Third-level |
 | `geo.admin4` | `geo.admin4` | Fourth-level |
 | `geo.admin5` | `geo.admin5` | Fifth-level |
-| `geo.cities` | `geo.city` | Cities, towns and villages (203 MB on disk). [Many small towns are missing](#coverage-of-towns) |
+| `geo.cities` | `geo.city` | Cities, towns and villages (320 MB on disk). [Many small towns are missing](#coverage-of-towns) |
 
-About 12,800 places are in an administrative module and in `geo.cities`, because they are both an
+About 17,400 places are in an administrative module and in `geo.cities`, because they are both an
 area and a city, such as Paris, Munich and Berlin. They have the same ID, names and codes in both.
 In `geo.cities` their type is `geo.city`. If both modules are loaded, the place has one record, with
 the type of the administrative area. `within()` still lists it for either type.
 
 #### Coverage of towns
 
-The data has most large cities and lacks many small towns. The table shows what `resolve()` gives
+The data has most towns with 1,000 people or more, and lacks many smaller ones. The table shows what `resolve()` gives
 for the towns of [GeoNames](https://www.geonames.org/) with their country in the context. It uses
 all 559 places with a million people or more, and 1,500 random places of each other size.
 
 | People | Right, with `geo.cities` and all `geo.admin*` | Not found | Right, with `geo.cities` only | Not found |
 |---|---|---|---|---|
-| 1 million or more | 88% | 4% | 88% | 7% |
-| 100,000 to 1 million | 65% | 15% | 57% | 33% |
-| 15,000 to 100,000 | 47% | 31% | 31% | 57% |
-| 5,000 to 15,000 | 41% | 38% | 22% | 65% |
-| 1,000 to 5,000 | 36% | 46% | 12% | 76% |
-| 500 to 1,000 | 27% | 55% | 6% | 84% |
+| 1 million or more | 92% | 1% | 91% | 3% |
+| 100,000 to 1 million | 86% | 2% | 74% | 17% |
+| 15,000 to 100,000 | 85% | 1% | 70% | 19% |
+| 5,000 to 15,000 | 85% | 1% | 69% | 19% |
+| 1,000 to 5,000 | 84% | 1% | 69% | 18% |
+| 500 to 1,000 | 29% | 51% | 7% | 79% |
 
 An answer is right if its coordinates are less than 30 km from the town. In the remaining cases
 the name was ambiguous, or the answer was farther away or had no coordinates. Many towns are

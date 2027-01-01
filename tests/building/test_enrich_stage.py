@@ -49,7 +49,6 @@ def test_enrich_adds_country_formal_aliases_to_packaged_sqlite(
                     include_entity_types=["geo.country"],
                     include_relation_targets=False,
                 ),
-                include_symspell=False,
             )
         ],
         options=options,
@@ -97,7 +96,6 @@ def test_enrich_is_idempotent_across_repeated_builds(
                     include_entity_types=["geo.country"],
                     include_relation_targets=False,
                 ),
-                include_symspell=False,
             )
         ],
         options=options,
@@ -156,7 +154,6 @@ def test_enrich_skips_domains_without_matching_entity_types(
                     include_entity_types=["org.institution"],
                     include_relation_targets=False,
                 ),
-                include_symspell=False,
             ),
         ],
         options=options,
@@ -197,7 +194,6 @@ def test_enrich_country_st_aliases_emits_abbreviated_variants(
                     include_entity_types=["geo.country"],
                     include_relation_targets=False,
                 ),
-                include_symspell=False,
             )
         ],
         options=options,
@@ -273,7 +269,6 @@ def test_enrich_region_filter_removes_known_placeholder_patterns(
                     include_entity_types=["geo.region"],
                     include_relation_targets=False,
                 ),
-                include_symspell=False,
             )
         ],
         options=options,
@@ -311,7 +306,6 @@ def test_enrich_report_round_trips_through_build_report_json(
                     include_entity_types=["geo.country"],
                     include_relation_targets=False,
                 ),
-                include_symspell=False,
             )
         ],
         options=options,

@@ -19,8 +19,10 @@ if TYPE_CHECKING:
     from resolvekit._core.catalogue.selection import CatalogueSelection
 
 # Built-in data formats, with locators fixed independently of original metadata.
+# Only bundles of earlier versions have the last two, which nothing reads.
 ARTIFACT_FILES = {
     "calibrator": "calibrator.json",
+    "names": "entities.names",
     "model": "model.json",
     "symspell": "symspell.txt",
 }

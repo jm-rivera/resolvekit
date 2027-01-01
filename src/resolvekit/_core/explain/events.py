@@ -10,12 +10,8 @@ from pydantic import BaseModel, ConfigDict, Field
 class EventType(StrEnum):
     """Types of trace events emitted during resolution."""
 
-    QUERY_NORMALIZED = "query_normalized"
-    CANDIDATES_GENERATED = "candidates_generated"
-    CANDIDATES_MERGED = "candidates_merged"
     CONSTRAINT_APPLIED = "constraint_applied"
-    FEATURES_EXTRACTED = "features_extracted"
-    SCORED = "scored"
+    NOTE = "note"
     DECIDED = "decided"
     ERROR = "error"
 
@@ -28,7 +24,7 @@ class TraceEvent(BaseModel):
 
     Attributes:
         event_type: Type of event
-        source: Which component emitted this (e.g., source name, constraint name)
+        source: What emitted this, such as the name of a constraint
         data: Event-specific payload
         timestamp: When the event occurred
     """

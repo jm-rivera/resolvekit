@@ -17,7 +17,6 @@ import pytest
 import resolvekit
 from resolvekit._core.api import Resolver
 from resolvekit._core.engine import MultiPackRunner
-from resolvekit._core.engine.decision import ThresholdDecisionPolicy
 from resolvekit._core.errors import (
     AmbiguousGroupError,
     AmbiguousResolutionError,
@@ -37,10 +36,6 @@ from resolvekit._packs.org import OrgPack
 from resolvekit.errors import ResolvekitWarning
 from tests.conftest import MockEntityStore, single_pack_runner
 
-_DEFAULT_POLICY = ThresholdDecisionPolicy(
-    score_threshold=0.8, min_gap=0.1, gap_inclusive=True
-)
-
 
 def _make_resolver(
     entities: dict[str, EntityRecord],
@@ -54,8 +49,6 @@ def _make_resolver(
     runner = single_pack_runner(
         trace_sink=NullTraceSink(),
         store=store,
-        sources=[],
-        decision_policy=_DEFAULT_POLICY,
         pack_id=pack_id,
     )
     return resolver_type(runner=runner)

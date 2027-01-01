@@ -11,7 +11,7 @@ from typing import Any
 import pytest
 
 from resolvekit._core.api import Resolver
-from resolvekit._core.api.cache import _detach_mutables, _QueryCache
+from resolvekit._core.api.cache import _QueryCache
 from resolvekit._core.model import (
     CandidateSummary,
     ReasonCode,
@@ -31,13 +31,7 @@ def _make_result() -> ResolutionResult:
     )
 
 
-class TestDetachMutables:
-    def test_copy_has_equal_values(self) -> None:
-        original = _make_result()
-        detached = _detach_mutables(original)
-        assert detached.reasons == original.reasons
-        assert detached.candidates == original.candidates
-
+class TestResultTuples:
     def test_fields_are_tuples(self) -> None:
         result = _make_result()
         assert isinstance(result.reasons, tuple)
@@ -119,23 +113,6 @@ class TestResolverEndToEnd:
         first = resolver.resolve("United States")
         second = resolver.resolve("United States")
         assert first.reasons == second.reasons
-
-    def test_candidate_features_are_isolated_on_miss_and_hit(
-        self, resolver: Resolver
-    ) -> None:
-        first = resolver.resolve("United States")
-        features = first.candidates[0].key_features
-        expected = features.copy()
-        assert expected
-        features.clear()
-
-        second = resolver.resolve("United States")
-        assert second.candidates[0].key_features == expected
-        second.candidates[0].key_features["caller_only"] = True
-        assert resolver.resolve("United States").candidates[0].key_features == expected
-        info = resolver.diagnostics.cache.info()
-        assert info is not None
-        assert (info.hits, info.misses) == (2, 1)
 
 
 @pytest.mark.parametrize("queries", [("CF17", " CF17 "), (" CF17 ", "CF17")])

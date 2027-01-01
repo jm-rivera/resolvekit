@@ -15,7 +15,3 @@ def background_warmup() -> Generator[None]:
         yield
     finally:
         _background.reset(token)
-
-
-def in_background_warmup() -> bool:
-    return _background.get()

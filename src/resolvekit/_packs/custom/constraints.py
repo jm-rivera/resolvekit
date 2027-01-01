@@ -2,7 +2,6 @@
 
 from typing import override
 
-from resolvekit._core.model import ConstraintRole
 from resolvekit._core.store import EntityStore
 from resolvekit._shared.constraints import TemporalConstraint
 
@@ -14,12 +13,6 @@ class CustomTemporalConstraint(TemporalConstraint):
     accept ``as_of``.
     """
 
-    def __init__(self) -> None:
-        super().__init__(
-            name="custom_temporal_constraint",
-            role=ConstraintRole.TEMPORAL_SCOPE,
-        )
-
     @override
-    def _applies_to(self, store: EntityStore) -> bool:
+    def applies_to(self, store: EntityStore) -> bool:
         return any(store._validity_periods())

@@ -14,8 +14,7 @@
   "feature_schema_version": "geo.features.v1",
   "normalizer_version": "casefold.1",
   "index_versions": {
-    "fts": "fts5",
-    "symspell": "symspell.dict"
+    "fts": "fts5"
   },
   "build_timestamp": "2026-12-20T20:00:00+00:00",
   "source_datasets": [
@@ -41,7 +40,7 @@
     "datacommons"
   ],
   "artifacts": {
-    "symspell": "symspell.dict"
+    "names": "entities.names"
   },
   "description": null,
   "checksums": null,
@@ -49,15 +48,15 @@
   "remote_artifacts": {
     "sqlite": {
       "url": "https://github.com/jm-rivera/resolvekit/releases/download/data-v2026.12/geo-cities-entities.sqlite.gz",
-      "sha256": "f2be88801e00d237c9343dfaea0a9842b05de56d86873e75483b9c242d7e84d5",
-      "gz_sha256": "306129780946ace79467deb7391ec35bd7bf2731e4996440a71185a03023a760",
-      "size_mb": 199.1
+      "sha256": "21483325be8ee3f10f52f1db357c04189ba2ab0b6ce976f6ffd437385236da36",
+      "gz_sha256": "3729dc227813238c0a9b2c4957a2584bab5dc9420beb95bd7ac46f1ed4be464e",
+      "size_mb": 260.46
     },
-    "symspell": {
-      "url": "https://github.com/jm-rivera/resolvekit/releases/download/data-v2026.12/geo-cities-symspell.dict.gz",
-      "sha256": "4fbf6fc0d207aa16980277ac8ba733e8069d4bdd3cdbd624228ff06446aafa40",
-      "gz_sha256": "7f2e62705eb0867526b81de94d588f8b85a588189a21f974a0a33c772c154b34",
-      "size_mb": 3.95
+    "names": {
+      "url": "https://github.com/jm-rivera/resolvekit/releases/download/data-v2026.12/geo-cities-entities.names.gz",
+      "sha256": "9cddc7275b9ab57491b429724c38a54f8a984bd2ffa0544b09fc4bd77dbe264b",
+      "gz_sha256": "2688b36350bfe8a039538509657b50761b0954412e2ac480bf2f188f1a9e91c8",
+      "size_mb": 59.83
     }
   },
   "data_version": "2026.12",
@@ -69,13 +68,13 @@
   "base_module_ids": null,
   "allow_new_entities": false,
   "quality_metrics": {
-    "entity_count": 118321,
-    "names_count": 247769,
+    "entity_count": 192423,
+    "names_count": 339103,
     "canonical_placeholder_count": 0,
-    "codes_count": 449352,
-    "relations_count": 185124,
+    "codes_count": 519882,
+    "relations_count": 270015,
     "names_coverage": 1.0,
-    "codes_coverage": 1.0,
-    "relations_density": 1.5645912390868908
+    "codes_coverage": 0.8707379055518312,
+    "relations_density": 1.4032366193230539
   }
 }

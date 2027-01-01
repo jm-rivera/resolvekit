@@ -5,7 +5,6 @@ import pickle
 import pytest
 
 from resolvekit._core.api import Resolver
-from resolvekit._core.engine.decision import ThresholdDecisionPolicy
 from resolvekit._core.explain import NullTraceSink
 from resolvekit._core.model import ResolutionStatus
 from resolvekit._core.util.normalization import TextNormalizer
@@ -19,10 +18,6 @@ def _make_resolver() -> Resolver:
     runner = single_pack_runner(
         trace_sink=NullTraceSink(),
         store=store,
-        sources=[],
-        decision_policy=ThresholdDecisionPolicy(
-            score_threshold=0.8, min_gap=0.1, gap_inclusive=True
-        ),
     )
     return Resolver(runner=runner, normalizer=TextNormalizer())
 

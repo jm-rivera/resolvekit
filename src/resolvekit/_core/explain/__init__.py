@@ -7,7 +7,6 @@ from resolvekit._lazy import lazy_exports
 if TYPE_CHECKING:
     from resolvekit._core.explain.events import EventType, TraceEvent
     from resolvekit._core.explain.helpers import (
-        emit_candidates_generated,
         emit_constraint_applied,
     )
     from resolvekit._core.explain.protocol import Explainer
@@ -21,7 +20,6 @@ if TYPE_CHECKING:
     from resolvekit._core.explain.result_types import ExplainedResolution
     from resolvekit._core.explain.scorecard import (
         CandidateScorecard,
-        ConstraintSummary,
         PipelineTiming,
         Scorecard,
         ScorecardBuilder,
@@ -40,7 +38,6 @@ else:
         {
             "resolvekit._core.explain.events": ["EventType", "TraceEvent"],
             "resolvekit._core.explain.helpers": [
-                "emit_candidates_generated",
                 "emit_constraint_applied",
             ],
             "resolvekit._core.explain.protocol": ["Explainer"],
@@ -54,7 +51,6 @@ else:
             "resolvekit._core.explain.result_types": ["ExplainedResolution"],
             "resolvekit._core.explain.scorecard": [
                 "CandidateScorecard",
-                "ConstraintSummary",
                 "PipelineTiming",
                 "Scorecard",
                 "ScorecardBuilder",
@@ -70,7 +66,6 @@ else:
         },
         submodules=[
             "events",
-            "feature_text",
             "helpers",
             "protocol",
             "renderers",
@@ -82,7 +77,6 @@ else:
 
 __all__ = [
     "CandidateScorecard",
-    "ConstraintSummary",
     "EventType",
     "ExplainedResolution",
     "Explainer",
@@ -100,7 +94,6 @@ __all__ = [
     "TraceEvent",
     "TraceSink",
     "Verbosity",
-    "emit_candidates_generated",
     "emit_constraint_applied",
     "get_renderer",
 ]

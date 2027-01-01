@@ -118,8 +118,7 @@ def test_ranked_search_keeps_backend_calls_outside_the_cache(geo_resolver, monke
     assert calls == 1
     ranked = search("United States", top_k=5)
     assert ranked and ranked[0].entity_id == "country/USA"
-    assert search("United States", top_k=-1) == ranked[:-1]
-    assert calls == 3
+    assert calls == 2
 
 
 def test_snap_closed_guard_keeps_bound_candidate_filtering(geo_resolver):

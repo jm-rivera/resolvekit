@@ -565,7 +565,7 @@ def test_build_is_inplace_preserves_version_and_writes_no_registry(
     patch_adapters(monkeypatch, {"geo": geo_adapter})
 
     options = make_options(tmp_path)
-    recipe = ModuleRecipe(module_id="geo.world", domain="geo", include_symspell=False)
+    recipe = ModuleRecipe(module_id="geo.world", domain="geo")
     plan = BuildPlan(recipes=[recipe], options=options)
 
     first = build(plan)
@@ -594,11 +594,7 @@ def test_release_data_stamps_calver_records_ledger_and_freezes(
 
     options = make_options(tmp_path)
     plan = BuildPlan(
-        recipes=[
-            ModuleRecipe(
-                module_id="geo.countries", domain="geo", include_symspell=False
-            )
-        ],
+        recipes=[ModuleRecipe(module_id="geo.countries", domain="geo")],
         options=options,
     )
     assert build(plan).status.value == "success"
@@ -693,7 +689,6 @@ def test_discover_prunes_geo_entities_for_countries_only_recipe(
                     include_entity_types=["geo.country"],
                     include_relation_targets=False,
                 ),
-                include_symspell=False,
             )
         ],
         options=options,
@@ -734,7 +729,6 @@ def test_build_persists_incremental_discover_progress_in_report(
                     include_entity_types=["geo.country"],
                     include_relation_targets=False,
                 ),
-                include_symspell=False,
             )
         ],
         options=options,
@@ -779,7 +773,6 @@ def test_resume_retries_failed_chunks_with_higher_retry_budget(
     recipe = ModuleRecipe(
         module_id="geo.resume",
         domain="geo",
-        include_symspell=False,
     )
     first_plan = BuildPlan(recipes=[recipe], options=first_options)
 
@@ -876,7 +869,6 @@ def test_suspicious_drop_quality_gate_blocks_release(
     recipe = ModuleRecipe(
         module_id="geo.drop-gate",
         domain="geo",
-        include_symspell=False,
         quality_policy=policy,
     )
     plan = BuildPlan(recipes=[recipe], options=options)
@@ -910,7 +902,7 @@ def test_diff_and_changelog_outputs_are_generated(monkeypatch, tmp_path: Path) -
     # Relation closure is off. The continent edges that enrich adds after
     # reconcile would otherwise show as "added" entities in the second build.
     options = make_options(tmp_path, reconcile_relation_closure=False)
-    recipe = ModuleRecipe(module_id="geo.diff", domain="geo", include_symspell=False)
+    recipe = ModuleRecipe(module_id="geo.diff", domain="geo")
     plan = BuildPlan(recipes=[recipe], options=options)
 
     first = build(plan)
@@ -953,12 +945,10 @@ def test_multi_module_plan_outputs_loadable_packs(monkeypatch, tmp_path: Path) -
             ModuleRecipe(
                 module_id="geo.countries",
                 domain="geo",
-                include_symspell=False,
             ),
             ModuleRecipe(
                 module_id="org.igos",
                 domain="org",
-                include_symspell=False,
             ),
         ],
         options=options,
@@ -1096,7 +1086,6 @@ def test_geo_build_packages_from_shared_store_when_coverage_is_already_ready(
                     include_entity_types=["geo.admin1"],
                     include_relation_targets=False,
                 ),
-                include_symspell=False,
             )
         ],
         options=options,
@@ -1113,7 +1102,6 @@ def test_geo_build_packages_from_shared_store_when_coverage_is_already_ready(
                     include_entity_types=["geo.country"],
                     include_relation_targets=False,
                 ),
-                include_symspell=False,
             )
         ],
         options=options,
@@ -1147,7 +1135,6 @@ def test_geo_partial_refresh_packages_from_shared_store_for_dependencies(
                     include_entity_types=["geo.admin1"],
                     include_relation_targets=False,
                 ),
-                include_symspell=False,
             )
         ],
         options=options,
@@ -1164,7 +1151,6 @@ def test_geo_partial_refresh_packages_from_shared_store_for_dependencies(
                     include_entity_types=["geo.city"],
                     include_relation_targets=False,
                 ),
-                include_symspell=False,
             )
         ],
         options=options,
@@ -1198,7 +1184,6 @@ def test_build_filtered_geo_group_modules(monkeypatch, tmp_path: Path) -> None:
                     include_entity_types=["geo.region"],
                     include_relation_targets=False,
                 ),
-                include_symspell=False,
             ),
             ModuleRecipe(
                 module_id="geo.continental_unions",
@@ -1207,7 +1192,6 @@ def test_build_filtered_geo_group_modules(monkeypatch, tmp_path: Path) -> None:
                     include_entity_types=["geo.continental_union"],
                     include_relation_targets=False,
                 ),
-                include_symspell=False,
             ),
         ],
         options=options,
@@ -1251,7 +1235,6 @@ def test_build_filtered_org_family_modules(monkeypatch, tmp_path: Path) -> None:
                     include_entity_types=["org.institution"],
                     include_relation_targets=False,
                 ),
-                include_symspell=False,
             ),
         ],
         options=options,
@@ -1342,7 +1325,6 @@ def test_build_succeeds_when_all_requested_modules_are_empty(
                     include_entity_types=["org.government_organization"],
                     include_relation_targets=False,
                 ),
-                include_symspell=False,
             )
         ],
         options=options,
@@ -1368,38 +1350,6 @@ def test_build_succeeds_when_all_requested_modules_are_empty(
     ]
 
 
-def test_validate_packaged_artifacts_detects_missing_symspell(tmp_path: Path) -> None:
-    domain_dir = tmp_path / "geo"
-    domain_dir.mkdir(parents=True, exist_ok=True)
-
-    sqlite_path = domain_dir / "entities.sqlite"
-    sqlite_path.write_bytes(b"test")
-
-    metadata_payload = {
-        "datapack_id": "geo-test-v1",
-        "module_id": "geo.test",
-        "domain_pack_id": "geo",
-        "entity_schema_version": "1.0",
-        "feature_schema_version": "geo.features.v1",
-        "index_versions": {"fts": "fts5", "symspell": "symspell.dict"},
-        "build_timestamp": "2026-01-01T00:00:00Z",
-        "source_datasets": ["test"],
-        "artifacts": {"symspell": "symspell.dict"},
-        "pack_type": "base",
-        "store_type": "sqlite",
-        "store_file": "entities.sqlite",
-        "checksums": {"sqlite": "deadbeef"},
-    }
-    (domain_dir / "metadata.json").write_text(json.dumps(metadata_payload))
-
-    issues = validate_packaged_artifacts(
-        domain_dir=domain_dir,
-        sqlite_path=sqlite_path,
-        include_symspell=True,
-    )
-    assert any("Missing symspell artifact" in issue for issue in issues)
-
-
 def test_validate_packaged_artifacts_detects_checksum_mismatch(tmp_path: Path) -> None:
     domain_dir = tmp_path / "geo"
     domain_dir.mkdir(parents=True, exist_ok=True)
@@ -1413,7 +1363,7 @@ def test_validate_packaged_artifacts_detects_checksum_mismatch(tmp_path: Path) -
         "domain_pack_id": "geo",
         "entity_schema_version": "1.0",
         "feature_schema_version": "geo.features.v1",
-        "index_versions": {"fts": "fts5", "symspell": None},
+        "index_versions": {"fts": "fts5"},
         "build_timestamp": "2026-01-01T00:00:00Z",
         "source_datasets": ["test"],
         "pack_type": "base",
@@ -1426,7 +1376,6 @@ def test_validate_packaged_artifacts_detects_checksum_mismatch(tmp_path: Path) -
     issues = validate_packaged_artifacts(
         domain_dir=domain_dir,
         sqlite_path=sqlite_path,
-        include_symspell=False,
     )
 
     assert any("Checksum validation failed" in issue for issue in issues)
@@ -1474,7 +1423,6 @@ def test_reconcile_stage_hydrates_missing_contained_in_targets(
     recipe = ModuleRecipe(
         module_id="geo.reconcile-success",
         domain="geo",
-        include_symspell=False,
     )
     plan = BuildPlan(recipes=[recipe], options=options)
 
@@ -1529,7 +1477,6 @@ def test_reconcile_stage_fails_when_target_budget_is_exhausted(
     recipe = ModuleRecipe(
         module_id="geo.reconcile-budget-fail",
         domain="geo",
-        include_symspell=False,
     )
     plan = BuildPlan(recipes=[recipe], options=options)
 
@@ -1606,7 +1553,7 @@ def test_geo_build_pins_names_relations_fts(monkeypatch, tmp_path: Path) -> None
     patch_adapters(monkeypatch, {"geo": geo_adapter})
 
     options = make_options(tmp_path)
-    recipe = ModuleRecipe(module_id="geo.world", domain="geo", include_symspell=False)
+    recipe = ModuleRecipe(module_id="geo.world", domain="geo")
     plan = BuildPlan(recipes=[recipe], options=options)
 
     outcome = build(plan)
@@ -1695,7 +1642,6 @@ def test_reconcile_then_package_survival(monkeypatch, tmp_path: Path) -> None:
     recipe = ModuleRecipe(
         module_id="geo.reconcile-pack",
         domain="geo",
-        include_symspell=False,
     )
     plan = BuildPlan(recipes=[recipe], options=options)
 
@@ -1747,7 +1693,7 @@ def test_two_run_incremental_reconcile_survival(monkeypatch, tmp_path: Path) -> 
 
     # Both runs share the same build_root so the geo shared store persists.
     options = make_options(tmp_path)
-    recipe1 = ModuleRecipe(module_id="geo.run1", domain="geo", include_symspell=False)
+    recipe1 = ModuleRecipe(module_id="geo.run1", domain="geo")
     plan1 = BuildPlan(recipes=[recipe1], options=options)
 
     run1 = build(plan1)
@@ -1794,7 +1740,6 @@ def test_two_run_incremental_reconcile_survival(monkeypatch, tmp_path: Path) -> 
     recipe2 = ModuleRecipe(
         module_id="geo.run2",
         domain="geo",
-        include_symspell=False,
     )
     plan2 = BuildPlan(recipes=[recipe2], options=options2)
 
@@ -1842,7 +1787,6 @@ def test_build_allows_external_relation_targets_when_reconcile_disabled(
                     include_entity_types=["geo.region"],
                     include_relation_targets=False,
                 ),
-                include_symspell=False,
             )
         ],
         options=options,
@@ -1909,11 +1853,7 @@ def test_inplace_rebuild_preserves_stamped_data_version(
 
     options = make_options(tmp_path)
     plan = BuildPlan(
-        recipes=[
-            ModuleRecipe(
-                module_id="geo.countries", domain="geo", include_symspell=False
-            )
-        ],
+        recipes=[ModuleRecipe(module_id="geo.countries", domain="geo")],
         options=options,
     )
 
@@ -1949,9 +1889,7 @@ def test_unreadable_pack_metadata_stops_the_build(monkeypatch, tmp_path: Path) -
         monkeypatch, {"geo": StaticAdapter(domain="geo", entities=make_geo_entities())}
     )
     options = make_options(tmp_path)
-    recipe = ModuleRecipe(
-        module_id="geo.countries", domain="geo", include_symspell=False
-    )
+    recipe = ModuleRecipe(module_id="geo.countries", domain="geo")
     meta_path = options.datapacks_root / "geo" / "countries" / "metadata.json"
     meta_path.parent.mkdir(parents=True)
     meta_path.write_text("{", encoding="utf-8")
@@ -1975,9 +1913,7 @@ def test_resume_after_package_stage_has_nonempty_releases(
     patch_adapters(monkeypatch, {"geo": geo_adapter})
 
     options = make_options(tmp_path)
-    recipe = ModuleRecipe(
-        module_id="geo.countries", domain="geo", include_symspell=False
-    )
+    recipe = ModuleRecipe(module_id="geo.countries", domain="geo")
     plan = BuildPlan(recipes=[recipe], options=options)
 
     first = build(plan)
@@ -2020,12 +1956,8 @@ def test_release_data_records_first_module_in_ledger_on_partial_failure(
     options = make_options(tmp_path)
     plan = BuildPlan(
         recipes=[
-            ModuleRecipe(
-                module_id="geo.countries", domain="geo", include_symspell=False
-            ),
-            ModuleRecipe(
-                module_id="org.institutions", domain="org", include_symspell=False
-            ),
+            ModuleRecipe(module_id="geo.countries", domain="geo"),
+            ModuleRecipe(module_id="org.institutions", domain="org"),
         ],
         options=options,
     )
@@ -2076,7 +2008,7 @@ def test_release_data_writes_nothing_when_an_artifact_is_missing(
     options = make_options(tmp_path)
     plan = BuildPlan(
         recipes=[
-            ModuleRecipe(module_id=each, domain=domain, include_symspell=False)
+            ModuleRecipe(module_id=each, domain=domain)
             for each, domain in (
                 ("geo.countries", "geo"),
                 ("geo.admin1", "geo"),

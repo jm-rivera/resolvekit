@@ -57,8 +57,6 @@ class _LinkedSpan(NamedTuple):
     entity_type: str | None
     tie_rank: int
     is_spelling_correction: bool = False
-    # An aid agency that data lists under the name of the place it belongs to.
-    yields_to_place: bool = False
 
 
 def arbitrate_cross_pack(
@@ -74,12 +72,10 @@ def arbitrate_cross_pack(
     1. A linked or ambiguous span beats NO_MATCH, whatever the score.
     2. A stored name beats a spelling correction, unless it is only part of
        the corrected name.
-    3. An aid agency gives way to the country or admin1 area whose name is the
-       same text, unless the caller gave the agency that name.
-    4. A stored name beats one inside it, so "Bank of Portugal" beats "Portugal".
+    3. A stored name beats one inside it, so "Bank of Portugal" beats "Portugal".
        A leading "the" does not count.
-    5. Higher score wins.
-    6. Lower ``ParsePolicy.tie_rank`` breaks a tie.
+    4. Higher score wins.
+    5. Lower ``ParsePolicy.tie_rank`` breaks a tie.
 
     A correction must win every overlap with a stored name. One that loses any
     of them is left out first, so it displaces none of the others.
@@ -206,11 +202,6 @@ def _pick_winner(a: _LinkedSpan, b: _LinkedSpan) -> _LinkedSpan:
         corrected, stored = (a, b) if a.is_spelling_correction else (b, a)
         if stored_name_wins(stored, corrected):
             return stored
-
-    if (a.start, a.end) == (b.start, b.end) and a.yields_to_place != b.yields_to_place:
-        other = b if a.yields_to_place else a
-        if other.result._is_governed:
-            return other
 
     if not (a.is_spelling_correction or b.is_spelling_correction):
         longer, shorter = (a, b) if a.end - a.start >= b.end - b.start else (b, a)

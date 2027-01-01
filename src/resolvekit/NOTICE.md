@@ -5,9 +5,9 @@ license requires attribution, that attribution is given below.
 
 ## GeoNames
 
-- **Contributes:** place names, alternate names, and geographic hierarchy data
-  used in the geo entity store (countries, admin divisions, cities), and some of
-  the city names in `_shared/data/other_meanings.json`.
+- **Contributes:** 69,509 towns of `geo.cities`, place names, alternate names, and
+  geographic hierarchy data of the geo entity store (countries, admin divisions, cities), and some of
+  the city names in `_core/matching/data/other_meanings.json`.
 - **Upstream:** https://www.geonames.org/ / https://download.geonames.org/export/dump/
 - **License:** Creative Commons Attribution 4.0 International (CC BY 4.0)
   https://creativecommons.org/licenses/by/4.0/
@@ -73,7 +73,7 @@ frequencies of [wordfreq](https://github.com/rspeer/wordfreq), which are not inc
 - **Contributes:** some of the words and short phrases in
   `_data/parse/spelling_exclusions.json`, some of the Chinese and Japanese words
   in `_data/parse/deny_list.json`, and most of the words in
-  `_shared/data/other_meanings.json`. No sentence is redistributed.
+  `_core/matching/data/other_meanings.json`. No sentence is redistributed.
 - **Upstream:** https://tatoeba.org/en/downloads
 - **License:** Creative Commons Attribution 2.0 France (CC BY 2.0 FR)
   https://creativecommons.org/licenses/by/2.0/fr/
@@ -85,7 +85,7 @@ frequencies of [wordfreq](https://github.com/rspeer/wordfreq), which are not inc
 
 ## US Census Bureau
 
-- **Contributes:** the personal names in `_shared/data/other_meanings.json`, from
+- **Contributes:** the personal names in `_core/matching/data/other_meanings.json`, from
   the lists of frequent names of the 1990 census. They were read from the PyPI
   package `names` 0.3.0.
 - **Upstream:** https://www.census.gov/topics/population/genealogy/data/1990_census.html
@@ -125,7 +125,7 @@ and reuse policy](https://ec.europa.eu/eurostat/about-us/policies/copyright).
 
 - **Contributes:** canonical country names and locale-specific display names
   across languages used in the entity store and resolver, and the country names
-  and some of the city names in `_shared/data/other_meanings.json`. Also names of
+  and some of the city names in `_core/matching/data/other_meanings.json`. Also names of
   continents and UN regions in `builder/data/regions.yaml` and
   `builder/sources/seed/continents.py`.
 - **Upstream:** https://cldr.unicode.org/ / https://github.com/unicode-org/cldr-json

@@ -8,15 +8,9 @@ from __future__ import annotations
 
 import math
 
-from resolvekit.calibration.dataset import LabeledExample
 from resolvekit.calibration.models import (
     IsotonicCalibrator,
     PlattCalibrator,
-)
-from resolvekit.calibration.scoring_model import LogisticScoringModel
-from resolvekit.calibration.vectorize import (
-    feature_names_for_domain,
-    features_dict_to_vector,
 )
 
 _SKLEARN_INSTALL_MSG = (
@@ -115,68 +109,3 @@ def fit_isotonic(
     ys = [float(y) for y in ir.y_thresholds_]
 
     return IsotonicCalibrator(xs=xs, ys=ys, domain=domain, fit_n_samples=len(scores))
-
-
-def fit_scoring_model(
-    examples: list[LabeledExample],
-    domain: str,
-    *,
-    regularization: float = 1.0,
-) -> LogisticScoringModel:
-    """Fit a logistic scoring model from labelled examples with features.
-
-    Args:
-        examples: List of LabeledExample instances with ``features_dict``
-            and ``label`` populated.
-        domain: Domain identifier (e.g. "geo").
-        regularization: Inverse regularization strength (C in sklearn).
-            Higher values = less regularization.
-
-    Returns:
-        A fitted LogisticScoringModel ready for JSON serialization.
-
-    Requires scikit-learn: pip install resolvekit[calibration]
-    """
-    try:
-        import numpy as np
-        from sklearn.linear_model import LogisticRegression
-    except ImportError:
-        raise ImportError(_SKLEARN_INSTALL_MSG) from None
-
-    valid = [e for e in examples if e.features_dict is not None and e.label is not None]
-
-    if len(valid) < 2:
-        raise ValueError(
-            f"Need at least 2 examples with features_dict and label, got {len(valid)}"
-        )
-    if len({e.label for e in valid}) < 2:
-        raise ValueError(
-            "Need both positive and negative examples to fit a scoring model"
-        )
-
-    feature_names = feature_names_for_domain(domain)
-    X = np.array(  # noqa: N806 (sklearn convention)
-        [features_dict_to_vector(feature_names, e.features_dict) for e in valid],
-        dtype=float,
-    )
-    y = np.array([e.label for e in valid], dtype=int)
-
-    lr = LogisticRegression(
-        C=regularization,
-        class_weight="balanced",
-        solver="lbfgs",
-        max_iter=1000,
-    )
-    lr.fit(X, y)
-
-    weights = [float(w) for w in lr.coef_[0]]
-    bias = float(lr.intercept_[0])
-
-    return LogisticScoringModel(
-        feature_names=feature_names,
-        weights=weights,
-        bias=bias,
-        domain=domain,
-        fit_n_samples=len(valid),
-        schema_version=f"{domain}.features.v1",
-    )

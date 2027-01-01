@@ -18,9 +18,8 @@
 # ("MDG Region: ...") or an income group behind them.
 #
 # countries: the ISO3 code of the country that an area belongs to, which Data Commons
-# does not say. Left out are areas of former states, claims in Antarctica, and areas whose
-# name geo.admin1 or geo.cities has too, such as Abu Dhabi. With the country, such a name
-# would be ambiguous between the two records.
+# does not say. Left out are areas of former states and claims in Antarctica. If another
+# module has a place of the same name and country, such as Dubai, the name gives that place.
 version: 2
 
 names:
@@ -550,13 +549,19 @@ names:
       - Latin America and the Caribbean
 
 countries:
+  undata-geo/G00000010: ARE  # Abu Dhabi
+  undata-geo/G00000030: ARE  # Ajman
   undata-geo/G00000200: PRT  # Azores Islands
   undata-geo/G00000250: VGB  # Beef Island
   undata-geo/G00000330: BES  # Bonaire
+  undata-geo/G00000520: ESP  # Canary Islands
   undata-geo/G00000570: ESP  # Ceuta and Melilla (Spanish North Africa)
+  undata-geo/G00000860: ARE  # Dubai
   undata-geo/G00000880: CHL  # Easter Island
   undata-geo/G00000920: GBR  # England
   undata-geo/G00000930: GBR  # England and Wales
+  undata-geo/G00001130: ARE  # Fujairah
+  undata-geo/G00001160: PSE  # Gaza Strip
   undata-geo/G00001530: UMI  # Johnston Island
   undata-geo/G00001600: KIR  # Kiribati, Canton and Enderbury Islands
   undata-geo/G00001740: GNQ  # Macias Nguema Biyogo (Bioko)
@@ -566,13 +571,16 @@ countries:
   undata-geo/G00001970: UMI  # Midway Islands
   undata-geo/G00002230: GBR  # Northern Ireland
   undata-geo/G00002260: JPN  # Okinawa
+  undata-geo/G00002440: ARE  # Ras al Khaimah
   undata-geo/G00002490: MUS  # Rodrigues Island
   undata-geo/G00002550: JPN  # Ryukyu Islands
   undata-geo/G00002560: BES  # Saba
   undata-geo/G00002580: MUS  # Saint Brandon and Agalega
   undata-geo/G00002720: GGY  # Sark
   undata-geo/G00002740: GBR  # Scotland
+  undata-geo/G00002790: ARE  # Sharjah
   undata-geo/G00002830: BES  # Sint Eustatius
+  undata-geo/G00003230: ARE  # Umm al Qaiwain
   undata-geo/G00003280: TZA  # United Republic of Tanzania (mainland)
   undata-geo/G00003290: TZA  # United Republic of Tanzania (Zanzibar)
   undata-geo/G00003310: UMI  # United States miscellaneous Pacific Islands

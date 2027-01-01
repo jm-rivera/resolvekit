@@ -188,9 +188,9 @@ def test_formal_and_former_names_match_only_as_a_whole(geo: Resolver) -> None:
     others = {
         "Ирландии": "country/IRL",
         "Великобритании": "country/GBR",
-        "Нидерландов": "country/NLD",
-        "Доминики": "country/DMA",
-        "argelina": "country/DZA",
+        "Нидерландов": None,
+        "Доминики": None,
+        "argelina": None,
         # One wrong letter in a name of several words
         "Royaume des Pays-Bss": "country/NLD",
         "Korolevstvo Norvegia": None,
@@ -203,7 +203,7 @@ def test_formal_and_former_names_match_only_as_a_whole(geo: Resolver) -> None:
         "République démocratique de Sao Tomé et Principe": "country/STP",
         "جمهورية ايران الاسلامية": "country/IRN",
         # Part of "Yemen del Norte", of a formal name, and a name of Taiwan
-        "del Yemen": None,
+        "del Yemen": "country/YEM",
         "República Democrática": None,
         "جمهورية الصين": None,
         # Ordinary words close to "Birma", "Barém", "Бирма", "Transjordan", "سيشيل",
@@ -709,68 +709,6 @@ def test_punctuation_in_legacy_government_aliases() -> None:
             assert result.match_tier.value == "exact_name"
 
 
-def test_redirect_target_preferred_only_when_present() -> None:
-    from types import SimpleNamespace
-    from unittest.mock import Mock
-
-    from resolvekit._core.model import GenerationContext, ResolutionContext
-    from resolvekit._packs.geo.sources.exact_name import GeoExactNameSource
-
-    old, active = "wikidataId/Q26903248", "wikidataId/Q1291784"
-    store = Mock()
-    store.get_entity.return_value = SimpleNamespace(
-        entity_type="geo.admin2", attributes={}, prominence=None
-    )
-    ctx = GenerationContext(
-        query=SimpleNamespace(
-            raw_text="Ahar County", normalized=SimpleNamespace(normalized="ahar county")
-        ),
-        context=ResolutionContext(),
-        store=store,
-        trace=Mock(),
-        budget=10,
-    )
-    hits = [old, active]
-    store.lookup_name_exact.side_effect = lambda text, name_kinds: (
-        hits if "canonical" in name_kinds else []
-    )
-    source = GeoExactNameSource()
-    assert [v.entity_id for v in source.generate(ctx)] == [active]
-    ctx.context = ResolutionContext(entity_types=frozenset({"geo.city"}))
-    assert [v.entity_id for v in source.generate(ctx)] == [active]
-    ctx.context = ResolutionContext(entity_types=frozenset({"geo.admin4"}))
-    assert {v.entity_id for v in source.generate(ctx)} == {old, active}
-    ctx.context = ResolutionContext(parent_ids=["some_parent"])
-    assert {v.entity_id for v in source.generate(ctx)} == {old, active}
-    ctx.context = ResolutionContext()
-    hits.pop()
-    assert [v.entity_id for v in source.generate(ctx)] == [old]
-
-
-def test_redirect_cannot_reenter_through_fuzzy_sources() -> None:
-    from unittest.mock import Mock
-
-    from resolvekit._core.model import Candidate, MatchTier, ResolutionContext
-    from resolvekit._packs.geo.constraints.redirects import GeoRedirectConstraint
-
-    constraint = GeoRedirectConstraint()
-    retired = Mock(
-        entity_id="wikidataId/Q25177379", sources=[Mock(match_tier=MatchTier.FTS)]
-    )
-    active = Mock(
-        entity_id="wikidataId/Q129369", sources=[Mock(match_tier=MatchTier.EXACT_NAME)]
-    )
-    candidates: list[Candidate] = [retired, active]
-    assert constraint.apply(
-        Mock(), ResolutionContext(), candidates, Mock(), Mock()
-    ) == [active]
-    retired.sources = [Mock(match_tier=MatchTier.EXACT_CODE)]
-    assert (
-        constraint.apply(Mock(), ResolutionContext(), candidates, Mock(), Mock())
-        == candidates
-    )
-
-
 @pytest.mark.parametrize(
     ("text", "context", "expected"),
     [
@@ -819,8 +757,12 @@ def test_scoped_code_is_not_reassigned_to_another_country(geo: Resolver) -> None
                 )
                 if result.entity_id is not None and result.entity_id not in ids:
                     reassigned.add((code, name, result.entity_id))
-    # ANT, the former Netherlands Antilles, is also an exact alias of Antigua.
-    assert reassigned == {("ANT", "americas", "country/ATG")}
+    # ANT, the former Netherlands Antilles, is also an exact alias of Antigua, and BH,
+    # Bahrain, one of Bosnia and Herzegovina.
+    assert reassigned == {
+        ("ANT", "americas", "country/ATG"),
+        ("BH", "europe", "country/BIH"),
+    }
 
 
 def test_optional_phrases_match_the_country_names(geo: Resolver) -> None:

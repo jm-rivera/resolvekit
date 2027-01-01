@@ -154,10 +154,7 @@ class TextRenderer(ScorecardRenderer):
         lines.append("")
         lines.append("Timing:")
         lines.append("-" * 40)
-        timing = scorecard.timing
-        if timing.generation_ms is not None:
-            lines.append(f"  Generation: {timing.generation_ms:.2f}ms")
-        lines.append(f"  Total: {timing.total_ms:.2f}ms")
+        lines.append(f"  Total: {scorecard.timing.total_ms:.2f}ms")
 
     def _render_candidate_details(
         self, candidate: CandidateScorecard, lines: list[str], indent: int = 0
@@ -176,28 +173,10 @@ class TextRenderer(ScorecardRenderer):
                 if src.matched_value:
                     lines.append(f'{prefix}    matched "{src.matched_value}"')
 
-        if candidate.key_features:
-            lines.append(f"{prefix}Key Features:")
-            for key, value in candidate.key_features.items():
-                if isinstance(value, bool):
-                    display_value = "Yes" if value else "No"
-                elif isinstance(value, float):
-                    display_value = f"{value:.3f}"
-                else:
-                    display_value = str(value)
-                lines.append(f"{prefix}  {key}: {display_value}")
-
         if candidate.evidence_text:
             lines.append(f"{prefix}Why this match:")
             for evidence in candidate.evidence_text:
                 lines.append(f"{prefix}  - {evidence}")
-
-        if candidate.constraints:
-            lines.append(f"{prefix}Constraints:")
-            for con in candidate.constraints:
-                status = "PASS" if con.passed else "FAIL"
-                reason_str = f" - {con.reason}" if con.reason and not con.passed else ""
-                lines.append(f"{prefix}  {con.name}: {status}{reason_str}")
 
 
 class MarkdownRenderer(ScorecardRenderer):
@@ -280,37 +259,11 @@ class MarkdownRenderer(ScorecardRenderer):
                 lines.append(f"- {name}{field_str}{score_str}{value_str}")
             lines.append("")
 
-        if candidate.key_features:
-            lines.append("### Key Features")
-            lines.append("")
-            lines.append("| Feature | Value |")
-            lines.append("|---------|-------|")
-            for key, value in candidate.key_features.items():
-                if isinstance(value, bool):
-                    display_value = ":white_check_mark:" if value else ":x:"
-                elif isinstance(value, float):
-                    display_value = f"{value:.3f}"
-                else:
-                    display_value = str(value)
-                lines.append(f"| `{key}` | {display_value} |")
-            lines.append("")
-
         if candidate.evidence_text:
             lines.append("### Why this match")
             lines.append("")
             for evidence in candidate.evidence_text:
                 lines.append(f"- {_markdown(evidence)}")
-            lines.append("")
-
-        if candidate.constraints:
-            lines.append("### Constraints")
-            lines.append("")
-            lines.append("| Constraint | Status | Notes |")
-            lines.append("|------------|--------|-------|")
-            for con in candidate.constraints:
-                status = ":white_check_mark: PASS" if con.passed else ":x: FAIL"
-                reason = con.reason or "-"
-                lines.append(f"| `{con.name}` | {status} | {reason} |")
             lines.append("")
 
 

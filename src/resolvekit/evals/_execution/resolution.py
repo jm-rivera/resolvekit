@@ -251,8 +251,6 @@ def grade_observation(
         return None, f"resolution error{cause}"
     if observed.pack_failures and observed.status is Status.NO_MATCH:
         return None, "pack failure prevents verification of a genuine abstention"
-    if ReasonCode.AMBIGUOUS_INCOMPLETE_EVIDENCE in observed.reasons:
-        return None, "exact-match evidence is incomplete"
     if isinstance(expected, ParseExpectation):
         return grade_parse(expected, observed)
     if isinstance(expected, SuggestExpectation):

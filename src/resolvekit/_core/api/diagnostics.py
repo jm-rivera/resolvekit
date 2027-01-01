@@ -70,8 +70,7 @@ class _DiagnosticsNamespace:
         """Diagnostic helper: report how *text* matches across known data.
 
         Returns an :class:`~resolvekit.InspectionReport` showing exact code
-        matches, exact name matches, and the top-5 fuzzy candidates
-        (unfiltered by the decision-policy score threshold).
+        matches, exact name matches, and the five closest names.
 
         Code matches are ordered by the name of the code system. An entity that
         several systems match is listed once, under the first of them.
@@ -107,11 +106,10 @@ class _DiagnosticsNamespace:
         domain: str | list[str] | None = None,
         context: ResolutionContext | None = None,
     ) -> list[CandidateSummary]:
-        """Return top-K candidates regardless of score threshold.
+        """Return the closest candidates, whether or not the text names them.
 
-        Search runs the full pipeline (no decision step) plus per-candidate
-        enrichment lookups.  The query cache does not apply, so every call
-        runs retrieval and scoring.
+        Every call compares the names again, because the query cache does not apply,
+        and reads the record of each candidate.
 
         Args:
             text: Text to search for candidates.

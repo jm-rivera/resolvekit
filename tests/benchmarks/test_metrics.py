@@ -482,7 +482,7 @@ def _make_pkg_tree(
         (mod_dir / "metadata.json").write_bytes(b"m" * 100)
         # Bundled-only runtime files (in wheel)
         (mod_dir / "entities.sqlite").write_bytes(b"s" * 4000)
-        (mod_dir / "symspell.dict").write_bytes(b"d" * 1000)
+        (mod_dir / "entities.names").write_bytes(b"d" * 1000)
         # Excluded build-provenance files
         (mod_dir / "changelog.md").write_bytes(b"c" * 200)
         (mod_dir / "diff_names.json").write_bytes(b"n" * 300)
@@ -494,7 +494,7 @@ def _make_pkg_tree(
         (mod_dir / f"{mid.replace('.', '-')}-entities.sqlite.gz").write_bytes(
             b"z" * 600
         )
-        (mod_dir / f"{mid.replace('.', '-')}-symspell.dict.gz").write_bytes(b"z" * 700)
+        (mod_dir / f"{mid.replace('.', '-')}-entities.names.gz").write_bytes(b"z" * 700)
 
     return pkg
 
@@ -503,7 +503,7 @@ def test_pkg_dir_fallback_no_manifest(tmp_path: Path) -> None:
     pkg = _make_pkg_tree(tmp_path, with_manifest=False)
     result = _wheel_size_mb_from_pkg_dir(pkg, "mypkg")
     assert result is not None
-    # Sources, metadata.json, entities.sqlite and symspell.dict count.
+    # Sources, metadata.json, entities.sqlite and entities.names count.
     # __pycache__, changelog.md, diff_*.json, qa_report.json, reports/ and *.gz do not.
     expected_bytes = 500 + 1000 + 0 + 100 + 4000 + 1000
     expected_mb = expected_bytes / (1024 * 1024)

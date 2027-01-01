@@ -329,7 +329,6 @@ def change(
 
 def apply(root: Path, snapshot: Path = SNAPSHOT) -> None:
     from resolvekit.builder.sqlite import (
-        build_symspell_dictionary,
         rebuild_fts,
         validate_domain_db,
     )
@@ -379,7 +378,6 @@ def apply(root: Path, snapshot: Path = SNAPSHOT) -> None:
         metrics, errors = validate_domain_db(p, allow_external_relation_targets=True)
         if errors:
             raise ValueError(errors)
-        build_symspell_dictionary(p, folder / "symspell.dict")
         checksums = {
             k: sha256_file(folder / v)
             for k, v in {"sqlite": p.name, **(meta.artifacts or {})}.items()

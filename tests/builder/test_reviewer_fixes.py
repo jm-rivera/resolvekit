@@ -170,7 +170,6 @@ def _make_candidate(tmp_path: Path) -> ReleaseCandidate:
     recipe = ModuleRecipe(
         module_id="geo.countries",
         domain="geo",
-        include_symspell=False,
     )
     output_path = tmp_path / "geo" / "countries"
     output_path.mkdir(parents=True)
@@ -208,7 +207,7 @@ def test_release_candidate_roundtrip(tmp_path: Path) -> None:
 
 
 def test_release_candidate_roundtrip_no_previous_db(tmp_path: Path) -> None:
-    recipe = ModuleRecipe(module_id="geo.regions", domain="geo", include_symspell=False)
+    recipe = ModuleRecipe(module_id="geo.regions", domain="geo")
     output_path = tmp_path / "geo" / "regions"
     output_path.mkdir(parents=True)
     candidate = ReleaseCandidate(

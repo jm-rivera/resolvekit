@@ -2,39 +2,20 @@
 
 from __future__ import annotations
 
-from resolvekit._core.engine import (
-    CandidateSource,
-    Constraint,
-    DecisionPolicy,
-    FeatureExtractor,
-)
+from resolvekit._core.engine import CodeOwner, CodeQuery, Constraint
 from resolvekit._core.linking import Normalizer
-from resolvekit._core.model import ConstraintRole
 from resolvekit._core.registry import (
-    ArtifactRules,
+    MatchingMethods,
     ParsePolicy,
     RecordRules,
     RoutingHints,
 )
 from resolvekit._core.util.normalization import NormalizationProfile
 from resolvekit._packs._places import UNREPORTED_PLACES, small_place_scope
+from resolvekit._packs.custom.codes import find_codes
 from resolvekit._packs.custom.constraints import CustomTemporalConstraint
-from resolvekit._packs.custom.decision import CustomDecisionPolicy
-from resolvekit._packs.custom.extractor import _SCHEMA_VERSION, CustomFeatureExtractor
 from resolvekit._packs.custom.normalizer import CustomNormalizer, CustomRecordNormalizer
-from resolvekit._packs.custom.scoring import CustomScorer
-from resolvekit._packs.custom.sources import (
-    CustomExactCodeSource,
-    CustomExactNameSource,
-    CustomFoldedNameSource,
-    CustomFTSSource,
-    CustomFuzzyRetrievalSource,
-    CustomFuzzySource,
-)
 from resolvekit._shared.constraints import AttributeConstraint, TypeConstraint
-from resolvekit._shared.sources.selection import select_sources
-from resolvekit.capabilities import ExactMatching, FullTextSearch, FuzzyMatching
-from resolvekit.capabilities._compiler import DomainPlan
 
 # NFC, casefold and whitespace collapse.
 # No punctuation stripping (user data may have meaningful punctuation like
@@ -54,128 +35,43 @@ _CUSTOM_PARSE_POLICY = ParsePolicy(
 )
 
 _CUSTOM_RECORD_RULES = RecordRules(
-    feature_schema_version=_SCHEMA_VERSION,
-    normalizer=CustomRecordNormalizer(),
+    feature_schema_version="custom.features.v1", normalizer=CustomRecordNormalizer()
 )
 
 
 class GenericPack:
-    """Generic pack, for ``custom`` and every domain without a registered pack.
-
-    Domain-agnostic sources, a heuristic scorer, and caller-supplied type scope,
-    suitable for any programmatically-built record set (products, projects,
-    custom entities, etc.).
-
-    Sources (in pipeline order):
-    1. CustomExactCodeSource          catch-all ``lookup_code_any``; raw 1.0
-    2. CustomExactNameSource          canonical raw 1.0, alias raw 0.95
-    3. CustomFoldedNameSource         the owners of a name typed without its
-                                      accents
-    4. CustomFTSSource                BM25 ranked FTS
-    5. CustomFuzzyRetrievalSource     generating brute-force RapidFuzz over the
-                                      store's materialized name list; emits
-                                      FUZZY-tier evidence so typo'd queries that
-                                      FTS cannot tokenize-match still produce
-                                      candidates.  Free on exact-name queries
-                                      (skipped when exactly one entity has the
-                                      text as its name).
-                                      ``min_tier="exact"`` on a call keeps
-                                      fuzzy-tier results out.
-    6. CustomFuzzySource              reranks existing candidates with
-                                      ``fuzzy_edit_sim`` / ``fuzzy_token_sim``
-                                      signals (rerank phase)
-
-    Args:
-        plan: The matching to use. None uses every source.
-        domain: The domain that the pack serves.
-    """
+    """Generic pack, for ``custom`` and every domain without a registered pack."""
 
     parse_policy = _CUSTOM_PARSE_POLICY
     record_rules = _CUSTOM_RECORD_RULES
-    artifact_rules = ArtifactRules()
+    normalization_profile = CUSTOM_NORMALIZATION_PROFILE
+    merge_normalizer: Normalizer = CustomNormalizer()
+    calibrator = None
 
     def __init__(
-        self,
-        *,
-        plan: DomainPlan | None = None,
-        domain: str = "custom",
+        self, *, methods: MatchingMethods | None = None, domain: str = "custom"
     ) -> None:
+        """Create the pack.
+
+        Args:
+            methods: How names match. None uses every method.
+            domain: The domain that the pack serves.
+        """
         self._domain = domain
-
-        def fuzzy() -> list[CandidateSource]:
-            # Retrieval is off when the catalogue has too many names to compare.
-            if plan is None or plan.fuzzy_retrieval:
-                return [CustomFuzzyRetrievalSource(), CustomFuzzySource()]
-            return [CustomFuzzySource()]
-
-        self._sources = select_sources(
-            [
-                (
-                    ExactMatching,
-                    lambda: (CustomExactCodeSource(), CustomExactNameSource()),
-                ),
-                (FuzzyMatching, lambda: (CustomFoldedNameSource(),)),
-                (FullTextSearch, lambda: (CustomFTSSource(),)),
-                (FuzzyMatching, fuzzy),
-            ],
-            plan,
-        )
-
-        self._constraints: list[Constraint] = [
-            TypeConstraint("custom_type_constraint", role=ConstraintRole.TYPE_SCOPE),
-            CustomTemporalConstraint(),
+        self.methods = methods or MatchingMethods()
+        self.constraints: list[Constraint] = [
+            TypeConstraint("custom_type_constraint"),
+            CustomTemporalConstraint("custom_temporal_constraint"),
             AttributeConstraint("custom_attribute_constraint"),
         ]
-
-        self._feature_extractor: FeatureExtractor = CustomFeatureExtractor()
-
-        self._scorer = CustomScorer()
-
-        self._decision_policy: DecisionPolicy = CustomDecisionPolicy()
-
-        self._routing_hints = RoutingHints(
-            type_prefixes=[domain],
-            holds_other_types=True,
+        self.routing_hints = RoutingHints(
+            type_prefixes=[domain], holds_other_types=True
         )
-
-        self._merge_normalizer: Normalizer = CustomNormalizer()
 
     @property
     def pack_id(self) -> str:
         return self._domain
 
-    @property
-    def normalization_profile(self) -> NormalizationProfile:
-        return CUSTOM_NORMALIZATION_PROFILE
-
-    @property
-    def sources(self) -> list[CandidateSource]:
-        return self._sources
-
-    @property
-    def constraints(self) -> list[Constraint]:
-        return self._constraints
-
-    @property
-    def feature_extractor(self) -> FeatureExtractor:
-        return self._feature_extractor
-
-    @property
-    def scorer(self) -> CustomScorer:
-        return self._scorer
-
-    @property
-    def decision_policy(self) -> DecisionPolicy:
-        return self._decision_policy
-
-    @property
-    def routing_hints(self) -> RoutingHints:
-        return self._routing_hints
-
-    @property
-    def merge_normalizer(self) -> Normalizer:
-        return self._merge_normalizer
-
-    def candidate_ordering_key(self, entity_type: str) -> int | None:
-        """Return None, so that custom types do not affect candidate order."""
-        return None
+    def find_codes(self, asked: CodeQuery) -> list[CodeOwner]:
+        """Return the records that have the text as a code."""
+        return find_codes(asked)

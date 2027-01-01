@@ -104,7 +104,7 @@ rk.bulk(
 ```
 
 !!! info "Why"
-    Context doesn't lower score thresholds or force a match. It prunes candidates that fail a hard constraint before scoring. If two candidates both pass, resolution stays `AMBIGUOUS`.
+    Context doesn't force a match. It removes candidates that fail a hard constraint. If two candidates both pass, resolution stays `AMBIGUOUS`.
 
 ## Limit aid agencies to one donor
 
@@ -157,7 +157,7 @@ rk.resolve_id("Green Party", context={"country": "US"})
 # 'politicalParty/GreenParty'
 ```
 
-The names that need their country are in [`national_names.json`](https://github.com/jm-rivera/resolvekit/blob/main/src/resolvekit/_packs/org/data/national_names.json). A language model sorted them, and no person has checked them.
+The names that need their country are in [`national_names.json`](https://github.com/jm-rivera/resolvekit/blob/main/src/resolvekit/_core/matching/data/national_names.json). A language model sorted them, and no person has checked them.
 
 ## Use country names in context
 
@@ -260,8 +260,8 @@ When resolution stays `AMBIGUOUS`, the repr lists the candidates with their IDs:
 r = rk.resolve("Congo")
 print(repr(r))
 # AMBIGUOUS — candidates:
-#   Democratic Republic of the Congo, CD: country/COD (score=0.94)
-#   Republic of the Congo, CG: country/COG (score=0.93)
+#   Democratic Republic of the Congo, CD: country/COD (score=0.95)
+#   Republic of the Congo, CG: country/COG (score=0.95)
 # Pass the ID of the one you mean to entity(). If it is not listed, add context.
 ```
 

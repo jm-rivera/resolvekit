@@ -7,8 +7,7 @@ custom capabilities share batches.
 
 Cost model
 ----------
-Per document: ``O(spans x packs x passes x pipeline)``; each span is a
-full ``PipelineRunner._run`` call.
+Each span of a document is one search of the index of names.
 
 One type lookup per pack covers the document. Same-typed spans share
 a prepared context and repeated surfaces can reuse cached decisions.
@@ -72,8 +71,7 @@ class ParseScope:
     Attributes:
         packs: The packs to detect over, in order.
         context: The caller's hints and filters.
-        min_score: The caller's minimum score, or None for the
-            threshold of each pack.
+        min_score: The caller's minimum score, or None for any.
     """
 
     packs: list[str]
@@ -698,7 +696,6 @@ def _link(mentions: list[_Mention], call: ParseCall) -> None:
             if mention.hit.lookup_text is not None:
                 # Only the punctuation or an "&" for "and" differs.
                 text = mention.hit.lookup_text
-                context = context.model_copy(update={"detected_names": ()})
             result = _match(text, context, call)
             _decide(mention, result, call, built_in=True)
             _combine(mention, answers, call)
@@ -966,6 +963,8 @@ def _combine(
         and not _names_another(result, answers, built.entity_id)
     ):
         return
+    if _is_common_word(mention) and result.reasons == built.reasons:
+        return
     # The failures of the built-in match are recorded already.
     _decide(mention, result, call, record=failed and not _failed(built))
 
@@ -1161,6 +1160,14 @@ def _is_left_out(mention: _Mention) -> bool:
 
     outcome = mention.outcome
     return isinstance(outcome, DroppedSpan) and outcome.reason == "continent_excluded"
+
+
+def _is_common_word(mention: _Mention) -> bool:
+    """Whether a mention is dropped because its text is a common word."""
+    from resolvekit._core.parse.result import DroppedSpan
+
+    outcome = mention.outcome
+    return isinstance(outcome, DroppedSpan) and outcome.reason == "deny_list"
 
 
 def _names_another(

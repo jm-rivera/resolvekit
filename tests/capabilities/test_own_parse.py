@@ -20,13 +20,10 @@ from resolvekit._core.util.normalization import NormalizationError, TextNormaliz
 from resolvekit.capabilities import (
     DefaultMatching,
     ForDomain,
-    FullTextSearch,
-    FuzzyMatching,
     Match,
     Reject,
 )
 from resolvekit.errors import ResolvekitWarning
-from resolvekit.specs import Column
 from tests.capabilities.helpers import Exact, Function, Inexact, near
 
 RESOLVED = ResolutionStatus.RESOLVED
@@ -35,14 +32,14 @@ NO_MATCH = ResolutionStatus.NO_MATCH
 
 KENYA = "country/KEN"
 WORLD_BANK = "undata-geo/G00700300"
-# Two agencies with the type that detection gives "FK", which no lookup links.
+# Two agencies with the type of "FK", an agency of Norway that needs its country.
 USAID = "org/oecd:agency:USA:1"
 AFD = "org/oecd:agency:FRA:3"
 CYPRUS_AGENCY = "org/oecd:agency:CYP:1"
 
 TEXTS = [
     "In São Tomé, Côte d'Ivoire and Cyprus met the World Bank and BMZ.",
-    "Ministry of Foreign Affairs of Congo; Africa, IFAD, FK and AG found us.",
+    "Ministry of Foreign Affairs of Congo; Africa, IFAD, FK and MJ found us.",
     "Trade between Bangladseh and Kenya, FK included.",
     "Federation de Russie, Bresil and Reunion",
     "nothing to see here",
@@ -196,15 +193,15 @@ def test_exact_capabilities_see_each_mention_that_passes_the_gates(base):
 def test_inexact_capabilities_see_only_unlinked_mentions(base):
     capability = inexact()
     # The names of Congo, the ministry and AID have several owners each.
-    text = "FK, AG, BMZ, Kenya, Congo, AID, Africa and Ministry of Foreign Affairs"
+    text = "FK, MJ, BMZ, Kenya, Congo, AID, Africa and Ministry of Foreign Affairs"
     parse(base, text, capability, domain="org")
-    assert capability.function.asked == ["FK", "AG"]
+    assert capability.function.asked == ["FK", "MJ"]
 
 
-@pytest.mark.parametrize(("text", "linked"), [("| LA |", "LA"), ("FR-MF", "FR-MF")])
+@pytest.mark.parametrize(("text", "linked"), [("| MA |", "MA"), ("US-MP", "US-MP")])
 def test_a_suggestion_loses_every_overlap(base, text, linked):
-    """Org detects "LA" and "MF" without linking them. Geo links a code there."""
-    capability = inexact({"LA": suggest(USAID, 1), "MF": suggest(USAID, 1)})
+    """Org detects "MA" and "MP" without linking them. Geo links a code there."""
+    capability = inexact({"MA": suggest(USAID, 1), "MP": suggest(USAID, 1)})
     alone = parse(base, f"Sent by {text}", capability, domain="org")
     assert set(links(alone).values()) == {USAID}
 
@@ -217,32 +214,10 @@ def test_a_suggestion_loses_every_overlap(base, text, linked):
 
 def test_an_exact_answer_leaves_nothing_to_suggest(base):
     guess = inexact()
-    known = {"FK": Match(id=USAID), "AG": Match(id="nowhere/1")}
-    parsed = parse(base, "FK, AG and ND", exact(known), guess, domain="org")
+    known = {"FK": Match(id=USAID), "MJ": Match(id="nowhere/1")}
+    parsed = parse(base, "FK, MJ and ND", exact(known), guess, domain="org")
     assert links(parsed) == {"FK": USAID}
     assert guess.function.asked == ["ND"]
-
-
-def test_an_ambiguity_between_other_names_is_sent_and_stays_ambiguous():
-    rows = [
-        {"key": str(number), "name": name}
-        for number, name in enumerate(
-            ["Cobalt Ferry", "Cobalt Ferry North", "Cobalt Ferry South", "Beetle Tools"]
-        )
-    ]
-    capability = inexact({"Cobalt Ferry": suggest("custom/3")})
-    with Resolver.from_records(
-        rows,
-        id="key",
-        name="name",
-        cache=False,
-        warm=False,
-        capabilities=[FullTextSearch(), FuzzyMatching(), capability],
-    ) as resolver:
-        [mention] = resolver.parse("The Cobalt Ferry sails")
-    assert capability.function.asked == ["Cobalt Ferry"]
-    assert mention.status is AMBIGUOUS
-    assert "custom/3" in {c.entity_id for c in mention.resolution.candidates}
 
 
 # How answers combine
@@ -284,7 +259,7 @@ def test_suggestion_links_an_open_mention(base):
     parsed = parse(
         base, "Sent by FK", inexact({"FK": suggest(USAID, 0.6)}), domain="org"
     )
-    assert (links(parsed), dropped(parsed, "FK")) == ({}, {"below_threshold"})
+    assert (links(parsed), dropped(parsed, "FK")) == ({}, {"deny_list"})
 
     both = [*suggest(USAID), *suggest(AFD)]
     [mention] = parse(base, "Sent by FK", inexact({"FK": both}), domain="org")
@@ -303,29 +278,26 @@ def test_min_score_applies_to_suggestions(base):
             min_score=threshold,
         )
         assert links(parsed) == ({"FK": USAID} if linked else {})
-        assert dropped(parsed, "FK") == (set() if linked else {"below_threshold"})
+        assert dropped(parsed, "FK") == (set() if linked else {"deny_list"})
     # Above the cap no suggestion can link, so nothing is asked.
     assert capability.function.asked == ["FK"]
 
 
 def test_a_link_below_the_threshold_is_open_and_is_not_redirected(base):
-    text = "Sent by BMZ"
-    own = base.resolve_id("BMZ")
-    options = {"min_score": 0.88}
-    assert links(base.parse(text)) == {"BMZ": own}
+    text, cyprus = "Trade with Cyprsu", "country/CYP"
+    options = {"min_score": 0.85, "correct_spelling": True, "domain": "geo"}
+    assert links(base.parse(text, correct_spelling=True)) == {"Cyprsu": cyprus}
     assert links(base.parse(text, **options)) == {}
-    capability = inexact({"BMZ": suggest(own, 0.89)})
-    assert links(parse(base, text, capability, **options)) == {}
-    assert capability.function.asked == ["BMZ"]
-    [mention] = parse(base, text, inexact({"BMZ": suggest(USAID, 0.89)}), **options)
-    assert mention.status is AMBIGUOUS
+    for answer, score in ((cyprus, 0.89), (KENYA, 0.89), (KENYA, 0.84)):
+        capability = inexact({"Cyprsu": suggest(answer, score)})
+        assert links(parse(base, text, capability, **options)) == {}
+        assert capability.function.asked == ["Cyprsu"]
     # A suggestion below the caller's threshold says nothing.
     expected = facts(base.parse(text, include_nil=True, **options))
     for answer in (USAID, "nowhere/1"):
-        capability = inexact({"BMZ": suggest(answer, 0.87)})
+        capability = inexact({"Cyprsu": suggest(answer, 0.84)})
         parsed = parse(base, text, capability, include_nil=True, **options)
         assert facts(parsed) == expected
-        assert capability.function.asked == ["BMZ"]
 
 
 def test_answers_outside_the_detected_domain_or_type(base):
@@ -543,33 +515,6 @@ def test_a_failed_inexact_capability_keeps_the_links(base):
     assert dropped(parsed, "FK") == {"capability_failed"}
 
 
-def test_a_failure_of_the_built_in_lookup_is_recorded_once():
-    # Full-text search finds more names than it retrieves, so its result is cut off.
-    names = ["Cobalt Ferry", *(f"Cobalt Ferry {number}" for number in range(600))]
-    rows = [
-        {"key": str(number), "name": name, "kind": "fund" if number % 50 else "firm"}
-        for number, name in enumerate(names)
-    ]
-    rows.append({"key": "other", "name": "Beetle Tools", "kind": "firm"})
-    capability = inexact({"Cobalt Ferry": suggest("custom/other")})
-    with Resolver.from_records(
-        rows,
-        id="key",
-        name="name",
-        entity_type=Column("kind"),
-        cache=False,
-        warm=False,
-        capabilities=[FullTextSearch(), capability],
-    ) as resolver:
-        parsed = resolver.parse(
-            "The Cobalt Ferry sails", context={"entity_types": {"firm"}}
-        )
-    assert capability.function.asked == ["Cobalt Ferry"]
-    reasons = (ReasonCode.AMBIGUOUS_INCOMPLETE_EVIDENCE,)
-    assert parsed._pack_failures == (("custom", reasons),)
-    assert "custom/other" in {c.entity_id for c in parsed[0].resolution.candidates}
-
-
 def test_no_warning_without_a_failure(base):
     with warnings.catch_warnings():
         warnings.simplefilter("error")
@@ -633,12 +578,12 @@ def test_replies_received_in_time_are_used(base, only_delays_take_time):
     assert capability.function.asked == ["Kenya", "France", "Ghana"]
     assert min(searches) > 0
 
-    known = {"FK": suggest(USAID), "AG": suggest(USAID), "ND": suggest(USAID)}
-    guess = inexact(known, batch_size=1, delay=1.1, slow_on="AG")
-    parsed = parse(base, "FK, AG and ND", guess, domain="org", timeout=1)
+    known = {"FK": suggest(USAID), "MJ": suggest(USAID), "ND": suggest(USAID)}
+    guess = inexact(known, batch_size=1, delay=1.1, slow_on="MJ")
+    parsed = parse(base, "FK, MJ and ND", guess, domain="org", timeout=1)
     assert links(parsed) == {"FK": USAID}
-    assert dropped(parsed, "AG") == dropped(parsed, "ND") == {"lookup_failed"}
-    assert guess.function.asked == ["FK", "AG"]
+    assert dropped(parsed, "MJ") == dropped(parsed, "ND") == {"lookup_failed"}
+    assert guess.function.asked == ["FK", "MJ"]
 
 
 # Results
@@ -646,11 +591,11 @@ def test_replies_received_in_time_are_used(base, only_delays_take_time):
 
 def test_an_explanation_reaches_the_same_decision_without_asking(base):
     certain = exact({"World Bank": Match(id=KENYA), "Congo": Match(id="country/COG")})
-    guess = inexact({"FK": suggest(USAID), "AG": suggest(WORLD_BANK)})
+    guess = inexact({"FK": suggest(USAID), "MJ": suggest(WORLD_BANK)})
     with base.variant(capabilities=[*base.capabilities, certain, guess]) as resolver:
         mentions = [
             *resolver.parse("World Bank, Congo and Kenya"),
-            *resolver.parse("FK and AG", domain="org"),
+            *resolver.parse("FK and MJ", domain="org"),
         ]
         assert [mention.status for mention in mentions] == [
             AMBIGUOUS,

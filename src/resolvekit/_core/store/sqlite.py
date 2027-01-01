@@ -43,6 +43,7 @@ from resolvekit._core.store.interface import (
 )
 from resolvekit._core.store.memory_database import MemoryDatabase
 from resolvekit._core.store.name_index import WHOLE_NAME
+from resolvekit._core.store.name_source import NameSource
 from resolvekit._core.store.sqlite_helpers import (
     escape_fts5_query,
     escape_fts5_query_tokens,
@@ -454,6 +455,7 @@ class SQLiteEntityStore(EntityStore):
                 closes the database after its last reader.
         """
         self._db_path = Path(db_path)
+        self.name_source: NameSource | None = None
         in_memory = isinstance(snapshot, MemoryDatabase)
         if not in_memory and not self._db_path.exists():
             raise FileNotFoundError(f"Database not found: {db_path}")
@@ -533,11 +535,6 @@ class SQLiteEntityStore(EntityStore):
 
         self._shipped = shipped
         self._user_rows: EntityStore | None = None
-
-    @property
-    def has_full_text_index(self) -> bool:
-        """Availability captured when the store opened."""
-        return self._has_fts
 
     def _check_fts5_available(self) -> bool:
         """Check if the names_fts FTS5 table exists in the database."""
@@ -1030,17 +1027,6 @@ class SQLiteEntityStore(EntityStore):
             """
         )
         return frozenset(row[0] for row in rows)
-
-    def bounded_suggest_name_count(self, limit: int) -> int:
-        """Count at most ``limit`` rows from the unfiltered suggestion stream."""
-        if limit < 1:
-            raise ValueError("Name count limit must be positive")
-        with self._connection() as conn:
-            return conn.execute(
-                "SELECT COUNT(*) FROM"
-                " (SELECT 1 FROM names WHERE name_kind <> ? LIMIT ?)",
-                (WHOLE_NAME, limit),
-            ).fetchone()[0]
 
     @override
     def name_languages(self) -> frozenset[str]:

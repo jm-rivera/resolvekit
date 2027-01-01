@@ -136,11 +136,11 @@ class TestLoadedDataPack:
     def test_artifact_path(self, tmp_path: Path) -> None:
         pack = LoadedDataPack(
             metadata=DataPackMetadata(
-                **_base_metadata(artifacts={"symspell": "symspell.txt"})
+                **_base_metadata(artifacts={"names": "entities.names"})
             ),
             base_path=tmp_path,
         )
-        assert pack.artifact_path("symspell") == tmp_path / "symspell.txt"
+        assert pack.artifact_path("names") == tmp_path / "entities.names"
         assert pack.artifact_path("missing") is None
 
 
@@ -173,14 +173,14 @@ class TestDataPackLoader:
                 _base_metadata(
                     artifacts={
                         "sqlite": "entities.sqlite",
-                        "symspell": "missing.txt",
+                        "names": "missing.txt",
                     }
                 )
             )
         )
         _write_sqlite(tmp_path / "entities.sqlite")
 
-        with pytest.raises(FileNotFoundError, match="symspell"):
+        with pytest.raises(FileNotFoundError, match="names"):
             DataPackLoader().load(tmp_path)
 
     def test_uses_store_file_for_overlay(self, tmp_path: Path) -> None:
@@ -397,7 +397,7 @@ def test_recorded_digest_is_reused_only_for_the_observed_file(tmp_path, monkeypa
 
     from resolvekit._core.datapack import ArtifactFile
 
-    path = tmp_path / "symspell.dict"
+    path = tmp_path / "entities.names"
     path.write_text("france\t100\n")
     artifact, stale = ArtifactFile.observe(path), ArtifactFile.observe(path)
     artifact.record_digest("a" * 64)

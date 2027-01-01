@@ -47,7 +47,7 @@ def ranked_search(
     Raises:
         TimeoutError: If *deadline* passes before the search is complete.
     """
-    from resolvekit._core.engine import build_candidate_summary
+    from resolvekit._core.engine.tier_utils import build_candidate_summary
     from resolvekit._core.util.normalization import NormalizationError
 
     if not isinstance(text, str) or not text or not text.strip():
@@ -57,7 +57,7 @@ def ranked_search(
     except NormalizationError:
         return []
     details = _run_among(
-        runner, query, ctx, allowed_identities, ranked=True, deadline=deadline
+        runner, query, ctx, allowed_identities, most=top_k, deadline=deadline
     )
     if details is not None:
         check_deadline(deadline)
@@ -124,7 +124,7 @@ def decide_among(
     """
     query, ctx = preparer.prepare_query(text, context, _normalize_domain(domain))
     details = _run_among(
-        runner, query, ctx, allowed_identities, ranked=False, deadline=deadline
+        runner, query, ctx, allowed_identities, most=0, deadline=deadline
     )
     check_deadline(deadline)
     return None if details is None else details.result
@@ -136,7 +136,7 @@ def _run_among(
     context: ResolutionContext,
     allowed_identities: frozenset[tuple[str | None, str]] | None,
     *,
-    ranked: bool,
+    most: int,
     deadline: float | None,
 ) -> PipelineResult | None:
     """Search among the allowed entities, or return None if *runner* cannot."""
@@ -147,7 +147,7 @@ def _run_among(
     return runner.resolve_detailed(
         query,
         context,
-        _ranked=ranked,
+        _most=most,
         _allowed=allowed_identities,
         deadline=deadline,
     )

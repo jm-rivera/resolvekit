@@ -7,8 +7,7 @@
   "feature_schema_version": "org.features.v1",
   "normalizer_version": "casefold.1",
   "index_versions": {
-    "fts": "fts5",
-    "symspell": "symspell.dict"
+    "fts": "fts5"
   },
   "build_timestamp": "2026-12-31T16:26:35.002918+00:00",
   "source_datasets": [
@@ -16,13 +15,10 @@
     "oecd_dfo",
     "world_bank_ids"
   ],
-  "artifacts": {
-    "symspell": "symspell.dict"
-  },
+  "artifacts": null,
   "description": null,
   "checksums": {
-    "sqlite": "52f96bffb6d3a38667d3b5a6f05b0cc48c5989cd07f09cba500df02c28003d5d",
-    "symspell": "2fda25431bb78e51667676de85f78857f634dd2f713f7c9bedff9c252df453e5"
+    "sqlite": "52f96bffb6d3a38667d3b5a6f05b0cc48c5989cd07f09cba500df02c28003d5d"
   },
   "distribution": "bundled",
   "remote_artifacts": null,

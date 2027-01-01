@@ -3,7 +3,6 @@
 import errno
 import hashlib
 import importlib.metadata
-import io
 import json
 import os
 import stat
@@ -458,16 +457,11 @@ class ArtifactFile:
 
     path: Path
     generation: FileGeneration
-    _content: bytes | None = field(init=False, default=None, repr=False, compare=False)
-    _unverifiable: bool = field(init=False, default=False, repr=False, compare=False)
+    content: bytes | None = field(init=False, default=None, repr=False, compare=False)
     # The ctime and digest of the last read.
     _hashed: tuple[int, str] | None = field(
         init=False, default=None, repr=False, compare=False
     )
-
-    def mark_unverifiable(self) -> None:
-        """Remember an earlier failed use, even if the path is later restored."""
-        self._unverifiable = True
 
     @classmethod
     def observe(cls, path: Path) -> "ArtifactFile":
@@ -482,26 +476,7 @@ class ArtifactFile:
         """
         content = self.path.read_bytes()
         self.record_digest(hashlib.sha256(content).hexdigest())
-        self._content = content
-
-    def open_text(self) -> io.TextIOBase:
-        """Open the held bytes, or the file, as UTF-8 text."""
-        if self._content is not None:
-            return io.TextIOWrapper(io.BytesIO(self._content), encoding="utf-8")
-        return self.path.open(encoding="utf-8")
-
-    def assert_readable_unchanged(self) -> None:
-        """Check what ``open_text`` reads. Held bytes cannot change."""
-        if self._content is None:
-            self.assert_unchanged()
-
-    def assert_attested(self) -> None:
-        """Verify the generation and any earlier attempts to consume it."""
-        if self._unverifiable:
-            raise ValueError(
-                f"Datapack artifact use could not be verified: {self.path}"
-            )
-        self.assert_unchanged()
+        self.content = content
 
     def assert_unchanged(self) -> None:
         try:
@@ -724,8 +699,7 @@ class DataPackLoader:
         datapack/
         ├── metadata.json      # Metadata
         ├── entities.sqlite    # SQLite with entity data
-        ├── entities_fts.db    # FTS5 index (optional)
-        └── symspell.txt       # SymSpell dictionary (optional)
+        └── entities.names     # Index of the names (optional)
     """
 
     def __init__(self, validate_checksums: bool = True):
@@ -831,10 +805,10 @@ class DataPackLoader:
         )
         if (
             retained_composition_cache() == "memory"
-            and loaded.artifact_path("symspell") is not None
+            and loaded.artifact_path("names") is not None
         ):
-            # Read again when the first spelling correction builds its index.
-            loaded.verified_artifact("symspell").hold()
+            # The first query reads it.
+            loaded.verified_artifact("names").hold()
         if self._validate_checksums and (
             metadata.checksums or metadata.remote_artifacts
         ):

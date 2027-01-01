@@ -7,21 +7,17 @@
   "feature_schema_version": "org.features.v1",
   "normalizer_version": "casefold.1",
   "index_versions": {
-    "fts": "fts5",
-    "symspell": "symspell.dict"
+    "fts": "fts5"
   },
   "build_timestamp": "2026-12-31T16:44:23.871041+00:00",
   "source_datasets": [
     "datacommons",
     "fec"
   ],
-  "artifacts": {
-    "symspell": "symspell.dict"
-  },
+  "artifacts": null,
   "description": null,
   "checksums": {
-    "sqlite": "0654287a094026efc8b3df314775c2f02513c64951e9391b570ef16cbfd8caee",
-    "symspell": "55cef2e189ec08779b0e1488d5f7065ddbb5d25b522f3ae8cf4551fec0acf949"
+    "sqlite": "0654287a094026efc8b3df314775c2f02513c64951e9391b570ef16cbfd8caee"
   },
   "distribution": "bundled",
   "remote_artifacts": null,

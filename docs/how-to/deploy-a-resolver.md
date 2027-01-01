@@ -102,13 +102,9 @@ Threads can make `suggest()` slower, because each search passes control between 
 
 ## Run in a read-only container
 
-The bundled data and bundles up to 64 MB open without a writable directory. The default resolver combines its modules into one database, keeps it in the cache directory if it can, and otherwise builds it in memory at each start, which takes about 0.2 seconds longer. To avoid that, open the resolver once when you build the image, with `RESOLVEKIT_CACHE_DIR` set to a directory of the image, and set the same variable in the container.
+The bundled data and bundles up to 64 MB open without a writable directory. The default resolver combines its modules into one database and keeps it in the cache directory if it can. Otherwise it builds the database in memory at each start. To avoid that, open the resolver once when you build the image, with `RESOLVEKIT_CACHE_DIR` set to a directory of the image, and set the same variable in the container.
 
 A combination of modules larger than 64 MB needs the cache directory or the temporary directory. If neither has room, the error says how much is needed. Databases in memory need SQLite 3.36 or later, which `sqlite3.sqlite_version` shows. With an older version, the temporary directory is used.
-
-## Keep the compiled cache in a container
-
-Set `RESOLVEKIT_KEY_DIR` if the service cannot write a private file to its home directory. See [Configure cache directory](work-offline-and-manage-data-packs.md#configure-cache-directory).
 
 ## Choose a recipe or a snapshot
 
@@ -134,8 +130,3 @@ A function or class of your own cannot be inspected, so these resolvers have no 
 | A `Resolver` subclass that replaces a method | A class that holds a resolver |
 
 A fingerprint identifies an effective resolver. Query context, dates, and benchmark conditions belong with the evaluation results for each run.
-
-
-## Local dictionary cache
-
-Large spelling dictionaries can be slow to build. ResolveKit authenticates locally compiled entries before reusing them in another process. It keeps a per-user key at `~/.resolvekit/compiled-cache-key-v1`, separate from the configured cache directory. If the key is unavailable or verification fails, the resolver rebuilds the dictionary from its source data. Keep the key private. Snapshot exports contain neither the key nor the compiled cache.

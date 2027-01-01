@@ -74,8 +74,6 @@ def _versions() -> dict[str, str | None]:
                 "pydantic",
                 "pydantic-core",
                 "rapidfuzz",
-                "symspellpy",
-                "editdistpy",
             )
         },
     }
@@ -306,7 +304,7 @@ def fingerprint(resolver: Resolver) -> str:
         artifacts = []
         for use in resolver._opened.artifact_uses:
             file = use.file
-            file.assert_attested()
+            file.assert_unchanged()
             artifacts.append((use.pack.module_id, use.role, use.parameter, file.digest))
         value = {
             "format": 1,
@@ -320,7 +318,7 @@ def fingerprint(resolver: Resolver) -> str:
             # Present only when used, as for the preferences in the plan.
             **({"capabilities": capabilities} if capabilities else {}),
             "decisions": {
-                domain: (_number(profile.threshold), profile.score_basis)
+                domain: profile.score_basis
                 for domain, profile in resolver.profile.domains.items()
             },
             "policies": _policy_identity(resolver),

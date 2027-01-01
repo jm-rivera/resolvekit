@@ -10,6 +10,8 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from resolvekit import Resolver, ResolverSpec, SentinelBlocklist
+from resolvekit._core.matching import Segment, build_segment, country_names
+from resolvekit._core.model import CodeRecord, EntityRecord, NameRecord, RelationRecord
 from resolvekit.capabilities import (
     Capability,
     DefaultMatching,
@@ -88,6 +90,65 @@ class Prefixed(Capability):
         return Match(code=("iso3", code)) if code and not found else None
 
 
+# ID, type, names, codes, and the area around the record.
+PLACES = [
+    (
+        "country/KEN",
+        "geo.country",
+        ["Kenya", "Ke\u0144ska"],
+        [("iso2", "KE"), ("iso3", "KEN")],
+        None,
+    ),
+    (
+        "nairobi",
+        "geo.admin1",
+        ["Nairobi County"],
+        [("iso3166_2", "KE-30")],
+        "country/KEN",
+    ),
+    ("karen", "geo.city", ["Karen", "\u041a\u0430\u0440\u0435\u043d"], [], "nairobi"),
+    ("ruiru", "geo.city", ["Saint Mary's (SM)", "Ward 12 North"], [], "country/KEN"),
+    (
+        "agency",
+        "org.government_organization",
+        ["Kenya Ministry of Roads"],
+        [],
+        "country/KEN",
+    ),
+    ("company", "org.company", ["Copper Finch Mining Ltd"], [], "country/KEN"),
+]
+
+
+def index_of_places() -> Segment:
+    """Build the index of the names of ``PLACES``."""
+    records = {
+        key: EntityRecord(
+            entity_id=key,
+            entity_type=kind,
+            canonical_name=names[0],
+            canonical_name_norm=names[0].casefold(),
+            names=[
+                NameRecord(value=name, value_norm=name, kind="alias") for name in names
+            ],
+            codes=[
+                CodeRecord(system=system, value=code, value_norm=code)
+                for system, code in codes
+            ],
+            relations=[RelationRecord(relation_type="contained_in", target_id=area)]
+            if area
+            else [],
+            attributes={"centroid_lat": -1.3, "centroid_lon": 36.7},
+            prominence=0.25,
+        )
+        for key, kind, names, codes, area in PLACES
+    }
+    return build_segment(
+        records,
+        read=lambda ids: {},
+        country_names=lambda: country_names(records.values()),
+    )
+
+
 def write_recipe_with_dates() -> None:
     recipe = ResolverSpec(
         sources=[
@@ -120,6 +181,7 @@ def write_recipe_with_dates() -> None:
 
 def main() -> None:
     write_recipe_with_dates()
+    index_of_places().save(HERE / "places.names", source="places")
     own = ResolverSpec(
         sources=[Modules(["geo.countries"])],
         capabilities=[DefaultMatching(), ForDomain("geo", [Prefixed("code ")])],

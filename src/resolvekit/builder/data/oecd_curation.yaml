@@ -210,6 +210,7 @@ agencies:
     # https://www.gov.uk/government/news/truss-revamps-british-development-finance-institution-to-deliver-jobs-and-clean-growth
     former_names:
       - {value: CDC Group, kind: alias}
+      - {value: CDC, kind: alias}
   "JPN:8":
     # The OECD lists it as "Japanese International Co-operation Agency".
     # https://www.jica.go.jp/english/

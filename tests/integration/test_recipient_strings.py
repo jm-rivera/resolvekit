@@ -5,7 +5,6 @@ from collections.abc import Iterator
 import pytest
 
 from resolvekit import Resolver
-from resolvekit._packs.geo.sources.query_shapes import has_rep_word
 
 
 @pytest.fixture(scope="module")
@@ -20,6 +19,7 @@ def auto() -> Iterator[Resolver]:
         ("MALI REP", "country/MLI"),
         ("Mali Rep", "country/MLI"),
         ("Mali Rep.", "country/MLI"),
+        ("Jordan rep", "country/JOR"),
         ("NIGER REP", "country/NER"),
         ("Rep. of Moldova", "country/MDA"),
         ("KOREA REP", "country/KOR"),
@@ -51,18 +51,10 @@ def test_congo_rep_is_not_the_democratic_republic(auto: Resolver, text: str) -> 
         "state rep",
         "Repton",
         "report",
-        "Jordan rep",
     ],
 )
 def test_other_uses_of_rep_match_nothing(auto: Resolver, text: str) -> None:
     assert auto.resolve_id(text) is None
-
-
-def test_has_rep_word() -> None:
-    assert has_rep_word("MALI REP")
-    assert has_rep_word("Rep. of Moldova")
-    assert not has_rep_word("REP")
-    assert not has_rep_word("mali report")
 
 
 def test_na_stays_unmatched(auto: Resolver) -> None:

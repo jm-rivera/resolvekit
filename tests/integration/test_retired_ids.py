@@ -103,12 +103,12 @@ def test_an_old_code_of_un_statistics_finds_the_record(auto: Resolver) -> None:
 
 
 def test_an_old_id_settles_a_name_with_the_same_text(auto: Resolver) -> None:
-    assert auto.resolve("OSCE").is_ambiguous  # An agency in Peru has the name.
+    peru = "org/oecd:agency:PER:10"  # An agency there has the name.
+    assert auto.resolve_id("OSCE", context={"country": "PE"}) == peru
     for domain in (None, "org"):
         entity = auto.entity("OSCE", domain=domain)
         assert entity is not None
         assert entity.entity_id == "org/oecd:provider:978"
-    peru = "org/oecd:agency:PER:10"
     answers = Corrections({"OSCE": peru, "UNDP": Reject("not used")})
     with Resolver.auto(capabilities=[answers], warm=False) as corrected:
         entity = corrected.entity("OSCE")

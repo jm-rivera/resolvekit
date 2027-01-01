@@ -146,7 +146,7 @@ def test_hidden_and_bulk_failures_are_kept(nil):
     ) as resolver:
         with patch.object(
             resolver._runner.store_for_domain("custom"),
-            "iter_suggest_names",
+            "all_entity_ids",
             side_effect=OSError("unavailable"),
         ):
             single = resolver.parse("Amber Field", include_nil=nil)

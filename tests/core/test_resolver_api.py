@@ -1,131 +1,30 @@
 """Tests for Resolver facade."""
 
-from contextlib import ExitStack
-from pathlib import Path
-
 import pytest
 
 from resolvekit._core.api import Resolver
-from resolvekit._core.datapack import NORMALIZER_VERSION, LoadedDataPack
-from resolvekit._core.engine import CandidateSource, PipelineRunner
-from resolvekit._core.engine.decision import ThresholdDecisionPolicy
 from resolvekit._core.errors import (
     AmbiguousResolutionError,
     ResolutionError,
 )
 from resolvekit._core.explain import NullTraceSink
 from resolvekit._core.model import (
-    CandidateEvidence,
     EntityRecord,
-    GenerationContext,
     MatchTier,
     ReasonCode,
-    RelationRecord,
     ResolutionStatus,
 )
 from resolvekit._core.util.normalization import TextNormalizer
-from resolvekit._packs.geo.constraints import GeoContainmentConstraint
 from tests.conftest import MockEntityStore, single_pack_runner
-from tests.packs.sources import find_source
+
 
 # Threshold 0.8 and an inclusive 0.1 gap.
-_DEFAULT_POLICY = ThresholdDecisionPolicy(
-    score_threshold=0.8, min_gap=0.1, gap_inclusive=True
-)
-
-
-class MockCodeSource(CandidateSource):
-    """Mock source that returns evidence when normalized text is 'us'."""
-
-    tier = MatchTier.EXACT_CODE
-
-    @property
-    def name(self) -> str:
-        return "mock_exact_code"
-
-    def generate(self, ctx: GenerationContext):
-        if ctx.text_norm == "us":
-            return [
-                CandidateEvidence(
-                    entity_id="country/USA",
-                    source_name=self.name,
-                    raw_score=1.0,
-                    rank=1,
-                    matched_field="code.iso2",
-                    matched_value="US",
-                    match_tier=self.tier,
-                )
-            ]
-        return []
-
-
-class MockAmbiguousSource(CandidateSource):
-    """Mock source that returns two close candidates for ambiguity tests."""
-
-    tier = MatchTier.FTS
-
-    @property
-    def name(self) -> str:
-        return "mock_fts"
-
-    def generate(self, ctx: GenerationContext):
-        if ctx.text_norm != "paris":
-            return []
-        return [
-            CandidateEvidence(
-                entity_id="city/Paris_FR",
-                source_name=self.name,
-                raw_score=0.80,
-                rank=1,
-                matched_field="fts",
-                matched_value="Paris",
-                match_tier=self.tier,
-            ),
-            CandidateEvidence(
-                entity_id="city/Paris_TX",
-                source_name=self.name,
-                raw_score=0.75,
-                rank=2,
-                matched_field="fts",
-                matched_value="Paris",
-                match_tier=self.tier,
-            ),
-        ]
-
-
-class MockLowScoreFTSSource(CandidateSource):
-    """Mock source that returns a near-miss candidate below threshold."""
-
-    tier = MatchTier.FTS
-
-    @property
-    def name(self) -> str:
-        return "mock_fts"
-
-    def generate(self, ctx: GenerationContext):
-        if ctx.text_norm != "springfeld":
-            return []
-        return [
-            CandidateEvidence(
-                entity_id="city/Springfield_US",
-                source_name=self.name,
-                raw_score=0.65,
-                rank=1,
-                matched_field="fts",
-                matched_value="springfield",
-                match_tier=self.tier,
-            )
-        ]
-
-
 def test_resolver_normalizes_and_resolves():
     store = MockEntityStore(codes={("iso2", "us"): ["country/USA"]})
 
     runner = single_pack_runner(
         trace_sink=NullTraceSink(),
         store=store,
-        sources=[MockCodeSource()],
-        decision_policy=_DEFAULT_POLICY,
     )
 
     resolver = Resolver(runner=runner, normalizer=TextNormalizer())
@@ -152,9 +51,7 @@ def test_resolved_result_includes_pack_and_match_tier():
     runner = single_pack_runner(
         trace_sink=NullTraceSink(),
         store=store,
-        sources=[MockCodeSource()],
         pack_id="geo",
-        decision_policy=_DEFAULT_POLICY,
     )
 
     resolver = Resolver(runner=runner, normalizer=TextNormalizer())
@@ -171,8 +68,6 @@ def test_blank_query_returns_explicit_no_match():
     runner = single_pack_runner(
         trace_sink=NullTraceSink(),
         store=store,
-        sources=[MockCodeSource()],
-        decision_policy=_DEFAULT_POLICY,
     )
 
     resolver = Resolver(runner=runner, normalizer=TextNormalizer())
@@ -188,8 +83,6 @@ def test_blank_query_with_explanation_returns_scorecard():
     runner = single_pack_runner(
         trace_sink=NullTraceSink(),
         store=store,
-        sources=[MockCodeSource()],
-        decision_policy=_DEFAULT_POLICY,
     )
 
     resolver = Resolver(runner=runner, normalizer=TextNormalizer())
@@ -202,92 +95,42 @@ def test_blank_query_with_explanation_returns_scorecard():
     assert scorecard.normalized_text == ""
 
 
-def test_ambiguous_results_include_display_metadata():
-    entities = {
-        "city/Paris_FR": EntityRecord(
-            entity_id="city/Paris_FR",
-            entity_type="geo.city",
-            canonical_name="Paris",
-            canonical_name_norm="paris",
-            relations=[
-                RelationRecord(
-                    relation_type="contained_in",
-                    target_id="country/FRA",
-                )
-            ],
-        ),
-        "city/Paris_TX": EntityRecord(
-            entity_id="city/Paris_TX",
-            entity_type="geo.city",
-            canonical_name="Paris, Texas",
-            canonical_name_norm="paris texas",
-            relations=[
-                RelationRecord(
-                    relation_type="contained_in",
-                    target_id="country/USA",
-                )
-            ],
-        ),
-    }
-    store = MockEntityStore(entities=entities)
-    runner = single_pack_runner(
-        trace_sink=NullTraceSink(),
-        store=store,
-        sources=[MockAmbiguousSource()],
-        pack_id="geo",
-        constraints=[GeoContainmentConstraint()],
-        decision_policy=_DEFAULT_POLICY,
-        type_prefixes=frozenset({"geo"}),
+def _places(**names: str) -> Resolver:
+    store = MockEntityStore(
+        entities={
+            f"city/{key}": EntityRecord(
+                entity_id=f"city/{key}",
+                entity_type="geo.city",
+                canonical_name=name,
+                canonical_name_norm=name.lower(),
+            )
+            for key, name in names.items()
+        }
     )
+    runner = single_pack_runner(
+        store=store, pack_id="geo", type_prefixes=frozenset({"geo"})
+    )
+    return Resolver(runner=runner, normalizer=TextNormalizer())
 
-    resolver = Resolver(runner=runner, normalizer=TextNormalizer())
-    result = resolver.resolve("Paris")
+
+def test_ambiguous_results_include_display_metadata():
+    result = _places(Paris_FR="Paris", Paris_TX="Paris").resolve("Paris")
 
     assert result.status == ResolutionStatus.AMBIGUOUS
     assert result.pack_id == "geo"
-    assert result.match_tier == MatchTier.FTS
-    assert result.candidates[0].canonical_name == "Paris"
-    assert result.candidates[0].entity_type == "geo.city"
-    assert result.candidates[0].pack_id == "geo"
-    assert result.candidates[1].canonical_name == "Paris, Texas"
+    assert result.match_tier == MatchTier.EXACT_NAME
+    for candidate in result.candidates:
+        assert candidate.canonical_name == "Paris"
+        assert candidate.entity_type == "geo.city"
+        assert candidate.pack_id == "geo"
 
 
-def test_no_match_keeps_recovery_candidates():
-    entities = {
-        "city/Springfield_US": EntityRecord(
-            entity_id="city/Springfield_US",
-            entity_type="geo.city",
-            canonical_name="Springfield",
-            canonical_name_norm="springfield",
-            relations=[
-                RelationRecord(
-                    relation_type="contained_in",
-                    target_id="country/USA",
-                )
-            ],
-        )
-    }
-    store = MockEntityStore(entities=entities)
-    runner = single_pack_runner(
-        trace_sink=NullTraceSink(),
-        store=store,
-        sources=[MockLowScoreFTSSource()],
-        pack_id="geo",
-        constraints=[GeoContainmentConstraint()],
-        decision_policy=_DEFAULT_POLICY,
-        type_prefixes=frozenset({"geo"}),
-    )
-
-    resolver = Resolver(runner=runner, normalizer=TextNormalizer())
-    result = resolver.resolve("Springfeld")
+def test_no_match_lists_the_closest_names():
+    result = _places(a="Springfield Gardens", b="Rome").resolve("Springfield Lakes")
 
     assert result.status == ResolutionStatus.NO_MATCH
-    assert result.pack_id == "geo"
-    assert result.match_tier == MatchTier.FTS
-    assert result.reasons == (ReasonCode.BELOW_THRESHOLD,)
-    assert [candidate.entity_id for candidate in result.candidates] == [
-        "city/Springfield_US"
-    ]
+    assert result.reasons == (ReasonCode.PARTIAL_NAME,)
+    assert [candidate.entity_id for candidate in result.candidates] == ["city/a"]
 
 
 class TestResolverFromDatapacks:
@@ -322,20 +165,14 @@ class TestResolverFromDatapacks:
         ],
     )
     def test_explain_with_full_verbosity_does_not_crash(self, geo_test_datapack, query):
-        """explain(verbosity=FULL) must not crash
-        with PipelineTiming ValidationError when concurrent trace events
-        produce slightly out-of-order timestamps."""
         from resolvekit._core.explain import Verbosity
 
         resolver = Resolver.from_datapacks(datapack_paths=[geo_test_datapack])
 
         timing = resolver.resolve(query).explain(verbosity=Verbosity.FULL).timing
-        if timing is not None:
-            for value in (
-                timing.generation_ms,
-                timing.total_ms,
-            ):
-                assert value is None or value >= 0.0
+        assert timing is not None
+        assert timing.total_ms is not None
+        assert timing.total_ms >= 0.0
 
     def test_code_systems_returns_store_systems(self, geo_test_datapack):
         """code_systems() must reflect real code systems in the loaded stores."""
@@ -373,25 +210,6 @@ class TestResolverFromDatapacks:
         with pytest.raises(ValueError, match="No valid packs found"):
             Resolver.from_datapacks(datapack_paths=[])
 
-    def test_raises_on_feature_schema_mismatch(self, geo_test_datapack):
-        import json
-
-        import pytest
-
-        from resolvekit._core import IncompatibleFeatureSchemaError
-
-        metadata_path = geo_test_datapack / "metadata.json"
-        original = metadata_path.read_text()
-        metadata = json.loads(original)
-        metadata["feature_schema_version"] = "geo.features.v999"
-        metadata_path.write_text(json.dumps(metadata))
-        try:
-            with pytest.raises(IncompatibleFeatureSchemaError):
-                Resolver.from_datapacks(datapack_paths=[geo_test_datapack])
-        finally:
-            # Restore so the session-scoped fixture stays usable for the rest of the suite.
-            metadata_path.write_text(original)
-
     def test_domain_is_accepted(self, geo_test_datapack):
         resolver = Resolver.from_datapacks(
             datapack_paths=[geo_test_datapack],
@@ -415,131 +233,6 @@ class TestResolverFromDatapacks:
 
         assert len(scorecard.query_text) == 10
         assert scorecard.query_text == "United Sta"
-
-    def test_multiple_datapacks_merge_symspell_dicts(self, tmp_path):
-        """When multiple same-domain datapacks are loaded, all symspell dicts are merged.
-
-        GeoPack should receive dictionary paths covering every module so that
-        typo correction works for entities from any of the loaded datapacks.
-        """
-        import json
-        import sqlite3
-
-        import pytest
-
-        pytest.importorskip("symspellpy")
-
-        from resolvekit._core.api.loading.module_catalog import (
-            _load_and_separate_datapacks,
-        )
-        from resolvekit._core.api.loading.pack_loader import _create_pack_instances
-        from resolvekit._core.api.loading.store_builder import _build_domain_stores
-        from resolvekit._core.registry import _ensure_builtin_factories
-
-        def _make_datapack(
-            base: Path, module_id: str, symspell_terms: list[str], feature_version: str
-        ) -> Path:
-            db_path = base / "entities.sqlite"
-            conn = sqlite3.connect(db_path)
-            conn.executescript("""
-                CREATE TABLE entities (
-                    entity_id TEXT PRIMARY KEY,
-                    entity_type TEXT NOT NULL,
-                    canonical_name TEXT NOT NULL,
-                    canonical_name_norm TEXT NOT NULL,
-                    valid_from TEXT,
-                    valid_until TEXT
-                );
-                CREATE TABLE names (
-                    entity_id TEXT NOT NULL,
-                    name_kind TEXT NOT NULL,
-                    value TEXT NOT NULL,
-                    value_norm TEXT NOT NULL,
-                    lang TEXT,
-                    is_preferred INTEGER DEFAULT 0
-                );
-                CREATE TABLE codes (
-                    entity_id TEXT NOT NULL,
-                    system TEXT NOT NULL,
-                    value TEXT NOT NULL,
-                    value_norm TEXT NOT NULL,
-                    PRIMARY KEY (entity_id, system)
-                );
-                CREATE TABLE relations (
-                    entity_id TEXT NOT NULL,
-                    relation_type TEXT NOT NULL,
-                    target_id TEXT NOT NULL
-                );
-                CREATE VIRTUAL TABLE names_fts USING fts5(entity_id, value_norm);
-            """)
-            conn.commit()
-            conn.close()
-
-            dict_path = base / "symspell.dict"
-            dict_path.write_text("\n".join(f"{t}\t100" for t in symspell_terms) + "\n")
-
-            (base / "metadata.json").write_text(
-                json.dumps(
-                    {
-                        "datapack_id": f"{module_id}_v1",
-                        "module_id": module_id,
-                        "domain_pack_id": "geo",
-                        "entity_schema_version": "1.0",
-                        "feature_schema_version": feature_version,
-                        "normalizer_version": NORMALIZER_VERSION,
-                        "index_versions": {"fts": "fts5"},
-                        "build_timestamp": "2024-01-15T10:00:00Z",
-                        "source_datasets": ["test-fixture"],
-                        "artifacts": {
-                            "sqlite": "entities.sqlite",
-                            "symspell": "symspell.dict",
-                        },
-                    }
-                )
-            )
-            return base
-
-        pack1_dir = tmp_path / "pack1"
-        pack1_dir.mkdir()
-        pack2_dir = tmp_path / "pack2"
-        pack2_dir.mkdir()
-
-        _make_datapack(
-            pack1_dir, "geo.admin1", ["france", "germany"], "geo.features.v1"
-        )
-        _make_datapack(
-            pack2_dir, "geo.countries", ["nigeria", "kenya"], "geo.features.v999"
-        )
-
-        _ensure_builtin_factories()
-        base_packs, overlay_packs = _load_and_separate_datapacks([pack1_dir, pack2_dir])
-        with ExitStack() as cleanup:
-            domains = _build_domain_stores(
-                base_packs,
-                overlay_packs,
-                cleanup=cleanup,
-            )
-            available_packs, _profiles, _normalizers = _create_pack_instances(domains)
-
-        geo_pack = available_packs.get("geo")
-        assert geo_pack is not None
-
-        symspell_source = find_source(geo_pack, "geo_symspell")
-        assert symspell_source is not None
-        # The index is built lazily, so build it before reading _sym_spell.
-        symspell_source._ensure_built()
-        assert symspell_source._sym_spell is not None, (
-            "SymSpell instance must be initialised when symspell dicts are present"
-        )
-
-        from symspellpy import Verbosity  # type: ignore[import-untyped]
-
-        sym = symspell_source._sym_spell
-        for typo, expected in [("frannce", "france"), ("keenya", "kenya")]:
-            suggestions = sym.lookup(typo, Verbosity.CLOSEST, max_edit_distance=2)
-            assert any(s.term == expected for s in suggestions), (
-                f"Expected '{expected}' to be correctable from merged symspell dict"
-            )
 
 
 class TestResolverIntrospection:
@@ -648,8 +341,6 @@ class TestGetEntity:
         runner = single_pack_runner(
             trace_sink=NullTraceSink(),
             store=store,
-            sources=[],
-            decision_policy=_DEFAULT_POLICY,
         )
         resolver = Resolver(runner=runner)
 
@@ -664,8 +355,6 @@ class TestGetEntity:
         runner = single_pack_runner(
             trace_sink=NullTraceSink(),
             store=store,
-            sources=[],
-            decision_policy=_DEFAULT_POLICY,
         )
         resolver = Resolver(runner=runner)
 
@@ -678,8 +367,6 @@ class TestGetEntity:
         runner = single_pack_runner(
             trace_sink=NullTraceSink(),
             store=store,
-            sources=[],
-            decision_policy=_DEFAULT_POLICY,
         )
         resolver = Resolver(runner=runner)
         resolver.close()
@@ -688,135 +375,11 @@ class TestGetEntity:
             resolver.entity("country/USA")
 
 
-class TestCreatePackInstanceCalibratorWiring:
-    def _make_loaded(self, tmp_path, module_id: str, artifacts: dict) -> LoadedDataPack:
-        """Build a minimal LoadedDataPack with given artifact filenames."""
-        from resolvekit._core.datapack import DataPackMetadata
-
-        for filename in artifacts.values():
-            (tmp_path / filename).write_text("{}")  # placeholder content
-
-        metadata = DataPackMetadata(
-            datapack_id=f"{module_id}-v1",
-            module_id=module_id,
-            domain_pack_id="geo",
-            entity_schema_version="1.0",
-            feature_schema_version="geo.features.v1",
-            build_timestamp="2024-01-15T10:00:00Z",
-            artifacts=artifacts,
-        )
-        return LoadedDataPack(metadata=metadata, base_path=tmp_path)
-
-    def test_calibrator_wired_single_module(self, tmp_path):
-        from resolvekit._core.api.loading.pack_loader import _create_pack_instance
-
-        received: dict = {}
-
-        def factory(calibrator_path=None, symspell_dict_path=None):
-            received["calibrator_path"] = calibrator_path
-            received["symspell_dict_path"] = symspell_dict_path
-
-        cal_dir = tmp_path / "mod1"
-        cal_dir.mkdir()
-        loaded = self._make_loaded(
-            cal_dir,
-            "geo.countries",
-            {"calibrator": "cal.json"},
-        )
-
-        _create_pack_instance(factory, loaded)
-
-        assert received["calibrator_path"] == str(cal_dir / "cal.json")
-
-    def test_calibrator_wired_multi_module_primary_has_it(self, tmp_path):
-        from resolvekit._core.api.loading.pack_loader import _create_pack_instance
-
-        received: dict = {}
-
-        def factory(symspell_dict_paths=None, calibrator_path=None):
-            received["symspell_dict_paths"] = symspell_dict_paths
-            received["calibrator_path"] = calibrator_path
-
-        dir1 = tmp_path / "mod1"
-        dir1.mkdir()
-        dir2 = tmp_path / "mod2"
-        dir2.mkdir()
-
-        loaded1 = self._make_loaded(dir1, "geo.countries", {"calibrator": "cal.json"})
-        loaded2 = self._make_loaded(dir2, "geo.admin1", {})
-
-        _create_pack_instance(factory, loaded1, all_loaded=[loaded1, loaded2])
-
-        assert received["calibrator_path"] == str(dir1 / "cal.json")
-
-    def test_calibrator_wired_multi_module_non_primary_has_it(self, tmp_path):
-        from resolvekit._core.api.loading.pack_loader import _create_pack_instance
-
-        received: dict = {}
-
-        def factory(symspell_dict_paths=None, calibrator_path=None):
-            received["symspell_dict_paths"] = symspell_dict_paths
-            received["calibrator_path"] = calibrator_path
-
-        dir1 = tmp_path / "mod1"
-        dir1.mkdir()
-        dir2 = tmp_path / "mod2"
-        dir2.mkdir()
-
-        # Only the secondary pack has a calibrator.
-        loaded1 = self._make_loaded(dir1, "geo.admin1", {})
-        loaded2 = self._make_loaded(dir2, "geo.countries", {"calibrator": "cal.json"})
-
-        _create_pack_instance(factory, loaded1, all_loaded=[loaded1, loaded2])
-
-        assert received["calibrator_path"] == str(dir2 / "cal.json")
-
-    def test_no_calibrator_backward_compat(self, tmp_path):
-        from resolvekit._core.api.loading.pack_loader import _create_pack_instance
-
-        call_kwargs: dict = {}
-
-        def factory(**kwargs):
-            call_kwargs.update(kwargs)
-
-        cal_dir = tmp_path / "mod1"
-        cal_dir.mkdir()
-        loaded = self._make_loaded(cal_dir, "geo.countries", {})
-
-        _create_pack_instance(factory, loaded)
-
-        assert call_kwargs.get("calibrator_path") is None
-
-    def test_calibrator_skipped_when_factory_does_not_accept(self, tmp_path):
-        from resolvekit._core.api.loading.pack_loader import _create_pack_instance
-
-        received: dict = {}
-
-        def factory(symspell_dict_path=None):
-            received["symspell_dict_path"] = symspell_dict_path
-            received["called"] = True
-
-        cal_dir = tmp_path / "mod1"
-        cal_dir.mkdir()
-        loaded = self._make_loaded(
-            cal_dir,
-            "geo.countries",
-            {"calibrator": "cal.json"},
-        )
-
-        _create_pack_instance(factory, loaded)
-
-        assert received.get("called") is True
-        assert "calibrator_path" not in received
-
-
 def _make_simple_resolver() -> Resolver:
     store = MockEntityStore(codes={("iso2", "us"): ["country/USA"]})
     runner = single_pack_runner(
         trace_sink=NullTraceSink(),
         store=store,
-        sources=[MockCodeSource()],
-        decision_policy=_DEFAULT_POLICY,
     )
     return Resolver(runner=runner, normalizer=TextNormalizer())
 
@@ -905,16 +468,8 @@ class TestResolveIdErrorRaise:
         assert result is None
 
     def test_resolve_id_raises_ambiguous(self):
-        store = MockEntityStore()
-        runner = single_pack_runner(
-            trace_sink=NullTraceSink(),
-            store=store,
-            sources=[MockAmbiguousSource()],
-            decision_policy=_DEFAULT_POLICY,
-        )
-        resolver = Resolver(runner=runner)
         with pytest.raises(AmbiguousResolutionError):
-            resolver.resolve_id("Paris")
+            _places(FR="Paris", TX="Paris").resolve_id("Paris")
 
 
 class TestUnknownCodeSystemExported:
@@ -980,9 +535,3 @@ class TestTimeoutParam:
         resolver = _make_simple_resolver()
         result = resolver.resolve("US", timeout=5.0)
         assert result.status == ResolutionStatus.RESOLVED
-
-
-def test_a_pipeline_of_one_pack_is_no_backend():
-    pipeline = PipelineRunner(decision_policy=_DEFAULT_POLICY)
-    with pytest.raises(TypeError, match="MultiPackRunner"):
-        Resolver(runner=pipeline)

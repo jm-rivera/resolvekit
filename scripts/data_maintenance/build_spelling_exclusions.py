@@ -69,7 +69,7 @@ from typing import Any, Literal
 from resolvekit import Resolver
 from resolvekit._core.parse.automaton import unaccented_spelling
 from resolvekit._core.parse.spelling import SpellingIndex
-from resolvekit._packs._places import GROUP_TYPES
+from resolvekit._packs._places import BODY_TYPES
 from resolvekit._packs.geo.pack import GEO_NORMALIZATION_PROFILE, GeoPack
 
 _REPO_ROOT = Path(__file__).parents[2]
@@ -289,7 +289,9 @@ def organization_names(domain: Literal["geo", "org"]) -> dict[str, list[str]]:
     owners: defaultdict[str, set[str]] = defaultdict(set)
     with Resolver.from_modules(module_ids=modules) as resolver:
         for name, entity_id, *_ in resolver._runner.store_for_domain(domain).iter_names(
-            entity_type_prefixes=GROUP_TYPES if domain == "geo" else None
+            entity_type_prefixes=BODY_TYPES | {"geo.region"}
+            if domain == "geo"
+            else None
         ):
             if name.isalpha():
                 owners[name].add(entity_id)

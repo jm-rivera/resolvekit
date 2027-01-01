@@ -804,9 +804,10 @@ def test_a_member_that_cannot_be_looked_up_is_not_reported_as_unknown(geo, monke
         raise sqlite3.OperationalError("disk I/O error")
 
     assert geo.groups(member="Kenya")  # The groups are read before the store fails.
-    monkeypatch.setattr(SQLiteEntityStore, "search_fulltext", fail)
+    for read in ("lookup_code", "lookup_code_any"):
+        monkeypatch.setattr(SQLiteEntityStore, read, fail)
     with pytest.raises(ResolutionError) as caught:
-        geo.groups(member="Zzzz Qqq")
+        geo.groups(member="ZZQ")
     assert caught.value.status == ResolutionStatus.ERROR
 
 

@@ -1,49 +1,36 @@
-"""Core interfaces for pipeline components.
-
-These interfaces define the extension points for the resolution engine.
-Domain packs implement these to provide domain-specific behavior.
-"""
+"""The backend of a resolver, and what a domain pack gives to the engine."""
 
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
-from collections.abc import Collection, Mapping, Sequence
+from collections.abc import Callable, Collection
 from dataclasses import dataclass
 from datetime import date
-from enum import StrEnum
 from typing import (
     TYPE_CHECKING,
     ClassVar,
     Literal,
+    NamedTuple,
     Protocol,
     Self,
-    TypeVar,
     runtime_checkable,
 )
 
 from resolvekit._core.explain import TraceSink
 from resolvekit._core.model import (
     Candidate,
-    CandidateEvidence,
     EntityRecord,
-    FeatureVector,
-    GenerationContext,
-    MatchTier,
     Query,
     ReasonCode,
     ResolutionContext,
     ResolutionResult,
     ResolutionStatus,
-    RetrievalSummary,
 )
 from resolvekit._core.store import EntityStore
 
 if TYPE_CHECKING:
     from resolvekit._core.engine.loaded_groups import LoadedGroups
     from resolvekit._core.engine.suggest_rank import SuggestCandidate
-
-
-TFeatures = TypeVar("TFeatures", bound=FeatureVector)
 
 
 @dataclass
@@ -74,38 +61,6 @@ _TIMEOUT_RESULT = ResolutionResult(
     status=ResolutionStatus.ERROR,
     reasons=(ReasonCode.TIMEOUT,),
 )
-
-
-@dataclass(frozen=True)
-class ScoreBand:
-    """Per-pack metadata declaring what score ranges mean for cross-pack normalization."""
-
-    high_floor: float  # Scores from here up are high
-    medium_floor: float  # Scores from here up are medium
-    low_floor: float  # Scores from here up are low
-
-
-@dataclass(frozen=True)
-class DecisionThresholds:
-    """Thresholds for the decision policy, declared by the scorer.
-
-    ML scorers and calibrators produce output on a different scale than
-    heuristics. These thresholds tell the decision policy how to interpret
-    the scorer's output.
-    """
-
-    score_threshold: float = 0.7
-    min_gap: float = 0.1
-    exact_code_min_score: float = 0.9
-
-
-@runtime_checkable
-class ScoringModel(Protocol):
-    """Protocol for ML scoring models."""
-
-    def predict(self, features: FeatureVector) -> float:
-        """Return a score for the given features."""
-        ...
 
 
 @runtime_checkable
@@ -370,138 +325,41 @@ class ResolverBackend(Protocol):
         return []
 
 
-class SourcePhase(StrEnum):
-    """When the engine runs a source."""
+@dataclass(frozen=True, slots=True)
+class CodeQuery:
+    """A text to look up among the codes of a pack.
 
-    RETRIEVE = "retrieve"  # Finds candidates.
-    RERANK = "rerank"  # Adds evidence to the candidates already found.
-
-
-_REMOVED_ATTRIBUTES = {
-    "requires_existing_candidates": (
-        "set phase = SourcePhase.RERANK for a source that needs candidates"
-    ),
-    "reason_code": "the reason follows from the match_tier of each evidence",
-}
-
-
-class SpellingSuggestion(Protocol):
-    """One stored spelling that is close to a text."""
-
-    @property
-    def term(self) -> str:
-        """The normalized spelling."""
-        ...
-
-
-class CandidateSource(ABC):
-    """Interface for candidate generators.
-
-    Each source produces candidate evidence entries. The engine handles
-    merging evidence into Candidate objects.
+    Attributes:
+        query: The text, as the pack normalizes it.
+        context: What the call asks for.
+        store: The data of the pack.
+        replacements: Finds the records of this pack that replaced the one with a
+            code, by the code system and the code. Empty while a loaded pack still
+            holds the retired record.
+        say: Adds a rule that left out a code to ``explain()``.
     """
 
-    # Whether the source looks up the stored names behind an unaccented mention.
-    _links_detected_names: bool = False
-
-    # The kinds of name that the terms of spelling_suggestions() are looked up
-    # as. None allows every kind.
-    _name_kinds: set[str] | None = None
-
-    @property
-    @abstractmethod
-    def name(self) -> str:
-        """Unique name for this source (e.g., 'exact_code', 'fts')."""
-        ...
+    query: Query
+    context: ResolutionContext
+    store: EntityStore
+    replacements: Callable[[str, str], list[str]]
+    say: Callable[[str], None]
 
     @property
-    @abstractmethod
-    def tier(self) -> MatchTier:
-        """The kind of match this source finds, such as ``MatchTier.FTS``.
+    def key(self) -> str:
+        """The text under which a name or code is stored."""
+        return self.query.normalized.normalized
 
-        The engine reads it before the source runs. Each piece of evidence carries
-        its own ``match_tier``, which is usually this one.
-        """
-        ...
 
-    phase: SourcePhase = SourcePhase.RETRIEVE
+class CodeOwner(NamedTuple):
+    """A record that has a text as its code."""
 
-    def __init_subclass__(cls, **kwargs: object) -> None:
-        super().__init_subclass__(**kwargs)
-        for name, advice in _REMOVED_ATTRIBUTES.items():
-            # Reads inherited attributes too. Without the error, the engine would
-            # ignore the attribute and the results would change.
-            if hasattr(cls, name):
-                raise TypeError(
-                    f"{cls.__name__} sets {name}, which is removed; {advice}"
-                )
-
-    def should_skip(self, found: Mapping[str, Sequence[CandidateEvidence]]) -> bool:
-        """Whether earlier evidence makes this source unnecessary.
-
-        Called in the retrieve phase, before the source runs.
-
-        Args:
-            found: Evidence from earlier sources, by entity ID.
-        """
-        return False
-
-    def should_stop(self, found: Mapping[str, Sequence[CandidateEvidence]]) -> bool:
-        """Whether to leave out the retrieve sources after this one.
-
-        Called in the retrieve phase, after this source has found something.
-        Rerank sources still run.
-
-        Args:
-            found: All evidence so far, including this source's, by entity ID.
-        """
-        return False
-
-    def spelling_suggestions(self, text: str) -> Sequence[SpellingSuggestion]:
-        """Return stored spellings close to *text*, best first.
-
-        The engine lists their entities as candidates when nothing matches. The
-        default is empty, for sources that do not correct spelling.
-        """
-        return ()
-
-    def warm(self) -> None:  # noqa: B027 - intentional no-op default, subclasses override to build indexes
-        """Eagerly build any lazily-constructed internal index.
-
-        Default is a no-op. Sources with expensive lazy initialization
-        (e.g. SymSpell dictionary indexes) override this to build now,
-        idempotently and thread-safely.
-        """
-
-    def _warm_from(self, store: EntityStore) -> None:
-        """Eagerly build every lazy index, including those read from *store*.
-
-        Runners call this. The default is ``warm()``, for sources whose index
-        does not come from the store.
-        """
-        self.warm()
-
-    @abstractmethod
-    def generate(self, ctx: GenerationContext) -> list[CandidateEvidence]:
-        """Generate candidate evidence.
-
-        Args:
-            ctx: Generation context containing query, store, budget, trace, etc.
-
-        Returns:
-            List of evidence entries (one per matched entity)
-        """
-        ...
+    entity_id: str
+    system: str
 
 
 class Constraint(ABC):
-    """Interface for constraints (hard filters and soft enrichers).
-
-    Constraints can:
-    - Filter out candidates (hard constraint)
-    - Add constraint features (soft signal)
-
-    Each candidate gets a ConstraintOutcome appended.
+    """A filter of a call, such as its date or its parents.
 
     Attributes:
         context_keys: The fields of the context that the constraint applies. A call
@@ -517,70 +375,40 @@ class Constraint(ABC):
         """Unique name for this constraint."""
         ...
 
-    def retrieval_scope(self, context: ResolutionContext) -> bool | None:
-        """Whether this constraint is an active, evidence-independent hard filter.
+    @abstractmethod
+    def is_active(self, context: ResolutionContext) -> bool:
+        """Whether the constraint can exclude a record in *context*."""
+        ...
 
-        Return ``True`` only for an ID-based filter whose result and outcomes can
-        be reused on the eventual candidate. ``False`` declares a constraint that
-        is inactive, soft, or drops only duplicates of a kept candidate. The
-        default leaves extension constraints in scoring.
+    @abstractmethod
+    def keep(
+        self, context: ResolutionContext, entity_ids: set[str], store: EntityStore
+    ) -> set[str]:
+        """Return the records that *context* accepts.
+
+        Args:
+            context: What the call asks for.
+            entity_ids: A few records, or those of a whole catalogue.
+            store: The data of the pack.
         """
+        ...
+
+    def why_excluded(
+        self, context: ResolutionContext, entity_ids: set[str], store: EntityStore
+    ) -> str | None:
+        """Return a note for ``explain()`` on the records that were not kept."""
         return None
 
-    def _applies_to(self, store: EntityStore) -> bool:
+    def applies_to(self, store: EntityStore) -> bool:
         """Whether *store* can hold records that this constraint tells apart.
 
         Runners ask once, when they open, and leave out a constraint that does not.
         """
         return True
 
-    def _accepts_parent(self, parent_id: str) -> bool:
+    def accepts_parent(self, parent_id: str) -> bool:
         """Whether this constraint can use a parent that no loaded module describes."""
         return False
-
-    def _admitted(
-        self, context: ResolutionContext, entity_ids: set[str], store: EntityStore
-    ) -> set[str] | None:
-        """Return the entities that :meth:`apply` keeps for most texts.
-
-        This filters a whole catalogue, for which ``apply`` is too slow. None means
-        that there is no fast form, and ``apply`` decides.
-        """
-        return None
-
-    def _named(
-        self, query: Query, context: ResolutionContext, store: EntityStore
-    ) -> set[str] | None:
-        """Return the only entities that the text of *query* leaves of the admitted.
-
-        None means that the text excludes nothing.
-        """
-        return None
-
-    @abstractmethod
-    def apply(
-        self,
-        query: Query,
-        context: ResolutionContext,
-        candidates: list[Candidate],
-        store: EntityStore,
-        trace: TraceSink,
-    ) -> list[Candidate]:
-        """Apply constraint to candidates.
-
-        May filter candidates (return fewer) or just add outcomes.
-
-        Args:
-            query: The resolution query
-            context: Resolution context
-            candidates: Candidates to check
-            store: Entity data store
-            trace: Trace sink
-
-        Returns:
-            Filtered/updated candidates
-        """
-        ...
 
 
 class GroupConstraint(Constraint):
@@ -594,206 +422,3 @@ class GroupConstraint(Constraint):
     def with_groups(self, groups: LoadedGroups) -> Self:
         """Return a copy of this constraint that reads *groups*."""
         ...
-
-
-class FeatureExtractor(ABC):
-    """Interface for feature extraction.
-
-    Domain packs own feature extraction. The extractor produces
-    a typed FeatureVector that matches the pack's schema version.
-    """
-
-    @property
-    @abstractmethod
-    def schema_version(self) -> str:
-        """Feature schema version this extractor produces."""
-        ...
-
-    def _read_query(  # noqa: B027 - intentional no-op default for extractors that judge each candidate alone
-        self,
-        query: Query,
-        context: ResolutionContext,
-        candidates: list[Candidate],
-        store: EntityStore,
-    ) -> None:
-        """Mark the candidates with what only the whole eligible list shows.
-
-        Runs once per query, after the constraints and before ``extract()``.
-        """
-
-    @abstractmethod
-    def extract(
-        self,
-        query: Query,
-        context: ResolutionContext,
-        candidate: Candidate,
-        store: EntityStore,
-        trace: TraceSink,
-    ) -> FeatureVector:
-        """Extract features for a candidate.
-
-        Args:
-            query: The resolution query
-            context: Resolution context
-            candidate: Candidate to extract features for
-            store: Entity data store
-            trace: Trace sink
-
-        Returns:
-            Typed feature vector matching schema_version
-        """
-        ...
-
-
-class Scorer(ABC):
-    """Interface for scoring and calibration.
-
-    Scorers convert feature vectors into scores.
-    """
-
-    @abstractmethod
-    def score(self, features: FeatureVector, retrieval: RetrievalSummary) -> float:
-        """Compute raw score from features.
-
-        Args:
-            features: Feature vector from extractor
-            retrieval: Retrieval summary with source signals
-
-        Returns:
-            Raw score (unbounded, will be calibrated)
-        """
-        ...
-
-    @abstractmethod
-    def calibrate(self, raw_score: float, query: Query, candidate: Candidate) -> float:
-        """Put a raw score on the scale from 0 to 1.
-
-        Args:
-            raw_score: Score from score()
-            query: The query
-            candidate: The candidate
-
-        Returns:
-            Score (0-1)
-        """
-        ...
-
-    @property
-    def _scores_are_probabilities(self) -> bool:
-        """Whether the configured calibration step yields probabilities."""
-        return False
-
-    @property
-    def scorer_type(self) -> str:
-        """Return 'heuristic' or 'model' for trace metadata."""
-        return "heuristic"
-
-    @property
-    def score_band(self) -> ScoreBand | None:
-        """Optional: declare a score band for cross-pack normalization."""
-        return None
-
-    @property
-    def decision_thresholds(self) -> DecisionThresholds:
-        """Thresholds appropriate for this scorer's output distribution.
-
-        Decision policies should use these rather than hardcoded constants,
-        since ML models and calibrators produce scores on a different scale
-        than heuristic scorers.
-        """
-        return DecisionThresholds()
-
-
-class DecisionPolicy(ABC):
-    """Interface for final decision making.
-
-    Decides the resolution status using calibrated scores,
-    constraints, and domain-specific rules.
-    """
-
-    @abstractmethod
-    def decide(
-        self,
-        query: Query,
-        context: ResolutionContext,
-        candidates: list[Candidate],
-        trace: TraceSink,
-    ) -> ResolutionResult:
-        """Make final resolution decision.
-
-        Args:
-            query: The resolution query
-            context: Resolution context
-            candidates: Scored candidates (sorted by score)
-            trace: Trace sink
-
-        Returns:
-            Final ResolutionResult
-        """
-        ...
-
-    def _text_identifies(
-        self,
-        text: str,
-        entity: EntityRecord,
-        *,
-        typed: str,
-        context: ResolutionContext,
-        store: EntityStore,
-    ) -> bool:
-        """Whether *text* is enough of a name of *entity* to match it.
-
-        Args:
-            text: The query, or the query with its spelling corrected.
-            entity: The entity, with every stored name and code.
-            typed: The query, without a correction.
-            context: Resolution context for the call.
-            store: The store of the entity.
-
-        Returns:
-            True by default, which accepts any part of a name.
-        """
-        return True
-
-    def _is_elsewhere(self, entity_id: str, context: ResolutionContext) -> bool:
-        """Whether an entity belongs to another country than *context* names.
-
-        Such an entity does not compete when the text is not enough of its name.
-
-        Returns:
-            False by default.
-        """
-        return False
-
-    def _is_foreign(self, entity: EntityRecord, context: ResolutionContext) -> bool:
-        """Whether ``on_ambiguous="best"`` leaves *entity* out for its country.
-
-        Args:
-            entity: A candidate of an ambiguous result.
-            context: Names a country, as ``country`` or as a parent.
-
-        Returns:
-            False by default.
-        """
-        return False
-
-    def _lacks_country(
-        self,
-        texts: Sequence[str],
-        entity: EntityRecord,
-        *,
-        context: ResolutionContext,
-        store: EntityStore,
-    ) -> bool:
-        """Whether *entity* matches only by a name that other countries use too.
-
-        Args:
-            texts: The keys of the query, or of its corrected spelling.
-            entity: The matched entity, with every stored name.
-            context: Resolution context for the call.
-            store: The store of the entity.
-
-        Returns:
-            False by default. If true, the result is ambiguous.
-        """
-        return False

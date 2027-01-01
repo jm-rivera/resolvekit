@@ -64,8 +64,8 @@ When a result is `AMBIGUOUS`, its repr lists the top candidates with their conta
 r = rk.resolve("Congo")
 print(repr(r))
 # AMBIGUOUS — candidates:
-#   Democratic Republic of the Congo, CD: country/COD (score=0.94)
-#   Republic of the Congo, CG: country/COG (score=0.93)
+#   Democratic Republic of the Congo, CD: country/COD (score=0.95)
+#   Republic of the Congo, CG: country/COG (score=0.95)
 # Pass the ID of the one you mean to entity(). If it is not listed, add context.
 ```
 
@@ -98,15 +98,15 @@ for c in r.candidates[:2]:
 Output:
 
 ```
-country/COD  (Democratic Republic of the Congo)  score=0.94
-country/COG  (Republic of the Congo)  score=0.93
+country/COD  (Democratic Republic of the Congo)  score=0.95
+country/COG  (Republic of the Congo)  score=0.95
 ```
 
 `r.best_candidate` returns the first candidate without committing to a resolution:
 
 ```python
 r.best_candidate
-# CandidateSummary('country/COD', score=0.94 [geo] (3 evidence))
+# CandidateSummary('country/COD', score=0.95 [geo] (1 evidence))
 ```
 
 ## Exploring candidates before deciding
@@ -122,8 +122,8 @@ Output:
 
 ```
 [
-    CandidateSummary('country/COD', score=0.94 [geo] (3 evidence)),
-    CandidateSummary('country/COG', score=0.93 [geo] (3 evidence)),
+    CandidateSummary('country/COD', score=0.95 [geo] (1 evidence)),
+    CandidateSummary('country/COG', score=0.95 [geo] (1 evidence)),
 ]
 ```
 
@@ -160,25 +160,21 @@ country/COG  Republic of the Congo
 The input is still ambiguous — context can't pick between two genuine countries with the same name — but the noise from sub-national regions is gone. A follow-up call with `on_ambiguous="best"` or a correction map can finish the job.
 
 !!! info "Why"
-    Context doesn't lower score thresholds or guess. It prunes candidates that fail a hard constraint (wrong type, wrong parent). If two candidates both pass, resolution stays ambiguous.
+    Context doesn't guess. It removes candidates that fail a hard constraint (wrong type, wrong parent). If two candidates both pass, resolution stays ambiguous.
 
 ## Preferring an entity type
 
-Two organizations of different types can share an acronym. "OSCE" is the Organization for Security and Co-operation in Europe and an agency of Peru. List the type you want in `prefer_types`:
+Two organizations of different types can share an acronym. "CDC" is a data source in the United States, the Centers for Disease Control and Prevention, and an agency of the United Kingdom. List the type you want in `prefer_types`:
 
 ```python
-rk.resolve("OSCE").status
+rk.resolve("CDC").status
 # 'ambiguous'
 
-rk.resolve_id("OSCE", prefer_types=["org.institution"])
-# 'org/oecd:provider:978'
+rk.resolve_id("CDC", prefer_types=["org.data_source"])
+# 'dc/s/UsCentersForDiseaseControlAndPreventionCdc'
 
-rk.bulk(
-    ["Global Environment Facility", "OSCE"],
-    to="oecd:provider",
-    prefer_types=["org.institution"],
-)
-# ['811', '978']
+rk.bulk(["CDC", "UNICEF"], to="name", prefer_types=["org.data_source"])
+# ['U.S. Centers for Disease Control and Prevention (CDC)', 'UNICEF']
 ```
 
 The preference applies only when exactly one entity of that type carries the text as a code or name. If two do, or the match came from a corrected spelling or a partial match, the result stays ambiguous. There is one exception. When the correction alone gives one entity, but the corrected name is ambiguous, the preference applies to the corrected name. "Agency for Inetrnational Development" with `prefer_types="org.government_organization"` gives the United States agency. A preference never settles a result with the reason `ambiguous_without_country`, because an entity type does not give the country. [Limit aid agencies to one donor](refine-resolution-with-context.md#limit-aid-agencies-to-one-donor) describes it.

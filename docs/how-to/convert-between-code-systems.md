@@ -454,7 +454,7 @@ so `resolve()` raises `OutputMissingError`. To provide a fallback, pass a list o
 # French name if available, canonical English otherwise
 french = rk.to(["name:fr", "name"])
 french.resolve("Germany")         # "Allemagne"  (French name present)
-french.resolve("Western Europe")  # "Western Europe"  (no French name, so it falls back)
+french.resolve("Siemens AG")      # "Siemens AG"  (no French name, so it falls back)
 
 rk.resolve("Germany", to=["name:fr", "name"])  # "Allemagne"  (per-call)
 ```

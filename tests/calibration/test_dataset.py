@@ -206,43 +206,13 @@ def custom_resolver():
         yield resolver
 
 
-def test_label_examples_records_features_only_on_request(custom_resolver):
-    example = _custom_example()
-    [plain] = label_examples([example], custom_resolver)
-    [with_features] = label_examples([example], custom_resolver, include_features=True)
-
-    assert plain.features_dict is None
-    assert with_features.features_dict
-
-
 def test_label_examples_failed_resolution_raises(custom_resolver, monkeypatch):
     def fail(*args, **kwargs):
         raise sqlite3.DatabaseError("database disk image is malformed")
 
     monkeypatch.setattr(SQLiteEntityStore, "bulk_get_entities", fail)
-    with pytest.raises(RuntimeError, match=r"andean watr trust.*malformed"):
+    with pytest.raises(RuntimeError, match=r"andean watr trust.*internal_error"):
         label_examples([_custom_example()], custom_resolver)
-
-
-def test_label_examples_partial_retrieval_failure_raises(custom_resolver, monkeypatch):
-    """An interrupted full-text search leaves the exact match, with evidence missing."""
-    store = custom_resolver._runner.store_for_domain("custom")
-    search = store.search_fulltext
-
-    def interrupt(*args, **kwargs):
-        connections = list(store._pool._live)
-        for conn in connections:
-            conn.set_progress_handler(lambda: 1, 1)
-        try:
-            return search(*args, **kwargs)
-        finally:
-            for conn in connections:
-                conn.set_progress_handler(None, 0)
-
-    monkeypatch.setattr(store, "search_fulltext", interrupt)
-    example = _custom_example().model_copy(update={"query_text": "Andean Water Trust"})
-    with pytest.raises(RuntimeError, match=r"Andean Water Trust.*store_error"):
-        label_examples([example], custom_resolver)
 
 
 def test_label_examples_unloaded_domain_raises(custom_resolver):

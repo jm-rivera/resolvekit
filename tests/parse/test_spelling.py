@@ -441,12 +441,9 @@ def test_region_beats_the_agency_listed_under_its_name() -> None:
                 ("Türkiye", "geo/tur", False),
                 ("Turkiye", "geo/tur", True),
             ]
-            # Text in capitals names the organization before the place.
-            for rows in (
-                opened.parse("CYPRUS").entities,
-                [opened.resolve("CYPRUS")],
-            ):
-                assert [row.entity_id for row in rows] == ["org/oecd:agency:CYP:1"]
+            assert opened.resolve_id("CYPRUS") == "geo/cyp"
+            # In a sentence, a region in capitals can be an acronym.
+            assert not opened.parse("CYPRUS").entities
             # The caller gave the agency this name on purpose, so either may be meant.
             agency = "org/oecd:agency:CYP:1"
             [own] = opened.parse("Ownland")
@@ -677,18 +674,15 @@ def test_the_form_of_an_apostrophe_or_dash_is_no_misspelling() -> None:
         ]
 
 
-@pytest.mark.parametrize(
-    ("names", "text"),
-    [
-        (("Acme \u2013 North", "Acme \u2014 North"), "Acme - North"),
-        (("Côte d\u2019Or", "Cote d\u2019Or"), "Cote d'Or"),
-    ],
-)
-def test_names_that_differ_in_punctuation_are_ambiguous(
-    names: tuple[str, str], text: str
-) -> None:
-    with _open("geo", dict(zip("ab", names, strict=True))) as own:
+def test_names_that_differ_in_punctuation_are_ambiguous() -> None:
+    text = "Acme - North"
+    with _open("geo", {"a": "Acme \u2013 North", "b": "Acme \u2014 North"}) as own:
         assert [(e.surface, e.status) for e in own.parse(text)] == [(text, "ambiguous")]
+
+
+def test_a_name_with_the_same_letters_goes_before_one_with_accents() -> None:
+    with _open("geo", {"a": "Côte d\u2019Or", "b": "Cote d\u2019Or"}) as own:
+        assert links(own.parse("Cote d'Or")) == [("Cote d'Or", "geo/b", False)]
 
 
 def test_stored_name_wins_over_an_unaccented_one(places_and_orgs: rk.Resolver) -> None:

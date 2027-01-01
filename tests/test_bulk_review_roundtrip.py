@@ -221,11 +221,10 @@ def _group_tie(query_text: str, tier: MatchTier) -> ResolutionResult:
     ("min_tier", "certain"),
     [
         ("exact", {"code", "name", "exact group"}),
-        ("acronym", {"code", "name", "exact group", "acronym"}),
-        ("fts", {"code", "name", "exact group", "acronym", "fts", "fts group"}),
+        ("fts", {"code", "name", "exact group", "fts", "fts group"}),
         (
             None,
-            {"code", "name", "exact group", "acronym", "fts", "fts group"}
+            {"code", "name", "exact group", "fts", "fts group"}
             | {"fuzzy", "correction", "no tier"},
         ),
     ],
@@ -236,7 +235,6 @@ def test_every_value_that_is_not_certain_is_reviewed(
     source = [
         _make_resolved("code", match_tier=MatchTier.EXACT_CODE),
         _make_resolved("name", match_tier=MatchTier.EXACT_NAME),
-        _make_resolved("acronym", match_tier=MatchTier.ACRONYM),
         _make_resolved("fts", match_tier=MatchTier.FTS),
         _make_resolved("fuzzy", match_tier=MatchTier.FUZZY),
         _make_resolved(

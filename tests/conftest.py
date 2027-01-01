@@ -26,12 +26,10 @@ if any(importlib.util.find_spec(dep) is None for dep in ("numpy", "pandas", "skl
         "release/test_verify_bundled_data_freshness.py",
     ]
 from resolvekit._core.engine import (
-    CandidateSource,
+    CodeOwner,
+    CodeQuery,
     Constraint,
-    DecisionPolicy,
-    FeatureExtractor,
     MultiPackRunner,
-    Scorer,
 )
 from resolvekit._core.explain import MemoryTraceSink, NullTraceSink, TraceSink
 from resolvekit._core.model import (
@@ -41,7 +39,7 @@ from resolvekit._core.model import (
     ResolutionContext,
 )
 from resolvekit._core.model.entity import CodeRecord
-from resolvekit._core.registry import RoutingHints
+from resolvekit._core.registry import DomainPack, MatchingMethods, RoutingHints
 from resolvekit._core.store import EntityStore
 
 
@@ -94,9 +92,23 @@ class MockEntityStore(EntityStore):
         codes: dict[tuple[str, str], list[str]] | None = None,
         names: dict[str, list[str]] | None = None,
     ):
-        self._entities = entities or {}
         self._codes = codes or {}
         self._names = names or {}
+        self._entities = entities or self._records_of_keys()
+
+    def _records_of_keys(self) -> dict[str, EntityRecord]:
+        """Return a country for each ID that only the codes and names give."""
+        names = {i: name for name, ids in self._names.items() for i in ids}
+        coded = {i: i for ids in self._codes.values() for i in ids}
+        return {
+            entity_id: EntityRecord(
+                entity_id=entity_id,
+                entity_type="geo.country",
+                canonical_name=name,
+                canonical_name_norm=name.lower(),
+            )
+            for entity_id, name in (coded | names).items()
+        }
 
     def get_entity(self, entity_id: str) -> EntityRecord | None:
         return self._entities.get(entity_id)
@@ -184,53 +196,39 @@ def make_query(text: str, normalized: str | None = None) -> Query:
 
 @dataclass(kw_only=True)
 class _Pack:
-    """A domain pack made of the given parts."""
+    """A domain pack made of the given parts. Any code that a store has matches."""
 
     pack_id: str
-    decision_policy: DecisionPolicy
-    sources: list[CandidateSource] = field(default_factory=list)
     constraints: list[Constraint] = field(default_factory=list)
-    feature_extractor: FeatureExtractor | None = None
-    scorer: Scorer | None = None
     routing_hints: RoutingHints | None = None
+    methods: MatchingMethods = field(default_factory=MatchingMethods)
+    calibrator: None = None
     normalization_profile: None = None
     merge_normalizer: None = None
 
-    def candidate_ordering_key(self, entity_type: str) -> int | None:
-        return None
+    def find_codes(self, asked: CodeQuery) -> list[CodeOwner]:
+        return [CodeOwner(*hit) for hit in asked.store.lookup_code_any(asked.key)]
 
 
 def single_pack_runner(
     *,
     store: EntityStore,
-    decision_policy: DecisionPolicy,
     pack_id: str = "test",
-    sources: list[CandidateSource] | None = None,
+    pack: DomainPack | None = None,
     constraints: list[Constraint] | None = None,
-    feature_extractor: FeatureExtractor | None = None,
-    scorer: Scorer | None = None,
     type_prefixes: frozenset[str] = frozenset(),
     trace_sink: TraceSink | None = None,
-    budget: int = 20,
 ) -> MultiPackRunner:
-    """Return the backend of a resolver with one pack, made of the given parts.
-
-    Queries keep the normalized text that they come with.
-    """
-    pack = _Pack(
+    """Return the backend of a resolver with one pack, *pack* or one of these parts."""
+    pack = pack or _Pack(
         pack_id=pack_id,
-        decision_policy=decision_policy,
-        sources=sources or [],
         constraints=constraints or [],
-        feature_extractor=feature_extractor,
-        scorer=scorer,
         routing_hints=RoutingHints(type_prefixes=sorted(type_prefixes)),
     )
     return MultiPackRunner(
-        packs={pack_id: pack},
-        stores={pack_id: store},
+        packs={pack.pack_id: pack},
+        stores={pack.pack_id: store},
         trace_sink=trace_sink,
-        budget_per_pack=budget,
     )
 
 
@@ -350,7 +348,7 @@ def geo_test_datapack(tmp_path_factory: pytest.TempPathFactory) -> Path:
                 "entity_schema_version": "1.0",
                 "feature_schema_version": "geo.features.v1",
                 "normalizer_version": NORMALIZER_VERSION,
-                "index_versions": {"fts": "fts5", "symspell": None},
+                "index_versions": {"fts": "fts5"},
                 "build_timestamp": "2024-01-15T10:00:00Z",
                 "source_datasets": ["test-fixture"],
             }

@@ -9,7 +9,6 @@ from pydantic import ValidationError
 
 from resolvekit._core.explain import (
     CandidateScorecard,
-    ConstraintSummary,
     JSONRenderer,
     MarkdownRenderer,
     PipelineTiming,
@@ -27,16 +26,13 @@ from resolvekit._core.model import (
     CandidateEvidence,
     CandidateEvidenceSummary,
     CandidateSummary,
-    ConstraintOutcome,
     MatchTier,
     NormalizedText,
     Query,
     ReasonCode,
     ResolutionResult,
     ResolutionStatus,
-    RetrievalSummary,
     ScoreSummary,
-    Severity,
 )
 
 
@@ -67,27 +63,12 @@ class TestDataModels:
         with pytest.raises(ValidationError):
             src.name = "other"
 
-    def test_constraint_summary_frozen(self):
-        con = ConstraintSummary(
-            name="geo_type",
-            passed=True,
-            severity="hard",
-        )
-        assert con.name == "geo_type"
-        assert con.passed is True
-        assert con.severity == "hard"
-
-        with pytest.raises(ValidationError):
-            con.passed = False
-
     def test_candidate_scorecard_frozen(self):
         card = CandidateScorecard(
             entity_id="country/USA",
             score=0.985,
             rank=1,
             sources=[SourceContribution(name="exact", score=1.0)],
-            constraints=[ConstraintSummary(name="type", passed=True)],
-            key_features={"exact_hit": True},
         )
         assert card.entity_id == "country/USA"
         assert card.score == 0.985
@@ -95,10 +76,8 @@ class TestDataModels:
 
     def test_pipeline_timing_frozen(self):
         timing = PipelineTiming(
-            generation_ms=10.5,
             total_ms=25.0,
         )
-        assert timing.generation_ms == 10.5
         assert timing.total_ms == 25.0
 
     def test_scorecard_frozen(self):
@@ -147,7 +126,6 @@ class TestScorecardBuilder:
                             matched_field="name.canonical",
                         )
                     ],
-                    key_features={"exact_name_hit": True, "fts_bm25_norm": 0.892},
                 ),
                 CandidateSummary(
                     entity_id="country/US-ALT",
@@ -181,7 +159,6 @@ class TestScorecardBuilder:
         assert scorecard.winner.entity_id == "country/USA"
         assert scorecard.winner.score == 0.985
         assert scorecard.winner.sources == []
-        assert scorecard.winner.key_features == {}
         assert scorecard.winner.evidence_text == []
         assert scorecard.primary_source == "geo_exact_name"
 
@@ -200,7 +177,6 @@ class TestScorecardBuilder:
         assert scorecard.winner.sources[0].name == "geo_exact_name"
         assert scorecard.pack_id == "geo"
 
-        assert scorecard.winner.key_features.get("exact_name_hit") is True
         assert "name" in scorecard.winner.evidence_text[0]
 
     def test_build_full_verbosity_with_trace(self):
@@ -208,17 +184,7 @@ class TestScorecardBuilder:
         query = self._make_query()
         result = self._make_resolved_result()
 
-        # Two domains, one after the other. The first also scores and decides.
-        steps = [
-            (EventType.DECIDED, "multi_runner", 0),
-            (EventType.QUERY_NORMALIZED, "geo", 1),
-            (EventType.CANDIDATES_GENERATED, "geo_exact_name", 3),
-            (EventType.CANDIDATES_MERGED, None, 4),
-            (EventType.CANDIDATES_GENERATED, "geo_fuzzy", 5),
-            (EventType.SCORED, None, 50),
-            (EventType.QUERY_NORMALIZED, "org", 60),
-            (EventType.CANDIDATES_MERGED, None, 62),
-        ]
+        steps = [(EventType.NOTE, "geo", 1), (EventType.DECIDED, "multi_runner", 3)]
         start = datetime(2026, 1, 1, tzinfo=UTC)
         trace_events = [
             TraceEvent(
@@ -237,7 +203,6 @@ class TestScorecardBuilder:
             (event["event_type"], event["source"]) for event in scorecard.trace_events
         ] == [(event_type.value, source) for event_type, source, _ in steps]
         assert scorecard.timing is not None
-        assert scorecard.timing.generation_ms == pytest.approx(6.0)
         assert scorecard.timing.total_ms == 70.0
 
     def test_build_with_full_candidates(self):
@@ -265,20 +230,7 @@ class TestScorecardBuilder:
                     match_tier=MatchTier.FTS,
                 ),
             ],
-            retrieval=RetrievalSummary(best_source="geo_exact_name", best_rank=1),
             scores=ScoreSummary(raw_score=5.2, calibrated_score=0.985),
-            constraint_outcomes=[
-                ConstraintOutcome(
-                    constraint_name="geo_type",
-                    passed=True,
-                    severity=Severity.HARD,
-                ),
-                ConstraintOutcome(
-                    constraint_name="geo_containment",
-                    passed=True,
-                    severity=Severity.SOFT,
-                ),
-            ],
         )
 
         scorecard = builder.build(query, result, candidates=[full_candidate])
@@ -289,10 +241,6 @@ class TestScorecardBuilder:
         assert scorecard.winner.sources[0].signals == {"exact_match": 1.0}
         # A source outside the package may use its own field name.
         assert '"United States"' in scorecard.winner.evidence_text[0]
-
-        assert len(scorecard.winner.constraints) == 2
-        assert scorecard.winner.constraints[0].name == "geo_type"
-        assert scorecard.winner.constraints[0].passed is True
 
     def test_build_no_match(self):
         builder = ScorecardBuilder(verbosity=Verbosity.STANDARD)
@@ -324,28 +272,6 @@ class TestScorecardBuilder:
 
         assert len(scorecard.alternatives) == 5
 
-    def test_extract_key_features_prioritization(self):
-        builder = ScorecardBuilder(verbosity=Verbosity.STANDARD)
-
-        features = {
-            "schema_version": "1.0",  # Should be excluded
-            "is_exact_match": True,  # High priority - True bool
-            "is_fuzzy": False,  # Low priority - False bool
-            "confidence_score": 0.95,  # Medium priority
-            "match_count": 0.001,  # Low magnitude
-            "none_value": None,  # Should be excluded
-            **{f"extra_{i}": 0.5 for i in range(8)},
-        }
-
-        key_features = builder._extract_key_features(features)
-
-        assert "schema_version" not in key_features
-        assert "none_value" not in key_features
-        assert "is_exact_match" in key_features
-        assert "is_fuzzy" in key_features
-        assert "match_count" not in key_features
-        assert len(key_features) == 8
-
     def test_pack_id_preserved(self):
         builder = ScorecardBuilder(verbosity=Verbosity.MINIMAL)
         query = self._make_query()
@@ -373,7 +299,6 @@ class TestScorecardBuilder:
                     match_tier=MatchTier.FTS,
                 ),
             ],
-            retrieval=RetrievalSummary(best_source="geo_fts", best_rank=1),
             scores=ScoreSummary(raw_score=0.85, calibrated_score=0.985),
         )
 
@@ -432,10 +357,6 @@ class TestTextRenderer:
                         score=1.0,
                     )
                 ],
-                key_features={"exact_name_hit": True, "fts_bm25_norm": 0.892},
-                constraints=[
-                    ConstraintSummary(name="geo_type", passed=True),
-                ],
             ),
             alternatives=[
                 CandidateScorecard(
@@ -470,8 +391,6 @@ class TestTextRenderer:
         assert "Sources:" in output
         assert "geo_exact_name" in output
         assert "name.canonical" in output
-        assert "Key Features:" in output
-        assert "exact_name_hit" in output
 
     def test_render_includes_alternatives(self):
         renderer = TextRenderer()
@@ -498,15 +417,6 @@ class TestTextRenderer:
         assert "Entity:" not in output
         assert "Match Details:" not in output
 
-    def test_render_with_constraints(self):
-        renderer = TextRenderer()
-        scorecard = self._make_scorecard()
-
-        output = renderer.render(scorecard)
-
-        assert "Constraints:" in output
-        assert "geo_type: PASS" in output
-
 
 class TestMarkdownRenderer:
     def _make_scorecard(self) -> Scorecard:
@@ -528,7 +438,6 @@ class TestMarkdownRenderer:
                         score=1.0,
                     )
                 ],
-                key_features={"exact_name_hit": True},
             ),
             alternatives=[
                 CandidateScorecard(
@@ -650,7 +559,7 @@ def test_every_readable_form_has_the_same_header(sources, entity_id):
         score=0.947,
         match_tier=MatchTier.FUZZY,
         reasons=[ReasonCode.BELOW_THRESHOLD],
-        primary_source="geo_symspell",
+        primary_source="matching",
         winner=CandidateScorecard(entity_id="country/DEU", rank=1, sources=sources),
         pack_id="geo",
         capability_answers=["house_style: no answer"],
@@ -663,7 +572,7 @@ def test_every_readable_form_has_the_same_header(sources, entity_id):
         "Reasons": "below_threshold",
         "Capability Answers": "house_style: no answer",
         "Rule Applied": "min_tier refused country/DEU.",
-        "Primary Source": "geo_symspell",
+        "Primary Source": "matching",
         "Pack": "geo",
         "Match Tier": "fuzzy",
     }
@@ -733,10 +642,9 @@ def test_scorecard_does_not_assign_shared_id_evidence_to_the_wrong_pack(
                 entity_id="same/0",
                 source_name="full_org",
                 raw_score=1.0,
-                match_tier=MatchTier.FALLBACK,
+                match_tier=MatchTier.FUZZY,
             )
         ],
-        retrieval=RetrievalSummary(best_source="full_org", best_rank=1),
         scores=ScoreSummary(raw_score=1.0, calibrated_score=0.9),
     )
     if qualified_detail:

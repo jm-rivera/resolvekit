@@ -43,7 +43,7 @@ def _minimal_source_db(tmp_path: Path) -> Path:
     return db_path
 
 
-def _minimal_recipe(include_symspell: bool = False) -> ModuleRecipe:
+def _minimal_recipe() -> ModuleRecipe:
     """Minimal ModuleRecipe for geo.test that mirrors the real catalog shape."""
     return ModuleRecipe(
         module_id="geo.test",
@@ -52,7 +52,6 @@ def _minimal_recipe(include_symspell: bool = False) -> ModuleRecipe:
             include_entity_types=["geo.country"],
             include_relation_targets=False,
         ),
-        include_symspell=include_symspell,
         source_datasets=["test"],
     )
 
@@ -81,7 +80,7 @@ def _minimal_metadata_payload(
         "domain_pack_id": domain,
         "entity_schema_version": "1.0",
         "feature_schema_version": f"{domain}.features.v1",
-        "index_versions": {"fts": "fts5", "symspell": None},
+        "index_versions": {"fts": "fts5"},
         "build_timestamp": "2026-01-01T00:00:00Z",
         "source_datasets": ["test"],
         "artifacts": artifacts or None,
@@ -162,7 +161,6 @@ def test_validate_flags_missing_calibrator(tmp_path: Path) -> None:
     issues = validate_packaged_artifacts(
         domain_dir=domain_dir,
         sqlite_path=sqlite_path,
-        include_symspell=False,
         include_calibrator=True,
     )
 
@@ -184,7 +182,6 @@ def test_validate_passes_when_calibrator_disabled(tmp_path: Path) -> None:
     issues = validate_packaged_artifacts(
         domain_dir=domain_dir,
         sqlite_path=sqlite_path,
-        include_symspell=False,
         include_calibrator=False,
     )
 
@@ -206,7 +203,6 @@ def test_validate_flags_missing_calibrator_file(tmp_path: Path) -> None:
     issues = validate_packaged_artifacts(
         domain_dir=domain_dir,
         sqlite_path=sqlite_path,
-        include_symspell=False,
         include_calibrator=True,
     )
 

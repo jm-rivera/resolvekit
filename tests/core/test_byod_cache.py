@@ -66,7 +66,7 @@ def _make_minimal_pack(pack_dir: Path) -> None:
                 "store_file": "entities.sqlite",
                 "entity_schema_version": "1.0",
                 "feature_schema_version": "custom.features.v1",
-                "index_versions": {"fts": "fts5", "symspell": None},
+                "index_versions": {"fts": "fts5"},
                 "build_timestamp": "2026-01-01T00:00:00+00:00",
                 "source_datasets": ["ns"],
                 "module_dependencies": [],

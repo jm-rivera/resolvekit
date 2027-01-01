@@ -175,7 +175,7 @@ for s in r.suggest("germ", top_k=2, entity_type="geo.country", to="iso3"):
 for s in r.suggest("germ", top_k=2, entity_type="geo.country", to="name:fr"):
     print(s.canonical_name, "->", s.display)
 # Germany -> Allemagne
-# German Democratic Republic -> None
+# German Democratic Republic -> Allemagne de l'Est
 ```
 
 When an entity has no value for the requested output, `display` is `None`.

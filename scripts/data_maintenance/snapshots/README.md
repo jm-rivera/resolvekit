@@ -102,6 +102,23 @@ it too. These are left out:
 and Moscow, from Wikidata (P625), read on 1 January 2027. 211 places are left out, because Wikidata
 has several positions for them that are far apart.
 
+`geonames-towns-2027-01.csv.gz` has 69,509 towns that `replay_remote` adds to `geo.cities`, from
+the `cities1000` file of GeoNames (CC BY 4.0), read on 1 January 2027. They have 1,000 people or
+more, and no place of `geo.admin2`, `geo.admin3` or `geo.cities` within 50 km has their name. Parts
+of a larger town and abandoned places are left out. `geonames-city-areas-2027-01.txt.gz` has the IDs
+of 4,593 more, which an administrative module already has. `replay_remote` copies those, as it does
+the areas in `city-areas-2026-12.txt.gz`.
+
+- The ID is the Wikidata item that GeoNames or Wikidata (P1566) links to the town, if its
+  coordinates are less than 20 km away and no other place has it. 44,636 towns have one. The other
+  24,873 have the ID of GeoNames, such as `geonames/1791079`. 1,133 towns are left out, because
+  `geo.cities` has their item under another name.
+- The parent is the second-level area of GeoNames, or the first-level one, or the country if the
+  modules have neither. An area is matched by its Wikidata item, or by its name if one area of
+  the country has it. 1,247 towns have only the country.
+- `sitelinks` is the count of the item. A town without an item has the median of the towns of its
+  size with one: 8 below 10,000 people, 12 below 50,000, and 17 above.
+
 The rows of `retired_ids.json` with a `module` are 18 first-level areas that the packs had twice
 under one Wikidata item, such as `nuts/FRH` and `nuts/FR52` for Brittany. `replay_remote` moves the
 names, codes and links of the old ID to the one that stays.
@@ -189,16 +206,6 @@ The script verifies the 16 input fingerprints before any writes. After a
 successful replay, follow [the release procedure](../../../data-releases.md)
 to prepare assets and sync the manifest. Compare against the previous
 release using the retention check before publishing.
-
-## Name collisions
-
-The wheel includes `_packs/geo/data/name_redirects.json`. Its 947 pairs are
-verified Wikidata redirects (owl:sameAs) whose current destination
-already owns the same normalized name. They include the historical ID
-Q12712755 for Yoko, now Q2600586. If both match a query, exact name search prefers the active destination
-before truncating candidates. The original codes and IDs continue to work.
-A missing destination, explicit geographic, historical or language context,
-or a type restriction excluding the target preserves access to the old match.
 
 ## Country regions
 
@@ -317,7 +324,7 @@ statements are CC0. See the package notice for Data Commons attribution.
 `build_optional_phrases.py` finds before country names in `geo.countries`, such
 as "republic of", with a reason for each rejection. Claude decided them on
 23 December 2026 and no person has checked them yet. The script writes
-`src/resolvekit/_packs/geo/data/optional_phrases.json`.
+`src/resolvekit/_core/matching/data/optional_phrases.json`.
 
 ## Spelling exclusions
 
@@ -339,7 +346,7 @@ languages and the trade bloc in capitals.
 
 ## Texts with another meaning
 
-`build_other_meanings.py` writes `src/resolvekit/_shared/data/other_meanings.json`,
+`build_other_meanings.py` writes `src/resolvekit/_core/matching/data/other_meanings.json`,
 the texts that `resolve()` does not correct to another entity. Run it again when the
 bundled names or the matching change, after `scripts.release.sync_manifest`. It takes a
 few minutes and prints the words that the review does not decide, and every other listed
