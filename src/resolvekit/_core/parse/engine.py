@@ -63,11 +63,25 @@ _AFTER_NAME = re.compile(
     r"[^\S\r\n]*\(|[^\S\r\n]+(?:(?:of|de|del|du|des)[^\S\r\n]+(?:(?:the|la|el|los)[^\S\r\n]+|l['\u2019])?|d['\u2019])",
     re.IGNORECASE,
 )
-# What a department is for, behind its name: "State Department of Commerce".
+# The bodies that many states have, and what one is for: "Department of Commerce".
 _UNITS = frozenset({"department", "ministry", "office", "bureau"})
 _TOPIC = re.compile(r"[^\S\r\n]+of[^\S\r\n]+(?:the[^\S\r\n]+)?(?=[A-Z])")
 # What stands between a place and the area that it is in: "Milano (MI)".
 _BEFORE_AREA = re.compile(r",[^\S\r\n]*|[^\S\r\n]*\([^\S\r\n]*")
+# What a sentence can have before a place, in the languages of ``ordinary_words.json``.
+_BEFORE_PLACE = FUNCTION_WORDS | {
+    *("about", "above", "across", "along", "around", "behind", "below"),
+    *("beyond", "from", "inside", "into", "near", "off"),
+    *("outside", "over", "past", "since", "through", "to"),
+    *("toward", "towards", "under", "until", "via", "within"),
+    *("dans", "depuis", "vers", "près", "chez"),
+    *("sous", "sur", "entre", "avant", "après"),
+    *("desde", "hacia", "hasta", "cerca", "sobre", "tras", "según"),
+    *("aus", "bei", "nach", "nahe", "über"),
+    *("unter", "vor", "hinter", "zwischen", "seit"),
+    *("em", "perto", "até"),
+    *("dal", "nel", "nella", "verso", "presso", "fra", "tra"),
+}
 # The word or number before the last word of a name, as in "High Street, Somerset".
 _IN_LONGER_NAME = re.compile(r"(\b[A-Z][\w'\u2019-]*|\d)[^\S\r\n]+$")
 
@@ -773,10 +787,10 @@ def _link_beside_area(document: Document, call: ParseCall) -> None:
 def _is_in_longer_name(text: str, start: int) -> bool:
     """Whether the word at *start* goes on a name or a number, as in "High Street".
 
-    "In" and "Near" have a capital only because a sentence starts there.
+    "In" and "From" have a capital only because a sentence starts there.
     """
     before = _IN_LONGER_NAME.search(text, max(0, start - 50), start)
-    return before is not None and before[1].casefold() not in FUNCTION_WORDS | {"near"}
+    return before is not None and before[1].casefold() not in _BEFORE_PLACE
 
 
 def _has_shipped_match(mention: _Mention) -> bool:

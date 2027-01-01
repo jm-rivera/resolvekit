@@ -134,6 +134,8 @@ _PLACES = [
     ("english", "English", "geo.city"),
     ("nice", "Nice", "geo.city"),
     ("goma", "Goma", "geo.city"),
+    ("norway", "Norway", "geo.country"),
+    ("norwaytown", "Norway", "geo.city"),
     ("district", "1", "geo.admin2"),
     ("quebec", "Québec", "geo.admin1"),
     ("montreal", "Montréal", "geo.city"),
@@ -480,6 +482,12 @@ def test_custom_code_or_name_wins_over_the_town(paths, warehouses, packs):
         assert mixed.resolve_id("DENVER", context=city) == "geo/denver"
 
 
+@pytest.mark.parametrize("text", ["Norway State", "Norway (state)", "State of Norway"])
+def test_a_town_with_the_name_of_a_country_is_no_state(places, text):
+    assert places.resolve("Norway").entity_id == "geo/norway"
+    assert places.resolve(text).entity_id != "geo/norwaytown"
+
+
 def test_place_does_not_yield_when_the_caller_gave_it_the_name(paths):
     with (
         Resolver.from_datapacks(datapack_paths=[paths["geo"]], warm=False) as geo,
@@ -519,7 +527,7 @@ def test_parse_reads_capitals_as_an_acronym(places):
         ("Rua do Rosario, 1", []),
         # The text says where the place is.
         ("born in House, Texas", ["geo/house", "geo/texas"]),
-        ("In House, Texas", ["geo/house", "geo/texas"]),
+        ("From House, Texas", ["geo/house", "geo/texas"]),
         ("12 Opera House, Texas", ["geo/texas"]),
         # A city with the name of a word.
         ("We flew to Nice.", ["geo/nice"]),

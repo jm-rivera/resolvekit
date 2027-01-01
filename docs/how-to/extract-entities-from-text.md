@@ -147,8 +147,8 @@ Two places have the rule too, with any capital at the start of the word. "Réuni
 
 With the modules of cities and administrative areas, about 6,500 words of six languages are also places, such as House, Street, Tower and Boulevard. `parse()` links such a place in two cases:
 
-- The text gives the area behind it, and no number or other name stands before it: "born in House, New Mexico".
-- The place is a large or well-known one, and the text has a capital: "Nice", "Split" and "Goma". For a very common word, such as "pueblo", it must be as well known as Nice. Common words such as "nice" do not link in small letters.
+- The text gives the area behind it, and no number or word with a capital stands before it, other than one such as "In" or "From": "born in House, New Mexico".
+- The place ranks high enough in the data, and the text has a capital: "Nice", "Split" and "Goma". For a very common word, such as "tanta", it must be as well known as Nice. Some cities of several hundred thousand people rank lower, such as Tanta in Egypt and Mutare in Zimbabwe, and link only with their country: "Mutare, Zimbabwe". Common words such as "nice" do not link in small letters.
 
 A number that is the name of an area, such as a district called "1", does not link either. Records that you add always link, also if they have such a name. A row that only adds a code to a place of the data does not change this.
 

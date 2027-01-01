@@ -657,6 +657,7 @@ def test_spelling_correction_flag_survives_copies_and_caches(bundled):
         # "Republic of" can stand before any country, and not behind it.
         ("Republic of Dominica", "country/DMA", False),
         ("Dominica Republic", "country/DOM", True),
+        ("The Dominica Republic", "country/DOM", True),
         ("Dominica, Republic of", "country/DMA", False),
         ("Dominica (Republic)", "country/DMA", False),
         ("France, République", "country/FRA", False),

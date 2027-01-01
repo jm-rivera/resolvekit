@@ -444,7 +444,7 @@ class NameMatcher:
         words = split_words(text)
         if _BREAK.search(text) or words[-1] in _LINKS:
             return None  # "Dominica, Republic of" is "Republic of Dominica".
-        first = words[:1]
+        first = words[words[0] == "the" :][:1]
         if not all(
             match.unsaid and split_words(match.name)[:1] == first
             for match in decided.matches
@@ -1018,6 +1018,7 @@ class NameMatcher:
         elif (
             price + small > agree
             or (class_ == "country" and not self._takes_phrase(words, theirs))
+            or (rules.is_place and not own and self._is_state(words, theirs))
             or (class_ == "country" and _cuts_a_word(words, theirs))
             or (
                 labels(text, in_capitals=class_ not in ("country", "place"))
@@ -1099,6 +1100,17 @@ class NameMatcher:
         if [*rest] == [(self._catalogue.home(record) or "").casefold()]:
             return True
         return ({*words} ^ {*rest}) <= LIGHT_WORDS["country"] | FUNCTION_WORDS
+
+    def _is_state(self, words: list[str], name: list[str]) -> bool:
+        """Whether the text means a state, and a place has only the name of a country.
+
+        "Brazil State" is not the town of Brazil in Indiana. "State of Georgia" is a
+        name of that state.
+        """
+        forms = LIGHT_WORDS["country"] - FUNCTION_WORDS - {*name}
+        return not forms.isdisjoint(words) and bool(
+            self._countries_of(self._catalogue.areas(name, codes=False))
+        )
 
     def _countries_of(self, records: Iterable[int]) -> set[int]:
         rules = self._catalogue.rules
