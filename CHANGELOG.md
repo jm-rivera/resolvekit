@@ -14,6 +14,29 @@
 - Rows that link to one loaded entity and differ in a code or an attribute raise `RecordsError` with the code `conflicting_values`. The last code and the first attribute were kept. A table with one row for each country and year loaded before and now raises, so keep one year or give each year a column.
 - It warns when it leaves out a row that `on_miss` does not ask to leave out, such as a row whose name two entities have.
 
+**Changed behaviour.** `on_ambiguous="best"` gives no value where nothing speaks for a candidate, and `bulk(to=...)` counts such rows in its warning:
+
+- With a country in the context, it no longer gives the agency or party of another country. "Ministry of Health" with Kenya gave Azerbaijan's.
+- It no longer gives an entity that one of your capabilities rejected, or one of two that they disagree about. The order of the capabilities decided.
+
+**Changed behaviour.** An entry that you add to the blocklist also covers a text with a footnote mark, "the" or brackets and dashes around it. With "Chad" blocked, "(Chad)" and "The Chad" gave Chad. "<NA>", which pandas writes for a missing value, is blocked by default. It gave Namibia.
+
+**Fixed.** `snap()` and `suggest()` read a name before a footnote mark, as `resolve()` does. `snap()` gave None for "Republic of Slovakia (a)", and `suggest("France (1)")` gave only a fund of the Inter-American Development Bank.
+
+**Fixed.** `unnest()` has the entity, score and tier of a row that `on_ambiguous="best"` settled. They were missing, while `to()` and `add_columns()` had the value. The status is still `ambiguous`.
+
+**Fixed.** `Candidate(accept=...)` raises `ValueError` for anything but `True` or `False`, also for 1 and 0. The text "false" counted as true.
+
+**Added.** If the time runs out while a method of a capability is running, `result.explain()`, the hint of `ResolutionTimeoutError` and the log name the method and how long it took.
+
+**Fixed.** An empty country or attribute in the context means the same for `resolve()` as for `bulk()`: no filter. `{"country": ""}` and NaN raised `ValueError`, and `{"attributes": {"district": ""}}` matched nothing.
+
+**Changed.** In `bulk()`, a column of `entity_types` or `parent_ids` can have one text in a cell, such as "geo.city". Each cell had to be a list.
+
+**Changed.** The reason of a row whose context cannot be read, such as the country "N/A", is `invalid_context`. It was `internal_error`. `result.explain()` says what is wrong with it.
+
+**Changed.** `bulk()` names the position and the column of a value that is neither text nor a number, and says how to convert a PyArrow array, a pandas `Index` and a pandas array. If an attribute filter leaves out a record, `result.explain()` says which value the record has.
+
 **Changed.** The error for the context key `languages` says to leave it out, and the one for `confidence_threshold` says to compare `result.score`. The [upgrade guide](docs/how-to/upgrade-to-1.0.md) covers loops over `known_groups()`, the renamed `confidence` column, and organizations in a resolver with only the `geo` domain.
 
 **Fixed.** The short name of a company is found before a footnote mark in brackets, as in "Cummins (1)". So is a former name beside the one of today, as in "Ceylon (now Sri Lanka)" and "Burma, now Myanmar".

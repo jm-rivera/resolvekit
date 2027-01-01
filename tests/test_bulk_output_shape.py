@@ -297,6 +297,13 @@ def test_unnest_says_how_each_row_was_matched(birds: Resolver) -> None:
     labelled = birds.bulk(pd.Series(rows)).unnest()
     assert labelled["match_tier"].isna().tolist() == [tier is None for tier in tiers]
     assert labelled[labelled["is_spelling_correction"]].index.tolist() == [1]
+    # The entity that "best" chose, with the status of the lookup.
+    settled = birds.bulk(pd.Series(["Twin", "zzqq"]), on_ambiguous="best")
+    best, nothing = settled.unnest().to_dict("records")
+    assert best["entity_id"] == settled.to_list()[0].entity_id
+    assert (best["status"], best["match_tier"]) == ("ambiguous", "exact_name")
+    assert best["score"] > 0
+    assert pd.isna(nothing["entity_id"])
 
 
 def test_the_warning_names_the_column(birds: Resolver) -> None:

@@ -252,6 +252,7 @@ def _as_ambiguous_correction(
         }
     )
     result._rejected_ids = other._rejected_ids
+    result._disputed_ids = other._disputed_ids
     result._incomplete_tier = other._incomplete_tier
     result._candidate_preview_complete = other._candidate_preview_complete
     result._corrected_names = tuple(
@@ -1620,6 +1621,14 @@ class MultiPackRunner:
                 lookup=store.lookup_user_code,
             )[1]
 
+    def _is_foreign(
+        self, pack_id: str, entity_id: str, context: ResolutionContext
+    ) -> bool:
+        """Whether the entity is a body of another country than *context* names."""
+        entity = self._stores[pack_id].get_entity(entity_id)
+        policy = self._runners[pack_id]._decision_policy
+        return entity is not None and policy._is_foreign(entity, context)
+
     def _is_own_record(self, pack_id: str, entity_id: str) -> bool:
         """Whether the caller's data holds the displayed name of the entity."""
         store = self._stores[pack_id]
@@ -2505,6 +2514,9 @@ class MultiPackRunner:
         )
         merged._rejected_ids = frozenset().union(
             *(result._rejected_ids for _, result in sorted_results)
+        )
+        merged._disputed_ids = frozenset().union(
+            *(result._disputed_ids for _, result in sorted_results)
         )
         listed = {(item.pack_id, item.entity_id) for item in interleaved}
         merged._unlisted_exact = tuple(

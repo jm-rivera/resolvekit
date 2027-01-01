@@ -2310,7 +2310,9 @@ class Resolver:
                   :class:`AmbiguousResolutionError` with candidates.
                 - ``"null"``: returns ``None`` on ambiguity.
                 - ``"best"``: returns the top ranked candidate's entity_id, or
-                  raises on an explicit code collision or incomplete
+                  ``None`` if every candidate is an agency or a party of another
+                  country than the context names, or if your capabilities disagree.
+                  Raises on an explicit code collision or incomplete
                   exact-match evidence.
             from_system: Force-disambiguate input as a specific code system
                 (e.g. ``"iso2"``).  When set, skips name resolution and goes
@@ -2669,7 +2671,8 @@ class Resolver:
             on_no_match: Policy for a row without a match. ``"raise"`` raises
                 ``ResolutionError``.
             on_ambiguous: Policy for a row that could mean several entities.
-                ``"best"`` takes the first candidate, and ``"raise"`` raises
+                ``"best"`` takes the first candidate that :meth:`resolve_id` can
+                choose, and ``"raise"`` raises
                 ``AmbiguousResolutionError``.
             on_no_value: Policy for a row that matched an entity without the output.
                 ``"raise"`` raises ``OutputMissingError``. Needs ``to``.

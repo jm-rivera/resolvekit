@@ -398,8 +398,10 @@ def resolve_id(
         on_ambiguous: Behavior when multiple entities match.
             - ``"raise"`` (default): raises :class:`AmbiguousResolutionError`.
             - ``"null"``: returns ``None`` on ambiguity.
-            - ``"best"``: returns the top candidate's entity_id, or raises
-              on an explicit code collision or incomplete exact-match evidence.
+            - ``"best"``: returns the top candidate's entity_id, or ``None`` if
+              every candidate is an agency or a party of another country than the
+              context names, or if your capabilities disagree. Raises on an
+              explicit code collision or incomplete exact-match evidence.
         from_system: Force-disambiguate input as a specific code system
             (e.g. ``"iso2"``).
         domain: Optional domain(s) to route to.

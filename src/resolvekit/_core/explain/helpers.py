@@ -142,17 +142,20 @@ def filter_rules(events: Iterable[TraceEvent], *, removed: str) -> list[str]:
         events: The events of the search.
         removed: What the filters took out, such as ``"candidates"``.
     """
-    names = dict.fromkeys(
-        event.source
+    removing = [
+        event
         for event in events
         if event.event_type is EventType.CONSTRAINT_APPLIED
         and event.source is not None
         and event.data.get("filtered")
-    )
+    ]
+    names = dict.fromkeys(event.source for event in removing if event.source)
     if not names:
         return []
     noun = "filter" if len(names) == 1 else "filters"
-    return [f"The {noun} {' and '.join(names)} removed {removed}."]
+    rule = f"The {noun} {' and '.join(names)} removed {removed}."
+    details = dict.fromkeys(event.data.get("detail") for event in removing)
+    return [" ".join([rule, *filter(None, details)])]
 
 
 def source_notes(events: Iterable[TraceEvent]) -> list[str]:

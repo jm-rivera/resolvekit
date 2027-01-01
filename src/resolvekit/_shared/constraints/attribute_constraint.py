@@ -67,6 +67,7 @@ class AttributeConstraint(Constraint):
         wanted = _wanted(context)
         entities = store.bulk_get_entities([c.entity_id for c in candidates])
         result: list[Candidate] = []
+        other_value = no_value = None  # For explain(), from the first of each kind.
         for candidate in candidates:
             entity = entities.get(candidate.entity_id)
             stored = entity.attributes if entity is not None else {}
@@ -84,12 +85,22 @@ class AttributeConstraint(Constraint):
             )
             if failed is None:
                 result.append(candidate)
+            elif failed in stored:
+                other_value = other_value or (
+                    f"{candidate.entity_id} has the value {stored[failed]!r} "
+                    f"for {failed!r}."
+                )
+            else:
+                no_value = no_value or (
+                    f"{candidate.entity_id} has no value for {failed!r}."
+                )
 
         emit_constraint_applied(
             trace,
             self.name,
             filtered=len(candidates) - len(result),
             remaining=len(result),
+            detail=other_value or no_value,
         )
         return result
 
