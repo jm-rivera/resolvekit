@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import itertools
 import math
 import sys
 from array import array
@@ -75,15 +76,21 @@ def bits_as_a_name(word: str) -> float:
     return total
 
 
+def _undoubled(word: str) -> str:
+    return "".join(letter for letter, _ in itertools.groupby(word))
+
+
 def bits_as_a_slip(
     typed: str, meant: str, distance: int, prices: dict[str, float]
 ) -> float:
     """Return the bits that say where the slips from *meant* to *typed* are."""
     place = math.log2(len(meant) + 1)
+    # A letter that is doubled, or no longer so, says nothing of which letter it is.
+    doubled = _undoubled(typed) == _undoubled(meant)
     if distance > 1:
         kind = place + prices["slip"] + prices["second_slip"]
-        kind += 2 if len(typed) < len(meant) else 7
-    elif len(typed) < len(meant) or sorted(typed) == sorted(meant):
+        kind += 2 if doubled or len(typed) < len(meant) else 7
+    elif doubled or len(typed) < len(meant) or sorted(typed) == sorted(meant):
         kind = 1.0
     else:
         kind = 4.7
