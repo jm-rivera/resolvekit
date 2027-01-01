@@ -206,8 +206,9 @@ def places_and_areas(text: str) -> Iterator[tuple[str, tuple[str, ...]]]:
     """Yield the ways to read *text* as a place and the areas around it.
 
     "Munich, Bavaria, Germany" is "Munich, Bavaria" in Germany, or else "Munich" in
-    Bavaria and in Germany. Any method that reads such a text can use this. A text with more than six parts is a list. Whether the
+    Bavaria and in Germany. Any method that reads such a text can use this. Whether the
     parts are names, and whether the areas hold the place, is for the caller to find out.
+    A text with more than six parts is a list.
 
     The code of a state, as in "Toledo, OH", names no area. Several are also codes of
     countries, and the places of those states are stored with them.

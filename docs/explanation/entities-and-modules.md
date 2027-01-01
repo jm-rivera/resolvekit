@@ -137,7 +137,7 @@ all 559 places with a million people or more, and 1,500 random places of each ot
 | People | Right, with `geo.cities` and all `geo.admin*` | Not found | Right, with `geo.cities` only | Not found |
 |---|---|---|---|---|
 | 1 million or more | 88% | 4% | 88% | 7% |
-| 100,000 to 1 million | 64% | 15% | 57% | 33% |
+| 100,000 to 1 million | 65% | 15% | 57% | 33% |
 | 15,000 to 100,000 | 47% | 31% | 31% | 57% |
 | 5,000 to 15,000 | 41% | 38% | 22% | 65% |
 | 1,000 to 5,000 | 36% | 46% | 12% | 76% |

@@ -1210,15 +1210,45 @@ class MultiPackRunner:
             )
         ):
             return None
+        found = self._closest_inside(
+            query,
+            context,
+            name,
+            owners[0],
+            packs=packs,
+            deadline=deadline,
+            is_blocked=is_blocked,
+        )
+        # *whole* lists the closest names.
+        is_empty = (
+            found.result.status is ResolutionStatus.NO_MATCH
+            and whole.status is ResolutionStatus.NO_MATCH
+        )
+        return None if is_empty else found
+
+    def _closest_inside(
+        self,
+        query: Query,
+        context: ResolutionContext,
+        name: str,
+        area: tuple[Owner, ...],
+        *,
+        packs: frozenset[str],
+        deadline: float | None,
+        is_blocked: Callable[[str], bool],
+    ) -> PipelineResult:
+        """Return the closest match for *name* inside *area*, or no match."""
         place = _with_text(query, name).model_copy(update={"domains": packs})
         found = self._run(
             place,
-            _inside(context, owners[0]),
+            _inside(context, area),
             trace_sink=NullTraceSink(),
             deadline=deadline,
             _is_blocked=is_blocked,
         )
         result = found.result
+        if result.status is ResolutionStatus.ERROR:
+            return found
         is_match = result.is_resolved or (
             result.status is ResolutionStatus.AMBIGUOUS and bool(result.candidates)
         )
@@ -1227,17 +1257,16 @@ class MultiPackRunner:
             is_match = bool(
                 self.retain_in_scope(place, context, [hit], deadline=deadline)
             )
-        if not is_match:
-            if whole.status is ResolutionStatus.NO_MATCH:
-                return None  # *whole* lists the closest names.
-            return PipelineResult(
-                result=ResolutionResult(
-                    status=ResolutionStatus.NO_MATCH,
-                    reasons=(ReasonCode.NO_CANDIDATES,),
-                ),
-                candidates=None,
-            )
-        return found
+        if is_match or (
+            result.status is ResolutionStatus.NO_MATCH and result.candidates
+        ):
+            return found
+        return PipelineResult(
+            result=ResolutionResult(
+                status=ResolutionStatus.NO_MATCH, reasons=(ReasonCode.NO_CANDIDATES,)
+            ),
+            candidates=None,
+        )
 
     def _has_the_words_of(self, query: Query, pack_id: str, entity_id: str) -> bool:
         record = self._stores[pack_id].get_entity(entity_id)

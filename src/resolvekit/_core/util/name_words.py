@@ -809,10 +809,14 @@ def is_shortened_name(text: str, name: str) -> bool:
 def has_same_words(text: str, name: str) -> bool:
     """Tell whether *text* has the words of *name* in any order.
 
-    "Lucia, St." has those of "Saint Lucia". Accents do not count.
+    "Lucia, St." has those of "Saint Lucia". Accents and "and" do not count.
     """
     typed, stored = (
-        Counter(SHORT_FORMS.get(word, word) for word in _words(without_accents(value)))
+        Counter(
+            SHORT_FORMS.get(word, word)
+            for word in _words(without_accents(value))
+            if word != "and"
+        )
         for value in (text, name)
     )
     return typed == stored

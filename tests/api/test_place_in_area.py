@@ -11,6 +11,9 @@ from pathlib import Path
 import pytest
 
 from resolvekit import Resolver
+from resolvekit._core.engine.interfaces import PipelineResult
+from resolvekit._core.engine.multi_runner import MultiPackRunner
+from resolvekit._core.model import ResolutionResult, ResolutionStatus
 from resolvekit._core.util.normalization import TextNormalizer
 from resolvekit._packs.geo.pack import GEO_NORMALIZATION_PROFILE
 from resolvekit.builder.sqlite import build_symspell_dictionary, rebuild_fts
@@ -172,6 +175,7 @@ def test_a_list_of_a_country_and_its_area_keeps_its_answer(places: Resolver) -> 
         ("Arabia, Saudi", "country/SAU"),
         ("Lucia, St.", "country/LCA"),
         ("Burkina, Faso", "country/BFA"),
+        ("Antigua, Barbuda", "country/ATG"),
     ],
 )
 def test_the_words_of_a_country_in_another_order_are_its_name(
@@ -193,3 +197,19 @@ def test_no_match_keeps_the_closest_names(places: Resolver) -> None:
     result = places.resolve("World Bank, Kenya")
     assert result.entity_id is None
     assert result.candidates
+
+
+def test_an_error_inside_the_area_is_reported(
+    places: Resolver, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run = MultiPackRunner._run
+
+    def fail_inside(self, query, context, **options):
+        if context.parent_ids:
+            return PipelineResult(
+                result=ResolutionResult(status=ResolutionStatus.ERROR), candidates=None
+            )
+        return run(self, query, context, **options)
+
+    monkeypatch.setattr(MultiPackRunner, "_run", fail_inside)
+    assert places.resolve("Foozork, France").status is ResolutionStatus.ERROR

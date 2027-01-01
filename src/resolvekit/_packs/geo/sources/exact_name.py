@@ -130,7 +130,10 @@ def evidence_for_names(
 
     if len(eligible) > 1:
         named_after = _areas_named_after_a_place(ctx, eligible, merged, records)
-        eligible = [eid for eid in eligible if eid not in named_after]
+        others = [eid for eid in eligible if eid not in named_after]
+        # With several places left, the area may still be the one that is meant.
+        if len(others) == 1:
+            eligible = others
 
     # 4. Sort the id set before the budget cap. Type-specificity first:
     #    geo.country (rank 0) precedes admin/city (rank 99) regardless of
