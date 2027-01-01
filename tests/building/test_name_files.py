@@ -90,6 +90,30 @@ def test_a_damaged_kept_index_is_built_again(cache, monkeypatch, end):
     assert _expected(CHOSEN) == expected
 
 
+@pytest.mark.parametrize("damage", ["zeros", "other header"])
+def test_a_kept_index_with_other_content_is_built_again(cache, monkeypatch, damage):
+    _forget_open_indexes(monkeypatch)
+    expected = _expected(CHOSEN)
+    _forget_open_indexes(monkeypatch)
+    for file in cache.iterdir():
+        data = file.read_bytes()
+        start = 8 + int.from_bytes(data[:8], "little")
+        if damage == "zeros":  # as after a crash of the machine
+            file.write_bytes(data[: start + 4000] + bytes(len(data) - start - 4000))
+        else:
+            file.write_bytes((2).to_bytes(8, "little") + b"[]" + data[start:])
+    assert _expected(CHOSEN) == expected
+
+
+def test_a_cache_that_cannot_be_written_changes_no_answer(cache, monkeypatch):
+    _forget_open_indexes(monkeypatch)
+    expected = _expected(CHOSEN)
+    _forget_open_indexes(monkeypatch)
+    shutil.rmtree(cache)
+    cache.write_text("")
+    assert _expected(CHOSEN) == expected
+
+
 @pytest.mark.parametrize("kept", [True, False])
 def test_the_default_resolver_reads_the_index_of_the_package(monkeypatch, cache, kept):
     """The first start of a process would otherwise take seconds."""

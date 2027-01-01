@@ -108,9 +108,8 @@ class _DiagnosticsNamespace:
     ) -> list[CandidateSummary]:
         """Return the closest candidates, whether or not the text names them.
 
-        Search runs the full pipeline (no decision step) plus per-candidate
-        enrichment lookups.  The query cache does not apply, so every call
-        runs retrieval and scoring.
+        Every call compares the names again, because the query cache does not apply,
+        and reads the record of each candidate.
 
         Args:
             text: Text to search for candidates.

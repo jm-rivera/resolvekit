@@ -218,10 +218,6 @@ def name_and_short_name(text: str) -> tuple[str, str] | None:
     return (long, short) if short else None
 
 
-# A place, its district, region and country, and a comma in two of the names.
-_MOST_PARTS: Final = 6
-
-
 def other_forms(text: str) -> Iterator[tuple[str, ...]]:
     """Yield *text* as the same name is written elsewhere, the closest form first.
 

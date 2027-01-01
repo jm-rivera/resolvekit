@@ -439,3 +439,28 @@ def test_records_of_your_own_match_on_the_first_words() -> None:
         shared = resolver.resolve("Busia")  # the shorter name is no closer
         assert shared.is_ambiguous
         assert len(shared.candidates) == 2
+
+
+@pytest.mark.parametrize(
+    ("names", "text", "expected"),
+    [
+        # "a" and "d" are also words that say nothing, as in French.
+        (("Hepatitis A", "Hepatitis B"), "Hepatitis", {"Hepatitis A", "Hepatitis B"}),
+        (("Plan D", "Plan E", "Plan F"), "Plan", {"Plan D", "Plan E", "Plan F"}),
+        (("Plan D", "Plan E", "Plan F"), "Plan E", {"Plan E"}),
+        # Two numbers are no third one.
+        (("Ward 12", "Ward 3"), "Ward 1, 2", set()),
+        (("Ward 12", "Ward 3"), "Ward 1/2", set()),
+        (("Group 1", "Group 11"), "Group 1, 1", set()),
+        (("Item 1.5", "Item 15"), "Item 1,5", {"Item 1.5"}),
+        (("Site A1", "Site A2"), "Site A 1", {"Site A1"}),
+        (("Site A1", "Site A2"), "Site A-1", {"Site A1"}),
+    ],
+)
+def test_letters_and_numbers_tell_your_records_apart(
+    names: tuple[str, ...], text: str, expected: set[str]
+) -> None:
+    with Resolver.from_records([{"n": n} for n in names], name="n") as resolver:
+        result = resolver.resolve(text)
+    found = result.candidates if result.status is not ResolutionStatus.NO_MATCH else ()
+    assert {c.canonical_name for c in found} == expected

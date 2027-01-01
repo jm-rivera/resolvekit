@@ -119,11 +119,29 @@ _PLACES = [
     ("georgia-us", "Georgia", "geo.admin1"),
     ("cambray", "Cambray", "geo.city"),
     ("cambrai", "Cambrai", "geo.city"),
+    ("saopaulo", "São Paulo", "geo.city"),
+    ("village", "Sao Paulo", "geo.city"),
+    ("texas", "Texas", "geo.admin1"),
+    ("sanantonio", "San Antonio", "geo.city"),
+    ("sanantoniotexas", "San Antonio Texas", "geo.city"),
+    ("dubai", "Dubai", "geo.city"),
+    ("dubairegion", "Dubai", "geo.region"),
 ]
 _ISO2 = {"usa": "US", "fra": "FR", "georgia": "GE"}
-_WITHIN = {"georgia-us": "usa", "cambray": "usa", "cambrai": "fra"}
+_WITHIN = {
+    "georgia-us": "geo/usa",
+    "cambray": "geo/usa",
+    "cambrai": "geo/fra",
+    "sanantonio": "geo/texas",
+    "dubai": "country/ARE",
+    "dubairegion": "country/ARE",
+}
 # Strong enough to beat a region or tie with an organization of the same name.
-_LARGE_TOWNS = {"menatown", "irena", "desa", "orsk1", "orsk2", "karachi"}
+_LARGE_TOWNS = {
+    *("menatown", "irena", "desa", "orsk1", "orsk2", "karachi"),
+    *("saopaulo", "sanantonio", "dubai"),
+}
+_VILLAGES = {"village", "sanantoniotexas"}
 _ORGS = [
     ("irena", "IRENA"),
     ("desa1", "DESA"),
@@ -149,7 +167,7 @@ def paths() -> Iterator[dict[str, str]]:
                     "id": i,
                     "name": name,
                     "type": kind,
-                    "prominence": 1.0 if i in _LARGE_TOWNS else 0.0,
+                    "prominence": 1.0 if i in _LARGE_TOWNS else 0.1 * (i in _VILLAGES),
                     "iso2": _ISO2.get(i),
                 }
                 for i, name, kind in _PLACES
@@ -185,7 +203,7 @@ def paths() -> Iterator[dict[str, str]]:
             store.executemany(
                 "INSERT INTO relations (entity_id, relation_type, target_id) "
                 "VALUES (?, 'contained_in', ?)",
-                [(f"geo/{i}", f"geo/{parent}") for i, parent in _WITHIN.items()],
+                [(f"geo/{i}", parent) for i, parent in _WITHIN.items()],
             )
         with (
             closing(sqlite3.connect(Path(paths["org"]) / "entities.sqlite")) as store,
@@ -314,6 +332,23 @@ def test_region_with_the_name_wins_over_the_town(places):
     assert places.resolve_id("MENA", context=only_places) == "geo/mena"
     # The town is written so.
     assert places.resolve("Mena").is_ambiguous
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        # A village is stored without the accents, or with the state in its name.
+        ("Sao Paulo", "geo/saopaulo"),
+        ("São Paulo", "geo/saopaulo"),
+        ("San Antonio, Texas", "geo/sanantonio"),
+        # A statistical region inside a country is one of its places.
+        ("Dubai", "geo/dubai"),
+    ],
+)
+def test_a_well_known_city_wins_over_a_record_written_like_the_text(
+    places, text, expected
+):
+    assert places.resolve_id(text) == expected
 
 
 def test_organization_with_the_name_wins_over_the_town(with_orgs):

@@ -69,9 +69,12 @@ _SHORT: Final = re.compile(
 _PHRASES: Final[dict[str, str]] = _KNOWLEDGE["phrases"]
 _PHRASE: Final = re.compile(rf"\b(?:{'|'.join(_PHRASES)})\b")
 _LABEL: Final = re.compile(r"(?<=\w\s)[^\W\d_](?![.'\u2019\w])")
+_CUT_WORD: Final = re.compile(r"\b([^\W\d_]+)\.(?=\s)")
 _DECIMAL: Final = re.compile(r"(?<!\S)0?[.,](?=\d)")
 _LAST_ZEROS: Final = re.compile(r"(?<=\d)p(\d*?)0+(?=\D|$)")
-_POINT: Final = re.compile(r"(?<=\d)\.(?=\d)")
+# A point, or the comma of "1,5". The comma of "1,000" is none.
+_POINT: Final = re.compile(r"(?<=\d)(?:\.(?=\d)|,(?=\d{1,2}(?!\d)))")
+_BESIDE_DIGITS: Final = re.compile(r"(?<=\d) (?=\d)")
 _COOPERATION: Final = re.compile(r"\bco[- ]operat")
 _POSSESSIVE: Final = re.compile(r"(?<=\w\w)['’`]s\b")  # noqa: RUF001 - an apostrophe
 BRACKET: Final = re.compile(r"\s*[(\[]([^)\]]+)[)\]]\s*")
@@ -109,6 +112,11 @@ def _split(text: str) -> tuple[str, ...]:
 
 def _written_out(short: re.Match[str]) -> str:
     return _ABBREVIATIONS.get((short[1] or "is").casefold(), short[0])
+
+
+def cut_words(text: str) -> set[str]:
+    """Return the words with a full stop behind them, as "de" in "Congo, De. Rep."."""
+    return {m[1].casefold() for m in _CUT_WORD.finditer(_INITIALS.sub(" ", text))}
 
 
 def narrow_marks(text: str) -> str:
@@ -160,6 +168,19 @@ def content(words: Sequence[str], class_: str) -> list[str]:
         or [word for word in words if word not in FUNCTION_WORDS]
         or list(words)
     )
+
+
+def beginning(words: Sequence[str], class_: str) -> list[str]:
+    """Return the content of *words*, and the letter of a name such as "Block A"."""
+    body, last = content(words, class_), words[-1]
+    if len(last) == 1 and last in FUNCTION_WORDS and last not in body:
+        return [*body, last]
+    return body
+
+
+def run_together(words: Sequence[str]) -> str:
+    """Return *words* without the spaces, except that "1 2" is not "12"."""
+    return _BESIDE_DIGITS.sub("\x1f", " ".join(words)).replace(" ", "")
 
 
 def key_of(*parts: str) -> int:

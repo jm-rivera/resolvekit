@@ -7,6 +7,7 @@ import json
 import logging
 import os
 from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
+from contextlib import suppress
 from functools import cache
 from importlib.resources import files
 from pathlib import Path
@@ -99,7 +100,7 @@ def _shipped_index(domain: str, packs: Sequence[PackNames]) -> Segment | None:
 def _kept(key: str, folder: Path | None, build: Callable[[], Segment]) -> Segment:
     """Return the index under a key in *folder*, or build it and keep it there."""
     path = folder and folder / f"{key}.names"
-    segment = _shared.get(key) or (path and _open_kept(path, key))
+    segment = _shared.get(key) or (path and _open_kept(path, key, verify=True))
     if not segment:
         segment = build()
         if path and len(segment) >= _KEPT_FROM:
@@ -122,9 +123,9 @@ def _rules() -> str:
     return digest.hexdigest()
 
 
-def _open_kept(path: Path, key: str) -> Segment | None:
+def _open_kept(path: Path, key: str, *, verify: bool = False) -> Segment | None:
     try:
-        return Segment.load(path, source=key)
+        return Segment.load(path, source=key, verify=verify)
     except FileNotFoundError:
         return None
     except (OSError, ValueError, KeyError) as error:
@@ -141,7 +142,8 @@ def _keep(segment: Segment, path: Path, key: str) -> Segment:
         os.replace(part, path)
     except OSError as error:
         logger.debug("Cannot keep an index at %s: %s", path, error)
-        part.unlink(missing_ok=True)
+        with suppress(OSError):
+            part.unlink(missing_ok=True)
         return segment
     return _open_kept(path, key) or segment
 

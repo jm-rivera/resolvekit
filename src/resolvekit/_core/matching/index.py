@@ -7,6 +7,7 @@ import json
 import math
 import mmap
 import sys
+import zlib
 from array import array
 from bisect import bisect_left
 from collections import defaultdict
@@ -20,11 +21,13 @@ from typing import Any, Final, NamedTuple
 from resolvekit._core.matching.spelling import shortened_starts
 from resolvekit._core.matching.words import (
     BRACKET,
+    beginning,
     content,
     is_initials_of,
     key_of,
     kilometres,
     load_data,
+    run_together,
     split_words,
 )
 from resolvekit._core.model.entity import EntityRecord
@@ -44,7 +47,7 @@ _TOWN_TYPES: Final = frozenset(_KNOWLEDGE["town_types"])
 _HOMES: Final[dict[str, str]] = _KNOWLEDGE["home_of_type"]
 _NEAREST_REGION_KM: Final = 30
 # Raise it when a key, an array or the words of a name are computed in another way.
-FORMAT: Final = 4
+FORMAT: Final = 5
 _ALIGNED: Final = 8  # bytes
 _LOW: Final = (1 << 32) - 1
 OWN: Final = 8  # added to the kind of a name that the caller gave
@@ -127,6 +130,7 @@ class Segment:
             "knowledge": _KNOWLEDGE_DIGEST,
             "source": source,
             "types": self.types,
+            "checksum": self._checksum(),
             "arrays": [
                 (name, values.typecode, len(values))
                 for name, values in self.arrays.items()
@@ -141,15 +145,29 @@ class Segment:
                 file.write(bytes(-file.tell() % _ALIGNED))
                 file.write(memoryview(values))
 
+    def _checksum(self) -> int:
+        checksum = 0
+        for values in self.arrays.values():
+            checksum = zlib.crc32(memoryview(values).cast("B"), checksum)
+        return checksum
+
     @classmethod
-    def load(cls, file: Path | bytes, *, source: str) -> Segment | None:
+    def load(
+        cls, file: Path | bytes, *, source: str, verify: bool = False
+    ) -> Segment | None:
         """Map an index from a file, or read it from the content of one.
 
         Returns None if another version wrote it or it was built from other data than
         *source*.
 
+        Args:
+            file: The file, or its content.
+            source: The digest that the index was saved with.
+            verify: Whether to compare the arrays with their checksum, which reads the
+                whole file. A file whose digest is known needs no such check.
+
         Raises:
-            ValueError: The file is cut short or is no index.
+            ValueError: The file is cut short, damaged or no index.
         """
         if isinstance(file, bytes):
             data = memoryview(file)
@@ -160,6 +178,8 @@ class Segment:
                 )
         at = _ALIGNED + int.from_bytes(data[:_ALIGNED], "little")
         header = json.loads(bytes(data[_ALIGNED:at]))
+        if not isinstance(header, dict):
+            raise ValueError("The file is no index")
         if (
             header["format"] != FORMAT
             or header["knowledge"] != _KNOWLEDGE_DIGEST
@@ -175,7 +195,10 @@ class Segment:
                 raise ValueError("The index is cut short")
             arrays[name] = data[at:end].cast(typecode)
             at = end
-        return cls(arrays, header["types"])
+        segment = cls(arrays, header["types"])
+        if verify and segment._checksum() != header["checksum"]:
+            raise ValueError("The index is damaged")
+        return segment
 
     def ids(self) -> set[str]:
         """Return the IDs of the records."""
@@ -244,9 +267,10 @@ class _Builder:
         if kind is NameKind.AREA:
             self.keys.append(_filed(key_of("area", *words), row))
             return
-        filed = [("bag", *sorted(body)), ("run", "".join(words))]
+        filed = [("bag", *sorted(body)), ("run", run_together(words))]
         if kind % OWN in (NameKind.NAME, NameKind.WITHOUT_COUNTRY):
-            filed += [("begins", *body[:i]) for i in range(1, len(body))]
+            begun = beginning(words, class_)
+            filed += [("begins", *begun[:i]) for i in range(1, len(begun))]
         if len(body) > 2:
             filed += [
                 ("hole", *sorted(body[:i] + body[i + 1 :])) for i in range(len(body))

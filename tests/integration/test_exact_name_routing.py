@@ -255,7 +255,7 @@ def test_user_alias_of_a_national_agency_still_ties_with_the_code():
     }
 
 
-@pytest.mark.parametrize("text", ["in", "no", "and", "de", "ec", "Aus", "In", "No."])
+@pytest.mark.parametrize("text", ["in", "no", "and", "de", "ec", "eu", "Aus", "In", "No."])
 def test_short_words_do_not_match_bundled_abbreviations(bundled, text):
     result = bundled.resolve(text)
     assert result.status is ResolutionStatus.NO_MATCH
@@ -630,6 +630,14 @@ def test_spelling_correction_flag_survives_copies_and_caches(bundled):
 def test_a_slip_beside_the_name_of_a_country(bundled, text, expected, corrected):
     result = bundled.resolve(text)
     assert (result.entity_id, result.is_spelling_correction) == (expected, corrected)
+
+
+@pytest.mark.parametrize(
+    "text", ["Congo, Dme. Rep.", "Korea, Desm. Rep.", "Congo, De. Rep.", "Korea, D. Rep."]
+)
+def test_a_cut_word_that_is_unclear_gives_neither_country(bundled, text):
+    """ "Dme." is near "Dem." and no slip for an article that the name lacks."""
+    assert bundled.resolve(text).status is ResolutionStatus.NO_MATCH
 
 
 def test_a_letter_in_capitals_is_a_label_and_not_a_slip(bundled):

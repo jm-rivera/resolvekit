@@ -6,7 +6,7 @@
 
 **New matching.** One matcher reads the names of every loaded domain and makes one decision. It reads a text as a name and the places around it, puts a price on each difference, and answers only if one name remains. It replaces the pipeline of retrieval, scoring and thresholds that each domain had. [How resolution works](docs/explanation/how-resolution-works.md) describes it. Calls, arguments and results keep their form.
 
-- On the 49,456 labelled texts of `compare_matching`, 33,996 get the right answer, where 32,043 did. 616 get a wrong one, where 553 did. The labels count a second record of the same body as wrong.
+- On the 49,456 labelled texts of `compare_matching`, 33,994 get the right answer, where 32,043 did. 613 get a wrong one, where 553 did. The labels count a second record of the same body as wrong.
 - A place can have its country, state or region beside it, as in "Tokyo, Japan" with the module of cities. If the name and the area disagree, there is no match.
 - Names with a missing, added or reordered word match more often, as in "Ministry of Affairs Foreign, Denmark".
 - A misspelt name matches if it leaves one likely name. One wrong letter is allowed in words of up to four letters, and two in longer ones. Some short misspellings that matched give no match, such as "Swed" and "Nigera", and list the likely names.
@@ -21,7 +21,8 @@
 **Removed.** What only the old matching used:
 
 - The classes and fields that described its steps: `RetrievalSummary`, `FeatureVector`, `FeaturesV1`, `ConstraintOutcome`, `ConstraintSummary`, `Severity`, `GenerationContext`, `retrieval`, `features` and `constraint_outcomes` of `Candidate`, `key_features` of `CandidateSummary`, `constraints` and `key_features` of `CandidateScorecard`, and `generation_ms` of `PipelineTiming`. The reasons of each candidate are in `result.explain()`.
-- The reason codes `ACRONYM_MATCH`, `ACRONYM_MATCH_AMBIGUOUS`, `PARENT_CONTEXT_TIEBREAK`, `HIERARCHY_PREFERENCE_TIEBREAK`, `CONTEXT_PARENT_CONFLICT` and `CONTEXT_COUNTRY_CONFLICT`, and `MatchTier.ACRONYM` and `MatchTier.FALLBACK`. An acronym is an exact name.
+- The reason codes `ACRONYM_MATCH`, `ACRONYM_MATCH_AMBIGUOUS`, `PARENT_CONTEXT_TIEBREAK`, `HIERARCHY_PREFERENCE_TIEBREAK`, `CONTEXT_PARENT_CONFLICT`, `CONTEXT_COUNTRY_CONFLICT` and `AMBIGUOUS_INCOMPLETE_EVIDENCE`, and `MatchTier.ACRONYM` and `MatchTier.FALLBACK`. An acronym is an exact name, and `min_tier="acronym"` raises `ValueError`.
+- The trace events `QUERY_NORMALIZED`, `CANDIDATES_GENERATED`, `CANDIDATES_MERGED`, `FEATURES_EXTRACTED` and `SCORED` of `EventType`, and `threshold`, `threshold_scope`, `early_accept` and `fuzzy_reranking` of `DomainProfile`.
 - The scoring model in `resolvekit.calibration`, with `label_examples(include_features=...)`. Curves that turn scores into probabilities stay.
 - `build_symspell_dictionary()` and `include_symspell` in `resolvekit.builder`, the spelling dictionaries in the packs, and the dependency `symspellpy`.
 

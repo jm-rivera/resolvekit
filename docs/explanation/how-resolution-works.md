@@ -88,7 +88,9 @@ Formal names in other languages than English, former names such as `"British Gui
 
 Areas are countries, regions, continents and administrative areas of the loaded modules. The record must lie in each area that the text names. When an area is known and holds no such place, the result is `no_match`: `"Houston, Ontario"` is not corrected to another name. A postal code behind the area is left out, so `"Houston TX 77002"` is Houston, Texas. A list of areas that do not contain each other, such as `"Kenya, Uganda"`, gives no match.
 
-A context `country` or `parent_ids` works like an area in the text.
+A context `country` or `parent_ids` chooses between places and bodies with one name, like an area in the text. A name such as `"Ministry of Finance"` that many countries use stays ambiguous if the data lacks the one of that country.
+
+People leave out accents, so a place that is much better known comes before one that is spelt like the text. With cities loaded, `"Sao Paulo"` is São Paulo in Brazil, and not a village stored as "Sao Paulo".
 
 ### Names in capitals
 

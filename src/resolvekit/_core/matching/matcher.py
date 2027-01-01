@@ -43,13 +43,16 @@ from resolvekit._core.matching.words import (
     LIGHT_WORDS,
     LIMITS,
     accents,
+    beginning,
     content,
+    cut_words,
     has_han,
     is_direction,
     is_initials_of,
     labels,
     load_data,
     narrow_marks,
+    run_together,
     similar_spellings,
     split_words,
     tells_apart,
@@ -59,6 +62,7 @@ from resolvekit._core.util.name_forms import (
     without_closing_marks,
 )
 from resolvekit._core.util.name_words import number_in_digits
+from resolvekit._core.util.normalization import without_accents
 
 _PRICES: Final[dict[str, float]] = load_data("prices.json")
 _KNOWLEDGE: Final = load_data("knowledge.json")
@@ -72,6 +76,7 @@ _MAX_LEADING_COUNTRY: Final = 3
 _MAX_MISSPELT: Final = 3
 _MAX_CORRECTIONS: Final = 64
 _SHORT: Final = 5
+_OTHER_WORDS: Final = 4  # the likeness of a name that is not written like the text
 _SHORTEST_START: Final = 3  # letters of a word that is cut off
 _MANY_NAMES: Final = 2000  # a word of so many names is skipped if another is rarer
 _MAX_NEAR_ROWS: Final = 30
@@ -552,7 +557,7 @@ class NameMatcher:
                     Correction(words[i], word, 1)
                     for distance, word in near
                     if distance == 1 and word in FUNCTION_WORDS
-                ][:1]
+                ]
             options.append(found)
         use = self._catalogue.word_use(words[0])
         was_known = alone and use.known and not use.only_added
@@ -569,14 +574,14 @@ class NameMatcher:
 
     @staticmethod
     def _misspelt_links(words: list[str], text: str) -> Iterator[tuple[int, str]]:
-        """Yield the short words that can be a misspelt "of", and where they are.
+        """Yield the short words that can be a misspelt "of" or "for", and where they are.
 
         A letter in capitals is a label, as in "Plan B".
         """
         written = text.split()
         for i, word in enumerate(words):
             if len(word) < 4 and word not in FUNCTION_WORDS and word in written:
-                for link in _LINKS:
+                for link in (*_LINKS, "for"):
                     if OSA.distance(word, link) == 1:
                         yield i, link
 
@@ -584,7 +589,7 @@ class NameMatcher:
 
     def _whole(self, reading: _Reading) -> Iterator[_Hit]:
         """Yield the names with the same words, or the same letters run together."""
-        run = ("".join(reading.words),)
+        run = (run_together(reading.words),)
         rows = dict(self._catalogue.bag(reading.words))
         rows |= self._catalogue.named("run", dict.fromkeys(CLASSES, run))
         for row, class_ in rows.items():
@@ -592,11 +597,11 @@ class NameMatcher:
 
     def _begun(self, reading: _Reading) -> Iterator[_Hit]:
         """Yield the longer names that begin with the text."""
-        bodies = {class_: content(reading.words, class_) for class_ in CLASSES}
+        bodies = {class_: beginning(reading.words, class_) for class_ in CLASSES}
         shortest: dict[str, dict[int, int]] = {}
         for row, class_ in self._catalogue.named("begins", bodies):
             body = bodies[class_]
-            words = self._content_of(row, class_)
+            words = beginning(split_words(self._catalogue.name(row)), class_)
             length, rest = len(words), words[len(body) :]
             if len(rest) > 1 and not self._catalogue.is_own(row):
                 # A shorter name of another record with these words is closer. "Busia"
@@ -614,7 +619,8 @@ class NameMatcher:
         }
         for row, class_ in self._catalogue.named("begins", cut):
             *_, last = bodies[class_]
-            word, *rest = self._content_of(row, class_)[len(cut[class_]) :]
+            theirs = beginning(split_words(self._catalogue.name(row)), class_)
+            word, *rest = theirs[len(cut[class_]) :]
             if word != last and word.startswith(last):
                 yield _Hit(row, class_, rest, completed=word)
 
@@ -761,8 +767,8 @@ class NameMatcher:
         corrections = reading.corrections
         # "Furr Development Agency" has no slip for "für": the name has no such word.
         theirs = split_words(name)
-        unsaid = FUNCTION_WORDS - {*theirs, *_LINKS}
-        if ({*theirs} <= {*words} and any(c.meant in unsaid for c in corrections)) or (
+        unsaid = FUNCTION_WORDS - {*theirs}
+        if any(c.meant in unsaid for c in corrections) or (
             not own and self._is_written_otherwise(reading, name, text, rules)
         ):
             return None
@@ -864,7 +870,7 @@ class NameMatcher:
             _stops_early(words, text)
             # "Write In" is not "Write".
             or (
-                theirs[-1] in FUNCTION_WORDS - {*words, "the"}
+                theirs[-1] in FUNCTION_WORDS - {*words, "the", *hit.missing}
                 and {*theirs} - {*words} <= FUNCTION_WORDS
             )
         )
@@ -907,8 +913,12 @@ class NameMatcher:
         elif (
             price + small > agree
             or (class_ == "country" and not self._takes_phrase(words, theirs))
-            or labels(text, in_capitals=class_ not in ("country", "place"))
-            & {*words} - {*theirs}
+            or (class_ == "country" and _cuts_a_word(text, theirs))
+            or (
+                labels(text, in_capitals=class_ not in ("country", "place"))
+                & {*words} - {*theirs}
+                and run_together(words) != run_together(theirs)
+            )
             or (stops and not hit.missing)
             or (lacks_accents and not scope.folds)
             or (scope.exact_only and not is_exact)
@@ -1103,7 +1113,12 @@ class NameMatcher:
             for match in found
         ):
             # Nothing similar stands in for a country that the call rules out.
-            fitting = [match for match in fitting if match.is_exact]
+            # "La France" in the United States is not "France".
+            fitting = [
+                match
+                for match in fitting
+                if match.is_exact and _likeness(text, match) < _OTHER_WORDS
+            ]
         if not fitting:
             return None
         if catalogue.rules(fitting[0].record).national and not (
@@ -1148,9 +1163,19 @@ class NameMatcher:
             or not catalogue.rules(r).national
             or not (catalogue.home(r) in named or (has_place and m.country_named))
         }
+        # The region "Dubai" is one of the country's places, and not one of the world.
+        places = {catalogue.home(r) for r in best if catalogue.rules(r).is_place}
+        best = {
+            r: m
+            for r, m in best.items()
+            if m.is_own
+            or not catalogue.rules(r).is_region
+            or not catalogue.home(r)
+            or catalogue.home(r) not in places
+        }
         closest = min(_likeness(text, match) for match in best.values())
-        best = {r: m for r, m in best.items() if _likeness(text, m) == closest}
-        matches = list(best.values())
+        matches = [m for m in best.values() if _likeness(text, m) == closest]
+        matches += self._better_known(matches, best.values(), text)
         if len({match.corrections for match in matches}) == 1:
             matches = self._most_prominent(matches, text)
         kinds = {catalogue.rules(match.record).name for match in matches}
@@ -1164,6 +1189,29 @@ class NameMatcher:
                 and _likeness(text, match) == closest
             ),
         )
+
+    def _better_known(
+        self, closest: list[Match], all_: Iterable[Match], text: str
+    ) -> list[Match]:
+        """Return the places far better known than those written most like the text.
+
+        People leave out accents, so "Sao Paulo" is not the village stored like that.
+        """
+        rules, prominence = self._catalogue.rules, self._catalogue.prominence
+        if any(
+            m.is_own or m.corrections or not rules(m.record).is_place for m in closest
+        ):
+            return []
+        least = _PRICES["prominence_ratio"] * max(prominence(m.record) for m in closest)
+        return [
+            match
+            for match in all_
+            if match not in closest
+            and rules(match.record).is_place
+            and prominence(match.record) >= least
+            and not match.corrections
+            and not (match.lacks_accents and accents(text))
+        ]
 
     def _most_prominent(self, matches: list[Match], text: str) -> list[Match]:
         catalogue = self._catalogue
@@ -1519,7 +1567,12 @@ def _written_content(name: str) -> str:
 
 
 def _is_short_capitals(name: str) -> bool:
-    return len(name) <= _SHORT and name.isupper() and name.isascii()
+    return len(name) <= _SHORT and name.isupper() and without_accents(name).isascii()
+
+
+def _cuts_a_word(text: str, theirs: list[str]) -> bool:
+    """Whether the text has a cut word that looks like an article: "Congo, De. Rep."."""
+    return not cut_words(text).isdisjoint(FUNCTION_WORDS - {*theirs})
 
 
 def _stops_early(words: list[str], text: str) -> bool:
@@ -1550,7 +1603,7 @@ def _likeness(text: str, match: Match) -> int:
             )
             if same
         ),
-        4,
+        _OTHER_WORDS,
     )
 
 

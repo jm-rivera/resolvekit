@@ -1,7 +1,7 @@
 """Combine the answers of custom capabilities with the merged built-in result.
 
 The answers arrive already looked up. They are applied once, after every domain is
-scored and merged, so they never reach a feature extractor or a scorer.
+matched and merged, so they do not change how names are compared.
 """
 
 from __future__ import annotations
