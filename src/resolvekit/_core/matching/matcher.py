@@ -114,6 +114,7 @@ class Match:
     name: str
     price: float = 0.0
     agree: float = 0.0
+    unlike: int = 0  # the letters that differ, to order names that do not match
     notes: tuple[str, ...] = ()
     corrections: tuple[Correction, ...] = ()
     refusal: Refusal | None = None
@@ -1218,16 +1219,14 @@ class NameMatcher:
                 (Counter(theirs) - Counter(shared.get(w, w) for w in said)).elements()
             )
             price = total - weights[row] + sum(map(catalogue.telling, lacking))
-            price += _PRICES["near_letter"] * OSA.distance(text, catalogue.name(row))
-            if record in found and price >= found[record].price:
-                continue
-            found[record] = Match(
+            match = Match(
                 record,
                 catalogue.pack(record),
                 catalogue.entity_id(record),
                 catalogue.name(row),
                 price=price,
                 agree=weights[row],
+                unlike=OSA.distance(text, catalogue.name(row)),
                 notes=_say_difference(extra, lacking),
                 corrections=tuple(
                     Correction(word, form, OSA.distance(word, form))
@@ -1237,6 +1236,8 @@ class NameMatcher:
                 refusal=_why_other(extra, lacking),
                 is_partial=True,
             )
+            if record not in found or _difference(match) < _difference(found[record]):
+                found[record] = match
         kept = self._filter(sorted(found.values(), key=_difference), scope)
         return [match for match in kept if match.refusal is not Refusal.OUT_OF_SCOPE]
 
@@ -1281,12 +1282,15 @@ class NameMatcher:
             # Names with the word itself are closer than those two slips away.
             ranked = [m for m in ranked if sum(c.distance for c in m.corrections) < 2]
             ranked += self._nearest(text, words, scope)
-            several = len(words) > 1
-            ranked.sort(key=lambda m: (several and bool(m.corrections), _difference(m)))
+            ranked.sort(key=lambda m: (bool(m.corrections), _difference(m)))
         else:
             ranked += self._nearest(text, words, scope)
             ranked.sort(key=_difference)
-        return Decision(near=_one_each(ranked)[:_MAX_NEAR])
+        near = _one_each(ranked)
+        # "African" is in many names, and can also mean "Africa".
+        corrected = [match for match in near[_MAX_NEAR - 1 :] if match.corrections]
+        last = (corrected or near[_MAX_NEAR - 1 :])[:1]
+        return Decision(near=(*near[: _MAX_NEAR - 1], *last))
 
 
 @cache
@@ -1325,7 +1329,9 @@ def _is_settled(match: Match) -> bool:
 
 def _difference(match: Match) -> float:
     """Return how much differs for what agrees."""
-    return match.price / match.agree if match.agree else math.inf
+    if not match.agree:
+        return math.inf
+    return (match.price + _PRICES["near_letter"] * match.unlike) / match.agree
 
 
 def _most_slips(typed: str, meant: str) -> int:
