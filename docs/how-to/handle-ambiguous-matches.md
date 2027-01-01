@@ -174,7 +174,7 @@ rk.resolve_id("CDC", prefer_types=["org.data_source"])
 # 'dc/s/UsCentersForDiseaseControlAndPreventionCdc'
 
 rk.bulk(["CDC", "UNICEF"], to="name", prefer_types=["org.data_source"])
-# ['US Centers for Disease Control and Prevention (CDC)', 'UNICEF']
+# ['U.S. Centers for Disease Control and Prevention (CDC)', 'UNICEF']
 ```
 
 The preference applies only when exactly one entity of that type carries the text as a code or name. If two do, or the match came from a corrected spelling or a partial match, the result stays ambiguous. There is one exception. When the correction alone gives one entity, but the corrected name is ambiguous, the preference applies to the corrected name. "Agency for Inetrnational Development" with `prefer_types="org.government_organization"` gives the United States agency. A preference never settles a result with the reason `ambiguous_without_country`, because an entity type does not give the country. [Limit aid agencies to one donor](refine-resolution-with-context.md#limit-aid-agencies-to-one-donor) describes it.
