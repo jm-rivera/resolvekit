@@ -39,6 +39,15 @@
 
 **Changed.** The error for the context key `languages` says to leave it out, and the one for `confidence_threshold` says to compare `result.score`. The [upgrade guide](docs/how-to/upgrade-to-1.0.md) covers loops over `known_groups()`, the renamed `confidence` column, and organizations in a resolver with only the `geo` domain.
 
+**Changed behaviour.** `parse()` links fewer parts of longer names:
+
+- "ETH Zurich" gave Ethiopia.
+- "St Vincent's Hospital" gave Saint Vincent, "Beth Israel Deaconess Medical Center" Israel, and "Swedish Institute of Space Physics" the Swedish Institute.
+- "Northern Cyprus" gave Cyprus, which `resolve()` does not.
+- "Nueva Jersey" gave Jersey and "Nuevo México" Mexico. The Spanish, French, Portuguese, Italian and German names of some other areas are left out too, such as "Colombie-Britannique".
+
+**Fixed.** "Peoples' Republic of China" and "People Republic of China" give China. `parse()` gave Taiwan for both, and `resolve()` was ambiguous for the second. `parse()` also gave South Korea for "Democratic Peoples' Republic of Korea", which is North Korea.
+
 **Fixed.** The short name of a company is found before a footnote mark in brackets, as in "Cummins (1)". So is a former name beside the one of today, as in "Ceylon (now Sri Lanka)" and "Burma, now Myanmar".
 
 **Fixed.** Countries have about 1,250 more names: those in traditional Chinese, such as "美國", formal names in German, Italian, Japanese and Portuguese, more names in Swahili, "عمان" for Oman, and former names such as "Tanganyika" and "Perse". `to="name:zh:Hant"` gives the traditional name of a country. `to="name:zh"` still gives the simplified one.
