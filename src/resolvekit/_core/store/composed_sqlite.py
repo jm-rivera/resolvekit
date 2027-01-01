@@ -305,7 +305,7 @@ def _build_composed_db(
         The database and its code systems.
 
     Raises:
-        ModuleConflictError: Two packs share an entity ID.
+        ModuleConflictError: A pack of the user shares an entity ID with another.
     """
     db_path = directory / "entities.sqlite"
     # Only this connection uses the file. Without locks it can also be built on
@@ -322,10 +322,17 @@ def _build_composed_db(
 def _fill(
     conn: sqlite3.Connection, *, domain: str, loaded_packs: list[LoadedDataPack]
 ) -> list[str]:
-    """Copy the packs into the empty main database, and return its code systems."""
-    # Match the cache key's module ordering so cold builds are equivalent
-    # even when input order differs. Insertion order affects FTS ties.
-    ordered = sorted(loaded_packs, key=lambda pack: pack.module_id)
+    """Copy the packs into the empty main database, and return its code systems.
+
+    resolvekit's own modules can hold the same place, such as a city that is also an
+    administrative area. The record of the first module by ID is kept.
+    """
+    # A fixed order makes cold builds equivalent, because insertion order affects
+    # FTS ties. A module of the user comes after resolvekit's, so that each ID it
+    # shares with them is an error.
+    ordered = sorted(
+        loaded_packs, key=lambda pack: (not pack.is_shipped, pack.module_id)
+    )
     indexes = _create_tables(conn)
     # An empty name opens a temporary database, deleted when detached.
     with attached_db(conn, alias="staging", db_path=""):
@@ -717,8 +724,9 @@ def compose_base_module_store(
 
     Raises:
         ValueError: if ``loaded_packs`` is empty or repeats a module ID.
-        ModuleConflictError: if two modules share an ``entity_id`` (only on
-            a cache miss; a hit implies the build previously succeeded).
+        ModuleConflictError: if a module of the user shares an ``entity_id`` with
+            another module (only on a cache miss; a hit implies the build
+            previously succeeded).
         TemporarySpaceError: if neither the cache nor the temporary directory can
             hold a DB that is too large for memory.
     """
@@ -830,6 +838,7 @@ def _copy_entities(conn: sqlite3.Connection, *, shipped: bool) -> None:
     _copy_table(
         conn,
         table="entities",
+        conflict_clause="OR IGNORE" if shipped else "",
         expressions=dict(zip(_ATTRIBUTE_COLUMNS, fields, strict=True)),
     )
 

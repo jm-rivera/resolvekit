@@ -246,7 +246,7 @@ This only affects cases where one candidate is substantially more prominent than
 - **Genuinely ambiguous names stay `AMBIGUOUS`** — prominence doesn't force a wrong answer; it only resolves when the gap is real.
 
 !!! note
-    Prominence-based resolution of city names requires the remote geo data packs. Download each pack once, for example with `rk.download("geo.cities")`, or all of them with `rk.download_all()`. `geo.cities` has most cities, such as London. Some large ones, such as Paris and Munich, are stored as administrative areas, in `geo.admin1` to `geo.admin5`. Country-level prominence is part of the bundled data.
+    Prominence-based resolution of city names requires the remote geo data packs. Download each pack once, for example with `rk.download("geo.cities")`, or all of them with `rk.download_all()`. `geo.cities` is enough for cities. Those that are also administrative areas, such as Paris and Munich, are in it too. Country-level prominence is part of the bundled data.
 
 ## The explain() scorecard
 

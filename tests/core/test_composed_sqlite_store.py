@@ -43,6 +43,7 @@ def _make_datapack(
     code_rows: list[tuple[str, str, str]] | None = None,
     domain: str = "geo",
     datapack_id: str | None = None,
+    shipped: bool = False,
 ) -> Path:
     base_path.mkdir(parents=True, exist_ok=True)
     db_path = base_path / "entities.sqlite"
@@ -123,6 +124,7 @@ def _make_datapack(
         "index_versions": {"fts": "fts5"},
         "build_timestamp": "2024-01-01T00:00:00Z",
         "source_datasets": ["test"],
+        "shipped": shipped,
     }
     (base_path / "metadata.json").write_text(json.dumps(metadata))
     return base_path
@@ -221,6 +223,47 @@ def test_compose_base_module_store_rejects_overlapping_entities(
     assert error.value.left_module_id == "geo.one"
     assert error.value.right_module_id == "geo.two"
     assert error.value.overlapping_entity_ids == ["country/USA"]
+
+
+def test_resolvekits_own_modules_can_hold_the_same_place(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("RESOLVEKIT_CACHE_DIR", str(tmp_path / "cache"))
+    loader = DataPackLoader()
+    area, city = (
+        loader.load(
+            _make_datapack(
+                tmp_path / module_id,
+                module_id=module_id,
+                entity_rows=[("nuts/DE212", entity_type, "Munich")],
+                code_rows=[("nuts/DE212", "nuts", "DE212")],
+                shipped=True,
+            )
+        )
+        for module_id, entity_type in (
+            ("geo.admin3", "geo.admin3"),
+            ("geo.cities", "geo.city"),
+        )
+    )
+    # This module ID comes before theirs in the alphabet.
+    own = loader.load(
+        _make_datapack(
+            tmp_path / "own",
+            module_id="acme.places",
+            entity_rows=[("nuts/DE212", "geo.city", "Our office")],
+        )
+    )
+
+    with closing(
+        compose_base_module_store(domain="geo", loaded_packs=[city, area])
+    ) as store:
+        assert store.entity_types_by_id({"nuts/DE212"}) == {"nuts/DE212": "geo.admin3"}
+        assert store.lookup_name_exact("munich") == ["nuts/DE212"]
+        assert store.lookup_code("nuts", "de212") == ["nuts/DE212"]
+
+    with pytest.raises(ModuleConflictError) as error:
+        compose_base_module_store(domain="geo", loaded_packs=[own, city, area])
+    assert error.value.right_module_id == "acme.places"
 
 
 def test_cache_hit_returns_identical_entity_set(

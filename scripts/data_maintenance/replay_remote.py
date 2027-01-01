@@ -98,6 +98,44 @@ def add_names(database: Path, rows: list[dict[str, str]]) -> None:
         )
 
 
+def city_areas() -> list[str]:
+    """Return the IDs of the administrative areas that are also cities."""
+    with gzip.open(
+        SNAPSHOTS / "city-areas-2026-12.txt.gz", "rt", encoding="utf-8"
+    ) as file:
+        return file.read().splitlines()
+
+
+def copy_city_areas(cities: Path, areas: list[Path], ids: list[str]) -> None:
+    """Copy the records *ids* from the packs *areas* to *cities*, as cities.
+
+    Raises:
+        ValueError: If no pack of *areas* has one of the IDs.
+    """
+    with closing(sqlite3.connect(cities)) as db:
+        db.execute("CREATE TEMP TABLE picked (entity_id TEXT PRIMARY KEY)")
+        db.executemany("INSERT INTO picked VALUES (?)", [(key,) for key in ids])
+        copied = 0
+        for area in areas:
+            db.commit()
+            db.execute("ATTACH DATABASE ? AS area", (str(area),))
+            copied += db.execute(
+                """INSERT INTO main.entities
+                   SELECT entity_id, 'geo.city', canonical_name, canonical_name_norm,
+                          valid_from, valid_until, attrs_json
+                   FROM area.entities WHERE entity_id IN picked ORDER BY entity_id"""
+            ).rowcount
+            for table in ("names", "codes", "relations"):
+                db.execute(
+                    f"INSERT INTO main.{table} SELECT * FROM area.{table}"
+                    " WHERE entity_id IN picked ORDER BY entity_id, rowid"
+                )
+            db.commit()
+            db.execute("DETACH DATABASE area")
+    if copied != len(ids):
+        raise ValueError(f"{len(ids) - copied} city areas are in no pack")
+
+
 def store_prominence(
     database: Path, *, sitelinks: dict[str, int], populations: dict[str, float]
 ) -> None:
@@ -233,6 +271,14 @@ def replay(destination: Path, inputs: Path | None = None) -> None:
             database = folder / "entities.sqlite"
             store_prominence(database, sitelinks=sitelinks, populations=populations)
             add_names(database, names)
+        copy_city_areas(
+            stage / "geo" / "cities" / "entities.sqlite",
+            [stage / "geo" / f"admin{n}" / "entities.sqlite" for n in range(1, 6)],
+            city_areas(),
+        )
+        for module in assets:
+            folder = stage.joinpath(*module.split("."))
+            database = folder / "entities.sqlite"
             rebuild_fts(database)
             build_symspell_dictionary(database, folder / "symspell.dict")
             meta = DATA.joinpath(*module.split("."), "metadata.json")

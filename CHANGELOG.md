@@ -70,6 +70,10 @@
 
 **Added.** Cities and administrative areas have 8,675 English names that they lacked, such as "Lombardy", "Tuscany" and "Andalusia", and 4,908 names in an official language of their country that belonged only to another place. "القاهرة" gives Cairo. Another 948 names add "City" to the name of a place, such as "Kisumu City".
 
+**Added.** `geo.cities` has 12,812 cities that were only in the administrative modules, such as Paris, Munich and Berlin. They are found with only `geo.countries` and `geo.cities` loaded. IDs are the same in both modules. With both loaded, such a place has one record, with the type of the administrative area as before.
+
+**Added.** Cities and administrative areas have 75,522 English names with a comma, such as "Cambridge, Ontario", "Abbeville, AL" and "Berlin, Germany". `parse()` links such a name once, to the place, where it linked "Berlin" and "Germany".
+
 **Fixed.** The name in capitals of a well-known place that is stored as an admin3 to admin5 matches, as in "KARACHI" and "MADRID". It gave no match, as for the name of a village that may be an acronym.
 
 **Changed behaviour.** `suggest()` finds a name by the other forms that `resolve()` reads. "N Korea" suggested only South Korea, and "The Belize" nothing.
