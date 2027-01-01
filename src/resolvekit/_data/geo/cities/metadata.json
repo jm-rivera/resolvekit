@@ -54,8 +54,8 @@
     },
     "names": {
       "url": "https://github.com/jm-rivera/resolvekit/releases/download/data-v2026.12/geo-cities-entities.names.gz",
-      "sha256": "218f263fd113d5d930b4f6e647abba170762b9b12f76be74063701b6d5059030",
-      "gz_sha256": "61b4df756f3cdc2350523f5978d7f1a877710b72179bbed40ac736a542dce478",
+      "sha256": "9cddc7275b9ab57491b429724c38a54f8a984bd2ffa0544b09fc4bd77dbe264b",
+      "gz_sha256": "2688b36350bfe8a039538509657b50761b0954412e2ac480bf2f188f1a9e91c8",
       "size_mb": 59.83
     }
   },

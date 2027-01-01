@@ -212,7 +212,7 @@ def test_the_index_of_names_has_the_saved_bytes(tmp_path):
     def content(path):
         data = path.read_bytes()
         start = 8 + int.from_bytes(data[:8], "little")
-        return json.loads(data[8:start])["format"], data[start:]
+        return json.loads(data[8:start])["format"], data[start:-8]
 
     index_of_places().save(tmp_path / "places.names", source="places")
     assert content(tmp_path / "places.names") == content(SAVED / "places.names")

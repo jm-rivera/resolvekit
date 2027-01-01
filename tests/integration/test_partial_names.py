@@ -453,6 +453,8 @@ def test_records_of_your_own_match_on_the_first_words() -> None:
         (("Ward 12", "Ward 3"), "Ward 1/2", set()),
         (("Group 1", "Group 11"), "Group 1, 1", set()),
         (("Item 1.5", "Item 15"), "Item 1,5", {"Item 1.5"}),
+        (("Form 1000", "Form 2000"), "Form 1,000", {"Form 1000"}),
+        (("Ward 1, 2", "Ward 12"), "Ward 1,2", {"Ward 1, 2"}),
         (("Site A1", "Site A2"), "Site A 1", {"Site A1"}),
         (("Site A1", "Site A2"), "Site A-1", {"Site A1"}),
     ],

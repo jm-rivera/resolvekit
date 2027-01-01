@@ -90,7 +90,7 @@ def test_a_damaged_kept_index_is_built_again(cache, monkeypatch, end):
     assert _expected(CHOSEN) == expected
 
 
-@pytest.mark.parametrize("damage", ["zeros", "other header"])
+@pytest.mark.parametrize("damage", ["zeros", "one letter", "other header"])
 def test_a_kept_index_with_other_content_is_built_again(cache, monkeypatch, damage):
     _forget_open_indexes(monkeypatch)
     expected = _expected(CHOSEN)
@@ -100,6 +100,8 @@ def test_a_kept_index_with_other_content_is_built_again(cache, monkeypatch, dama
         start = 8 + int.from_bytes(data[:8], "little")
         if damage == "zeros":  # as after a crash of the machine
             file.write_bytes(data[: start + 4000] + bytes(len(data) - start - 4000))
+        elif damage == "one letter":
+            file.write_bytes(data.replace(b'"key_to"', b'"key_tp"', 1))
         else:
             file.write_bytes((2).to_bytes(8, "little") + b"[]" + data[start:])
     assert _expected(CHOSEN) == expected

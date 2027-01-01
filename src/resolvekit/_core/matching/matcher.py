@@ -45,7 +45,6 @@ from resolvekit._core.matching.words import (
     accents,
     beginning,
     content,
-    cut_words,
     has_han,
     is_direction,
     is_initials_of,
@@ -54,6 +53,7 @@ from resolvekit._core.matching.words import (
     narrow_marks,
     run_together,
     similar_spellings,
+    spaced_numbers,
     split_words,
     tells_apart,
 )
@@ -75,6 +75,12 @@ _CONJUNCTIONS: Final = frozenset({"and", "&", "et", "y", "e", "und", "og", "ja"}
 _MAX_LEADING_COUNTRY: Final = 3
 _MAX_MISSPELT: Final = 3
 _MAX_CORRECTIONS: Final = 64
+# Small words that can also begin the word that tells two countries apart.
+_STARTS_OF_KINDS: Final = frozenset(
+    word
+    for word in FUNCTION_WORDS
+    if any(kind.startswith(word) for kind in ("democratic", "arab"))
+)
 _SHORT: Final = 5
 _OTHER_WORDS: Final = 4  # the likeness of a name that is not written like the text
 _SHORTEST_START: Final = 3  # letters of a word that is cut off
@@ -91,6 +97,7 @@ _BREAK: Final = re.compile(r"[,()]")
 _DESCRIPTION: Final = re.compile(r"\s*[(\[]|\s[-–—]\s")  # noqa: RUF001 - a dash
 _HANGING: Final = re.compile(r"\w\s+[-–—]\s*$")  # noqa: RUF001 - a dash
 _INITIALS_IN_BRACKETS: Final = re.compile(r"\(([A-Z]{3,})\)")
+_POINTED: Final = re.compile(r"(?:[^\W\d_]\.\s?){2,}")  # "e.u."
 _MARK: Final = re.compile(r"[^\w\s.,;:&'’`()\[\]-]")  # noqa: RUF001 - an apostrophe
 
 
@@ -403,6 +410,8 @@ class NameMatcher:
 
     def _readings(self, text: str, words: list[str]) -> Iterator[_Reading]:
         yield _Reading(words)
+        if (listed := split_words(spaced_numbers(text))) != words:
+            yield _Reading(listed)
         for saint in _with_saint(text, words):
             yield _Reading(saint, cut_first=True)
         if len(words) > 2 and words[-1] in _LINKS:
@@ -790,7 +799,7 @@ class NameMatcher:
         body = content(words, class_)
         fixed = {c.meant: c.distance for c in corrections}
         agree = float(sum(len(word) for word in body if word not in fixed))
-        doubtful = [c for c in corrections if c.meant not in _LINKS]
+        doubtful = [c for c in corrections if c.meant not in (*_LINKS, "for")]
         slips += _PRICES["small_slip"] * (len(corrections) - len(doubtful))
         for typed, meant, distance in doubtful:
             cost = bits_as_a_slip(typed, meant, distance, _PRICES)
@@ -913,7 +922,7 @@ class NameMatcher:
         elif (
             price + small > agree
             or (class_ == "country" and not self._takes_phrase(words, theirs))
-            or (class_ == "country" and _cuts_a_word(text, theirs))
+            or (class_ == "country" and _cuts_a_word(words, theirs))
             or (
                 labels(text, in_capitals=class_ not in ("country", "place"))
                 & {*words} - {*theirs}
@@ -1012,7 +1021,8 @@ class NameMatcher:
         words, initials = reading.words, _written_content(name)
         if initials == name and ("ambiguous_code", "") in self._said_of(words):
             return True  # other publishers have the code for another place
-        if re.sub(r"^[Tt]he ", "", text).isupper():
+        written = re.sub(r"^[Tt]he ", "", text)
+        if written.isupper() or _POINTED.fullmatch(written):
             return False
         if (
             _is_short_capitals(initials)
@@ -1203,6 +1213,7 @@ class NameMatcher:
             m.is_own or m.corrections or not rules(m.record).is_place for m in closest
         ):
             return []
+        words = split_words(text)
         least = _PRICES["prominence_ratio"] * max(prominence(m.record) for m in closest)
         return [
             match
@@ -1210,7 +1221,14 @@ class NameMatcher:
             if match not in closest
             and rules(match.record).is_place
             and prominence(match.record) >= least > 0
-            and (match.lacks_accents or match.with_area)
+            and (
+                (
+                    match.lacks_accents
+                    and match.is_main
+                    and split_words(match.name) == words
+                )
+                or (match.with_area and _BREAK.search(text))
+            )
             and not match.corrections
             and not (match.lacks_accents and accents(text))
         ]
@@ -1572,9 +1590,20 @@ def _is_short_capitals(name: str) -> bool:
     return len(name) <= _SHORT and name.isupper() and without_accents(name).isascii()
 
 
-def _cuts_a_word(text: str, theirs: list[str]) -> bool:
-    """Whether the text has a cut word that looks like an article: "Congo, De. Rep."."""
-    return not cut_words(text).isdisjoint(FUNCTION_WORDS - {*theirs})
+def _cuts_a_word(words: list[str], theirs: list[str]) -> bool:
+    """Whether the text can have the start of "democratic": "Congo, De. Rep.".
+
+    It is a small word if it joins two parts, as in "Republic de Congo", or begins
+    the text, as in "de Cuba".
+    """
+    forms = LIGHT_WORDS["country"] - FUNCTION_WORDS
+    for before, word, after in zip(["", *words], words, [*words[1:], ""], strict=False):
+        joins = before in forms or (
+            after and after not in forms and (before or len(word) > 1)
+        )
+        if word in _STARTS_OF_KINDS and word not in theirs and not joins:
+            return True
+    return False
 
 
 def _stops_early(words: list[str], text: str) -> bool:

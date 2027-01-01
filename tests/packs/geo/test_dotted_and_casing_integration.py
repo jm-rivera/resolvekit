@@ -28,9 +28,11 @@ def resolver() -> Resolver:
         ("U.S.A.", "country/USA"),
         ("U.S.A", "country/USA"),
         ("U.K.", "country/GBR"),
+        ("u.k.", "country/GBR"),
+        ("e.u.", "EuropeanUnion"),
     ],
 )
-def test_dotted_abbreviation_resolves_to_country(resolver, query, expected):
+def test_dotted_abbreviation_resolves(resolver, query, expected):
     result = resolver.resolve(query)
     assert result.status.value == "resolved", f"{query!r} -> {result.status.value}"
     assert result.candidates[0].entity_id == expected
@@ -121,6 +123,8 @@ _PLACES = [
     ("cambrai", "Cambrai", "geo.city"),
     ("saopaulo", "São Paulo", "geo.city"),
     ("village", "Sao Paulo", "geo.city"),
+    ("basel", "Basel", "geo.city"),
+    ("bale", "Bale", "geo.city"),
     ("texas", "Texas", "geo.admin1"),
     ("sanantonio", "San Antonio", "geo.city"),
     ("sanantoniotexas", "San Antonio Texas", "geo.city"),
@@ -139,9 +143,9 @@ _WITHIN = {
 # Strong enough to beat a region or tie with an organization of the same name.
 _LARGE_TOWNS = {
     *("menatown", "irena", "desa", "orsk1", "orsk2", "karachi"),
-    *("saopaulo", "sanantonio", "dubai"),
+    *("saopaulo", "sanantonio", "dubai", "basel"),
 }
-_VILLAGES = {"village", "sanantoniotexas"}
+_VILLAGES = {"village", "sanantoniotexas", "bale"}
 _ORGS = [
     ("irena", "IRENA"),
     ("desa1", "DESA"),
@@ -167,6 +171,7 @@ def paths() -> Iterator[dict[str, str]]:
                     "id": i,
                     "name": name,
                     "type": kind,
+                    "alias": "Bâle" if i == "basel" else None,
                     "prominence": 1.0 if i in _LARGE_TOWNS else 0.1 * (i in _VILLAGES),
                     "iso2": _ISO2.get(i),
                 }
@@ -177,6 +182,7 @@ def paths() -> Iterator[dict[str, str]]:
             codes=["iso2"],
             id="id",
             name="name",
+            aliases="alias",
             entity_type="type",
             cache=False,
             warm=False,
@@ -341,6 +347,8 @@ def test_region_with_the_name_wins_over_the_town(places):
         ("Sao Paulo", "geo/saopaulo"),
         ("São Paulo", "geo/saopaulo"),
         ("San Antonio, Texas", "geo/sanantonio"),
+        # "Bâle" is only another name of Basel.
+        ("Bale", "geo/bale"),
         # A statistical region inside a country is one of its places.
         ("Dubai", "geo/dubai"),
     ],

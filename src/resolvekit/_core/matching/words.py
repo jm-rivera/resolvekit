@@ -69,11 +69,12 @@ _SHORT: Final = re.compile(
 _PHRASES: Final[dict[str, str]] = _KNOWLEDGE["phrases"]
 _PHRASE: Final = re.compile(rf"\b(?:{'|'.join(_PHRASES)})\b")
 _LABEL: Final = re.compile(r"(?<=\w\s)[^\W\d_](?![.'\u2019\w])")
-_CUT_WORD: Final = re.compile(r"\b([^\W\d_]+)\.(?=\s)")
 _DECIMAL: Final = re.compile(r"(?<!\S)0?[.,](?=\d)")
 _LAST_ZEROS: Final = re.compile(r"(?<=\d)p(\d*?)0+(?=\D|$)")
-# A point, or the comma of "1,5". The comma of "1,000" is none.
-_POINT: Final = re.compile(r"(?<=\d)(?:\.(?=\d)|,(?=\d{1,2}(?!\d)))")
+# The comma of "1,000", and a point or the comma of "1,5".
+_THOUSANDS: Final = re.compile(r"(?<=\d),(?=\d{3}(?!\d))")
+_DECIMAL_COMMA: Final = re.compile(r"(?<=\d),(?=\d{1,2}(?!\d))")
+_POINT: Final = re.compile(rf"(?<=\d)\.(?=\d)|{_DECIMAL_COMMA.pattern}")
 _BESIDE_DIGITS: Final = re.compile(r"(?<=\d) (?=\d)")
 _COOPERATION: Final = re.compile(r"\bco[- ]operat")
 _POSSESSIVE: Final = re.compile(r"(?<=\w\w)['’`]s\b")  # noqa: RUF001 - an apostrophe
@@ -91,7 +92,8 @@ def split_words(text: str) -> list[str]:
 
 @lru_cache(maxsize=16384)
 def _split(text: str) -> tuple[str, ...]:
-    joined = _POINT.sub("p", _DECIMAL.sub("0p", text))
+    joined = _DECIMAL.sub("0p", _THOUSANDS.sub("", text))
+    joined = _POINT.sub("p", joined)
     joined = _LAST_ZEROS.sub(lambda m: f"p{m[1]}" if m[1] else "", joined)
     if letters := _JOINED_LETTERS.fullmatch(joined.strip()):
         joined = "".join(letters.groups())
@@ -114,9 +116,9 @@ def _written_out(short: re.Match[str]) -> str:
     return _ABBREVIATIONS.get((short[1] or "is").casefold(), short[0])
 
 
-def cut_words(text: str) -> set[str]:
-    """Return the words with a full stop behind them, as "de" in "Congo, De. Rep."."""
-    return {m[1].casefold() for m in _CUT_WORD.finditer(_INITIALS.sub(" ", text))}
+def spaced_numbers(text: str) -> str:
+    """Return *text* with "1,2" as the two numbers of a list."""
+    return _DECIMAL_COMMA.sub(", ", text)
 
 
 def narrow_marks(text: str) -> str:

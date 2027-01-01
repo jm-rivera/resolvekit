@@ -625,6 +625,10 @@ def test_spelling_correction_flag_survives_copies_and_caches(bundled):
         ("Republic fo Turkey", "country/TUR", True),
         ("Republic o Palau", "country/PLW", True),
         ("the Republic of raq", "country/IRQ", True),
+        # "a." stands for "and", and "E." for "East".
+        ("Trinidad a. Tobago", "country/TTO", False),
+        ("E. Timor", "country/TLS", False),
+        ("République de Corée", "country/KOR", False),
         # The realm has this name too.
         ("Kingdom of Denmark", "country/DNK", False),
     ],
@@ -636,7 +640,14 @@ def test_a_slip_beside_the_name_of_a_country(bundled, text, expected, corrected)
 
 @pytest.mark.parametrize(
     "text",
-    ["Congo, Dme. Rep.", "Korea, Desm. Rep.", "Congo, De. Rep.", "Korea, D. Rep."],
+    [
+        "Congo, Dme. Rep.",
+        "Korea, Desm. Rep.",
+        "Congo, De. Rep.",
+        "Korea, D. Rep.",
+        "D Rep Congo",
+        "Korea (De)",
+    ],
 )
 def test_a_cut_word_that_is_unclear_gives_neither_country(bundled, text):
     """ "Dme." is near "Dem." and no slip for an article that the name lacks."""

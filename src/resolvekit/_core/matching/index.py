@@ -119,7 +119,7 @@ class Segment:
         return len(self.arrays["type"])
 
     def save(self, path: Path, *, source: str) -> None:
-        """Write the index as one file: a header, and the arrays in the same order.
+        """Write the index as one file: a header, the arrays and a checksum.
 
         Args:
             path: The file to write.
@@ -130,7 +130,6 @@ class Segment:
             "knowledge": _KNOWLEDGE_DIGEST,
             "source": source,
             "types": self.types,
-            "checksum": self._checksum(),
             "arrays": [
                 (name, values.typecode, len(values))
                 for name, values in self.arrays.items()
@@ -138,18 +137,20 @@ class Segment:
             ],
         }
         start = json.dumps(header).encode()
-        with path.open("wb") as file:
-            file.write(len(start).to_bytes(_ALIGNED, "little"))
-            file.write(start)
-            for values in self.arrays.values():
-                file.write(bytes(-file.tell() % _ALIGNED))
-                file.write(memoryview(values))
-
-    def _checksum(self) -> int:
         checksum = 0
-        for values in self.arrays.values():
-            checksum = zlib.crc32(memoryview(values).cast("B"), checksum)
-        return checksum
+        with path.open("wb") as file:
+
+            def write(part: bytes | memoryview) -> None:
+                nonlocal checksum
+                checksum = zlib.crc32(part, checksum)
+                file.write(part)
+
+            write(len(start).to_bytes(_ALIGNED, "little"))
+            write(start)
+            for values in self.arrays.values():
+                write(bytes(-file.tell() % _ALIGNED))
+                write(memoryview(values).cast("B"))
+            file.write(checksum.to_bytes(_ALIGNED, "little"))
 
     @classmethod
     def load(
@@ -163,8 +164,8 @@ class Segment:
         Args:
             file: The file, or its content.
             source: The digest that the index was saved with.
-            verify: Whether to compare the arrays with their checksum, which reads the
-                whole file. A file whose digest is known needs no such check.
+            verify: Whether to compare the file with its checksum, which reads all of
+                it. A file whose digest is known needs no such check.
 
         Raises:
             ValueError: The file is cut short, damaged or no index.
@@ -176,10 +177,11 @@ class Segment:
                 data = memoryview(
                     mmap.mmap(stream.fileno(), 0, access=mmap.ACCESS_READ)
                 )
+        data, checksum = data[:-_ALIGNED], data[-_ALIGNED:]
+        if verify and zlib.crc32(data) != int.from_bytes(checksum, "little"):
+            raise ValueError("The index is damaged")
         at = _ALIGNED + int.from_bytes(data[:_ALIGNED], "little")
         header = json.loads(bytes(data[_ALIGNED:at]))
-        if not isinstance(header, dict):
-            raise ValueError("The file is no index")
         if (
             header["format"] != FORMAT
             or header["knowledge"] != _KNOWLEDGE_DIGEST
@@ -195,10 +197,7 @@ class Segment:
                 raise ValueError("The index is cut short")
             arrays[name] = data[at:end].cast(typecode)
             at = end
-        segment = cls(arrays, header["types"])
-        if verify and segment._checksum() != header["checksum"]:
-            raise ValueError("The index is damaged")
-        return segment
+        return cls(arrays, header["types"])
 
     def ids(self) -> set[str]:
         """Return the IDs of the records."""
