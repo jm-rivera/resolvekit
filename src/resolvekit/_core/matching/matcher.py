@@ -1601,12 +1601,16 @@ def _cuts_a_word(words: list[str], theirs: list[str]) -> bool:
         if word in theirs or word not in _STARTS_OF_KINDS | {*_LINKS, "do"}:
             continue
         if before not in forms and after in forms:
+            return True  # "Congo, De. Rep."
+        if word not in _STARTS_OF_KINDS:
+            continue
+        if len(word) > 1:
+            if not after and before not in forms:
+                return True  # "Congo, De.", and not "Cuba, República de"
+        elif not before or not after:
             return True
-        joins = (len(word) > 1 and before in forms) or (
-            after and (len(word) > 1 or (before and before not in forms))
-        )
-        if word in _STARTS_OF_KINDS and not joins:
-            return True
+        elif before in forms and (after in FUNCTION_WORDS or after[0] not in "aeiouh"):
+            return True  # "Rep. D. Congo", and not "République d'Irlande"
     return False
 
 
