@@ -7,6 +7,7 @@ from resolvekit._core.store import EntityStore
 from resolvekit._core.store.name_index import WHOLE_NAME
 from resolvekit._packs.geo.sources._acronym_typos import without_group_acronym_typos
 from resolvekit._packs.geo.sources._other_meanings import without_other_places
+from resolvekit._packs.geo.sources._region_typos import changes_region
 from resolvekit._packs.geo.sources._short_input import stops_source
 from resolvekit._packs.geo.sources.query_shapes import SUBDIVISION_PATTERN
 from resolvekit._packs.geo.sources.symspell import _is_small_only_entity_types
@@ -44,6 +45,8 @@ class GeoFuzzyRetrievalSource(FuzzyRetrievalSource):
     def _accepted(
         self, text_norm: str, corrected: str, entity_ids: list[str], store: EntityStore
     ) -> list[str]:
+        if changes_region(text_norm, corrected):
+            return []
         return without_group_acronym_typos(text_norm, corrected, entity_ids, store)
 
     @override

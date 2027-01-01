@@ -32,11 +32,11 @@ Output on a fresh install (remote modules show `is_available=False` until downlo
 
 ```
 geo.admin1                          remote  (12 MB on disk)
-geo.admin2                          remote  (100 MB on disk)
-geo.admin3                          remote  (162 MB on disk)
-geo.admin4                          remote  (382 MB on disk)
-geo.admin5                          remote  (10 MB on disk)
-geo.cities                          remote  (156 MB on disk)
+geo.admin2                          remote  (113 MB on disk)
+geo.admin3                          remote  (187 MB on disk)
+geo.admin4                          remote  (449 MB on disk)
+geo.admin5                          remote  (12 MB on disk)
+geo.cities                          remote  (221 MB on disk)
 geo.continental_unions              bundled
 geo.continents                      bundled
 geo.countries                       bundled
@@ -51,7 +51,7 @@ org.political_parties               bundled
 
 !!! info "Why"
     The bundled/remote split is driven by wheel size. Shipping the full admin
-    hierarchy and cities database in the wheel would add ~800 MB to every
+    hierarchy and cities database in the wheel would add about 1 GB to every
     install — including CI containers and environments that only need
     country-level resolution. The ten bundled modules (countries, regions,
     continents, continental unions, and all org modules) cover the most common

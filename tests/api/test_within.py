@@ -7,12 +7,14 @@ with containment data.  They are skipped automatically if missing.
 
 from __future__ import annotations
 
+import json
 import shutil
 import sqlite3
 from collections import Counter
-from collections.abc import Collection
-from contextlib import closing
+from collections.abc import Collection, Iterator
+from contextlib import closing, contextmanager
 from datetime import date
+from importlib.resources import files
 from pathlib import Path
 from random import Random
 from typing import cast
@@ -38,6 +40,8 @@ from resolvekit._core.model import (
 from resolvekit._core.model.entity import CodeRecord
 from resolvekit._core.store import EntityStore
 from resolvekit._packs.geo.constraints import GeoContainmentConstraint
+from resolvekit.builder.utils import sha256_file
+from resolvekit.capabilities import Capability, Catalogue, Question
 from tests.conftest import MockEntityStore, make_query, single_pack_runner
 
 _DEFAULT_POLICY = ThresholdDecisionPolicy(
@@ -1943,3 +1947,80 @@ def test_an_ordinary_place_does_not_load_the_groups(monkeypatch) -> None:  # typ
             assert result.status.value != "error"
             assert resolver.within(parent)
         assert resolver.within("France")
+
+
+def test_a_place_is_in_its_country_without_the_areas_in_between() -> None:
+    """The areas between a city and its country are in packs that can be missing."""
+    store = MockEntityStore(
+        entities={
+            "union": _region("union", "Union"),
+            "country": _country(
+                "country",
+                "Country",
+                [RelationRecord(relation_type="contained_in", target_id="union")],
+            ),
+            "city": EntityRecord(
+                entity_id="city",
+                entity_type="geo.city",
+                canonical_name="City",
+                canonical_name_norm="city",
+                relations=[
+                    RelationRecord(relation_type="contained_in", target_id="absent"),
+                    RelationRecord(relation_type="in_country", target_id="country"),
+                ],
+            ),
+        }
+    )
+    with _resolver_for_store(store) as resolver:
+        for container in ("country", "union"):
+            assert "city" in _ids(resolver.within(container))
+            assert "city" in _within_parent(store, container)
+        # The number of levels between the two is not known.
+        assert resolver.within("country", max_depth=5) == []
+        assert _within_parent(store, "country", max_depth=5) == []
+
+
+def test_a_country_context_finds_a_place_that_only_its_country_link_places(
+    tmp_path: Path,
+) -> None:
+    pack = tmp_path / "pack"
+    shutil.copytree(Path(str(files("resolvekit"))) / "_data/geo/countries", pack)
+    with closing(sqlite3.connect(pack / "entities.sqlite")) as db, db:
+        db.execute(
+            "INSERT INTO entities (entity_id, entity_type, canonical_name,"
+            " canonical_name_norm) VALUES ('town', 'geo.city', 'Exmouth', 'exmouth')"
+        )
+        db.execute(
+            "INSERT INTO names (entity_id, name_kind, value, value_norm, is_preferred)"
+            " VALUES ('town', 'canonical', 'Exmouth', 'exmouth', 1)"
+        )
+        db.execute(
+            "INSERT INTO relations (entity_id, relation_type, target_id)"
+            " VALUES ('town', 'in_country', 'country/GBR')"
+        )
+    metadata = json.loads((pack / "metadata.json").read_text())
+    metadata["checksums"]["sqlite"] = sha256_file(pack / "entities.sqlite")
+    (pack / "metadata.json").write_text(json.dumps(metadata))
+    with Resolver.from_datapacks(datapack_paths=[pack], warm=False) as resolver:
+        found = resolver.resolve("Exmouth", context={"country": "GB"})
+        assert found.entity_id == "town"
+        elsewhere = resolver.resolve("Exmouth", context={"country": "AU"})
+        assert elsewhere.entity_id is None
+
+    allowed: list[frozenset[str] | None] = []
+
+    class Asks(Capability):
+        @contextmanager
+        def open(self, catalogue: Catalogue) -> Iterator[Capability]:
+            class Opened(Capability):
+                def match(self, question: Question) -> None:
+                    allowed.append(catalogue.allowed(question))
+
+            yield Opened()
+
+    with Resolver.from_datapacks(
+        datapack_paths=[pack], warm=False, capabilities=[Asks()]
+    ) as resolver:
+        for country in ("GB", "AU"):
+            resolver.resolve("zzqx", context={"country": country})
+    assert ["town" in (ids or ()) for ids in allowed] == [True, False]

@@ -79,7 +79,7 @@ def scores(root: Path) -> dict[str, dict[str, float]]:
 
     inputs = json.loads((SNAPSHOTS / "sitelinks-2026-12.json").read_bytes())
     country = compute_prominence(
-        sitelinks={key: count for key, (_, count) in inputs.items()}, populations={}
+        sitelinks={key: count for key, (_, count) in inputs.items()}
     )
     with closing(sqlite3.connect(":memory:")) as graph:
         graph.executescript("""

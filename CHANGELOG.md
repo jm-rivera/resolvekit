@@ -8,6 +8,16 @@
 
 **Geography and groups** now include 86 World Bank high-income economies and 43 least developed countries after Lao PDR's graduation. Czechoslovakia, East Germany and Yugoslavia have dated regional and UN memberships. M49 searches ignore political links between countries to avoid counting overseas territories in two regions. The OECD DAC source lists, government names, geographic regions and data sources have been refreshed.
 
+**Fixed.** Names with a French or Spanish article, such as "la France", "les États-Unis" and "Kenya (le)", with "(country)" behind them, as in "Micronesia (country)", and with an exclamation or question mark, such as "Kenya!", are found. "NO!" is Norway, as "NO" is. `suggest()` finds a name of two or three words in another order, such as "States United".
+
+**Fixed.** A result with the reason `no_candidates` has no candidates. The reason is `weak_spelling_correction` when the text has too many wrong letters for the names listed, as in "Mumbai" with Dubai, and `partial_name` when the names listed only share words with it, as in "United Nations Volunteers" with the United Nations.
+
+**Fixed.** `snap()` reads "3.0" as "3", which is how pandas writes a column of whole numbers with a gap as text. It gave None.
+
+**Fixed.** `assert_no_regressions()` fails when a case that had no answer gets a wrong one, and `regressions` counts it.
+
+**Fixed.** If `rerank()` takes out a candidate with `None`, the candidates after its `candidate_limit` are left out too. `suggest()` showed them. Set a high `candidate_limit` on a class that filters.
+
 **Fixed.** `resolve()` and `bulk()` find a stored name behind an asterisk, a dagger or a raised digit at its end when the text as typed has no exact match. With organizations loaded, "Egypt*", "Peru*", "Mexico*", "South Korea*" and "Indonesia*" were ambiguous between the country and an agency. A code does not count, so "KEN¹" and "CO²" still give no match. `Corrections` for the text as typed come first, and then those for the text without the marks. "Congo (the) *" gave DR Congo and is now ambiguous, as "Congo (the)" is.
 
 **Fixed.** `resolve()` no longer takes part of a longer name for the name of another record. "Middle East, North Africa, Afghanistan & Pakistan" gave the World Bank's group without high-income countries, and "East Asia and Pacific" gave the like. "European Molecular Biology Laboratory" gave its bioinformatics institute.
@@ -54,6 +64,20 @@
 
 **Changed behaviour.** `parse()` finds the forms of a name that `resolve()` reads. It missed many, and linked a shorter name in them: "Korea (Democratic People's Republic of)" and "Korea (North)" gave South Korea, and "Peoples Republic of China" gave Taiwan. They now give the country meant. So do "Congo, Democratic Republic of", and "Sudan, South" on a line or in a cell of its own. Names with "Intl", "Natl" and "Dept" are found too, and names without their "the", apostrophe or comma, such as "Tesla Inc.". This applies to your own records as well. `surface` has the whole form as written.
 
+**Changed behaviour.** Cities and administrative areas are ranked on one scale, by the number of Wikipedia and other Wikimedia pages about them. The ranks since 0.1.3 put small places above large ones, so "Gainesville" gave the one in Virginia, and "Nanjing" gave a small place. Now "Cairo", "Lima", "Melbourne", "Manila" and "San Antonio" give the large city, where they were ambiguous. "Gainesville" and other names without one well-known place are ambiguous. So are more names that a city shares with its province, such as "Udine". `result.candidates` lists them. A country now wins over smaller places in more languages, so "Santa Elena" gives Saint Helena and "Granada" gives Grenada.
+
+**Changed behaviour.** `within()` and `context={"country": ...}` find the places of a country without the administrative areas in between. "London" with `{"country": "GB"}` gave no match with only `geo.countries` and `geo.cities` loaded. The downloaded packs link each place to its country with a new relation, `in_country`. The direct children of a country are as before.
+
+**Added.** Cities and administrative areas have 8,675 English names that they lacked, such as "Lombardy", "Tuscany" and "Andalusia", and 4,908 names in an official language of their country that belonged only to another place. "القاهرة" gives Cairo. Another 948 names add "City" to the name of a place, such as "Kisumu City".
+
+**Added.** `geo.cities` has 12,812 cities that were only in the administrative modules, such as Paris, Munich and Berlin. They are found with only `geo.countries` and `geo.cities` loaded. IDs are the same in both modules. With both loaded, such a place has one record, with the type of the administrative area as before.
+
+**Added.** Cities and administrative areas have 72,947 English names with a comma, such as "Cambridge, Ontario", "Abbeville, AL" and "Berlin, Germany". They match only as a whole. `parse()` links such a name once, to the place, where it linked "Berlin" and "Germany".
+
+**Changed behaviour.** A spelling correction does not change an abbreviation of up to three letters after a comma in the name of a place. "Cambridge, MD" does not find "Cambridge, MA". This applies to your own places as well.
+
+**Fixed.** The name in capitals of a well-known place that is stored as an admin3 to admin5 matches, as in "KARACHI" and "MADRID". It gave no match, as for the name of a village that may be an acronym.
+
 **Changed behaviour.** `suggest()` finds a name by the other forms that `resolve()` reads. "N Korea" suggested only South Korea, and "The Belize" nothing.
 
 **Changed behaviour.** `snap()` gives the candidate that `resolve()` finds. It had rules of its own, and gave a candidate for words such as "united", "city" and "Bangkok". The list still decides between entities that `resolve()` cannot tell apart: "Virgin Islands" with one of the two in the list is that one, and "Embu" is the only record of yours in the list that has the word. A part of a name matches if a search finds it in no other loaded name, such as "Papua". A misspelling that `resolve()` does not correct, such as "Gbon" or "USSA", now gives `None`. Pass a `max_distance` above 0.5 for the closest candidate.
@@ -75,6 +99,8 @@
 **Removed.** `python -m resolvekit.evals check` has no `--baseline`. It required that every case passes, as `check` does without it, so it failed a report against itself. `compare baseline.json candidate.json` allows cases that failed before.
 
 **Fixed.** Threads that share a resolver slow `suggest()` down much less. For a mix of texts on the bundled data, it stays at about 300 calls a second on 1, 4 and 16 threads. It fell from 275 to 81 and 47. The guide to deploying a resolver says which texts still lose speed, and when to use worker processes.
+
+**Changed.** `resolve()` and `bulk()` take 10 to 20% less time for new texts, with the same answers.
 
 **Fixed.** `print()` of an evaluation report or comparison lists the expected IDs that the data lacks, for which `assert_passed()` and `assert_no_regressions()` refuse it. The error for reports with different contracts names the arguments and a case, such as `min_tier`, in place of "options".
 

@@ -1030,7 +1030,7 @@ def test_geo_preset_builds_disjoint_module_outputs(monkeypatch, tmp_path: Path) 
     # The members of the union are in the group catalogue, so no country links to it.
     assert countries_meta["module_dependencies"] == ["geo.regions"]
     assert admin1_meta["module_dependencies"] == ["geo.countries"]
-    assert cities_meta["module_dependencies"] == ["geo.admin1"]
+    assert cities_meta["module_dependencies"] == ["geo.admin1", "geo.countries"]
 
     regions_loader = DataPackLoader().load(outputs["geo.regions"])
     countries_loader = DataPackLoader().load(outputs["geo.countries"])
@@ -1166,7 +1166,7 @@ def test_geo_partial_refresh_packages_from_shared_store_for_dependencies(
     metadata = json.loads(
         (second.releases[0].output_path / "metadata.json").read_text()
     )
-    assert metadata["module_dependencies"] == ["geo.admin1"]
+    assert metadata["module_dependencies"] == ["geo.admin1", "geo.countries"]
 
     second_state = RunStateStore(options.runs_root / second.run_id / "state.sqlite")
     coverage = second_state.get_meta("geo_shared_coverage")

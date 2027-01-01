@@ -876,7 +876,8 @@ class PipelineRunner:
                 result=result,
                 final_candidates=final_candidates,
                 context=context,
-                query=query,
+                # A search for a stored name has no use for similar names.
+                query=None if _names_only else query,
                 retain_eligible=suggested,
             )
             enriched_result._code_out_of_scope = code_out_of_scope

@@ -1,20 +1,20 @@
 """Populate per-entity prominence scores into the geo-shared staging store.
 
-Signal strategy is per entity-type bucket (see ``EnrichProminenceSettings``):
+The signal depends on the entity type:
 
-- **Country/region tiers** (geo.country, geo.continent, geo.region, …): Wikidata
-  sitelink counts are the primary signal (WDQS via
-  :mod:`resolvekit.builder.sources.wikidata.sitelinks`); DC population is the
-  fallback for entities with no sitelinks.
+- **Countries**: Wikidata sitelink counts (WDQS via
+  :mod:`resolvekit.builder.sources.wikidata.sitelinks`), normalized to [0, 1].
 
-- **City/admin tiers** (geo.city, geo.admin1-5): DC population (``Count_Person``)
-  is the primary signal; Wikidata sitelinks are used only as a fallback for
-  population-less entities.  This avoids a WDQS sweep over 100k+ city QIDs, which
-  rate limiting often breaks.
+- **Cities and geo.admin1-5**: sitelink counts on the scale of countries. A place
+  without one takes the usual count of cities with its DC population
+  (``Count_Person``), and one without either gets 0.0. Wikidata is asked for more
+  than 500,000 places. A failed request ends the bucket, and a rerun fetches that
+  bucket from its start.
 
-Each bucket is normalized to [0, 1] independently, so mixed signals across
-tiers do not interfere.  Results are written to ``attrs_json["prominence"]``
-via the ``apply_contribution`` path.
+- **Regions**: the prominence of the countries they contain.
+
+Results are written to ``attrs_json["prominence"]`` via the ``apply_contribution``
+path.
 
 Sitelinks comes from Wikidata directly because the ONE-hosted DC instance does
 not import ``wikidataSitelinkCount``; the local ``codes`` table already stores
@@ -54,6 +54,7 @@ from resolvekit.builder.sources.datacommons.constants import DEFAULT_DC_INSTANCE
 from resolvekit.builder.sources.datacommons.geo.prominence import (
     REGION_TIER_TYPES,
     compute_containment_prominence,
+    compute_place_prominence,
     compute_prominence,
     fetch_population,
 )
@@ -66,6 +67,8 @@ logger = logging.getLogger(__name__)
 PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent
 _BUILD_ROOT = PROJECT_ROOT / "data" / "build"
 _SHARED_GEO_ROOT = _BUILD_ROOT / "shared" / "geo"
+
+_PLACE_TYPES = frozenset({"geo.city", *(f"geo.admin{level}" for level in range(1, 6))})
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -86,12 +89,6 @@ class EnrichProminenceSettings:
     # Each finished bucket is saved here, so a rerun does not fetch it again.
     # Delete the file to force a full refetch.
     prominence_cache_path: Path = _SHARED_GEO_ROOT / "prominence_cache.json"
-    # Buckets where DC population is the primary signal and sitelinks the
-    # fallback. DC has near-complete Count_Person coverage for these tiers, and a
-    # sitelink sweep over them hits WDQS rate limits.
-    population_primary_buckets: frozenset[str] = frozenset(
-        {"geo.city", "geo.admin1", "geo.admin2", "geo.admin3", "geo.admin4", "geo.admin5"}
-    )
 
 
 def _fetch_bucket(
@@ -104,15 +101,12 @@ def _fetch_bucket(
     wikidata_user_agent: str,
     wikidata_batch_size: int,
     wikidata_request_delay: float,
-    population_primary: bool = False,
 ) -> dict[str, float]:
-    """Fetch sitelinks + population for one entity-type bucket and compute prominences.
+    """Fetch the signal of one entity-type bucket and compute prominences.
 
-    Sitelinks are fetched first and population is the fallback. With
-    ``population_primary``, the order is reversed, and sitelinks are fetched only
-    for entities without population.
+    The signal is the sitelink count, and for places without one the population.
 
-    A failed request raises. An entity without sitelinks and population gets no
+    A failed request raises. Without a signal a place gets 0.0 and a country no
     prominence.
 
     Raises:
@@ -136,19 +130,12 @@ def _fetch_bucket(
         )
         return {eid: counts[qid] for eid, qid in qids.items() if qid in counts}
 
-    if population_primary:
-        populations = fetch_population(dc=dc, entity_ids=entity_ids)
-        sitelinks_by_entity = _sitelinks(
-            [eid for eid in entity_ids if eid not in populations]
-        )
-    else:
-        sitelinks_by_entity = _sitelinks(entity_ids)
-        missing_sitelinks = [eid for eid in entity_ids if eid not in sitelinks_by_entity]
-        populations = (
-            fetch_population(dc=dc, entity_ids=missing_sitelinks)
-            if missing_sitelinks
-            else {}
-        )
+    sitelinks_by_entity = _sitelinks(entity_ids)
+    is_place = entity_type in _PLACE_TYPES
+    missing = [eid for eid in entity_ids if eid not in sitelinks_by_entity]
+    populations = (
+        fetch_population(dc=dc, entity_ids=missing) if is_place and missing else {}
+    )
 
     missing_any = [
         eid
@@ -198,7 +185,11 @@ def _fetch_bucket(
         missing_pct * 100,
     )
 
-    return compute_prominence(sitelinks=sitelinks_by_entity, populations=populations)
+    if is_place:
+        return compute_place_prominence(
+            entity_ids, sitelinks=sitelinks_by_entity, populations=populations
+        )
+    return compute_prominence(sitelinks=sitelinks_by_entity)
 
 
 def _load_cache(path: Path) -> dict[str, dict[str, float]]:
@@ -343,7 +334,6 @@ def run(*, settings: EnrichProminenceSettings) -> None:
             wikidata_user_agent=settings.wikidata_user_agent,
             wikidata_batch_size=settings.wikidata_batch_size,
             wikidata_request_delay=settings.wikidata_request_delay,
-            population_primary=entity_type in settings.population_primary_buckets,
         )
         with cache_lock:
             prominences_by_bucket[entity_type] = result

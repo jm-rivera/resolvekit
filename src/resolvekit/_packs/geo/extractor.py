@@ -27,6 +27,7 @@ from resolvekit._core.store import EntityStore
 from resolvekit._packs.geo.features import GeoFeaturesV1
 from resolvekit._packs.geo.scoring import (
     ACRONYM_REGION_RANK,
+    WELL_KNOWN_PLACE_PROMINENCE,
     is_acronym_shaped,
 )
 from resolvekit._packs.geo.sources.folded_name import FOLDED_NAME_SOURCE
@@ -78,7 +79,8 @@ def names_place(
     The name must be stored as typed, apart from its case, and its owner must be
     among the candidates, which hold only what the caller's context allows.
     A name that a country, region or group shares does not count. Neither does
-    one of admin3 to admin5, because many acronyms are the name of a village.
+    one of admin3 to admin5, because many acronyms are the name of a village,
+    unless the place is as well known as a city of a million people ("KARACHI").
     When the caller asks only for places, those count, and so does a name found
     without its accents. A mention found by ``parse()`` is read as an acronym.
     """
@@ -102,7 +104,12 @@ def names_place(
     ranks = [GEO_HIERARCHY_RANK.get(t, 0.0) for t in types]
     if max(ranks) >= ACRONYM_REGION_RANK:
         return False
-    return only_places or max(ranks) >= GEO_HIERARCHY_RANK["geo.admin2"]
+    if only_places or max(ranks) >= GEO_HIERARCHY_RANK["geo.admin2"]:
+        return True
+    return any(
+        (owner.prominence or 0.0) >= WELL_KNOWN_PLACE_PROMINENCE
+        for owner in store.bulk_get_entities(list(owners)).values()
+    )
 
 
 class GeoFeatureExtractor(FeatureExtractor):

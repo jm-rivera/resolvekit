@@ -118,7 +118,7 @@ resolver.close()
 | `Datapacks(["packs/projects"])` | Datapack directories. Relative paths start from the working directory. |
 | `RecordSource("projects", name="title", ...)` | A table that you pass in `inputs={"projects": ...}`, with the options of [`from_records()`](../how-to/bring-your-own-data.md#column-mapping), such as `valid_from` and `valid_until` for the [dates of the records](../how-to/bring-your-own-data.md#records-with-dates). |
 
-Sources can share a domain. Each `RecordSource` needs an input name and a namespace of its own. Two sources with the same entity ID in one domain raise `ModuleConflictError`. The modules load first, and the other sources follow in the order given.
+Sources can share a domain. Each `RecordSource` needs an input name and a namespace of its own. A source that has an entity ID of another source in its domain raises `ModuleConflictError`. The modules load first, and the other sources follow in the order given.
 
 A recipe without overlays opens through `from_datapacks()`. A subclass that overrides `auto()`, `lite()`, `from_modules()` or `from_records()` does not change how it opens. A recipe with overlays raises `ValueError` if the subclass overrides `from_datapacks()` or `augment()`.
 
@@ -762,7 +762,7 @@ except EntityNotFoundError:
 
 ### `within(container, *, entity_type=None, recursive=True, max_depth=None, as_of=None, to=None)`
 
-Walk the containment graph and return entities geographically contained in `container`. A territory is within its sovereign's country, but it does not inherit that country's regions, unions or statistical groups. Guam is within the United States and Micronesia. It is not within Northern America. `within("EU", entity_type="geo.country")` returns the 27 member states. The container itself is not in the result.
+Walk the containment graph and return entities geographically contained in `container`. Without a limit on the depth, the walk follows `in_country` links too, so a country has its cities when the areas in between are not loaded. A territory is within its sovereign's country, but it does not inherit that country's regions, unions or statistical groups. Guam is within the United States and Micronesia. It is not within Northern America. `within("EU", entity_type="geo.country")` returns the 27 member states. The container itself is not in the result.
 
 **Parameters**
 

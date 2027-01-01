@@ -1875,7 +1875,9 @@ class Resolver:
 
         Reverse-walks ``contained_in`` edges from the resolved container with a
         visited-set (the geographic graph is a DAG, in which the Americas contain
-        South America).
+        South America). Without a limit on the depth it follows ``in_country`` edges
+        too, which link a place to its country when the areas in between are not
+        loaded.
         Results are deduped and sorted by ``entity_id`` (so minted regions sort in
         numeric ``m49/*`` order, NOT geographic order).
 
@@ -3083,7 +3085,7 @@ class Resolver:
             query: The query string to match.
             candidates: Entity IDs or free-text labels to match against. One that
                 equals the query, letter case and spaces aside, is the answer, even if
-                it names no entity.
+                it names no entity. "3.0" equals "3".
             max_distance: How loose the match may be, from 0 to 1. A match needs a
                 score of at least ``1 - max_distance``. Up to the default, the
                 match must also be the answer of :meth:`resolve`, or the only

@@ -198,7 +198,7 @@ except ValueError as e:
 In a column of context for `bulk()`, such a name is [an error of its row](clean-a-dataframe-column.md#per-row-context), and a blank cell is no context.
 
 !!! note
-    City-level disambiguation with `country=` requires the remote geo data packs. Call `rk.download("geo.cities")` once and use `Resolver.from_modules(module_ids=["geo.countries", "geo.cities"])`. Country-level resolution and org resolution work with the bundled packs.
+    City-level disambiguation with `country=` requires the remote geo data packs. For "London" with `{"country": "GB"}`, call `rk.download("geo.cities")` once and use `Resolver.from_modules(module_ids=["geo.countries", "geo.cities"])`. Cities that are also administrative areas, such as Paris and Munich, are in `geo.cities` too. Country-level resolution and org resolution work with the bundled packs.
 
 ## Filter by attributes
 

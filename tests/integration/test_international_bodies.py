@@ -142,7 +142,10 @@ def test_an_id_or_code_of_a_place_stays_out(bundled):
 def test_only_a_filter_of_the_caller_is_a_reason(bundled, scope):
     for text in ("580", "AUT", "Eastern Asia"):
         result = bundled.resolve(text, **scope)
-        assert result.reasons == (ReasonCode.NO_CANDIDATES,)
+        assert ReasonCode.FILTERED_BY_CONSTRAINT not in result.reasons
+        assert (ReasonCode.NO_CANDIDATES in result.reasons) is not bool(
+            result.candidates
+        )
         assert not result.explain().applied_rules
     given = scope.get("context", {})
     for own in ({"country": "KEN"}, {"as_of": "1940-01-01"}):

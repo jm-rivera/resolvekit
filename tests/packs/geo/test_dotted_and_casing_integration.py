@@ -106,6 +106,7 @@ _PLACES = [
     ("ciscobay", "Cisco Bay", "geo.city"),
     ("nasa", "Naşa", "geo.admin2"),
     ("emea", "Emea", "geo.admin4"),
+    ("karachi", "Karachi", "geo.admin4"),
     ("mena", "MENA", "geo.region"),
     ("menatown", "Mena", "geo.city"),
     ("irena", "Irena", "geo.city"),
@@ -126,7 +127,7 @@ _PLACES = [
 _ISO2 = {"usa": "US", "fra": "FR", "georgia": "GE"}
 _WITHIN = {"georgia-us": "usa", "cambray": "usa", "cambrai": "fra"}
 # Strong enough to beat a region or tie with an organization of the same name.
-_LARGE_TOWNS = {"menatown", "irena", "desa", "orsk1", "orsk2"}
+_LARGE_TOWNS = {"menatown", "irena", "desa", "orsk1", "orsk2", "karachi"}
 _ORGS = [
     ("irena", "IRENA"),
     ("desa1", "DESA"),
@@ -236,6 +237,7 @@ def _verdict(result) -> tuple:
         ("DENVER", "geo/denver"),
         ("NEW YORK", "geo/nyc"),
         ("SWIFT", "geo/swift"),
+        ("KARACHI", "geo/karachi"),
         ("TAOS", None),
         ("CISCO", None),
     ],

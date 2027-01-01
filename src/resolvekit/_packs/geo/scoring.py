@@ -55,10 +55,13 @@ PROMINENCE_TIEBREAK_FACTOR = 0.12
 # inexact match, and cities and admin areas on any match except a code, are clamped
 # to FALLBACK_SCORE, below the score threshold.
 #
-# Text that is the name of a city, admin1 or admin2 is read as that name instead:
-# the extractor leaves ``query_is_upper`` unset for it (see ``names_place``).
+# Text that is the name of a city, an admin1, an admin2 or a well-known place is read as
+# that name instead: the extractor leaves ``query_is_upper`` unset for it (see ``names_place``).
 ACRONYM_GROUP_MIN_RANK = 0.80  # rank >= this is a group/union/country/continent
 ACRONYM_REGION_RANK = 0.75  # rank in [0.75, 0.80) is a region/world_region
+# The usual prominence of a city of a million people, which has 94 of the 434 Wikimedia
+# pages of the country with the most (builder/sources/datacommons/geo/prominence.py).
+WELL_KNOWN_PLACE_PROMINENCE = 94 / 434
 ACRONYM_QUERY_MIN_LEN = 4
 ACRONYM_QUERY_MAX_LEN = 10
 
