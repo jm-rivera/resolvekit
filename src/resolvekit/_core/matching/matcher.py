@@ -76,6 +76,9 @@ _SHORTEST_START: Final = 3  # letters of a word that is cut off
 _MANY_NAMES: Final = 2000  # a word of so many names is skipped if another is rarer
 _MAX_NEAR_ROWS: Final = 30
 _MAX_NEAR: Final = 10
+# Words that stand before the rest of a name, so that none ends with one.
+_LINKS: Final = ("of", "de", "du", "des")
+_NO_SPACE: Final = re.compile(r"(?<=[^\W\d_A-Z])(?=[A-Z][a-z])")
 _DIGIT: Final = re.compile(r"\d")
 _POSTCODE: Final = re.compile(r"(?<=\w)[\s,]+\d{4,6}(?:-\d{4})?\s*$")
 _BREAK: Final = re.compile(r"[,()]")
@@ -297,7 +300,7 @@ class NameMatcher:
                 readings = [reading for reading in readings if not reading.unmarked]
             if corrected:
                 if repaired is None:
-                    repaired = [c for r in readings for c in self._corrected(r)]
+                    repaired = [c for r in readings for c in self._corrected(r, text)]
                 todo = repaired
             else:
                 todo = readings
@@ -397,6 +400,12 @@ class NameMatcher:
         yield _Reading(words)
         for saint in _with_saint(text, words):
             yield _Reading(saint, cut_first=True)
+        if len(words) > 2 and words[-1] in _LINKS:
+            # "Botswana, Republic of" without its comma: no name ends so.
+            for i in range(1, len(words) - 1):
+                yield _Reading([*words[i:], *words[:i]])
+        for spaced in self._with_spaces(text, words):
+            yield _Reading(spaced)
         unmarked = without_closing_marks(text)
         # "CO²" and "m²" are no names with a footnote.
         is_formula = (
@@ -443,6 +452,19 @@ class NameMatcher:
             if countries and not _joins(words[i:]):
                 yield _Reading(words[i:], [countries])
 
+    def _with_spaces(self, text: str, words: list[str]) -> Iterator[list[str]]:
+        """Yield the words with a space put back, as in "SaintMartin"."""
+        spaced = split_words(_NO_SPACE.sub(" ", text))
+        if spaced != words:
+            yield spaced
+        for i, word in enumerate(words):
+            if self._is_known(word):
+                continue
+            for link in _LINKS:
+                rest = word.removesuffix(link)
+                if rest != word and len(rest) > 3 and self._is_known(rest):
+                    yield [*words[:i], rest, link, *words[i + 1 :]]
+
     def _chains(self, words: list[str], codes: bool) -> Iterator[list[frozenset[int]]]:
         """Yield the ways to read *words* as an area, or as one in a larger one."""
         if _joins(words) or _joins(reversed(words)):
@@ -482,9 +504,16 @@ class NameMatcher:
             kinds.discard("other_meaning/places")
         return any(kind.startswith("other_meaning") for kind in kinds)
 
-    def _corrected(self, reading: _Reading) -> Iterator[_Reading]:
+    def _corrected(self, reading: _Reading, text: str) -> Iterator[_Reading]:
         """Yield the reading with each unknown word as one of the catalogue."""
         words, alone = reading.words, len(reading.words) == 1
+        if not reading.corrections and len(words) > 2:
+            for i, link in self._misspelt_links(words, text):
+                meant = [*words[:i], link, *words[i + 1 :]]
+                fixed = (Correction(words[i], link, 1),)
+                one = replace(reading, words=meant, corrections=fixed)
+                yield one
+                yield from self._corrected(one, text)
         unknown = [
             i
             for i, word in enumerate(words)
@@ -531,7 +560,25 @@ class NameMatcher:
             meant = list(words)
             for i, correction in zip(unknown, chosen, strict=True):
                 meant[i] = correction.meant
-            yield replace(reading, words=meant, corrections=chosen, was_known=was_known)
+            yield replace(
+                reading,
+                words=meant,
+                corrections=(*reading.corrections, *chosen),
+                was_known=was_known,
+            )
+
+    @staticmethod
+    def _misspelt_links(words: list[str], text: str) -> Iterator[tuple[int, str]]:
+        """Yield the short words that can be a misspelt "of", and where they are.
+
+        A letter in capitals is a label, as in "Plan B".
+        """
+        written = text.split()
+        for i, word in enumerate(words):
+            if len(word) < 4 and word not in FUNCTION_WORDS and word in written:
+                for link in _LINKS:
+                    if OSA.distance(word, link) == 1:
+                        yield i, link
 
     # Finding names
 
@@ -731,7 +778,9 @@ class NameMatcher:
         body = content(words, class_)
         fixed = {c.meant: c.distance for c in corrections}
         agree = float(sum(len(word) for word in body if word not in fixed))
-        for typed, meant, distance in corrections:
+        doubtful = [c for c in corrections if c.meant not in _LINKS]
+        slips += _PRICES["small_slip"] * (len(corrections) - len(doubtful))
+        for typed, meant, distance in doubtful:
             cost = bits_as_a_slip(typed, meant, distance, _PRICES)
             slips += cost
             new = bits_as_a_name(typed)
@@ -745,7 +794,12 @@ class NameMatcher:
             doubt += new - cost - known * _PRICES["known_word"]
             if len(corrections) > 1 or len(words) > 1:
                 notes.append(f'"{typed}" is read as "{meant}"')
-        if corrections:
+        light = LIGHT_WORDS[class_] - FUNCTION_WORDS
+        theirs = split_words(name)
+        if doubtful:
+            # Every country is listed, so "Republic of Chil" can be no other one.
+            said = {*words} & {*theirs} & light if class_ == "country" else ()
+            doubt += _PRICES["other_letters"] * sum(map(len, said))
             fame = _PRICES["fame"] * catalogue.prominence(record)
             doubt += rules.lead + (fame if rules.is_place else 0)
             doubt += min(agree * _PRICES["other_letters"], _PRICES["most_help"])
@@ -775,7 +829,6 @@ class NameMatcher:
             )
             notes.append(f'the name also has "{" ".join(missing)}"')
 
-        theirs = split_words(name)
         their_body = content(theirs, class_)
         is_whole = not missing
         if body != their_body[: len(body)] and sorted(body) == sorted(their_body):
@@ -787,7 +840,6 @@ class NameMatcher:
             is_topic = not KINDS.isdisjoint(missing) and KINDS.isdisjoint(body)
             if is_topic and sum(map(catalogue.telling, body)) < _PRICES["topic_bits"]:
                 price += _PRICES["missing_word"]
-        light = LIGHT_WORDS[class_] - FUNCTION_WORDS
         mine, other = ({w for w in side if w in light} for side in (words, theirs))
         if class_ == "country":
             price += _PRICES["missing_word"] * len(other - mine)
@@ -842,7 +894,7 @@ class NameMatcher:
                 return None
             refusal = Refusal.OTHER_NAME_IN_BRACKETS
         elif other_initials or (
-            corrections
+            doubtful
             and doubt - price + (own and not reading.was_known) * _PRICES["own_bits"]
             < _PRICES["bits"]
         ):
@@ -1055,7 +1107,7 @@ class NameMatcher:
             fitting += [m for m in found if m.refusal is Refusal.NEEDS_COUNTRY]
         best: dict[int, Match] = {}
         for match in sorted(
-            fitting, key=lambda match: (match.price, match.lacks_accents)
+            fitting, key=lambda match: (match.price, _likeness(text, match))
         ):
             best.setdefault(match.record, match)
         most = next(iter(best.values())).price + _PRICES["margin"]

@@ -35,6 +35,7 @@ _PLACES = [
     ("new-york-city", "geo.city", "New York", "new-york", ()),
     ("bayamón", "geo.admin2", "Bayamón Municipio", "texas", ("Bayamón, Texas",)),
     ("bayamón-town", "geo.city", "Bayamón", "bayamón", ()),
+    ("berlin-la", "geo.city", "Berlin", "country/USA", ("Berlin, LA",)),
     ("seoul", "geo.city", "Seoul", "country/KOR", ()),
 ]
 
@@ -103,6 +104,8 @@ def places(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Resolver]:
         ("Ft. Worth, TX", "fort-worth"),
         ("Ft Worth Texas 76102-1234", "fort-worth"),
         ("Ft. Worth, Texas", "fort-worth"),
+        # "la" is an article in other names.
+        ("Berlin, LA", "berlin-la"),
     ],
 )
 def test_the_place_inside_the_area_is_found(

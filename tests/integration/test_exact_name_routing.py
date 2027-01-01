@@ -615,6 +615,26 @@ def test_spelling_correction_flag_survives_copies_and_caches(bundled):
 
 
 @pytest.mark.parametrize(
+    ("text", "expected", "corrected"),
+    [
+        ("Botswana Republic of", "country/BWA", False),
+        ("KoreaRepublic", "country/KOR", False),
+        ("Republicof Haiti", "country/HTI", False),
+        ("Republic fo Turkey", "country/TUR", True),
+        ("Republic o Palau", "country/PLW", True),
+        ("the Republic of raq", "country/IRQ", True),
+    ],
+)
+def test_a_slip_beside_the_name_of_a_country(bundled, text, expected, corrected):
+    result = bundled.resolve(text)
+    assert (result.entity_id, result.is_spelling_correction) == (expected, corrected)
+
+
+def test_a_letter_in_capitals_is_a_label_and_not_a_slip(bundled):
+    assert bundled.resolve("Republic F Palau").entity_id is None
+
+
+@pytest.mark.parametrize(
     ("text", "expected"),
     [("Bresil", "country/BRA"), ("Republik Osterreich", "country/AUT")],
 )

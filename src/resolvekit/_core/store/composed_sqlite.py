@@ -52,7 +52,7 @@ from resolvekit._shared.build.schema import SCHEMA_SQL
 logger = logging.getLogger(__name__)
 
 # Bump this when composition logic or schema changes incompatibly.
-CACHE_FORMAT_VERSION = "9"
+CACHE_FORMAT_VERSION = "10"
 
 _COMPOSED_SUBDIR = "composed"
 

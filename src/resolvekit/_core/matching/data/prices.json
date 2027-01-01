@@ -11,6 +11,7 @@
  "common_start": 3,
  "type_unsaid": 4,
  "slip": 6,
+ "small_slip": 3,
  "first_letter": 2,
  "known_word": 8,
  "most_help": 20,
