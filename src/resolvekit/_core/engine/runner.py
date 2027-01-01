@@ -1053,10 +1053,6 @@ class PipelineRunner:
                     }
                 )
                 result._rejected_ids = rejected
-                if context.country or context.parent_ids:
-                    result._disputed_ids = frozenset(
-                        c.entity_id for c in result.candidates
-                    )
             return _make_result(result, candidates)
 
         except ResolverClosedError:

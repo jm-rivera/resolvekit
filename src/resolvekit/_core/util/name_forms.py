@@ -127,7 +127,9 @@ _NO_LETTER: Final = re.compile(r"['.\s]")
 
 # "African Development Bank (AfDB)" and "AfDB - African Development Bank".
 _IN_BRACKETS: Final = re.compile(r"([^()]+?)\s*\(([^()]+)\)")
-_OUTER_PUNCTUATION: Final = re.compile(r"^[\W_]+|[\W_]+$")
+# Not "+", "#" and "&", which are part of names, or marks that belong to a letter.
+_MARKS: Final = rf"[\s{QUOTES}{_APOSTROPHES}\u2018{_STOPS}()\[\]{{}}<>*\u2020\u2021/|_\u2013\u2014-]+"
+_OUTER_MARKS: Final = re.compile(rf"^{_MARKS}|{_MARKS}$")
 _AFTER_DASH: Final = re.compile(r"\s+[-\u2013\u2014]\s+")
 
 
@@ -167,15 +169,14 @@ def without_closing_marks(text: str) -> str:
 
 
 def bare_forms(text: str) -> frozenset[str]:
-    """Return *text* and what is left of it without the marks that a table adds.
+    """Return *text* without the marks that a table adds, with and without "the".
 
-    These are a footnote mark at the end, punctuation around the whole, and "the".
+    These are a footnote mark at the end, and brackets, quotation marks, dashes and
+    punctuation around the whole.
     """
-    plain = plain_text(text)
-    forms = {text, plain, without_end_stop(plain)}
-    bare = _OUTER_PUNCTUATION.sub("", without_closing_marks(plain))
-    forms |= {bare, _ARTICLE.sub("", bare, count=1) if _ARTICLE.match(bare) else bare}
-    return frozenset(filter(None, map(str.strip, forms)))
+    bare = _OUTER_MARKS.sub("", without_closing_marks(plain_text(text)))
+    article = _ARTICLE.match(bare)
+    return frozenset({bare, bare[article.end() :] if article else bare})
 
 
 def name_and_short_name(text: str) -> tuple[str, str] | None:
@@ -347,6 +348,7 @@ def _written_out(text: str) -> Iterator[tuple[str, ...]]:
 
 
 __all__ = [
+    "bare_forms",
     "name_and_short_name",
     "other_forms",
     "plain_text",

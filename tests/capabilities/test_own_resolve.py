@@ -14,6 +14,7 @@ from typing import Self, get_type_hints
 from zlib import crc32
 
 import numpy as np
+import pandas as pd
 import pytest
 
 import resolvekit as rk
@@ -1340,16 +1341,24 @@ def test_best_chooses_nothing_that_capabilities_disagree_about(world):
             with world.base.variant(capabilities=selection) as resolver:
                 assert resolver.resolve(UNKNOWN).is_ambiguous
                 assert resolver.resolve_id(UNKNOWN, on_ambiguous="best") is None
-    # One of them against a stored name leaves the stored name first.
-    selection = [*world.base.capabilities, exact(other)]
+    # A single capability disagrees with nobody, and a stored name comes first.
     text, owner = world.stored
-    with world.base.variant(capabilities=selection) as resolver:
-        assert resolver.resolve_id(text, on_ambiguous="best") == owner
+    lost = Match(id="nowhere/1")
+    unsure = inexact(near(0.9, id=world.other), near(0.8, id="nowhere/1"))
+    for asked, capability, best in (
+        (text, exact(other), owner),
+        (text, exact(lost), owner),
+        (UNKNOWN, unsure, world.other),
+    ):
+        selection = [*world.base.capabilities, capability]
+        with world.base.variant(capabilities=selection) as resolver:
+            assert resolver.resolve(asked).is_ambiguous
+            assert resolver.resolve_id(asked, on_ambiguous="best") == best
 
 
 def test_candidate_accepts_only_true_or_false():
     assert Candidate(id="a", score=0.5, accept=np.float64(0.9) > 0.8).accept is True
-    for value in ("false", "", None):
+    for value in ("false", "", None, pd.NA):
         with pytest.raises(ValueError):
             Candidate(id="a", score=0.5, accept=value)
 

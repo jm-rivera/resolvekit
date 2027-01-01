@@ -120,7 +120,17 @@ class ResolveFlow:
         """Whether *text* is on the blocklist."""
         if self._sentinel_blocklist is None:
             return False
-        return any(map(self._sentinel_blocklist.is_blocked, bare_forms(text)))
+        plain = plain_text(text)
+        forms = {text, plain, without_end_stop(plain)}
+        if any(map(self._sentinel_blocklist.is_blocked, forms)):
+            return True
+        # Codes and names such as "-999" and "The Others" can be in the caller's data, so
+        # only the caller's own entries also cover a text with marks around it.
+        return any(
+            self._sentinel_blocklist.is_blocked(form)
+            and not DEFAULT_BLOCKLIST.is_blocked(form)
+            for form in bare_forms(text)
+        )
 
     def own_names(
         self, text: str, domains: frozenset[str] | None = None
@@ -128,13 +138,15 @@ class ResolveFlow:
         """Return the caller's records that have a blocklisted text as their name.
 
         Each comes with its domain. Other texts, and names that differ in more than
-        capitals and the marks around them, give nothing. Neither do texts that the
-        caller put on the blocklist, nor aliases, whose column can hold "n/a" for a
-        missing value.
+        capitals and outer spaces, give nothing. Neither do texts that the caller put
+        on the blocklist, nor aliases, whose column can hold "n/a" for a missing value.
         """
         if not isinstance(self._runner, MultiPackRunner) or not self.is_blocked(text):
             return frozenset()
-        forms = {form.casefold() for form in bare_forms(text)}
+        forms = {
+            form.strip().casefold()
+            for form in (text, without_end_stop(plain_text(text)))
+        }
         if not any(map(DEFAULT_BLOCKLIST.is_blocked, forms)):
             return frozenset()
         found = set()
@@ -398,6 +410,8 @@ class ResolveFlow:
         if policy is not None:
             result = policy.apply(decision, get_entity=self._code_lookup.get_entity)
         changed = result is not decision
+        if result.is_ambiguous and context is not None:
+            result = self._without_foreign(result, context)
         try:
             # The decision stands if it finished inside the budget. Hydration is
             # a point read, so time it spends past the deadline is not a timeout.
@@ -517,6 +531,33 @@ class ResolveFlow:
             decide(on_detailed=collect, trace_sink=trace_sink)
         result = result.model_copy(update={"query_text": text})
         result._capability_answers = answers
+        return result
+
+    def _without_foreign(
+        self, result: ResolutionResult, context: ResolutionContext
+    ) -> ResolutionResult:
+        """Keep ``on_ambiguous="best"`` from agencies and parties of other countries.
+
+        Rerankers can add candidates, so this comes after them.
+        """
+        runner = self._runner
+        named = context.country or any(
+            parent.startswith("country/") for parent in context.parent_ids or ()
+        )
+        if not named or not isinstance(runner, MultiPackRunner):
+            return result
+        guess = result.best_candidate
+        foreign = {
+            c.entity_id
+            for c in (*result.candidates, *([guess] if guess is not None else []))
+            if (pack_id := c.pack_id or result.pack_id) is not None
+            and runner._is_foreign(pack_id, c.entity_id, context)
+        }
+        if not foreign:
+            return result
+        # The cache holds the result that came in.
+        result = result.model_copy()
+        result._disputed_ids |= foreign
         return result
 
     @staticmethod

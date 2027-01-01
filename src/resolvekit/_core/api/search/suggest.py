@@ -17,7 +17,7 @@ if TYPE_CHECKING:
 
 from resolvekit._core._retrieval_health import record_retrieval_failure
 from resolvekit._core.api.query.context import _normalize_domain
-from resolvekit._core.engine.multi_runner import scoped
+from resolvekit._core.engine.multi_runner import MultiPackRunner, scoped
 from resolvekit._core.engine.suggest_rank import sort_key
 from resolvekit._core.model.query import ResolutionContext
 from resolvekit._core.model.result import (
@@ -36,6 +36,8 @@ from resolvekit._core.util.name_forms import (
 )
 from resolvekit._core.util.normalization import NormalizationError
 
+# A shorter text with a raised digit can be a unit, such as "m\u00b2".
+_SHORTEST_MARKED = 4
 # A shorter normalized prefix returns [] without reading the store.
 _MIN_PREFIX_LEN: int = 1
 
@@ -133,13 +135,21 @@ class SuggestFlow:
             pack_filter=pack_filter,
         )
         candidates = find(query_norm=query_norm, top_k=top_k)
-        # A footnote mark, as in "France (1)", counts only if a name starts with the
-        # text as typed.
+        # A footnote mark, as in "France (1)", counts only if no name, and no record of
+        # the caller, is like the text as typed.
         bare = self._normalized(without_closing_marks(raw))
+        runner = self._runner
         if (
-            bare not in ("", self._normalized(without_end_stop(raw)))
-            and all(c.match_class is not MatchClass.EXACT_PREFIX for c in candidates)
+            isinstance(runner, MultiPackRunner)
+            and bare not in ("", self._normalized(without_end_stop(raw)))
+            and len(bare) >= _SHORTEST_MARKED
+            and not any(
+                c.match_class is MatchClass.EXACT_PREFIX
+                or (c.pack_id and runner._is_own_record(c.pack_id, c.entity_id))
+                for c in candidates
+            )
             and (found := find(query_norm=bare, top_k=top_k))
+            and found[0].match_class is MatchClass.EXACT_PREFIX
         ):
             query_norm, candidates = bare, found
         # A name can be stored in full-width letters, so the text as typed comes first.

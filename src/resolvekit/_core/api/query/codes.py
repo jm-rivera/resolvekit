@@ -64,8 +64,15 @@ def select_ambiguous_candidate(
     guess = result.best_candidate
     if guess is None or guess.entity_id not in result._disputed_ids:
         return guess
+    # A weaker match is no replacement: it was never a rival of the one left out.
     return next(
-        (c for c in result.candidates if c.entity_id not in result._disputed_ids), None
+        (
+            c
+            for c in result.candidates
+            if c.entity_id not in result._disputed_ids
+            and c.match_tier is guess.match_tier
+        ),
+        None,
     )
 
 

@@ -1373,6 +1373,14 @@ class MultiPackRunner:
                 lookup=store.lookup_user_code,
             )[1]
 
+    def _is_foreign(
+        self, pack_id: str, entity_id: str, context: ResolutionContext
+    ) -> bool:
+        """Whether the entity is a body of another country than *context* names."""
+        entity = self._stores[pack_id].get_entity(entity_id)
+        policy = self._runners[pack_id]._decision_policy
+        return entity is not None and policy._is_foreign(entity, context)
+
     def _is_own_record(self, pack_id: str, entity_id: str) -> bool:
         """Whether the caller's data holds the displayed name of the entity."""
         store = self._stores[pack_id]

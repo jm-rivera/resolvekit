@@ -914,7 +914,7 @@ Match Tier: exact_name
 
 When `min_tier`, `prefer_types` or `PreferTypes` changed the outcome, the scorecard describes the decision before the rule. `Scorecard.applied_rules` lists what the rule did, and the text, Markdown and HTML forms show it as "Rule Applied". For a `bulk()` row before the first date of a group in `parent_ids`, the scorecard has the result, and `applied_rules` names the group and the date. When the reasons include `filtered_by_constraint`, it names the filters that removed candidates, also for a lookup with `from_system=`, says which value a candidate has for an attribute that did not fit, and gives the dates of a record with the name or code that is not valid on `as_of`. If a filter removed the answer of a capability, it names the filter and the capability. The filter `domain` stands for the argument `domain=`. If a capability in `ForDomain` names an entity of another domain, it names both domains. For a text without a match that is a code but is not read as one, such as `"BiH"`, it says why. If the time ran out while a method of a capability was running, it names the method, the capability and the seconds. The list is empty when none of this applies.
 
-`Scorecard.capability_answers` lists what each of your [capabilities](../how-to/write-your-own-capability.md) answered, as in `"match() of 'register' named custom/1"`. Without `explain()`, `result.candidates[0].top_evidence[0].source_name` is the name of the capability that gave the answer.
+`Scorecard.capability_answers` lists what each of your [capabilities](../how-to/write-your-own-capability.md) answered, as in `"register: id 'custom/1'"` or `"register: rejected"`. Without `explain()`, `result.candidates[0].top_evidence[0].source_name` is the name of the capability that gave the answer.
 
 ```python
 >>> r = rk.resolve("Frnace", min_tier="exact")
@@ -1563,7 +1563,7 @@ The options a resolver was opened with that apply to all its domains. `resolver.
 from resolvekit import SentinelBlocklist
 ```
 
-Immutable set of normalized forms that the resolver rejects before running the pipeline. The resolver compares a text also without "the", a footnote mark at its end, and the punctuation around it, so `"(Unknown)"` and `"Unknown*"` are blocked. Blocked inputs return `NO_MATCH` with reason `"sentinel_blocked"`, unless a [`Capability`](#capability) with `overrides_stored` answers for them, or the text is one of the default ones and a record of your own has it as its name. `parse()` lists a blocked mention without such an answer in `dropped_spans` with the reason `sentinel`.
+Immutable set of normalized forms that the resolver rejects before running the pipeline. Your own entries also block a text with "the", a footnote mark at its end, or punctuation around it: `extra={"Chad"}` blocks `"(Chad)"`, `"Chad*"` and `"The Chad"`. Blocked inputs return `NO_MATCH` with reason `"sentinel_blocked"`, unless a [`Capability`](#capability) with `overrides_stored` answers for them, or the text is one of the default ones and a record of your own has it as its name. `parse()` lists a blocked mention without such an answer in `dropped_spans` with the reason `sentinel`.
 
 The default set covers common placeholders (`"unknown"`, `"n/a"`, `"<NA>"`, `"null"`, `"tbd"`, …), junk strings (`"qwerty"`, `"lorem"`, …), pure-punctuation sequences (`"---"`, `"..."`, …), and specific pure-digit strings (`"000"`, `"999"`).
 

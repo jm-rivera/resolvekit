@@ -363,7 +363,11 @@ def _settle_exact(
             for owner in unnamed[:MAX_RESULT_CANDIDATES]
         ]
         conflict = _conflict(result, rivals, hits, get_entity)
-        if len(named) > 1 or evidence.rejected_domains or evidence.unknown:
+        if (
+            (len(named) > 1 and len({hit.capability for hit in hits}) > 1)
+            or (named and evidence.unknown)
+            or any(hit.pack_id in evidence.rejected_domains for hit in hits)
+        ):
             # The capabilities disagree with each other, so none of them decides.
             conflict._disputed_ids = frozenset(c.entity_id for c in conflict.candidates)
         return conflict
@@ -393,7 +397,7 @@ def _settle_suggestions(
         if accepted:
             if evidence.unknown or len(accepted) > 1 or accepted[0].outside:
                 conflict = _conflict(result, [], hits, get_entity)
-                if len({hit.score for hit in accepted[:2]}) == 1:
+                if len(accepted) > 1 and accepted[0].score == accepted[1].score:
                     conflict._disputed_ids = frozenset(
                         c.entity_id for c in conflict.candidates
                     )

@@ -299,7 +299,7 @@ resolver = Resolver.auto(domains=["geo"], capabilities=[ProjectCodes()], cache_s
 
 If `search()` accepts another entity than an inexact built-in match, the result is ambiguous in this version. That rule may change in a later release. The order of the capabilities in the list does not affect these answers. [Rerankers](rerank-candidates.md#use-several-rerankers) run in the order of the list. An ambiguity that a capability causes has the reason `capability_conflict`. `result.explain().capability_answers` lists what each capability answered.
 
-`on_ambiguous="best"` does not choose between capabilities. It gives no value if two of them name different entities with `match()`, if one rejects the text that another one answers, or if the two best suggestions of `search()` have equal scores. If one capability contradicts a stored name, it takes the stored name.
+`on_ambiguous="best"` does not choose between capabilities. It gives no value if two of them name different entities with `match()`, if one rejects the text that another one answers, or if the two best suggestions of `search()` have equal scores. If one capability contradicts a stored name, and no other one answers, it takes the stored name.
 
 If the filters of the row exclude the entity that `match()` names, the answer does not count, and a stored name can still match. If nothing else matches, the reason is `filtered_by_constraint`. For classes with `overrides_stored`, a stored name cannot match instead. If the filters exclude every entity that these classes name, the result is no match with that reason.
 

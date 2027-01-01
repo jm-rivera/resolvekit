@@ -48,9 +48,10 @@ entity_id = rk.resolve_id("Congo", on_ambiguous="best")
 
 `"best"` returns whichever candidate has the highest score. For "Congo" that is `COD`, whose score is higher by less than 0.01. A gap that small does not show which country was meant. Use `"best"` only when a wrong answer is better than no answer (reporting, fuzzy deduplication), not when accuracy matters.
 
-`"best"` leaves out candidates that it has a reason not to choose. If none is left, `resolve_id` returns `None`, and `bulk()` gives no value and counts the row in its warning:
+`"best"` leaves out candidates that it has a reason not to choose. If none is left, `resolve_id` returns `None`, and `bulk()` gives no value. With `to=`, its warning counts the row:
 
-- With a country in the context, the agencies and parties of other countries. "Ministry of Health" with `context={"country": "KE"}` gives no agency of another country.
+- With a country in the context, as `country` or as a parent, the agencies and parties of other countries. "Ministry of Health" with `context={"country": "KE"}` gives no agency of another country.
+  It gives another candidate only if that one matches as well as the one left out, such as also by its exact name.
 - Entities about which your own [capabilities](write-your-own-capability.md#when-answers-disagree) disagree.
 
 ## Reading the AMBIGUOUS repr

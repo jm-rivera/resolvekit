@@ -14,6 +14,8 @@ from collections.abc import Callable, Hashable
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
+from pydantic import ValidationError
+
 from resolvekit._core.api.bulk.native import (
     _build_native,
     _build_output,
@@ -440,9 +442,18 @@ def _resolve_rows(
             except ResolverError:
                 raise  # The message names what is wrong.
             except ValueError as error:
+                said = (
+                    "; ".join(
+                        f"{'.'.join(map(str, one['loc'][:1]))}: "
+                        f"{one['msg'].removeprefix('Value error, ')}"
+                        for one in error.errors()
+                    )
+                    if isinstance(error, ValidationError)
+                    else str(error)
+                )
                 raise ValueError(
                     f"The context of the row at position {row_index} cannot be used: "
-                    f"{error}"
+                    f"{said}"
                 ) from error
             check_deadline(deadline)
             validated_key = validated._cache_key() if validated is not None else ()

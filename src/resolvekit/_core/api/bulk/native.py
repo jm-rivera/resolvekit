@@ -90,16 +90,20 @@ def _detect_input_kind(values: Any) -> tuple[_InputKind, Any]:
         except ImportError:
             pass
 
-    # These have a length, but list() does not give their values or their index.
-    library = type(values).__module__.split(".", 1)[0]
-    if library == "pyarrow":
-        _df_hint = (
-            "convert one column first: values['col_name'].to_pylist()"
-            if type(values).__name__ in ("Table", "RecordBatch")
-            else "convert it first: values.to_pylist()"
-        )
-    elif library == "pandas" and _df_hint is None:
-        _df_hint = "convert it first: pd.Series(values)"
+    with suppress(ImportError):
+        import pyarrow as pa
+
+        if isinstance(values, (pa.Array, pa.ChunkedArray)):
+            _df_hint = "convert it first: values.to_pylist()"
+        elif isinstance(values, (pa.Table, pa.RecordBatch)):
+            _df_hint = "convert one column first: values['col_name'].to_pylist()"
+    with suppress(ImportError):
+        import pandas as pd
+
+        if isinstance(
+            values, (pd.Index, pd.api.extensions.ExtensionArray)
+        ) and not isinstance(values, pd.MultiIndex):
+            _df_hint = "convert it first: pd.Series(values)"
 
     _base_msg = (
         f"values must be a list, tuple, dict, numpy ndarray, "
