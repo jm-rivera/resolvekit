@@ -11,9 +11,9 @@ A name links whatever it means in the sentence. "Michael Jordan" gives Jordan, "
 Given the text `"The summit in Nairobi gathered leaders from Kenya, Uganda and the United States."`, `parse()` returns one `ParsedEntity` per linked span. Linked spans have `entity_id` set; ambiguous ones have `entity_id=None` and `score=None`:
 
 ```
-'Kenya' [44:49] -> country/KEN (geo.country) 0.94
-'Uganda' [51:57] -> country/UGA (geo.country) 0.94
-'the United States' [62:79] -> country/USA (geo.country) 0.96
+'Kenya' [44:49] -> country/KEN (geo.country) 0.95
+'Uganda' [51:57] -> country/UGA (geo.country) 0.95
+'the United States' [62:79] -> country/USA (geo.country) 0.95
 ```
 
 !!! note
@@ -28,9 +28,9 @@ result = rk.parse("The summit in Nairobi gathered leaders from Kenya, Uganda and
 for e in result:
     if e.entity_id:
         print(f"{e.surface!r} [{e.start}:{e.end}] -> {e.entity_id} ({e.entity_type}) {e.score:.2f}")
-# 'Kenya' [44:49] -> country/KEN (geo.country) 0.94
-# 'Uganda' [51:57] -> country/UGA (geo.country) 0.94
-# 'the United States' [62:79] -> country/USA (geo.country) 0.96
+# 'Kenya' [44:49] -> country/KEN (geo.country) 0.95
+# 'Uganda' [51:57] -> country/UGA (geo.country) 0.95
+# 'the United States' [62:79] -> country/USA (geo.country) 0.95
 ```
 
 `ParseResult` is iterable, has `len()`, and exposes `.to_dataframe()`.
@@ -107,7 +107,7 @@ result.dropped_spans
 # [('and', 'code_case_mismatch'), ('in', 'deny_list')]
 ```
 
-The `reason` is one of `short_input`, `sentinel`, `word_boundary`, `below_threshold` (matched, but its score is under the abstain floor), `deny_list` (a common word, a [word in a text in capitals](#text-in-capitals), a [code of two letters](#codes) in a sentence, a [name typed as the ordinary word](#names-that-are-ordinary-words), or a [name that agencies of several countries share](#names-that-national-agencies-share)), `code_case_mismatch` (code-channel candidate rejected for wrong case), `continent_excluded` (a [continent](#continents)), `lookup_failed` (a timeout or store error ended the lookup, or came before it), `capability_failed` (your own capability failed), `capability_rejected` (your own capability rejected the text), or `spelling_unconfirmed` (a correction did not lead to the entity it was found for).
+The `reason` is one of `short_input`, `sentinel`, `word_boundary`, `below_threshold` (it did not match, or its score is under `min_score`), `deny_list` (a common word, a [word in a text in capitals](#text-in-capitals), a [code of two letters](#codes) in a sentence, a [name typed as the ordinary word](#names-that-are-ordinary-words), or a [name that agencies of several countries share](#names-that-national-agencies-share)), `code_case_mismatch` (code-channel candidate rejected for wrong case), `continent_excluded` (a [continent](#continents)), `lookup_failed` (a timeout or store error ended the lookup, or came before it), `capability_failed` (your own capability failed), `capability_rejected` (your own capability rejected the text), or `spelling_unconfirmed` (a correction did not lead to the entity it was found for).
 
 ## Continents
 
@@ -278,9 +278,9 @@ In Arabic, a name is also found after an attached "و" ("and"). Other attached w
 
 ## NIL spans with `include_nil`
 
-By default, spans detected but below the score threshold go to `dropped_spans`, not to the entity list. Set `include_nil=True` to receive them as entities instead. NIL entities have `status == ResolutionStatus.NO_MATCH`, `entity_id` of `None`, and a near-miss `score` float. A misspelt name below the threshold always goes to `dropped_spans`.
+By default, spans that were detected and not linked go to `dropped_spans`, not to the entity list. Set `include_nil=True` to receive them as entities instead. NIL entities have `status == ResolutionStatus.NO_MATCH` and `entity_id` of `None`. A misspelt name that was not linked always goes to `dropped_spans`.
 
-To see what a NIL entity looks like, raise `min_score` above any span's calibrated score:
+To see what a NIL entity looks like, raise `min_score` above the score of any span:
 
 ```python
 import resolvekit as rk
@@ -292,7 +292,7 @@ for e in result:
 # Brazil no_match None
 ```
 
-In production, `include_nil=True` surfaces spans that matched a known entity but fell below the default abstain floor — useful for auditing low-score detections that would otherwise be silently routed to `dropped_spans` with `reason="below_threshold"`.
+Use `include_nil=True` to see the names that your context or `min_score` left out.
 
 ## Bulk over a column with `parse_bulk()`
 
@@ -323,7 +323,7 @@ for e in rk.parse("trade between Perú and Bresil"):
 
 This covers names of four or more letters in every loaded pack, including letters such as "ø", "ł" and "đ". Umlauts lose their dots, so "Zurich" is found and "Zuerich" is not. In Arabic, the name of a country, or a name of several words, is found without the hamza of its alefs, with "ه" for "ة" and "ي" for "ى", and with or without vowel marks. The ending "ً" and a final "ّ" stay, because they tell other words from a name: "كوبًا" (a cup) is not Cuba. When the text also equals a stored name, that name wins. A stored name that overlaps the unaccented one wins too, unless the stored name is only a part of it.
 
-An unaccented name links to the entities that carry the accented one, within your `context`. When several do, the mention is ambiguous. With `entity_types`, an unaccented name of another type hides nothing: if "Viêt Table" is a province, "Viet Table" still gives a country called "Table". Without `FuzzyMatching()`, an unaccented name is found only through full-text search.
+An unaccented name links to the entities that carry the accented one, within your `context`. When several do, the mention is ambiguous. With `entity_types`, an unaccented name of another type hides nothing: if "Viêt Table" is a province, "Viet Table" still gives a country called "Table". Without `FuzzyMatching()`, an unaccented name is not linked.
 
 Ordinary words that equal an unaccented name are left alone, such as "suede" (Suède, French for Sweden) and, with city packs loaded, "place" (Placé) and "very" (Véry). resolvekit ships a list of these, built from the same sources as the one for [misspelt country names](#find-misspelt-country-names). The list also holds a few spellings of real names: "franca" and "servia" are ordinary words in other languages, so França and Sérvia need their accents. "اروبا" is mostly Europe, so Aruba needs its hamza. The list covers single words that Tatoeba's sentences use, so a rare word, a surname or two words side by side can still link, above all with city packs loaded. Filter on `is_spelling_correction` to leave these matches out.
 

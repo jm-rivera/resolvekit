@@ -193,21 +193,21 @@ In a column that has both countries and regions, check the rows with "Micronesia
 
 ## Accept only exact matches
 
-By default a column also accepts full-text matches and corrected typos. When a wrong code costs more than a gap, set `min_tier="exact"` to accept only codes and names, including aliases:
+By default a column also accepts names with more or fewer words and corrected typos. When a wrong code costs more than a gap, set `min_tier="exact"` to accept only codes and names, including aliases:
 
 ```python
-names = ["France", "Frnace", "Mali Republic"]
+names = ["France", "Frnace", "Republic of Slovakia"]
 
 rk.bulk(names, to="iso3")
-# ['FRA', 'FRA', 'MLI']
+# ['FRA', 'FRA', 'SVK']
 
 rk.bulk(names, to="iso3", min_tier="exact")
 # ['FRA', None, None]
 ```
 
-`min_tier="acronym"` also accepts acronym matches, and `min_tier="fts"` adds full-text matches such as `Mali Republic`. A corrected typo never qualifies. The dropped rows follow `on_no_match`. They list no candidates below the tier, so run them again without `min_tier` to see what they would have matched.
+`min_tier="fts"` also accepts names with more or fewer words, such as `Republic of Slovakia`. A corrected typo never qualifies. The dropped rows follow `on_no_match`. They list no candidates below the tier, so run them again without `min_tier` to see what they would have matched.
 
-With `min_tier="exact"`, an abbreviation of a national agency of up to three letters, such as `"KFW"`, gives `None` unless the context names the donor country, for example `context={"country": "DE"}`. Without `min_tier`, `"KFW"` gives KfW by full-text search.
+
 
 ## Cells that hold more than a country
 

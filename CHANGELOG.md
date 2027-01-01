@@ -4,9 +4,32 @@
 
 [How to upgrade to 1.0](docs/how-to/upgrade-to-1.0.md) lists what to change in code and files written for 0.1.
 
+**New matching.** One matcher reads the names of every loaded domain and makes one decision. It reads a text as a name and the places around it, puts a price on each difference, and answers only if one name remains. It replaces the pipeline of retrieval, scoring and thresholds that each domain had. [How resolution works](docs/explanation/how-resolution-works.md) describes it. Calls, arguments and results keep their form.
+
+- On the 49,456 labelled texts of `compare_matching`, 33,957 get the right answer, where 32,043 did. 621 get a wrong one, where 553 did. The labels count a second record of the same body as wrong.
+- A place can have its country, state or region beside it, as in "Tokyo, Japan" with the module of cities. If the name and the area disagree, there is no match.
+- Names with a missing, added or reordered word match more often, as in "Ministry of Affairs Foreign, Denmark".
+- A misspelt name matches if it leaves one likely name. One wrong letter is allowed in words of up to four letters, and two in longer ones. Some short misspellings that matched give no match, such as "Swed" and "Nigera", and list the likely names.
+- A text that is part of a name, such as "Samsung" or "Goldman", gives no match and lists the names.
+- Nationalities, such as "Brazilian", no longer match a country, unless the country has the word as a name.
+- Every `no_match` lists the closest names in `candidates`, with the reason that each was refused.
+
+**Changed behaviour.** `score` has another scale. A code has 0.97, an exact name 0.95, and an inexact match 0.75 to 0.92. The score of a `no_match` is `None`. A limit that you set for `result.score` or `min_score=` needs another value.
+
+**Changed behaviour.** The matching methods in `resolvekit.capabilities` describe names and no longer steps. `ExactMatching()` accepts codes, and names with the words of the text. `FullTextSearch()` adds names with more or fewer words, and `FuzzyMatching()` names that are misspelt or lack their accents.
+
+**Removed.** What only the old matching used:
+
+- The classes and fields that described its steps: `RetrievalSummary`, `FeatureVector`, `FeaturesV1`, `ConstraintOutcome`, `ConstraintSummary`, `Severity`, `GenerationContext`, `retrieval`, `features` and `constraint_outcomes` of `Candidate`, `key_features` of `CandidateSummary`, `constraints` and `key_features` of `CandidateScorecard`, and `generation_ms` of `PipelineTiming`. The reasons of each candidate are in `result.explain()`.
+- The reason codes `ACRONYM_MATCH`, `ACRONYM_MATCH_AMBIGUOUS`, `PARENT_CONTEXT_TIEBREAK`, `HIERARCHY_PREFERENCE_TIEBREAK`, `CONTEXT_PARENT_CONFLICT` and `CONTEXT_COUNTRY_CONFLICT`, and `MatchTier.ACRONYM` and `MatchTier.FALLBACK`. An acronym is an exact name.
+- The scoring model in `resolvekit.calibration`, with `label_examples(include_features=...)`. Curves that turn scores into probabilities stay.
+- `build_symspell_dictionary()` and `include_symspell` in `resolvekit.builder`, the spelling dictionaries in the packs, and the dependency `symspellpy`.
+
+**Faster start.** The bundled data keeps an index of its names in the cache directory. The first lookup after an install builds it, in about 1.1 seconds, and a later process takes about 0.1 seconds. The six large geographic packs ship their index. Their downloads hold 328 MB in all.
+
 **Data snapshot 2026.12** covers 263 country, territory and historical records. All 249 current ISO 3166-1 entries have alpha-2, alpha-3 and numeric codes. Twelve territories moved from `geo.admin1` to `geo.countries`. We replaced 64,865 geographic ID placeholders with language-tagged names across admin1–5 and cities. We added 5,158 administrative records, restored 83 Greek and three Yemeni parent links and supplied 4,825 city Wikidata codes and 4,431 missing coordinate pairs. We also linked 2,190 previously unanchored admin1–4 records to verified ancestors and removed four self-links. The snapshot also restores seven search keys and recomputes country and regional prominence. See the [reconciliation inventory](scripts/data_maintenance/snapshots/README.md) for sources and qualifications. Country names now include Swahili and use CLDR 49 and updated GeoNames and Wikidata aliases.
 
-**Towns.** `geo.cities` has 74,102 more towns with 1,000 people or more, from [GeoNames](https://www.geonames.org/) (CC BY 4.0), so that it has 192,423 places. Each is linked to its district, province or country. 49,229 have a Wikidata ID, and the others one such as `geonames/1791079`. The module takes 269 MB on disk, instead of 203 MB.
+**Towns.** `geo.cities` has 74,102 more towns with 1,000 people or more, from [GeoNames](https://www.geonames.org/) (CC BY 4.0), so that it has 192,423 places. Each is linked to its district, province or country. 49,229 have a Wikidata ID, and the others one such as `geonames/1791079`. The module takes 324 MB on disk with its index of names, instead of 203 MB.
 
 **Geography and groups** now include 86 World Bank high-income economies and 43 least developed countries after Lao PDR's graduation. Czechoslovakia, East Germany and Yugoslavia have dated regional and UN memberships. M49 searches ignore political links between countries to avoid counting overseas territories in two regions. The OECD DAC source lists, government names, geographic regions and data sources have been refreshed.
 
@@ -80,7 +103,7 @@
 
 **Fixed.** `resolve()` no longer takes part of a longer name for the name of another record. "Middle East, North Africa, Afghanistan & Pakistan" gave the World Bank's group without high-income countries, and "East Asia and Pacific" gave the like. "European Molecular Biology Laboratory" gave its bioinformatics institute.
 
-**Fixed.** Fewer corrections give another record. "北塞浦路斯" and "北キプロス" (Northern Cyprus) gave Cyprus, "Servië" a Peruvian agency and "UN DPO" the UN Development Coordination Office. They give no match.
+**Fixed.** Fewer corrections give another record. "北塞浦路斯" and "北キプロス" (Northern Cyprus) gave Cyprus, and "UN DPO" the UN Development Coordination Office. They give no match. "Servië" gave a Peruvian agency and gives Serbia.
 
 **Fixed.** The World Bank's "Latin America & Caribbean" is a name of the UN region Latin America and the Caribbean. It gave the OECD's code for regional aid when only places were loaded. "Western Europe" is no longer a name of Northern, Southern and Western Europe, so `parse()` for regions does not link it there. The Japanese names of Åland and North Macedonia and the short Arabic name of Czechia are added. The Japanese one of Åland gave Poland.
 
@@ -238,7 +261,7 @@
 
 **Fixed.** The bundled data opens without a writable directory, as in a read-only container. If the cache directory cannot hold the database that combines the modules, the database is built in memory. It used to need the temporary directory, and `resolve()` raised `FileNotFoundError` without one. Modules larger than 64 MB together still need the cache or the temporary directory, as does every combination of modules with SQLite before 3.36.
 
-**Changed behaviour.** `Resolver.from_bundle()` reads a bundle of up to 64 MB where it is and writes nothing. It used to copy the bundle to the temporary directory, and a worker that was terminated left the copy there, about 14 MB each. The checks are the same, and a file that changes while the bundle opens raises `BundleError`. The databases and the spelling dictionaries are read into memory, so a later change to the bundle, or its removal, does not reach the answers. `fingerprint()`, `snapshot()`, `augment()` and `variant()` read its files again and raise an error if they changed. A larger bundle is copied as before.
+**Changed behaviour.** `Resolver.from_bundle()` reads a bundle of up to 64 MB where it is and writes nothing. It used to copy the bundle to the temporary directory, and a worker that was terminated left the copy there, about 14 MB each. The checks are the same, and a file that changes while the bundle opens raises `BundleError`. The databases are read into memory, so a later change to the bundle, or its removal, does not reach the answers. `fingerprint()`, `snapshot()`, `augment()` and `variant()` read its files again and raise an error if they changed. A larger bundle is copied as before.
 
 **Fixed.** `Resolver.from_bundle()` raises `BundleError` when the temporary directory is missing or full, and the message says how much space the bundle needs. It could raise `sqlite3.OperationalError`.
 
@@ -643,10 +666,6 @@ An agreement, such as GATT or NAFTA, is still a `geo.region`. 30 lists of countr
 
 **Changed behaviour.** `EntityRecord` has the fields `prominence` and `country_code`, which only resolvekit's own data sets. Read `entity.prominence` in place of `entity.attributes["prominence"]`. The build fields `source`, `source_reference`, `raw_entity_type`, `source_class_family` and `snapshot` of resolvekit's own data are no longer in `attributes`, and have no replacement. `to=` and `attributes` in `context=` no longer accept any of the seven names unless your own data has a column with that name. `centroid_lat` and `centroid_lon` stay.
 
-**Fixed.** `GenericPack` registered for `geo` or `org` searches for misspelt names as it does for other domains. The profile no longer describes the spelling dictionaries of `GeoPack` or `OrgPack` for it, and for `org` the search was off without a dictionary. Above 25,000 names the search is off for `geo` and `org` too, so `FuzzyMatching()` alone raises `ValueError`.
-
-**Changed behaviour.** A `SymSpellSource` that you create with `domain="org"` no longer returns only the entity types in the context. Pass `filter_entity_types=True` to keep that. `OrgSymSpellSource` passes it already.
-
 **Changed behaviour.** `parse()` uses the `parse_policy` of a pack class that you register for a domain, without adding rules for places. If your pack holds continents, set `excluded_types=frozenset({"geo.continent"})` to leave them out as before. Subclasses of `GenericPack` that do not set `parse_policy` keep their results, unless they are registered for `geo` or `org`.
 
 **Changed behaviour.** A subclass of a built-in pack that you register for another domain stores your records by the rules of the built-in pack. `from_records()` with an `OrgPack` subclass, or with a `GenericPack` subclass registered for `geo` or `org`, used to raise `IncompatibleFeatureSchemaError`. The `GenericPack` subclass reads a column such as `iso3` as a code only if you list it in `codes`.
@@ -734,7 +753,7 @@ Four results differ from those of the removed methods. The lists of the DAC, the
 
 **Removed.** `resolvekit.diagnostics`, `resolvekit.calibration.train_calibrator()`, `TrainResult` and `CalibrationDataset`, the builder presets `geo_base()` and `all_modules()`, and the `EntityFilter` fields `include_entity_ids` and `include_relation_types`. Use `resolvekit.default().diagnostics` for the first. To fit a calibrator, use `resolvekit.calibration.fitting`. For all modules, build a `BuildPlan` from the recipes of `presets.geo()` and `presets.org()`. `EntityFilter` raises an error for an unknown field, where it used to ignore it, so a build run started with an earlier version cannot be resumed.
 
-**Removed.** `resolvekit.calibration.train_model()` and `ModelTrainResult`, the functions `find_f1_threshold()` and `find_exact_code_min_score()` that only it used, `resolvekit.calibration.fitting.fit_stratified()`, and `resolvekit.builder.pipeline.build_inspection_adapter_registry()`. To train a scoring model, pass the examples of `run_adapters()` through `label_examples(include_features=True, context_enrichment_rate=0.1)` to `resolvekit.calibration.fitting.fit_scoring_model()`. That model has no thresholds of its own, so the pack's defaults apply. In place of `fit_stratified()`, build a `StratifiedCalibrator` from two fitted calibrators. In place of the last, use `build_adapter_registry()`.
+**Removed.** `resolvekit.calibration.train_model()` and `ModelTrainResult`, the functions `find_f1_threshold()` and `find_exact_code_min_score()` that only it used, `resolvekit.calibration.fitting.fit_stratified()`, and `resolvekit.builder.pipeline.build_inspection_adapter_registry()`. In place of `fit_stratified()`, build a `StratifiedCalibrator` from two fitted calibrators. In place of the last, use `build_adapter_registry()`.
 
 **Removed.** The helpers of `OrgDataPackBuilder`, such as `add_org()` and `add_acronym()`. Use `add_entity()`, `add_name()`, `add_code()` and `add_relation()`. `GenericDataPackBuilder`, for which `BaseDataPackBuilder` does the same, and `set_base_modules()` on `GeoDataPackBuilder` and `OrgDataPackBuilder` are also removed. To link rows in a builder, call `configure_byod("verified", normalizer=GeoNormalizer())`, with the normalizer of the domain, and pass `borrowed_store=SQLiteEntityStore(path)`, with the `entities.sqlite` of a datapack, to `link_and_add()`. The class is in `resolvekit.core.store`. So are the functions `type_constraint()` and `temporal_constraint()` in `resolvekit.shared`. Use `TypeConstraint` and `TemporalConstraint`. `resolvekit.core.store.CompositeStore` is removed too.
 
@@ -747,12 +766,10 @@ Four results differ from those of the removed methods. The lists of the DAC, the
 - The reason codes `MODEL_MISSING_FALLBACK_USED`, `CONTEXT_PARENT_NOT_FOUND` and `CONTEXT_TYPE_MISMATCH`, which no result had.
 - `Scorer.fallback_score()` and `ScoringModel.model_version`. A custom scorer or model can drop them.
 - `get_source()` on the domain packs. Look the source up by name in `pack.sources`.
-- `GeoPack.DATAPACK_DIR`, and the arguments `symspell_dict_path` and `symspell_dict_paths` of `GeoPack`. Use `symspell_dict_paths_small`.
+- `GeoPack.DATAPACK_DIR`.
 - `constraints_ms`, `features_ms`, `scoring_ms` and `decision_ms` in the timing of a scorecard, which did not measure those steps.
 - `GeoLinker` and `OrgLinker`. Use `BaseLinker`.
 - The methods and attributes of `resolvekit._core.engine.PipelineRunner` that made it the backend of a resolver, such as `resolve()`, `suggest_prefix()`, `close()`, `available_packs` and the lookups, and its arguments `group_entity_types` and `type_prefixes`. It is the pipeline of one pack, and `Resolver(runner=PipelineRunner(...))` raises `TypeError`. Use `MultiPackRunner`, also for one pack.
-
-**Changed behaviour.** The arguments of `GeoPack` are now keyword-only. A subclass that takes `**kwargs` has to name `symspell_dict_paths_small` and `symspell_dict_paths_large` in its signature to receive the dictionaries.
 
 **Changed behaviour.** The engine no longer looks for `spelling_suggestions` on a source by name, because `CandidateSource` now has this method, which returns nothing. A source of your own that passes unknown attributes on to another source has to define it, and `_name_kinds`.
 
@@ -784,7 +801,7 @@ Four results differ from those of the removed methods. The lists of the DAC, the
 
 **Added.** `is_spelling_correction` on `ResolutionResult` and `CandidateSummary` is true when a match was reached only by correcting the query's spelling. `match_tier` is `fuzzy` for these. Across domains, a correction ranks below a code, name or acronym match and level with a full-text match. Of a correction and a full-text match, the more confident one comes first, and the result is ambiguous when they are close.
 
-**Changed behaviour.** A match found by correcting the spelling now reports the tier `fuzzy` and the reason `fuzzy_match`. "Germny" used to report `exact_name` and `exact_name_match`, and some names with two wrong letters reported `fts`. Its score is below that of the same name typed correctly, and usually falls with each wrong letter: "Germany" scores 0.952 and "Germny" 0.947. `min_tier="fts"` now also rejects names with two wrong letters, such as "Mozambqeu". Organization corrections set `is_spelling_correction` too. A few weak corrections, such as "Heard & Islands", now fall below the threshold and return no match. "Internatonal Finance Corporation" is now ambiguous, as the correct spelling is. Names that full-text search finds as typed, such as "Guinea Bissau" and "Burkina-Faso", are not corrections, and their reason is `fts_match`. Misspelt names in custom data are labelled as corrections too. A name that only lacks its accents, such as "Turkiye", also reports `fuzzy`, and keeps the score of the accented name.
+**Changed behaviour.** A match found by correcting the spelling now reports the tier `fuzzy` and the reason `fuzzy_match`. "Germny" used to report `exact_name` and `exact_name_match`, and some names with two wrong letters reported `fts`. Its score is below that of the same name typed correctly, and usually falls with each wrong letter: "Germany" scores 0.95 and "Germny" 0.81. `min_tier="fts"` now also rejects names with two wrong letters, such as "Mozambqeu". Organization corrections set `is_spelling_correction` too. "Internatonal Finance Corporation" is now ambiguous, as the correct spelling is. Names that full-text search finds as typed, such as "Guinea Bissau" and "Burkina-Faso", are not corrections, and their reason is `fts_match`. Misspelt names in custom data are labelled as corrections too. A name that only lacks its accents, such as "Republique du Cameroun", also reports `fuzzy`.
 
 **Changed behaviour.** A spelling correction is accepted only when the typed text is long enough. One wrong letter needs five letters and two need nine. Swapping two neighbouring letters counts as one, and a missing or extra accent as none. A rejected correction is never the answer. If it would have won, the result is no match with the reason `weak_spelling_correction`, and it stays first in `candidates`. If it ties with an acceptable match, in the same domain or another, the result is ambiguous and lists both. "Portland" no longer resolves to Poland, nor "Juba" to Cuba. "Belatrsu" and "Preu" no longer resolve either, and list Belarus and Peru first. In the 2,101 recorded queries of the test suite, correct matches fell from 1,289 to 1,252, and matches for names that are missing from the data from 8 to 5. `snap()` and `suggest()` are unchanged.
 
@@ -800,7 +817,7 @@ Text that is part of several names, such as "Development Bank", used to be ambig
 
 **Fixed.** When no domain matches a name, the result keeps the most confident near miss from any domain, with that domain's reason. It used to come from the first domain in alphabetical order.
 
-**Added.** `min_tier` on `resolve()`, `resolve_id()`, `bulk()`, `Resolver.to()` views and the pandas and polars accessors sets the weakest kind of match to accept: `"exact"` (a code or name), `"acronym"` or `"fts"`. Fuzzy matches and spelling corrections never qualify. Weaker candidates are dropped, and an input with none left returns no match with the reason `below_min_tier`. The default accepts every match, as before.
+**Added.** `min_tier` on `resolve()`, `resolve_id()`, `bulk()`, `Resolver.to()` views and the pandas and polars accessors sets the weakest kind of match to accept: `"exact"` (a code or name) or `"fts"`. Fuzzy matches and spelling corrections never qualify. Weaker candidates are dropped, and an input with none left returns no match with the reason `below_min_tier`. The default accepts every match, as before.
 
 **Changed behaviour.** `min_tier="fts"` now refuses every spelling correction, as documented. It used to accept some corrections reported as `fts`, among them two-edit corrections and names corrected one word at a time. "Untied Kingdm" still resolves to the United Kingdom, now with `is_spelling_correction=True`, and gives no match with `min_tier="fts"`. Expect fewer matches at that setting.
 
@@ -820,7 +837,7 @@ Text that is part of several names, such as "Development Bank", used to be ambig
 
 **Added.** When a filter, such as `entity_types` in the context, removed candidates and the reasons include `filtered_by_constraint`, `Scorecard.applied_rules` names the filter. This includes lookups with `from_system=`. If a filter removed the answer of a capability, the rule names the capability too. The filter `domain` stands for the argument `domain=`.
 
-**Fixed.** `generation_ms` and `total_ms` in the timing of a scorecard measure what they say. With several domains, `generation_ms` used to include the scoring in all domains but the last. `total_ms` used to leave out the work before the first trace event and after the last one, such as the search for close spellings when nothing matches.
+**Fixed.** `total_ms` in the timing of a scorecard used to leave out the work before the first trace event and after the last one, such as the search for close spellings when nothing matches.
 
 **Fixed.** `explain()` gives the name that matched, as in `matched name "holland" exactly`. It used to say that the canonical name matched, also for an alias. "Primary Source" in the rendered forms is the source that decided the match.
 
@@ -868,7 +885,7 @@ Text that is part of several names, such as "Development Bank", used to be ambig
 
 **Fixed.** `"IFU"` resolves to Impact Fund Denmark, the new name of the Danish Investment Fund for Developing Countries, instead of the International Finance Corporation. Spelling correction no longer changes organization names shorter than four characters. "CDC Group" resolves to British International Investment. A three-letter query that is only part of a national agency's name no longer matches that agency by text search unless `country` or `parent_ids` gives its donor. `"CDC"` finds British International Investment only within the United Kingdom, `"FMO"` and `"CDP"` resolve to the agencies of that name instead of being ambiguous, and `"für"` no longer matches a German agency.
 
-**Fixed.** `"USAID"` and "United States Agency for International Development" resolve to the agency (`org/oecd:agency:USA:1`) instead of the United States or no match. Spelling correction no longer leads to a country abbreviation of up to three letters or an organization acronym of up to five, so `"USAF"`, `"UKRI"` and `"EUAA"` match nothing, where they used to give the United States, Ukraine and the United States. A misspelt abbreviation such as `"USSA"` matches only with `snap()`. A word of six letters or fewer must be one edit from a country name or only lack letters of it, so "Munich", "Tokyo" and "Miami" no longer resolve to the United States, Togo and Mali when no city data is loaded. "Mexco", "Grmny" and "Swed" resolve as before.
+**Fixed.** `"USAID"` and "United States Agency for International Development" resolve to the agency (`org/oecd:agency:USA:1`) instead of the United States or no match. Spelling correction no longer leads to a country abbreviation of up to three letters or an organization acronym of up to five, so `"USAF"`, `"UKRI"` and `"EUAA"` match nothing, where they used to give the United States, Ukraine and the United States. A word of six letters or fewer must be one edit from a country name or only lack letters of it, so "Munich", "Tokyo" and "Miami" no longer resolve to the United States, Togo and Mali when no city data is loaded. "Mexco" and "Grmny" resolve as before.
 
 **Fixed.** "Rep" is read as "Republic" beside a country's name, so `"MALI REP"`, `"NIGER REP"` and "Rep. of Moldova" resolve. `"CONGO REP"` gives the Republic of the Congo. `parse()` links the whole of `"CONGO (DEMOCRATIC REP.)"` to the Democratic Republic of the Congo. "Latin America & Caribbean Regional" resolves to OECD recipient 498, "America, regional". "Africa" still resolves to the continent, and `to="oecd:recipient"` now returns `298` for it, the OECD's "Africa, regional". Europe, Asia, Oceania, South America and the Americas have their codes too. `"NA"` still matches nothing.
 
@@ -878,7 +895,7 @@ Text that is part of several names, such as "Development Bank", used to be ambig
 
 **Fixed.** `parse()` links a country or first-level region to the place when an aid agency is listed under the same name. "Comunidad de Madrid" gave the agency of the regional government. An alias that you gave the agency makes the mention ambiguous. `domain="org"` still finds the agency.
 
-These matches have `is_spelling_correction=True`, so `min_tier="exact"`, `"acronym"` and `"fts"` refuse them.
+These matches have `is_spelling_correction=True`, so `min_tier="exact"` and `"fts"` refuse them.
 
 `parse()` leaves alone ordinary words that equal an unaccented name, such as "suede" (Suède) and "place" (Placé). The list of these words is built from Wikidata and Tatoeba. It includes "Franca" and "Servia", so `parse()` finds França and Sérvia only with their accents.
 
@@ -928,7 +945,7 @@ With admin or city packs loaded, an unaccented place name can be one typing erro
 
 **Changed behaviour.** An unusable `default_timeout`, such as `math.inf` or `0`, raises `ValueError` when the resolver is built. When `parse()` is limited by `entity_types`, a match inside a longer name of another type is left out, such as "Ireland" in "Northern Ireland". `suggest()` falls back to the resolver's `default_timeout` when you give no `timeout=`. In every method, `timeout=math.inf` raises `ValueError`.
 
-**Faster.** `suggest()` runs fuzzy matching only when literal matches leave room for it. The background warm-up gives way to queries, so building the typo index no longer slows a first call that does not need it. `resolve()` measures edit distance with RapidFuzz, and reopening cached records takes less time. Results are unchanged. With `timeout=`, a misspelled prefix can now time out before fuzzy matching starts.
+**Faster.** `suggest()` runs fuzzy matching only when literal matches leave room for it. The background warm-up gives way to queries, so building the typo index no longer slows a first call that does not need it. Reopening cached records takes less time. Results are unchanged. With `timeout=`, a misspelled prefix can now time out before fuzzy matching starts.
 
 **Added.** `to=` on `resolve()`, `bulk()` and the pandas and polars accessors accepts a list as a fallback chain. `to=["iso3", "name"]` returns the first value that the entity has.
 
@@ -1051,9 +1068,7 @@ entity that the catalogue lacks counts as a miss. `Case` accepts `min_tier` and
 `python -m resolvekit.evals run` reads. A case with a missing or unknown field
 now raises `ValueError`.
 
-**Changed.** Locally compiled spelling dictionaries are authenticated on reuse.
-Existing unsigned caches rebuild once. Set `RESOLVEKIT_KEY_DIR` where the home
-directory cannot hold the signing key. Missing declared record IDs or alias
+**Changed.** Missing declared record IDs or alias
 columns now emit deprecation warnings. A generated fallback for a missing
 declared ID disqualifies a catalogue from verified evaluation.
 
@@ -1065,7 +1080,7 @@ on the same catalogue. `ResolverSpec` accepts typed selections and versioned rec
 
 **Renamed.** `confidence` is now `score`, because it has not been validated as a probability. This applies to `ResolutionResult`, `CandidateSummary` and `ParsedEntity`, to the scorecard and printed results, and to the columns of `unnest()` and `to_dataframe()`. The review file of `BulkResult.to_review()` has `cand_1_score` for `cand_1_conf`. `parse()` and `parse_bulk()` take `min_score=` in place of `confidence_threshold=`. The reason `ReasonCode.BELOW_CONFIDENCE_THRESHOLD` is `BELOW_THRESHOLD`, with the value `"below_threshold"`, also in the dropped spans of `parse()`. The scores are the same. Reading `confidence` on the three result classes, or passing `confidence_threshold=`, raises an error that names the replacement. If you build results yourself or load stored ones, rename `confidence` in them, because a result ignores fields it does not have. In a scorer of your own, `confidence_band` is `score_band`, and its class `ConfidenceBand` is `ScoreBand`, with the fields `high_floor`, `medium_floor` and `low_floor`.
 
-**Removed.** The `confidence_threshold=` argument of `Resolver()`, `auto()`, `lite()`, `from_modules()`, `from_datapacks()` and `from_records()`. Each pack scores in its own way, so one number did not have one meaning. Use `min_tier=` on a call to set how strict it is, or compare `result.score` yourself. Passing the argument raises `TypeError`. For a resolver built from your own runner, pass `score_threshold=` to its decision policy. `resolver.profile` shows the `threshold` of each domain.
+**Removed.** The `confidence_threshold=` argument of `Resolver()`, `auto()`, `lite()`, `from_modules()`, `from_datapacks()` and `from_records()`. Each pack scores in its own way, so one number did not have one meaning. Use `min_tier=` on a call to set how strict it is, or compare `result.score` yourself. Passing the argument raises `TypeError`.
 
 **Added.** Evaluate labelled cases and compare paired decisions with
 `resolvekit.evals`. Use `resolver.fingerprint()` to verify the effective inputs

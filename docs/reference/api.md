@@ -25,7 +25,7 @@ rk.resolve(
     from_system: str | None = None,
     include_entity: bool = True,
     timeout: float | None = None,
-    min_tier: Literal["exact", "acronym", "fts"] | None = None,
+    min_tier: Literal["exact", "fts"] | None = None,
     prefer_types: str | Collection[str] | None = UNSET,
 ) -> ResolutionResult | Any
 ```
@@ -43,7 +43,7 @@ Resolve a text string or code against all loaded modules.
 | `from_system` | Treat `text` as a code in this system (e.g. `"iso2"`, `"iso3"`, `"dcid"`, `"wikidata"`). Skips name-matching. |
 | `include_entity` | Populate `result.entity`. Defaults to `True` at the module level for notebook ergonomics. Set to `False` in pipelines where you don't need the full entity. `.iso2`, `.iso3`, `.name` and `.flag` then read it from the resolver when you use them. |
 | `timeout` | Maximum seconds before the pipeline is cut short. `None` = no limit. |
-| `min_tier` | Weakest kind of match to accept. `"exact"` accepts codes and names, including aliases. `"acronym"` adds acronym matches and `"fts"` adds full-text matches. Fuzzy matches, spelling corrections and [suggestions](#capability) never qualify, even when a weaker full-text match supports them. A national agency's abbreviation of up to three letters, such as `"KFW"`, counts as a name only when `country` or `parent_ids` gives its donor. Weaker candidates are dropped, and an input with none left returns no match with the reason `below_min_tier`. `None` (default) accepts every match. Any other value raises `ValueError`. |
+| `min_tier` | Weakest kind of match to accept. `"exact"` accepts codes and names, including aliases. `"fts"` adds names with more or fewer words than the text. Spelling corrections and [suggestions](#capability) never qualify. Weaker candidates are dropped, and an input with none left returns no match with the reason `below_min_tier`. `None` (default) accepts every match. Any other value raises `ValueError`. |
 | `prefer_types` | Entity type, or a collection of them, that breaks a tie, such as `"org.institution"`. An ambiguous result resolves when exactly one entity that carries the query as a code or name has one of these types or a subtype. A misspelt name counts only when the spelling correction alone gives one entity and the corrected name is ambiguous. A type that no loaded module has does nothing and raises a `ResolvekitWarning`. Other results do not change. When omitted, the resolver's [`PreferTypes`](../how-to/configure-matching.md#prefer-an-entity-type) capability applies. `None` leaves ties unbroken. |
 
 **Returns**
@@ -64,7 +64,7 @@ Resolve a text string or code against all loaded modules.
 
 ```python
 >>> rk.resolve("Germany")
-ResolutionResult(status='resolved', entity_id='country/DEU', score=≈0.95, pack_id='geo')
+ResolutionResult(status='resolved', entity_id='country/DEU', score=0.95, pack_id='geo')
 ```
 
 **Example — pivot**
@@ -87,7 +87,7 @@ rk.resolve_id(
     domain: str | list[str] | None = None,
     context: ResolutionContext | dict | None = None,
     timeout: float | None = None,
-    min_tier: Literal["exact", "acronym", "fts"] | None = None,
+    min_tier: Literal["exact", "fts"] | None = None,
     prefer_types: str | Collection[str] | None = UNSET,
 ) -> str | None
 ```
@@ -143,7 +143,7 @@ rk.bulk(
     on_no_value: Literal["warn", "null", "raise"] = "warn",
     on_error: Literal["raise", "warn", "null", "keep"] = "raise",
     fill_value: str | None = None,
-    min_tier: Literal["exact", "acronym", "fts"] | None = None,
+    min_tier: Literal["exact", "fts"] | None = None,
     prefer_types: str | Collection[str] | None = UNSET,
     timeout: float | None = None,
 ) -> BulkResult | list | tuple | dict | np.ndarray | pd.Series | pl.Series
@@ -254,7 +254,7 @@ A candidate that equals the query is the answer, without a look-up. Letter case,
 | `context` | Resolution hints. |
 | `timeout` | Time budget in seconds for the whole call, including the candidate labels and the context. `None` gives each label, and a country name in `context`, the resolver's `default_timeout`, if set. |
 
-**Returns** The best matching candidate as written in `candidates`, or its output for `to`. If several candidates name the matched entity, the first of them is returned. When the query is a name or code of several candidates, the answer is the one `resolve()` would choose if only the candidates existed. `None` when every candidate is below the threshold, or when that choice is ambiguous, such as `"Congo"` with both Congos, or when several inexact candidates are equally close.
+**Returns** The best matching candidate as written in `candidates`, or its output for `to`. If several candidates name the matched entity, the first of them is returned. When the query is a name or code of several candidates, the answer is the one `resolve()` would choose if only the candidates existed. `None` when no candidate is close enough, or when that choice is ambiguous, such as `"Congo"` with both Congos, or when several inexact candidates are equally close.
 
 **Warns** A [`ResolvekitWarning`](#resolvekitwarning) names the entity when the query was read by correcting its spelling.
 
@@ -623,9 +623,9 @@ Close and discard the process default. The next lookup outside an override const
 rk.warm() -> None
 ```
 
-Build all lazily-constructed indexes in the active resolver now and block until they are ready. Idempotent — calling it again when indexes are already built returns immediately. Thread-safe.
+Open the index of names in the active resolver now and block until it is ready. Calling it again returns immediately. Thread-safe.
 
-By default, `Resolver` construction starts a background daemon thread that pre-builds the SymSpell typo index and the lists of accented place and organization names, so the cost does not land on the first query. `warm()` is for servers and batch jobs that need the resolver to be fully ready before processing begins, rather than relying on background preparation.
+By default, `Resolver` construction starts a background daemon thread that opens the [index of names](../explanation/how-resolution-works.md#the-index-of-names), so the cost does not land on the first query. `warm()` is for servers and batch jobs that need the resolver to be fully ready before processing begins.
 
 `Resolver.warm()` is the same operation on an explicit resolver instance:
 
@@ -633,7 +633,7 @@ By default, `Resolver` construction starts a background daemon thread that pre-b
 from resolvekit import Resolver
 
 r = Resolver.auto()
-r.warm()          # block here until all indexes are ready
+r.warm()          # block here until the index is ready
 r.resolve("France")   # no index-build latency
 ```
 
@@ -642,7 +642,7 @@ The module-level call warms the active resolver, creating the process default if
 ```python
 import resolvekit as rk
 
-rk.warm()           # build all indexes on the active resolver
+rk.warm()           # open the index of the active resolver
 rk.resolve("France")  # ready immediately
 ```
 
@@ -653,7 +653,7 @@ r = Resolver.auto(warm=False)
 r = Resolver.from_modules(module_ids=["geo.countries", "geo.admin1"], warm=False)
 ```
 
-The compiled index cache reduces the first typo lookup in a process from ~1.5 s to ~0.1 s on installs with remote data tiers (admin2–admin5, cities). The cache file is stored under `<cache-dir>/compiled/` (the same directory as the remote data tiers; see [`configure(cache_dir=...)`](#configure)), keyed by the dictionary files and symspellpy version. It is generated locally and never downloaded. If the cache directory is read-only, the library silently skips writing it.
+The first process builds the index and keeps it under `<cache-dir>/names/` (see [`configure(cache_dir=...)`](#configure)), and later processes read it from there. The large geographic packs come with a prepared index. resolvekit builds a new one when the data or its version changes. If the cache directory is read-only, each process builds its own.
 
 ---
 
@@ -749,10 +749,10 @@ Extract and link every pack-known entity mention in free text, returning charact
 |---|---|
 | `text` | Free-text input to scan. |
 | `to` | Pivot each resolved entity to a code system, name variant or attribute (e.g. `"iso3"`, `"name:fr"`). An unknown name raises [`UnknownOutputError`](#unknownoutputerror). The pivot value is stored in `ParsedEntity.output`. |
-| `include_nil` | When `True`, below-threshold detected spans are included in the result with `status="no_match"` instead of going to `dropped_spans`. Default `False`. |
+| `include_nil` | When `True`, spans that were detected and not linked are included in the result with `status="no_match"` instead of going to `dropped_spans`. Default `False`. |
 | `domain` | Restrict entity matching to one or more domains. |
 | `context` | Resolution hints broadcast to every candidate span. |
-| `min_score` | Minimum score to accept a match. `None` uses each pack's built-in threshold. |
+| `min_score` | Minimum score to accept a match. `None` accepts every match. |
 | `correct_spelling` | When `True`, also find [misspelt country names](../how-to/extract-entities-from-text.md#find-misspelt-country-names) such as "bangladseh", marked with `is_spelling_correction`. Default `False`. |
 | `timeout` | Soft per-call time budget in seconds. Mentions linked in time are kept and [`timed_out`](#parseresult) is set. `None` = no limit, whatever the resolver's `default_timeout`. |
 
@@ -769,9 +769,9 @@ result = rk.parse("The summit in Nairobi gathered leaders from Kenya, Uganda and
 for e in result:
     if e.entity_id:
         print(f"{e.surface!r} [{e.start}:{e.end}] -> {e.entity_id} ({e.entity_type}) {e.score:.2f}")
-# 'Kenya' [44:49] -> country/KEN (geo.country) 0.94
-# 'Uganda' [51:57] -> country/UGA (geo.country) 0.94
-# 'the United States' [62:79] -> country/USA (geo.country) 0.96
+# 'Kenya' [44:49] -> country/KEN (geo.country) 0.95
+# 'Uganda' [51:57] -> country/UGA (geo.country) 0.95
+# 'the United States' [62:79] -> country/USA (geo.country) 0.95
 
 # Nairobi is NOT detected on a fresh install — cities are a remote pack, not bundled.
 [(d.surface, d.reason) for d in result.dropped_spans]   # e.g. [('and', 'code_case_mismatch'), ('in', 'deny_list')]
@@ -807,10 +807,10 @@ Extract entities from a collection of text strings. Each `ParsedEntity` carries 
 |---|---|
 | `values` | Collection of text strings to scan. Accepts a list, tuple, NumPy array, pandas `Series`, or polars `Series`. |
 | `to` | Pivot each resolved entity, with the same names as in [`parse`](#parse). Stored in `ParsedEntity.output`. |
-| `include_nil` | Include below-threshold spans in the result. Default `False`. |
+| `include_nil` | Include spans that were detected and not linked. Default `False`. |
 | `domain` | Domain filter, broadcast to every row. |
 | `context` | Resolution hints, broadcast to every row. |
-| `min_score` | Minimum score to accept a match. `None` uses each pack's built-in threshold. |
+| `min_score` | Minimum score to accept a match. `None` accepts every match. |
 | `correct_spelling` | Also find misspelt country names in every row. Default `False`. |
 | `timeout` | Soft time budget in seconds, shared by all rows. Mentions linked in time are kept and [`timed_out`](#parseresult) is set, in which case later rows may be missing. `None` = no limit, whatever the resolver's `default_timeout`. |
 
@@ -847,7 +847,7 @@ Frozen Pydantic model. Returned by `resolve()` (when `to` is not set) and by the
 | `score` | `float | None` | Score in `[0, 1]`. A `NO_MATCH` result can carry the score of its closest candidate. |
 | `entity` | [`EntityRecord`](#entityrecord) `| None` | Populated when `include_entity=True`. |
 | `pack_id` | `str | None` | Domain pack that produced the result (e.g. `"geo"`). |
-| `match_tier` | `str | None` | How the match was found: `"exact_code"`, `"exact_name"`, `"acronym"`, `"fts"`, `"fuzzy"`, `"suggested"` (a candidate that a [`Capability`](#capability) accepted or chose), or `"fallback"`. |
+| `match_tier` | `str | None` | How the match was found: `"exact_code"`, `"exact_name"`, `"fts"` (the name has more or fewer words), `"fuzzy"` (a corrected spelling), or `"suggested"` (a candidate that a [`Capability`](#capability) accepted or chose). |
 | `is_spelling_correction` | `bool` | `True` when the match was reached only after correcting the query's spelling or, for places and organizations, adding its missing accents. `match_tier` is then `"fuzzy"`. Each `CandidateSummary` has the same field. |
 | `candidates` | `tuple[CandidateSummary, ...]` | Top candidates (up to 10), including the winner on a resolved result. The answer comes first in a resolved result. In an ambiguous one, the candidates that may be the answer come first. A later candidate can therefore have a higher score. |
 | `reasons` | `tuple[str, ...]` | Reason codes explaining the outcome (e.g. `("exact_code_match",)`). An `error` result has one for each kind of failure, and any other result has one. [`Capability`](#capability) lists the codes that your own capabilities add. |
@@ -887,7 +887,7 @@ Two results are equal if all the fields above are equal, so a result loaded from
 >>> r.entity_id
 'country/USA'
 >>> r.score
-≈0.96
+0.95
 >>> r.is_resolved
 True
 >>> r.reasons
@@ -904,9 +904,9 @@ Query: "United States"
 Normalized: "united states"
 Status: RESOLVED
 Entity: country/USA
-Score: 95.5%
+Score: 95.0%
 Reasons: exact_name_match
-Primary Source: geo_exact_name
+Primary Source: exact_name
 Pack: geo
 Match Tier: exact_name
 ...
@@ -920,9 +920,9 @@ When `min_tier`, `prefer_types` or `PreferTypes` changed the outcome, the scorec
 >>> r = rk.resolve("Frnace", min_tier="exact")
 >>> r.explain().applied_rules
 ['min_tier="exact" refused country/FRA. It matched at tier fuzzy, by correcting the spelling. The result is no match.']
->>> r = rk.resolve("OSCE", prefer_types="org.institution")
+>>> r = rk.resolve("CDC", prefer_types="org.data_source")
 >>> r.explain().applied_rules
-['prefer_types="org.institution" chose org/oecd:provider:978 over org/oecd:agency:PER:10.']
+['prefer_types="org.data_source" chose dc/s/UsCentersForDiseaseControlAndPreventionCdc over org/oecd:agency:GBR:2.']
 ```
 
 ---
@@ -1164,7 +1164,7 @@ Frozen dataclass. Returned by `bulk()` when `to=None`.
 ['FRA', 'COG', None]
 ```
 
-`min_tier` has the same meaning as in [`resolve`](#resolve). `"exact"` (default) leaves out rows that matched a code or name as typed, or that a [`Capability`](#capability) answered with `match()`. `"acronym"` also leaves out acronym matches, and `"fts"` also leaves out full-text matches. Fuzzy matches and spelling corrections go to review. `None` leaves out every resolved row except suggestions from a [`Capability`](#capability). A row that [`Corrections`](#corrections) decided is left out at every `min_tier`.
+`min_tier` has the same meaning as in [`resolve`](#resolve). `"exact"` (default) leaves out rows that matched a code or name as typed, or that a [`Capability`](#capability) answered with `match()`. `"fts"` also leaves out names with more or fewer words than the text. Spelling corrections go to review. `None` leaves out every resolved row except suggestions from a [`Capability`](#capability). A row that [`Corrections`](#corrections) decided is left out at every `min_tier`.
 
 A tie settled by `prefer_types` is left out, unless the name was misspelt. A tie settled in favour of a group, such as `European Union`, has no tier of its own, so the group's own match is judged: it is left out when the group matched exactly.
 
@@ -1181,8 +1181,8 @@ See [how to reconcile a column with a review](../how-to/reconcile-a-column-with-
 ResolutionSummary(total=3, resolved=2, ambiguous=0, no_match=1, error=0, blank=0, ignored=0, corrected=0)
 >>> br.unnest()[["status", "entity_id", "score"]]
      status    entity_id  score
-0  resolved  country/DEU       ≈0.95
-1  resolved  country/FRA       ≈0.96
+0  resolved  country/DEU   0.95
+1  resolved  country/FRA   0.95
 2  no_match          NaN         NaN
 ```
 
@@ -1240,9 +1240,9 @@ Represents a single entity mention extracted by [`parse()`](#parse) or [`parse_b
 
 | Value | String | Meaning |
 |---|---|---|
-| `RESOLVED` | `"resolved"` | A single entity matched above the threshold. |
+| `RESOLVED` | `"resolved"` | One entity matched. |
 | `AMBIGUOUS` | `"ambiguous"` | Multiple plausible matches, none dominant. |
-| `NO_MATCH` | `"no_match"` | No candidates found, or all below threshold. |
+| `NO_MATCH` | `"no_match"` | No name matched. `candidates` can hold the closest ones. |
 | `ERROR` | `"error"` | The lookup failed, for example by a timeout, an internal error or a failed capability. A lookup that searches several domains fails when any of them fails, even if another found a match. If only part of a domain's search fails, such as the full-text search, a match stands and a text without a match is an error. |
 
 ---
@@ -1676,7 +1676,7 @@ These classes are parts of the results and settings above. Import them for annot
 |---|---|
 | `CandidateEvidenceSummary` | One item of `CandidateSummary.top_evidence`: the source, field and value that matched. |
 | `CandidateScorecard` | One candidate of a `Scorecard`, in `winner` and `alternatives`. |
-| `PipelineTiming` | `Scorecard.timing`: `generation_ms` and `total_ms`. |
+| `PipelineTiming` | `Scorecard.timing`: `total_ms`. |
 | `InspectMatch` | One match of an `InspectionReport`, from [`diagnostics.inspect()`](resolver.md#diagnostics). |
 | `MatchTier` | Enum of the kinds of match, with the values of [`match_tier`](#resolutionresult). |
 | `NormalizedText` | A text in `original` and `normalized` form, as `TextNormalizer` returns it. |
@@ -1684,13 +1684,13 @@ These classes are parts of the results and settings above. Import them for annot
 | `TraceSink` | Base class of a receiver for the [`trace` option](resolver.md#shared-options). Write `emit(event)` in a subclass. |
 | `LoggingTraceSink` | A `TraceSink` that writes each event to a Python logger. Takes `logger_name`, `level` and `output_format`, which is `"text"` or `"json"`. |
 | `TraceEvent` | One event, with `event_type`, `source`, `data` and `timestamp`. |
-| `EventType` | Enum of the kinds of event, such as `candidates_generated` and `decided`. |
+| `EventType` | Enum of the kinds of event, such as `constraint_applied` and `decided`. |
 
 | `resolvekit.capabilities` | Meaning |
 |---|---|
 | `ExactMatching`, `FullTextSearch`, `FuzzyMatching`, `DefaultMatching` | [Declarations of the built-in matching](../how-to/configure-matching.md). They take no arguments. |
 | `ResolverProfile` | `resolver.profile`: a `DomainProfile` for each domain in `domains`, the `settings`, and a `Feature` for parsing, code lookup, suggestions and custom capabilities. |
-| `DomainProfile` | The matching and the decision rules of one domain. |
+| `DomainProfile` | The matching of one domain: whether codes, parts of names and misspelt names match, its code systems and the preferred types. |
 | `Feature` | Whether a feature is `supported`, available with the loaded data (`availability`) and `enabled`, with a `reason`. |
 
 | `resolvekit.specs` | Meaning |

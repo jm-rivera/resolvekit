@@ -59,14 +59,14 @@ resolvekit ships two kinds of data modules.
 On a fresh install these modules show `is_available=False` until you call `rk.download(...)`.
 
 !!! warning "Heads up"
-    Remote packs range from ~12 MB (`geo.admin5`) to ~450 MB (`geo.admin4`). `geo.cities` is ~269 MB. If you need them in a restricted environment or want to pre-fetch before going offline, see [Work offline and manage data packs](../how-to/work-offline-and-manage-data-packs.md).
+    Remote packs range from 14 MB (`geo.admin5`) to 463 MB (`geo.admin4`). `geo.cities` is 324 MB. If you need them in a restricted environment or want to pre-fetch before going offline, see [Work offline and manage data packs](../how-to/work-offline-and-manage-data-packs.md).
 
 Download a remote module, then name it to load it:
 
 ```python
 import resolvekit as rk
 
-rk.download("geo.admin1")   # ~12 MB; verifies checksum, then marks is_available=True
+rk.download("geo.admin1")   # 15 MB; verifies checksum, then marks is_available=True
 resolver = rk.Resolver.from_modules(module_ids=["geo.countries", "geo.admin1"])
 ```
 

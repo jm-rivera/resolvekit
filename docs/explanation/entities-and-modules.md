@@ -121,7 +121,7 @@ resolvekit ships 16 modules across two domains:
 | `geo.admin3` | `geo.admin3` | Third-level |
 | `geo.admin4` | `geo.admin4` | Fourth-level |
 | `geo.admin5` | `geo.admin5` | Fifth-level |
-| `geo.cities` | `geo.city` | Cities, towns and villages (269 MB on disk). [Many small towns are missing](#coverage-of-towns) |
+| `geo.cities` | `geo.city` | Cities, towns and villages (324 MB on disk). [Many small towns are missing](#coverage-of-towns) |
 
 About 17,400 places are in an administrative module and in `geo.cities`, because they are both an
 area and a city, such as Paris, Munich and Berlin. They have the same ID, names and codes in both.

@@ -1,39 +1,42 @@
 # Scores
 
-The `score` of a `ResolutionResult` runs from 0 to 1. It has not been validated as a probability, so a value of `0.93` does not mean that 93% of such matches are correct. The score is computed from features of the input text and the candidate. For geographic data its scale is fitted on labelled resolution data. For organizations and your own records it follows fixed rules. A higher score means stronger evidence for the match.
+The `score` of a `ResolutionResult` runs from 0 to 1 and says how well the text agrees with the name that it matched. It has not been validated as a probability, so 0.8 does not mean that 80% of such matches are correct.
 
-Each data pack has a built-in decision threshold (around 0.70 with calibration). A result below the threshold is `no_match`. A result above it is `resolved`, or `ambiguous` when another candidate scores nearly as high.
+| Match | Score |
+| --- | --- |
+| A code | 0.97 |
+| A name as it is stored | 0.95 |
+| A name with spelling mistakes, or with words missing or added | 0.75 to 0.92 |
 
-Entities returned by `parse()` and `parse_bulk()` carry a `score` too. Each extracted span is scored in the same way as a query to `resolve()`. When you use the `as_of` temporal filter, candidates outside their validity window are dropped before scoring runs, so the score you see is already conditioned on the entity existing at the queried point in time (see [knowledge graph and temporal data](knowledge-graph.md) for how validity windows work).
+Countries, places, organizations, and your own records share this scale. Within the last row, the score falls with each difference and rises with the number of letters that agree. The weights are fitted on labelled texts, and can change with a new version of the package.
+
+The score does not decide whether a name matches. The matcher first rules out names with too many differences, and then scores what is left. See [how resolution works](how-resolution-works.md#weighing-the-differences).
+
+Entities returned by `parse()` and `parse_bulk()` carry a `score` too. Each extracted span is scored in the same way as a query to `resolve()`.
 
 ## What the score reflects
-
-Match quality drives the score directly. An exact code or canonical-name match scores near 1.0. A fuzzy or typo-corrected match scores lower because the pipeline is less certain the input maps to that entity.
 
 ```python
 import resolvekit as rk
 
 result_exact = rk.resolve("Germany")
-print(result_exact.score)  # ≈ 0.952
+print(result_exact.score)  # 0.95
 print(result_exact.match_tier)  # exact_name
 
-result_fuzzy = rk.resolve("Germny")   # one character missing
-print(result_fuzzy.score)  # ≈ 0.947
+result_fuzzy = rk.resolve("Germny")   # one letter missing
+print(result_fuzzy.score)  # 0.8137
 print(result_fuzzy.match_tier)  # fuzzy
 print(result_fuzzy.is_spelling_correction)  # True
 ```
 
-Both resolve to `country/DEU`. A canonical-name query like `"Germany"` hits `exact_name`; a code query like `"DEU"` or `"DE"` hits `exact_code` and scores slightly higher (≈ 0.973). `"Germny"` matches only after its spelling is corrected, so its tier is `fuzzy` and `is_spelling_correction` is `True`. A corrected name scores below the same name typed correctly, and the score usually falls with each wrong letter: `"Mozambqeu"`, with two, scores ≈ 0.825.
+Both resolve to `country/DEU`. A code such as `"DEU"` or `"DE"` has the tier `exact_code` and the score 0.97. `"Mozambqeu"`, with two wrong letters, scores 0.79.
 
 !!! note
-    Exact score values shift slightly when the calibrator is retrained on new labelled data. Treat reported floats as approximate.
-
-!!! note
-    `match_tier` tells you *how* the match was made (`exact_code`, `exact_name`, `fuzzy`, `fts`, `acronym`, or `suggested` for a suggestion from [your own capability](../how-to/write-your-own-capability.md)). `score` grades the evidence for that match.
+    `match_tier` tells you *how* the match was made (`exact_code`, `exact_name`, `fuzzy`, `fts`, or `suggested` for a suggestion from [your own capability](../how-to/write-your-own-capability.md)). `score` grades the evidence for that match.
 
 ## Ambiguous results
 
-When two or more entities score close enough that the pipeline can't pick one, the result status is `ambiguous` and `result.score` is `None`. Each *candidate* carries its own score via `result.candidates`.
+When two or more entities fit the text equally well, the result status is `ambiguous` and `result.score` is `None`. Each *candidate* carries its own score via `result.candidates`.
 
 ```python
 import resolvekit as rk
@@ -44,11 +47,11 @@ print(result.score)               # None
 
 for c in result.candidates[:2]:
     print(c.entity_id, round(c.score, 3))
-# country/COD ≈ 0.941
-# country/COG ≈ 0.934
+# country/COD 0.95
+# country/COG 0.95
 ```
 
-The gap between the two scores is too small to confidently pick one. Democratic Republic of the Congo and Republic of the Congo are both plausible matches.
+The Democratic Republic of the Congo and the Republic of the Congo are both called "Congo".
 
 ### Controlling ambiguous behavior
 
@@ -66,58 +69,37 @@ except AmbiguousResolutionError as e:
 # return None
 rk.resolve_id("Congo", on_ambiguous="null")   # None
 
-# pick the highest-scoring candidate
+# pick the first candidate
 rk.resolve_id("Congo", on_ambiguous="best")   # "country/COD"
 ```
 
 `on_ambiguous="best"` silently picks the top candidate. Use it only when downstream logic can tolerate occasional misidentification.
 
-## Near-miss no_match results
+## Near misses
 
-A `no_match` result caused by a *below-threshold* score still carries `result.score`. That distinguishes a near-miss from a true no-candidate.
+A `no_match` result has no score of its own. The closest names are in `result.candidates`, each with a score, and `result.reasons` says what rules out the first:
 
 ```python
 result = rk.resolve("Heard & Islands")
 
 print(result.status)   # no_match
-print(result.score)    # ≈ 0.641
-print(result.reasons)  # (<ReasonCode.BELOW_THRESHOLD: 'below_threshold'>,)
+print(result.score)    # None
+print(result.reasons)  # (<ReasonCode.PARTIAL_NAME: 'partial_name'>,)
+print(result.candidates[0].entity_id, result.candidates[0].score)  # country/HMD 0.596
 ```
 
-The closest candidate is in `result.candidates`. A score of `None` on a `no_match` means that no candidate was scored. `result.candidates` can still hold spelling suggestions.
+[How resolution works](how-resolution-works.md#decision) lists the reasons. A candidate that the context leaves out, or whose country is missing, can have the score of an exact name. So a high score in `candidates` does not mean that the name was accepted.
 
-A spelling correction of text that is too short is also a near miss. It keeps its score and its candidate, with the reason `weak_spelling_correction`:
+## Accept only some kinds of match
 
-```python
-result = rk.resolve("Germnyy")        # two wrong letters in seven
-
-print(result.status)                  # no_match
-print(result.score)                   # ≈ 0.873
-print(result.candidates[0].entity_id) # country/DEU
-```
-
-Text that is only part of the name of an organization or group is usually a near miss too, with the reason `partial_name`. So is text with a word more than the name of a record of your own, such as `"Kibera School, Nairobi"` for Kibera School. The score can be above the threshold:
-
-```python
-result = rk.resolve("Aviation")
-
-print(result.status)                  # no_match
-print(result.score)                   # ≈ 0.85
-print(result.candidates[0].entity_id) # org/oecd:agency:HRV:29
-```
-
-[How resolution works](how-resolution-works.md#decision) gives the lengths and the rule for partial names.
-
-## Score and the kind of match
-
-A corrected typo of one name can score as high as another name typed correctly, so a threshold cannot separate the two. `min_tier` sets the weakest kind of match to accept instead. With `min_tier="exact"`, a call accepts only codes and names as typed:
+`min_tier` sets the weakest kind of match to accept. With `min_tier="exact"`, a call accepts only codes and names as typed:
 
 ```python
 rk.resolve("Frnace").entity_id                  # country/FRA
 rk.resolve("Frnace", min_tier="exact").status   # no_match
 ```
 
-Thresholds differ between packs, because each pack has its own way of scoring, and `resolver.profile` shows them. They are fixed when the resolver opens. For `parse()` and `parse_bulk()`, `min_score=` drops mentions that score lower:
+For `parse()` and `parse_bulk()`, `min_score=` drops mentions that score lower:
 
 ```python
 rk.parse("Leaders from Kenya met in Nairobi", min_score=0.9)
@@ -134,7 +116,7 @@ result = rk.resolve("Germany")
 print(result.explain(verbosity="full").as_text())
 ```
 
-Output (observed):
+Output:
 
 ```
 Resolution Scorecard
@@ -143,21 +125,19 @@ Query: "Germany"
 Normalized: "germany"
 Status: RESOLVED
 Entity: country/DEU
-Score: 95.2%
+Score: 95.0%
 Reasons: exact_name_match
-Primary Source: geo_exact_name
+Primary Source: exact_name
 Pack: geo
 Match Tier: exact_name
 
 Match Details:
 ----------------------------------------
   Sources:
-    - geo_exact_name on name.canonical (score: 1.000)
-      matched "germany"
-    - geo_fuzzy on fuzzy (score: 1.000)
-      matched "germany"
-  Key Features:
-    exact_name_hit: Yes
+    - exact_name on name (score: 0.950)
+      matched "Germany"
+  Why this match:
+    - matched name "Germany" exactly
     ...
 ```
 
@@ -166,8 +146,8 @@ Three verbosity levels exist:
 | Level | What's included |
 |-------|-----------------|
 | `"minimal"` | The decision: query, status, entity ID, score, reasons, capability answers, applied rules, primary source, pack, match tier |
-| `"standard"` (default) | + source contributions, constraints, key features, why the name matched, alternatives |
-| `"full"` | + raw trace events, the time taken to generate candidates and in total |
+| `"standard"` (default) | + sources, why the name matched, alternatives |
+| `"full"` | + trace events and the time taken |
 
 `as_text()` is for terminals and logs. `as_markdown()` and `as_json()` return the same data in other formats.
 
@@ -176,14 +156,12 @@ Three verbosity levels exist:
 
 ## Accuracy and multilingual coverage
 
-The scale fits countries and geo places queried in English best, because the labelled data is primarily English.
+The weights are fitted mainly on English texts about countries and organizations. Country names in French, Spanish, and German resolve reliably. Other languages have fewer names in the data, so more texts give no match.
 
-Multilingual coverage is uneven. French, Spanish, and German country names resolve reliably; other languages have thinner name dictionaries. For non-English inputs, use the score to order results. A 0.80 on a French query carries more uncertainty than a 0.80 on an English one.
-
-Scores for organizations (companies, lenders, political parties) are not fitted on labelled data. Use them to order results too.
+A misspelt name with a high score can still be wrong, mostly when the text is a name that the data lacks. Check corrected names in a column with [`review`](../how-to/reconcile-a-column-with-review.md).
 
 ## Next
 
-- [How resolution works](how-resolution-works.md) describes the pipeline stages that produce candidates and features before scoring.
+- [How resolution works](how-resolution-works.md) describes how names are found and compared.
 - [Configure matching](../how-to/configure-matching.md) covers the capabilities, which select how names are matched.
 - [API reference](../reference/api.md) covers `ResolutionResult`, `explain()`, and `on_ambiguous` parameter details.

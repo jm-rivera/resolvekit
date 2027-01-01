@@ -21,15 +21,15 @@ resolvekit ships with two classes of modules:
 
 | Module | Installed size |
 |---|---|
-| `geo.admin1` | 13 MB |
-| `geo.admin2` | 102 MB |
-| `geo.admin3` | 167 MB |
-| `geo.admin4` | 390 MB |
-| `geo.admin5` | 11 MB |
-| `geo.cities` | 269 MB |
+| `geo.admin1` | 15 MB |
+| `geo.admin2` | 122 MB |
+| `geo.admin3` | 199 MB |
+| `geo.admin4` | 463 MB |
+| `geo.admin5` | 14 MB |
+| `geo.cities` | 324 MB |
 
 !!! warning "Heads up"
-    `geo.admin2` through `geo.admin4` together exceed 650 MB. Download only the levels you actually query. If you only need country-level geo, use [`Resolver.lite()`](#resolverlite-for-small-footprint) and skip all six remote packs entirely.
+    `geo.admin2` through `geo.admin4` together take almost 800 MB. Download only the levels you actually query. If you only need country-level geo, use [`Resolver.lite()`](#resolverlite-for-small-footprint) and skip all six remote packs entirely.
 
 ## Development finance catalogue
 
@@ -149,13 +149,7 @@ You can also set the directory with an environment variable — useful in CI or 
 RESOLVEKIT_CACHE_DIR=/data/resolvekit/packs
 ```
 
-The cache directory also holds compiled spelling dictionaries. resolvekit signs them with a key in `~/.resolvekit` and rebuilds any that fail the check. If the home directory is read-only or belongs to another user, as in many containers, move the key to a directory that only the current user can access:
-
-```bash
-RESOLVEKIT_KEY_DIR=/var/lib/my-service/resolvekit-key
-```
-
-Without a key, each process rebuilds the dictionaries and logs one warning.
+The cache directory also holds two things that resolvekit makes itself: the combined database of your modules, and the [index of names](../explanation/how-resolution-works.md#the-index-of-names) of the bundled modules and of your own data. If the directory is read-only, each process builds them in memory.
 
 ### Auto-download
 
@@ -251,8 +245,7 @@ r = Resolver.lite(module_ids=["geo.countries", "geo.admin1"])
 ??? abstract "Under the hood"
     `Resolver.lite()` calls `Resolver.from_modules()` with the module IDs
     `["geo.countries", "geo.regions", "geo.continents", "geo.continental_unions"]`.
-    The SymSpell fuzzy-match index for each pack is built lazily on the first
-    fuzzy query, so exact-name and code lookups have no extra startup cost.
+    The index of names covers only these modules, so it is smaller and opens faster.
 
 ## Next
 

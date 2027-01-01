@@ -78,10 +78,11 @@ The package is `src/resolvekit/`. Imports under `if TYPE_CHECKING:` are exempt f
 | `_packs/` | the rules for one domain (`geo`, `org`, `custom`) | import another pack or `_core/api/` |
 | `_shared/` | stages and builders used by several packs | import a pack |
 | `_core/engine/` | the pipeline, merging across domains and the decision | import a pack or `_core/api/` |
+| `_core/matching/` | the index of names, and which record a text names | query a store, or import a pack or `_core/engine/` |
 | `_core/groups/` | country groups as their publishers define them | import a pack or `_core/api/` |
 | `_core/store/` | reading entities from SQLite | score or decide |
 | `_core/model/` | results, entities, evidence and the cells of review files | query a store |
-| `calibration/` | fitting and applying the curves behind scores | import `_core/api/` |
+| `calibration/` | fitting a curve that turns scores into probabilities | import `_core/api/` |
 | `builder/` | tools that build the data packs | be imported by any other part |
 
 ## Data
@@ -106,7 +107,9 @@ If nothing changed in those files, the commands change nothing. Run `sync_manife
 
 Names of organizations and groups are in English, French and Spanish. To add one, edit `organization_names.yaml` or `institutions.yaml` in the same folder, and run `scripts.build.build_organizations` in place of `refresh_country_names` and `build_optional_phrases`. A name that you change or delete there stays in the pack, because the build starts from the packs. To take out a name that your branch added, restore `src/resolvekit/_data/` from git and build again. List a wrong name of an OECD agency under `drop_names` in `oecd_curation.yaml`. A new company also needs its country in `company_countries.yaml`. The build also applies `retired_ids.json`, described in [data-releases.md](data-releases.md).
 
-`src/resolvekit/_core/matching/data/national_names.json` sorts names of national agencies that hold no word of their country. It must have each that begins like the name of a ministry or an office, and can have others. Put a name that other countries give to a body of their own, such as "Ministry of Commerce", under `needs_country`, and any other under `identifies`. Every name of a political party must be in the file too. Edit it by hand.
+`src/resolvekit/_core/matching/data/national_names.json` sorts names of national agencies that hold no word of their country, or that hold only its name in front. It must have each that begins like the name of a ministry or an office, and can have others. Put a name that other countries give to a body of their own, such as "Ministry of Commerce", under `needs_country`, and any other under `identifies`. Every name of a political party must be in the file too. Edit it by hand.
+
+The other files in `src/resolvekit/_core/matching/data/` say how much a difference between a text and a name counts. `prices.json` and `knowledge.json` are edited by hand. `scripts.data_maintenance.build_word_statistics` writes `letters.json` and `town_words.bin` after a rebuild of the large geographic packs. Run `scripts.benchmark.compare_matching` after a change to any of them. A change to `knowledge.json` also needs new index files of the large packs, which `scripts.data_maintenance.replay_remote` writes.
 
 These checks find mistakes:
 
