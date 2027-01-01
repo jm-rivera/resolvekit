@@ -1105,6 +1105,18 @@ def test_own_records_with_marks_around_a_default_entry_are_found():
         assert own.parse("We saw Other (1) here.").entities
 
 
+def test_a_blocklist_class_decides_what_is_blocked():
+    class NoCapitals(SentinelBlocklist):
+        def is_blocked(self, text):
+            return text.strip() == "chad"
+
+    with Resolver.auto(sentinel_blocklist=NoCapitals(), warm=False) as resolver:
+        for text in ("chad", "(chad)"):
+            reasons = resolver.resolve(text).reasons
+            assert reasons == (ReasonCode.SENTINEL_BLOCKED,)
+        assert resolver.resolve_id("Chad") == "country/TCD"
+
+
 def test_an_entry_covers_marks_but_no_other_word():
     blocklist = SentinelBlocklist(extra={"Cote", "C"})
     with Resolver.auto(sentinel_blocklist=blocklist, warm=False) as resolver:

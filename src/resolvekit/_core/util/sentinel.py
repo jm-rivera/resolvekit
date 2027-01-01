@@ -20,8 +20,6 @@ Matching is performed on the casefold-stripped form so "Unknown",
 
 from __future__ import annotations
 
-from functools import cached_property
-
 # Normalized forms (casefold and strip). ``SentinelBlocklist`` can extend or
 # replace them.
 _DEFAULT_BLOCKED: frozenset[str] = frozenset(
@@ -155,11 +153,6 @@ class SentinelBlocklist:
         Matching is case-insensitive and strips leading/trailing whitespace.
         """
         return text.casefold().strip() in self._blocked
-
-    @cached_property
-    def _added(self) -> frozenset[str]:
-        """The blocked forms that are not in the default set."""
-        return self._blocked - _DEFAULT_BLOCKED - _DEFAULT_BLOCKED_DIGITS
 
     def __contains__(self, item: object) -> bool:
         """Support ``"unknown" in blocklist`` membership syntax."""
