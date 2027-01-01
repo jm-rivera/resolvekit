@@ -62,17 +62,8 @@ def test_organizations_have_names_in_other_languages(auto: Resolver) -> None:
     assert (link.surface, link.entity_id) == ("ONU", un)
 
 
-@pytest.mark.parametrize(
-    "text",
-    [
-        # Part of a name in another language, which may mean something else.
-        "Organización de las Naciones",
-        "l'Asie du Sud-Est",
-    ],
-)
-def test_a_text_that_names_another_organization_is_no_match(
-    auto: Resolver, text: str
-) -> None:
+def test_part_of_the_name_of_an_organization_is_no_match(auto: Resolver) -> None:
+    text = "Organización de las Naciones"
     assert auto.resolve_id(text) is None
     assert not auto.bulk([text])[0].is_resolved
 
@@ -80,6 +71,7 @@ def test_a_text_that_names_another_organization_is_no_match(
 def test_names_near_those_of_an_organization_keep_their_owner(auto: Resolver) -> None:
     for text, code in (
         ("América Latina y el Caribe", "m49/419"),
+        ("l'Asie du Sud-Est", "m49/035"),
         ("Amérique latine et les Caraïbes", "m49/419"),
         ("南非共和国", "country/ZAF"),
         ("ADF", "org/oecd:provider:914"),

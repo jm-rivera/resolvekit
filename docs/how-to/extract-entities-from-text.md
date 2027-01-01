@@ -2,7 +2,7 @@
 
 `parse()` and `parse_bulk()` scan free text and link every mention of a pack-known entity to a canonical ID, with character offsets and a score — offline, no model download required.
 
-The bundled data has names in Arabic, Chinese, English, French, German, Italian, Japanese, Portuguese, Russian, Spanish and Swahili. It has none in Korean or Thai, so `parse()` finds nothing in such a text unless your own records have the names. Only the stored form of a name is found. The inflected forms in Russian "в Германии" or German "in den Vereinigten Staaten" are not. `correct_spelling=True` finds some of them, such as "Австрии" (Austria), and not others, such as "Германии".
+The bundled data has names in Arabic, Chinese (simplified and traditional), English, French, German, Italian, Japanese, Portuguese, Russian, Spanish and Swahili. It has none in Korean or Thai, so `parse()` finds nothing in such a text unless your own records have the names. Only the stored form of a name is found. The inflected forms in Russian "в Германии" or German "in den Vereinigten Staaten" are not. `correct_spelling=True` finds some of them, such as "Австрии" (Austria), and not others, such as "Германии".
 
 A name links whatever it means in the sentence. "Michael Jordan" gives Jordan, "the governor of Georgia" the country, and "Lebanon, New Hampshire" and "Cuba Road" give Lebanon and Cuba. The score does not show this. If your text has many names of people, streets or towns, find the places with a model for named entities and link those, as in [Extract entities with your own NER front-end](extract-entities-with-your-own-ner.md).
 

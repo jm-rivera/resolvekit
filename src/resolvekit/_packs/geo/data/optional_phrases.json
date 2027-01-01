@@ -2,9 +2,18 @@
   "version": "1.0",
   "note": "Phrases that may stand before a country's name without being stored with it, and countries they must not lead to. Generated from geo.countries by scripts/data_maintenance/build_optional_phrases.py; do not edit by hand.",
   "phrases": [
+    "jamhuri ya",
+    "repubblica d'",
+    "repubblica del",
+    "repubblica dell'",
+    "repubblica delle",
+    "repubblica dello",
+    "repubblica di",
     "republic of",
     "republic of the",
     "republik",
+    "rep\u00fablica da",
+    "rep\u00fablica das",
     "rep\u00fablica de",
     "rep\u00fablica del",
     "rep\u00fablica do",
@@ -33,12 +42,15 @@
         "chine (republique populaire de)",
         "cina",
         "communist china",
+        "jamhuri ya watu wa china",
         "people's republic of china",
         "people\u2019s republic of china",
         "pr china",
         "prc",
         "red china",
+        "repubblica popolare cinese",
         "republica popular china",
+        "republica popular da china",
         "republique populaire de chine",
         "rp china",
         "rp chine",
@@ -55,17 +67,24 @@
         "\u0627\u0644\u0635\u064a\u0646",
         "\u062c\u0645\u0647\u0648\u0631\u064a\u0647 \u0627\u0644\u0635\u064a\u0646 \u0627\u0644\u0634\u0639\u0628\u064a\u0647",
         "\u4e2d\u534e\u4eba\u6c11\u5171\u548c\u56fd",
-        "\u4e2d\u56fd"
+        "\u4e2d\u56fd",
+        "\u4e2d\u570b",
+        "\u4e2d\u83ef\u4eba\u6c11\u5171\u548c\u56fd",
+        "\u4e2d\u83ef\u4eba\u6c11\u5171\u548c\u570b"
       ]
     },
     {
       "id": "country/VNM",
       "reason": "The Republic of Vietnam was South Vietnam, 1955 to 1975 (https://www.wikidata.org/wiki/Q180573).",
       "names": [
+        "repubblica socialista del vietnam",
         "republica socialista de viet nam",
+        "republica socialista do vietna",
+        "republica socialista do vietname",
         "republique socialiste du viet nam",
         "socialist republic of viet nam",
         "socialist republic of vietnam",
+        "sozialistische republik vietnam",
         "the socialist republic of viet nam",
         "viet nam",
         "vietna",
@@ -79,8 +98,10 @@
         "\u0641\u064a\u062a\u0646\u0627\u0645",
         "\u0641\u064a\u064a\u062a \u0646\u0627\u0645",
         "\u30d8\u30c8\u30ca\u30e0",
+        "\u30d8\u30c8\u30ca\u30e0\u793e\u4f1a\u4e3b\u7fa9\u5171\u548c\u56fd",
         "\u8d8a\u5357",
-        "\u8d8a\u5357\u793e\u4f1a\u4e3b\u4e49\u5171\u548c\u56fd"
+        "\u8d8a\u5357\u793e\u4f1a\u4e3b\u4e49\u5171\u548c\u56fd",
+        "\u8d8a\u5357\u793e\u6703\u4e3b\u7fa9\u5171\u548c\u570b"
       ]
     }
   ]

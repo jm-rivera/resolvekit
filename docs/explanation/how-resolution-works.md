@@ -64,7 +64,7 @@ The pipeline runs several sources in order and merges the results before scoring
 
 **exact_name** — checks the normalized input against canonical names and all registered aliases. `"United States"`, `"Estados Unidos"`, and `"Vereinigte Staaten"` all resolve via this path.
 
-Some country names match only as a whole: formal names in Arabic, Chinese, French, Russian and Spanish, former names such as `"British Guiana"`, and labels of statistical tables. Part of such a name finds nothing, and one wrong letter is accepted only in a name of several words. Accents and hyphens may be left out, as in `"Haute Volta"`. `"Birma"` is Myanmar, and `"Firma"` gives no match.
+Some country names match only as a whole: formal names in other languages than English, the names of UN regions in these languages, former names such as `"British Guiana"`, and labels of statistical tables. Part of such a name finds nothing, and one wrong letter is accepted only in a name of several words. Accents and hyphens may be left out, as in `"Haute Volta"`. `"Birma"` is Myanmar, and `"Firma"` gives no match.
 
 **Names in capitals** — text of 4 to 10 characters in capitals may be an acronym, so a place that only resembles it is refused: `"DENVR"` does not match Denver. When the text is the name of a loaded city, admin1 or admin2, it matches as in title case, and `"NEW YORK"` and `"DENVER"` resolve. There are four exceptions:
 

@@ -38,6 +38,7 @@ from resolvekit.builder.formal_names import (
     build_formal_name_contribution,
     build_removed_name_contribution,
     build_short_name_contribution,
+    build_shown_name_contribution,
 )
 from resolvekit.builder.groups import (
     build_group_contribution,
@@ -56,12 +57,7 @@ from resolvekit.builder.pipeline.contribution import (
     name_row,
 )
 from resolvekit.builder.pipeline.geo_staging import canonical_staging_db
-from resolvekit.builder.source_files import (
-    EntityId,
-    Names,
-    SourceModel,
-    read_source,
-)
+from resolvekit.builder.regions import build_region_contribution
 from resolvekit.builder.sqlite import rebuild_fts
 from resolvekit.builder.sqlite.context import connect_sqlite, transaction
 from resolvekit.builder.sqlite.repair import repair_names
@@ -281,67 +277,6 @@ def _build_st_aliases_contribution(db_path: Path) -> GraphContribution:
     return GraphContribution(names=name_dicts)
 
 
-_REGION_ALIASES_YAML_PATH = (
-    Path(__file__).parent.parent / "data" / "region_aliases.yaml"
-)
-
-
-class _RegionAliases(SourceModel):
-    entity_id: EntityId
-    aliases: Names
-
-
-class _RegionAliasesFile(SourceModel):
-    version: int
-    aliases: tuple[_RegionAliases, ...]
-
-
-def _build_region_aliases_contribution(db_path: Path) -> GraphContribution:
-    """Add curated short-form aliases for geo.region entities (pure read).
-
-    Reads ``builder/data/region_aliases.yaml``. It covers undata-geo regions
-    whose canonical names carry an "MDG Region:" prefix or an income-level suffix,
-    so that the plain label (e.g. "Sub-Saharan Africa") would not match.
-
-    Only emits rows for entity_ids present in ``db_path``, so partial staging DBs
-    are safe.
-    """
-    entries = read_source(_REGION_ALIASES_YAML_PATH, _RegionAliasesFile).aliases
-
-    with connect_sqlite(db_path) as conn:
-        present_ids = {
-            str(row[0])
-            for row in conn.execute(
-                "SELECT entity_id FROM entities WHERE entity_type = ?",
-                (REGION_ENTITY_TYPE,),
-            ).fetchall()
-        }
-
-    if not present_ids:
-        return GraphContribution()
-
-    normalizer = TextNormalizer()
-    name_dicts: list[dict] = []
-    for entry in entries:
-        entity_id = entry.entity_id
-        if entity_id not in present_ids:
-            continue
-        for alias in entry.aliases:
-            name_dicts.append(
-                {
-                    "entity_id": entity_id,
-                    "name_kind": "alias",
-                    "value": alias,
-                    "value_norm": normalizer.normalize(alias),
-                    "lang": "en",
-                    "script": "",
-                    "is_preferred": 0,
-                }
-            )
-
-    return GraphContribution(names=name_dicts)
-
-
 # UN statistics aggregates and placeholders among ``geo.region`` entities. They
 # win exact-name matches over countries (``Federal Republic of Germany`` gives
 # ``undata-geo/G00001020``, not ``country/DEU``) and match queries that should
@@ -410,6 +345,7 @@ _ENRICHERS: dict[str, list[EnricherFn]] = {
         build_formal_name_contribution,
         build_short_name_contribution,
         build_multilingual_names_contribution,
+        build_shown_name_contribution,
         _build_st_aliases_contribution,
         build_group_contribution,
         build_containment_contribution,
@@ -417,7 +353,7 @@ _ENRICHERS: dict[str, list[EnricherFn]] = {
         build_removed_name_contribution,
     ],
     REGION_ENTITY_TYPE: [
-        _build_region_aliases_contribution,
+        build_region_contribution,
         _build_region_filter_contribution,
     ],
 }

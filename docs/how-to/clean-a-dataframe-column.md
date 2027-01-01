@@ -174,6 +174,8 @@ Use `"raise"` to surface them as `AmbiguousResolutionError` during a data-qualit
 
 A region matches, but has no country code. With `to="iso3"`, "Melanesia" and "Polynesia" give `None`, and the warning counts them as rows that matched without `iso3`.
 
+England, Scotland, Wales and Northern Ireland have no ISO code either. The country of such a part is in `country_code` of its record: `rk.entity("Scotland").country_code` is `'GB'`.
+
 "Micronesia" is the exception. It is a common name of the country and also the name of a UN M.49 region, and it always gives the country, FSM. In a table of regions, that code is wrong. Limit the column to regions with `context=`:
 
 ```python

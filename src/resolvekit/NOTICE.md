@@ -123,7 +123,9 @@ and reuse policy](https://ec.europa.eu/eurostat/about-us/policies/copyright).
 
 - **Contributes:** canonical country names and locale-specific display names
   across languages used in the entity store and resolver, and the country names
-  and some of the city names in `_shared/data/other_meanings.json`.
+  and some of the city names in `_shared/data/other_meanings.json`. Also names of
+  continents and UN regions in `builder/data/regions.yaml` and
+  `builder/sources/seed/continents.py`.
 - **Upstream:** https://cldr.unicode.org/ / https://github.com/unicode-org/cldr-json
 - **License:** Unicode License (permissive)
   https://www.unicode.org/license.txt
@@ -161,6 +163,8 @@ and reuse policy](https://ec.europa.eu/eurostat/about-us/policies/copyright).
   that are not present in Wikidata or CLDR. These are the lines marked
   `# UN-OCHA M49` in `builder/data/formal_names.yaml`. The other lists in that
   file say where their names come from: Wikidata (CC0), CLDR, or the section below.
+  Most names of UN regions in Chinese, French, Russian and Spanish in
+  `builder/data/regions.yaml` are from the M49 page itself. Its header names the others.
 - **Upstream:** https://github.com/OCHA-DAP/hdx-python-country (UN M49 standard,
   https://unstats.un.org/unsd/methodology/m49/)
 - **License:** hdx-python-country library is MIT-licensed; the underlying M49
@@ -168,14 +172,21 @@ and reuse policy](https://ec.europa.eu/eurostat/about-us/policies/copyright).
 
 ## Country names without a source
 
-A language model wrote about 900 country names in
+A language model wrote about 1,600 country names in
 `builder/data/formal_names.yaml`. They are the formal names in Arabic, Chinese,
-French, Russian and Spanish, their abbreviations, most names of former
+French, German, Italian, Japanese, Portuguese, Russian and Spanish, some Swahili
+names, their abbreviations, most names of former
 countries, and labels in the style of the Penn World Table, the Maddison Project,
 the Correlates of War project, UN Comtrade, UNCTAD, V-Dem and the World Bank.
 They are the section `whole_names` and the lists marked in the comments of that
-file. Nobody has compared them with a source, and no file of those publishers was
-read for them.
+file. The formal names in German, Italian, Japanese and Portuguese were compared with
+the translations of Debian iso-codes, and no person has checked them. The traditional
+Chinese forms were converted from the simplified ones with OpenCC (Apache-2.0). Nobody has
+compared the others with a source, and no file of those publishers was read for them.
+
+A language model also gave six names of UN regions in `builder/data/regions.yaml`: those of
+Southern Africa in Arabic, Italian and Swahili, of Middle Africa in Chinese, and of
+Micronesia in Japanese and Russian. No person has checked them.
 
 ## pycountry / Debian iso-codes
 

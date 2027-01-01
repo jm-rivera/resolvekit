@@ -313,7 +313,7 @@ _U_S_AND_NORTH_KOREA = {"U.S.": "USA", "N. Korea": "PRK", "S. Sudan": "SSD"}
         ("high income families", {}),
         ("That is how it is.", {}),
         ("日本語とフランス語、越南语、大日本印刷", {}),
-        ("La crescita in America Latina, دول المغرب العربي, イギリス連邦", {}),
+        ("دول المغرب العربي, イギリス連邦", {}),
     ],
 )
 def test_the_longer_form_of_a_name_wins(
@@ -325,6 +325,21 @@ def test_the_longer_form_of_a_name_wins(
     }
     assert all(text[m.start : m.end] == m.surface for m in result)
     assert not any(m.is_spelling_correction for m in result)
+
+
+@pytest.mark.parametrize(
+    ("text", "surface", "entity_id"),
+    [
+        ("La crescita in America Latina", "America Latina", "m49/419"),
+        ("les pays d'Afrique occidentale", "Afrique occidentale", "m49/011"),
+        ("加勒比海地区", "加勒比海", "m49/029"),
+    ],
+)
+def test_regions_link_in_other_languages(
+    bundled: Resolver, text: str, surface: str, entity_id: str
+) -> None:
+    [mention] = bundled.parse(text)
+    assert (mention.surface, mention.entity_id) == (surface, entity_id)
 
 
 @pytest.mark.parametrize(

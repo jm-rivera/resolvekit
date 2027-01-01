@@ -994,7 +994,8 @@ def test_a_group_of_another_resolver_stays_its_own(tmp_path, geo):
         theirs = [record.entity_id for record in other.within(resolver.group("NATO"))]
         assert "country/KEN" in theirs
         shipped = other.group("NATO").members()
-        assert [e.entity_id for e in other.within("groups/NATO")] == shipped
+        within = other.within("groups/NATO", recursive=False)
+        assert [e.entity_id for e in within] == shipped
         scope = {"parent_ids": ["groups/NATO"]}
         assert other.resolve("Kenya", context=scope).entity_id is None
 
@@ -1085,7 +1086,10 @@ def test_links_to_a_shipped_group_add_members(tmp_path):
         history = resolver.group("NATO").history()
         assert ("teams/red", None, None) in history
         assert ("teams/blue", None, date(2020, 1, 1)) in history
-        within = [record.entity_id for record in resolver.within("groups/NATO")]
+        within = [
+            record.entity_id
+            for record in resolver.within("groups/NATO", recursive=False)
+        ]
         assert within == [*shipped, "teams/red"]
         assert len(resolver.groups()) == len(rk.groups())
         nato = resolver.group("NATO")

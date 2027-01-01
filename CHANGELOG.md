@@ -50,6 +50,16 @@
 
 **Fixed.** The short name of a company is found before a footnote mark in brackets, as in "Cummins (1)". So is a former name beside the one of today, as in "Ceylon (now Sri Lanka)" and "Burma, now Myanmar".
 
+**Fixed.** Countries have about 1,200 more names: those in traditional Chinese, such as "美國", formal names in German, Italian, Japanese and Portuguese, more names in Swahili, "عمان" for Oman, and former names such as "Tanganyika" and "Perse". `to="name:zh:Hant"` gives the traditional name of a country. `to="name:zh"` still gives the simplified one.
+
+**Fixed.** Continents and the sub-regions of UN M.49 have names in the eleven languages of the country names (Antarctica, which is also a country record, in eight), such as "Afrique occidentale" for Western Africa. "南アメリカ" (South America) gave South Africa, and "Ostafrika" gave Costa Rica.
+
+**Fixed.** "Papal State" is no longer a name of Vatican City, so "Papal States" gives no match.
+
+**Changed behaviour.** England, Scotland, Wales, Northern Ireland and some other parts of one country, such as the Azores and Okinawa, are linked to it. `country="GB"` in the context keeps England, which it left out, `country_code` of the record is `"GB"`, and `within("United Kingdom")` lists it. So `within("EU")` without an `entity_type` lists parts of its members too, such as the Azores. Pass `entity_type="geo.country"` for the countries alone.
+
+**Changed.** The name of Saint Martin is "Saint Martin (French part)", and its names in French, German, Italian, Spanish and Swahili say so too. The shorter name also means Sint Maarten, and was ambiguous when read again.
+
 **Fixed.** Names with a French or Spanish article, such as "la France", "les États-Unis" and "Kenya (le)", with "(country)" behind them, as in "Micronesia (country)", and with an exclamation or question mark, such as "Kenya!", are found. "NO!" is Norway, as "NO" is. `suggest()` finds a name of two or three words in another order, such as "States United".
 
 **Fixed.** A result with the reason `no_candidates` has no candidates. The reason is `weak_spelling_correction` when the text has too many wrong letters for the names listed, as in "Mumbai" with Dubai, and `partial_name` when the names listed only share words with it, as in "United Nations Volunteers" with the United Nations.

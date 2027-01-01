@@ -150,7 +150,7 @@ stored only as an administrative area, so load `geo.admin1` to `geo.admin5` if y
 `geo.region` and `geo.subregion` are distinct entity types. A `geo.subregion` is a sub-region of UN M.49. A `geo.region` is another area that the
 UN, the World Bank or the OECD uses in its statistics: an aggregate such as "Africa, regional" or
 "Least developed countries (LDCs)", a part of a country such as Scotland, or a former territory.
-Few of these are linked to the region that contains them, so use `entity_type="geo.subregion"` in
+Some parts of a country, such as Scotland, are linked to it. Most other areas have no link to the region that contains them, so use `entity_type="geo.subregion"` in
 [containment queries](../how-to/list-entities-in-a-region.md).
 
 ### `org` — organizational entities

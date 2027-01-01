@@ -210,8 +210,24 @@ def test_formal_and_former_names_match_only_as_a_whole(geo: Resolver) -> None:
         # "Vietname" and "المجر"
         **dict.fromkeys(["firma", "birra", "bioma", "harém", "фирма", "биржа"]),
         **dict.fromkeys(["transforman", "ميشيل", "عمران", "Vietnamese", "الفجر"]),
-        # Other places today
-        **dict.fromkeys(["Gold Coast", "Tanganyika"]),
+        # A former state in what is Italy today
+        **dict.fromkeys(["Papal State", "Papal States"]),
+        # A city in Australia today
+        "Gold Coast": None,
+        "Gold Coast Colony": "country/GHA",
+        "Tanganyika": "country/TZA",
+        "Perse": "country/IRN",
+        # Formal names in German, Italian, Japanese and Portuguese, and Swahili names
+        "Republik Österreich": "country/AUT",
+        "Repubblica Italiana": "country/ITA",
+        "中華人民共和国": "country/CHN",
+        "República Federativa do Brasil": "country/BRA",
+        "Uhindi": "country/IND",
+        # The usual way to write Oman, without its "sultanate"
+        "عمان": "country/OMN",
+        # Traditional Chinese, as in Taiwan and in Hong Kong
+        **dict.fromkeys(["義大利", "意大利"], "country/ITA"),
+        "中國": "country/CHN",
     }
     assert {text: geo.resolve_id(text) for text in others} == others
 
@@ -287,9 +303,55 @@ def test_the_name_in_a_language_is_the_usual_one(geo: Resolver) -> None:
         },
         "ru": {"South Africa": "Южно-Африканская Республика"},
         "en": {"Turkey": "Türkiye"},
+        "zh": {"Italy": "意大利", "United States": "美国"},
+        "zh:Hant": {"Italy": "義大利", "United States": "美國", "Hong Kong": "香港"},
     }.items():
         assert geo.bulk(list(names), to=f"name:{language}") == list(names.values())
     assert "México" in geo.entity("Mexico").aliases
+    # The simplified name in traditional characters. Taiwan has 南韓 for the country.
+    assert geo.resolve_id("韓國") == "country/KOR"
+
+
+@pytest.mark.parametrize("language", ["en", "de", "es", "fr", "it", "sw"])
+def test_the_printed_name_of_saint_martin_is_read_again(
+    geo: Resolver, language: str
+) -> None:
+    printed = geo.resolve("country/MAF", to=f"name:{language}")
+    assert geo.resolve_id(printed) == "country/MAF"
+
+
+def test_regions_have_names_in_the_languages_of_the_countries(geo: Resolver) -> None:
+    names = {
+        "Afrique occidentale": "m49/011",
+        "Westafrika": "m49/011",
+        "América Latina": "m49/419",
+        "东南亚": "m49/035",
+        "東南亞": "m49/035",
+        "Europa": "wikidataId/Q46",
+        # Names of South Africa, which also name the region
+        "Südafrika": "country/ZAF",
+        "Afrika Kusini": "country/ZAF",
+        # These were corrected to South Africa, Costa Rica and Denmark.
+        "南アメリカ": "wikidataId/Q18",
+        "Ostafrika": "m49/014",
+        "dunia": "m49/001",
+        # The names match as a whole
+        "occidentale": None,
+    }
+    assert {name: geo.resolve_id(name) for name in names} == names
+
+
+def test_a_part_of_a_country_belongs_to_it(geo: Resolver) -> None:
+    nations = ["England", "Scotland", "Wales", "Northern Ireland"]
+    found = {row.entity_id for row in geo.bulk(nations, context={"country": "GB"})}
+    assert None not in found
+    assert found <= {
+        entity.entity_id
+        for entity in geo.within("United Kingdom", entity_type="geo.region")
+    }
+    assert geo.resolve_id("England", context={"country": "FR"}) is None
+    records = [geo.entity(name) for name in nations]
+    assert {(one.country_code, one.iso2) for one in records} == {("GB", None)}
 
 
 def test_a_region_keeps_its_name_from_a_country(geo: Resolver) -> None:

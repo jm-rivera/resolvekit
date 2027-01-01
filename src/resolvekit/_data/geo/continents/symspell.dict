@@ -1,25 +1,35 @@
 africa	2
-afrika	1
+afrika	2
 afrique	1
-america	3
+america	5
+america del nord	1
+america del sud	1
 americas	1
-amerika	1
-américa	4
+americhe	1
+amerika	2
+amerika kaskazini	1
+amerika kusini	1
+amerika ya kaskazini	1
+américa	6
 américa del norte	1
 américa del sur	1
 américa do norte	1
 américa do sul	1
-américas	1
-amérique	2
+américa septentrional	1
+américa setentrional	1
+américas	2
+amérique	3
 amérique du nord	1
 amérique du sud	1
+amérique septentrionale	1
+amériques	1
 and	1
 antarctica	1
 antarctique	1
 antarktika	1
 antártica	1
 antártida	1
-asia	2
+asia	4
 asie	1
 asien	1
 australia	1
@@ -27,27 +37,32 @@ australia and oceania	1
 continent	2
 dark	2
 dark continent	1
-del	2
+del	4
 do	2
 du	2
-europa	3
+europa	4
 europe	2
 new	1
 new world	1
-nord	1
+nord	2
 nordamerika	1
 norte	2
+norteamérica	1
 north	1
 north america	1
 northern	1
 northern america	1
-oceania	2
+oceania	3
 oceanía	1
+oceânia	1
 océanie	1
 ozeanien	1
+septentrional	1
+septentrionale	1
+setentrional	1
 south	1
 south america	1
-sud	1
+sud	2
 sudamérica	1
 sul	1
 sur	1
@@ -55,17 +70,19 @@ südamerika	1
 the	1
 the dark continent	1
 world	1
-áfrica	1
+áfrica	2
 ásia	1
 азия	1
-америка	2
+америка	3
 антарктида	1
 африка	1
+весь мир	1
 европа	1
 океания	1
-северная	1
+северная	2
 северная америка	1
-южная	1
+северная и южная америка	1
+южная	2
 южная америка	1
 آسيا	1
 أفريقيا	1
@@ -75,13 +92,26 @@ world	1
 أنتاركتيكا	1
 أوروبا	1
 أوقيانوسيا	1
+الأمريكتان	1
 الجنوبية	1
 الشمالية	1
+アジア	1
+アフリカ	1
+アメリカ大陸	1
+オセアニア	1
+ヨーロッパ	1
 亚洲	1
+亞洲	1
+北アメリカ	1
+北アメリカ大陸	1
+北美	1
 北美洲	1
+南アメリカ	1
 南极洲	1
+南美	1
 南美洲	1
 大洋洲	1
 欧洲	1
+歐洲	1
 美洲	1
 非洲	1

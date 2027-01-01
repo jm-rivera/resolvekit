@@ -78,6 +78,11 @@ aelc	1
 aele	1
 afghanistan	1
 africa	60
+africa australe	1
+africa centrale	1
+africa occidentale	1
+africa orientale	1
+africa subsahariana	1
 africa)	1
 africa,	6
 africa, regional	1
@@ -92,11 +97,22 @@ african	8
 african intellectual property organization (oapi)	1
 african regional intellectual property organization (aripo)	1
 africana	1
+afrika ya kaskazini	1
+afrika ya kati	1
+afrika ya kusini mwa jangwa la sahara	1
+afrika ya magharibi	1
+afrika ya mashariki	1
 afrique	4
+afrique australe	1
 afrique australe, régional	1
+afrique centrale	1
 afrique centrale, régional	1
 afrique de l'est, régional	1
+afrique occidentale	1
 afrique occidentale, régional	1
+afrique orientale	1
+afrique septentrionale	1
+afrique subsaharienne	1
 afrique,	1
 afrique, régional	1
 agalega	1
@@ -108,6 +124,8 @@ al	2
 alaska	1
 aleutian	1
 america	31
+america centrale	1
+america latina	1
 america,	4
 america, regional	1
 america:	42
@@ -121,12 +139,18 @@ americas: low income	1
 americas: lower-middle income	1
 americas: middle income	1
 americas: upper-middle income	1
+amerika ya kati	1
+amerika ya kilatini	1
 amu	1
 américa	1
+américa central	2
+américa latina	1
 américa latina y el caribe	1
 amérique	5
+amérique centrale	1
 amérique centrale, régional	1
 amérique du sud, régional	1
+amérique latine	1
 amérique latine et caraïbes	1
 amérique latine et les caraïbes	1
 amérique,	1
@@ -179,6 +203,10 @@ asia and the pacific: low income	1
 asia and the pacific: lower-middle income	1
 asia and the pacific: middle income	1
 asia and the pacific: upper-middle income	1
+asia central	1
+asia centrale	1
+asia del sud	1
+asia meridional	1
 asia middle east	1
 asia middle east: high income	1
 asia middle east: low and middle income	1
@@ -186,6 +214,16 @@ asia middle east: low income	1
 asia middle east: lower-middle income	1
 asia middle east: middle income	1
 asia middle east: upper-middle income	1
+asia occidental	1
+asia occidentale	1
+asia oriental	1
+asia orientale	1
+asia sudoriental	1
+asia ya kati	1
+asia ya kusini	1
+asia ya kusini mashariki	1
+asia ya magharibi	1
+asia ya mashariki	1
 asia,	5
 asia, regional	1
 asia-pacific	2
@@ -201,9 +239,17 @@ asia: middle income	1
 asia: upper-middle income	1
 asian	1
 asie	3
+asie centrale	1
 asie centrale, régional	1
+asie de l’est	1
+asie de l’ouest	1
+asie du sud	1
 asie du sud & c., régional	1
 asie du sud, régional	1
+asie du sud-est	1
+asie méridionale	1
+asie occidentale	1
+asie orientale	1
 asie,	1
 asie, régional	1
 asociación	2
@@ -216,7 +262,7 @@ association européenne de libre-échange	1
 association sud-asiatique pour la coopération régionale	1
 atlantic,	6
 atoll	1
-australasia	1
+australasia	4
 australe,	1
 australia	14
 australia and new zealand	1
@@ -226,10 +272,12 @@ australia and new zealand: low income	1
 australia and new zealand: lower-middle income	1
 australia and new zealand: middle income	1
 australia and new zealand: upper-middle income	1
+australia y nueva zelandia	1
 australia,	1
 australia, new zealand and south africa	1
 australian	8
 australian oceania	1
+australie et nouvelle-zélande	1
 azerbaijan,	2
 azores	1
 azores islands	1
@@ -610,10 +658,12 @@ ecowas	1
 efta	1
 egypt	1
 el	1
+el caribe	1
 else	2
 emcca	1
 en	1
 enderbury	1
+eneo la mikronesia	1
 england	1
 england and wales	1
 epo	1
@@ -628,6 +678,18 @@ ethiopia	1
 ethiopia (former)	1
 eurasian	1
 eurasian patent organization (eapo)	1
+europa do norte	1
+europa do sul	1
+europa meridional	2
+europa meridionale	1
+europa occidental	1
+europa occidentale	1
+europa ocidental	1
+europa oriental	2
+europa orientale	1
+europa septentrional	1
+europa setentrional	1
+europa settentrionale	1
 europe	44
 europe and central asia excluding high income	1
 europe and northern america	1
@@ -637,6 +699,14 @@ europe and northern america: low income	1
 europe and northern america: lower-middle income	1
 europe and northern america: middle income	1
 europe and northern america: upper-middle income	1
+europe de l’est	1
+europe de l’ouest	1
+europe du nord	1
+europe du sud	1
+europe méridionale	1
+europe occidentale	1
+europe orientale	1
+europe septentrionale	1
 europe,	2
 europe, regional	1
 europe, régional	1
@@ -811,6 +881,7 @@ kiribati, canton and enderbury islands	1
 korea	2
 kosovo	1
 kuroshio	1
+kusini mwa afrika	1
 kuwait	2
 kuwait (exc. neutral zone)	1
 kuwait (neutral zone)	1
@@ -980,7 +1051,7 @@ mdg region: sub-saharan africa	1
 mdg region: western asia	1
 mediterranean	5
 mediterranean:	6
-melanesia	1
+melanesia	4
 melanesia,	1
 melanesia, regional	1
 melanesia:	6
@@ -1042,6 +1113,7 @@ middle east: middle income	1
 middle east: upper-middle income	1
 midway	1
 midway islands	1
+mikronesisches inselgebiet	1
 miscellaneous	1
 monaco	1
 monetary	3
@@ -1084,6 +1156,7 @@ non-oecd: south-east asia	1
 non-oecd: western pacific	1
 nord	1
 nord du sahara, régional	1
+norte de áfrica	1
 north	28
 north africa	1
 north america: high income	1
@@ -1248,7 +1321,10 @@ region	1
 region)	2
 region:	34
 regional	27
+regione micronesiana	1
 regions	3
+região da micronésia	1
+región de micronesia	1
 republic	5
 river	1
 rodrigues	2
@@ -1258,6 +1334,7 @@ ross dependency	1
 russian	1
 ryukyu	1
 ryukyu islands	1
+région micronésienne	1
 régional	23
 régionale	1
 saarc	1
@@ -1397,12 +1474,15 @@ sub-saharan africa: low income	1
 sub-saharan africa: lower-middle income	1
 sub-saharan africa: middle income	1
 sub-saharan africa: upper-middle income	1
+subsahara-afrika	1
 sud	2
 sud du sahara, régional	1
 sud,	2
 sud-asiatique	1
+sud-est asiatico	1
 sudan)	3
 sudasiática	1
+sudeste asiático	2
 suez	1
 suez canal	1
 sulu-celebes	1
@@ -1410,6 +1490,7 @@ svalbard	1
 sweden)	1
 switzerland	2
 switzerland and liechtenstein	1
+südliches afrika	1
 taiwan	1
 tanzania	2
 tariffs	1
@@ -1432,6 +1513,10 @@ tristan	2
 tristan da cunha	1
 tropical	1
 u.s.	2
+ulaya ya kaskazini	1
+ulaya ya kusini	1
+ulaya ya magharibi	1
+ulaya ya mashariki	1
 umm	1
 umm al qaiwain	1
 unallocated	1
@@ -1525,7 +1610,63 @@ zealand	6
 zealand:	12
 zone)	2
 áfrica	1
+áfrica austral	1
+áfrica central	2
+áfrica meridional	2
+áfrica occidental	1
+áfrica ocidental	1
+áfrica oriental	2
+áfrica septentrional	1
+áfrica setentrional	1
+áfrica subsaariana	1
+áfrica subsahariana	1
+áfrica subsariana	1
 árabe	2
 árabes	1
+ásia central	1
+ásia do sul	1
+ásia meridional	1
+ásia ocidental	1
+ásia oriental	1
 économique	2
 états	2
+австралия и новая зеландия	1
+африка к югу от сахары	1
+восточная азия	1
+восточная африка	1
+восточная европа	1
+западная азия	1
+западная африка	1
+западная европа	1
+карибский бассейн	1
+латинская америка	1
+латинская америка и карибский бассейн	1
+микронезийский регион	1
+северная африка	1
+северная европа	1
+тропическая африка	1
+центральная азия	1
+центральная америка	1
+центральная африка	1
+юго-восточная азия	1
+южная азия	1
+южная европа	1
+южная часть африки	1
+أفريقيا جنوب الصحراء الكبرى	1
+أمريكا اللاتينية	1
+أمريكا الوسطى	1
+الجزر الميكرونيزية	1
+الجنوب الأفريقي	1
+جنوب آسيا	1
+جنوب أوروبا	1
+جنوب شرق آسيا	1
+شرق آسيا	1
+شرق أفريقيا	1
+شرق أوروبا	1
+شمال أفريقيا	1
+شمال أوروبا	1
+غرب آسيا	1
+غرب أفريقيا	1
+غرب أوروبا	1
+وسط آسيا	1
+وسط أفريقيا	1

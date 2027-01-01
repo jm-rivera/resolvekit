@@ -167,7 +167,7 @@ def build_continents_sqlite(db_path: Path, normalizer: TextNormalizer) -> None:
                         value_norm,
                         lang,
                         "",
-                        1 if name_kind == "canonical" else 0,
+                        int(name_kind != "alias"),
                     ),
                 )
 
