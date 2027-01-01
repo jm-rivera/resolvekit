@@ -26,7 +26,9 @@
     "ocha_cod_cmr",
     "wikidata"
   ],
-  "artifacts": null,
+  "artifacts": {
+    "names": "entities.names"
+  },
   "description": null,
   "checksums": null,
   "distribution": "remote",
@@ -36,6 +38,12 @@
       "sha256": "536bf3927c5807fcd2d94fe8e10d3794157586775ba4026b6a3014002974fb0b",
       "gz_sha256": "856b202ea1d72d2cc03a5530454a09b95e496344015891f448cb96e448b71ee0",
       "size_mb": 164.61
+    },
+    "names": {
+      "url": "https://github.com/jm-rivera/resolvekit/releases/download/data-v2026.12/geo-admin3-entities.names.gz",
+      "sha256": "5b2c3d9ac074442fde27af663a45d8c05cf2f3edadea2f5c50acb1b243217a81",
+      "gz_sha256": "038e11cc3b11ee87bf644d6e3085340d8b96624234bc6cc08545116b27abb019",
+      "size_mb": 34.29
     }
   },
   "data_version": "2026.12",

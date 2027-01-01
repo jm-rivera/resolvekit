@@ -190,3 +190,10 @@ def test_no_match_keeps_the_closest_names(places: Resolver) -> None:
     result = places.resolve("World Bank, Kenya")
     assert result.entity_id is None
     assert result.candidates
+
+
+def test_a_region_or_continent_is_an_area_too():
+    with Resolver.auto(warm=False) as resolver:
+        assert resolver.resolve_id("Kenya, Eastern Africa") == "country/KEN"
+        assert resolver.resolve_id("Zambia (Africa)") == "country/ZMB"
+        assert resolver.resolve_id("Kenya, South America") is None

@@ -23,7 +23,9 @@
     "wikidata",
     "yemen_cso_2004"
   ],
-  "artifacts": null,
+  "artifacts": {
+    "names": "entities.names"
+  },
   "description": null,
   "checksums": null,
   "distribution": "remote",
@@ -33,6 +35,12 @@
       "sha256": "f1eb3e9deadf6476dc81b4413fea931ad603e4da41d3407d62102ccafed22364",
       "gz_sha256": "875da398d389c1b92a8a83158bfc1e2220d83f681ce54b11175d8583b3f7a7c9",
       "size_mb": 10.41
+    },
+    "names": {
+      "url": "https://github.com/jm-rivera/resolvekit/releases/download/data-v2026.12/geo-admin5-entities.names.gz",
+      "sha256": "f995dd33a5b02e8f85dec0dd2302a77416b71cbfd22e7a65b609bee7520b7532",
+      "gz_sha256": "3eb6334878455e7c80100a24894c84e66136d40ab4126d1ca17ecfb6cf26f72e",
+      "size_mb": 3.79
     }
   },
   "data_version": "2026.12",

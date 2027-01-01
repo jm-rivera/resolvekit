@@ -33,6 +33,7 @@ _KNOWLEDGE: Final = load_data("knowledge.json")
 _RANKS: Final[dict[str, int]] = _KNOWLEDGE["rank_of_type"]
 _LEADS: Final[dict[str, float]] = _KNOWLEDGE["lead_of_type"]
 CITY_TYPE: Final[str] = _KNOWLEDGE["city_type"]
+_CONTINENT: Final = "geo.continent"
 _REGION_TYPES: Final = frozenset(_KNOWLEDGE["region_types"])
 
 
@@ -66,7 +67,9 @@ class TypeRules(NamedTuple):
     @property
     def is_area(self) -> bool:
         """Whether a name after a comma can be one of these."""
-        return self.name == COUNTRY_TYPE or (self.is_place and self.name != CITY_TYPE)
+        if self.is_place:
+            return self.name != CITY_TYPE
+        return self.name == COUNTRY_TYPE or self.name == _CONTINENT or self.is_region
 
 
 class WordUse(NamedTuple):
@@ -341,7 +344,7 @@ class Catalogue:
         return self._areas(tuple(words), codes)
 
     def _read_areas(self, words: tuple[str, ...], codes: bool) -> frozenset[int]:
-        rows = self.bag(words, ("place", "country"))
+        rows = self.bag(words, ("place", "country", "other"))
         found = [self.owner(row) for row, _ in rows]
         owners = {r for r, kind in found if codes or kind is not NameKind.CODE}
         if codes:

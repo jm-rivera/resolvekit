@@ -14,6 +14,7 @@ from contextlib import closing
 from pathlib import Path
 from urllib.request import urlopen
 
+from resolvekit._core.datapack import DataPackMetadata
 from resolvekit._core.linking.retired import retired_ids
 from resolvekit._core.store.name_index import WHOLE_NAME
 from resolvekit._core.util.normalization import TextNormalizer
@@ -304,9 +305,15 @@ def replay(destination: Path, inputs: Path | None = None) -> None:
             print(f"Preparing {module}", flush=True)
             folder = stage / "geo" / name
             folder.mkdir(parents=True)
-            shutil.copyfile(
-                DATA / "geo" / name / "metadata.json", folder / "metadata.json"
-            )
+            metadata = DataPackMetadata.from_file(DATA / "geo" / name / "metadata.json")
+            # Their index is built last, from the finished databases.
+            metadata.model_copy(
+                update={
+                    "distribution": "bundled",
+                    "artifacts": None,
+                    "remote_artifacts": None,
+                }
+            ).to_file(folder / "metadata.json")
             filename = f"geo-{name}-entities.sqlite.gz"
             if inputs is None:
                 source = stage / filename
@@ -377,11 +384,13 @@ def replay(destination: Path, inputs: Path | None = None) -> None:
         bundled = [
             DATA / "geo" / name / "entities.sqlite" for name in ("countries", "regions")
         ]
+        for database in databases:
+            others = [other for other in databases if other != database]
+            write_name_file(
+                database, database.parent / NAMES_FILE, beside=[*others, *bundled]
+            )
         for module, database in zip(assets, databases, strict=True):
             folder = database.parent
-            others = [other for other in databases if other != database]
-            print(f"Indexing {module}", flush=True)
-            write_name_file(database, folder / NAMES_FILE, beside=[*others, *bundled])
             meta = DATA.joinpath(*module.split("."), "metadata.json")
             published = json.loads(meta.read_bytes())
             for kind, filename in {

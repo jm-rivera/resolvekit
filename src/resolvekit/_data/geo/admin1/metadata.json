@@ -25,7 +25,9 @@
     "published_hierarchy",
     "wikidata"
   ],
-  "artifacts": null,
+  "artifacts": {
+    "names": "entities.names"
+  },
   "description": null,
   "checksums": null,
   "distribution": "remote",
@@ -35,6 +37,12 @@
       "sha256": "0adba965ba85054f1b833b0641522f09acd2eeeb33a366e696eae77e30abb176",
       "gz_sha256": "e78904911074043852f7fbc6f679b643e26d20114d6f6d50e2bffa02c2faae7b",
       "size_mb": 12.23
+    },
+    "names": {
+      "url": "https://github.com/jm-rivera/resolvekit/releases/download/data-v2026.12/geo-admin1-entities.names.gz",
+      "sha256": "fd2be91d615cfe068484dfc1d277de9d0b5e356fc3e15657721494eede982999",
+      "gz_sha256": "07f6150aea682084191773392bbd60c20817933466f458c7c267addaeca5690f",
+      "size_mb": 3.0
     }
   },
   "data_version": "2026.12",
