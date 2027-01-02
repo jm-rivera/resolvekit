@@ -299,7 +299,7 @@ def test_a_text_that_means_something_else_is_not_corrected_to_a_country(bundled)
         "Kenyan": "country/KEN",
         # Latvian and Tongan
         "Albānija": "country/ALB",
-        "Kenitā": "country/KEN",
+        "Pākisitani": "country/PAK",
         "Serbian": "country/SRB",
         "Isländer": "country/ISL",
         "Suede": "country/SWE",
