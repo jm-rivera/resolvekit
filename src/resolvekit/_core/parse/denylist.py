@@ -15,9 +15,9 @@ The curated ``deny_list.json`` has these lists:
   of a sentence.
 - ``other_capitals``, for a code or acronym that stands for something else too, words
   that are near it then. French "CAN" is a football cup, and "CAF" the African football
-  confederation. Near one of them it does not link to its ``owners``, unless it is in a
-  list of codes. ``in_brackets`` says if that holds in brackets too, where "(CAN)" is
-  Canada.
+  confederation. Near one of them it does not link to its ``owners``, unless
+  ``read_codes`` finds it beside a code of a country. ``in_brackets`` says if that
+  holds in brackets too, where "(CAN)" is Canada.
 - ``capitals``, English words that are also codes or names in capitals, such as
   "AND" (Andorra). They and the ``terms`` do not link among other words in capitals.
 - ``phrases``, which hold a name without meaning it, such as "New Jersey". A phrase in
@@ -126,8 +126,6 @@ _LETTERS = re.compile(r"[^\W\d_]+")
 _ARABIC_CONJUNCTIONS = ("\u0648", "\u0641")
 _LINE_END = re.compile(r"[\n\r]")
 _HYPHENS = frozenset("-\u2010\u2011")
-# Codes of three letters with only a comma, a semicolon or a slash between them.
-_CODE_LIST = re.compile(r"\b[A-Z]{3}(?:\s*[,;/|]\s*[A-Z]{3})+\b")
 
 
 def denylist_identity() -> str:
@@ -187,19 +185,20 @@ def is_name_in_other_language(raw: str, start: int, end: int) -> bool:
     ):
         return False
     # Arabic writes "and" and "so" as the first letter of the next word.
-    joined = previous[1:] if previous[:1] in _ARABIC_CONJUNCTIONS else previous
+    is_joined = len(previous) > 1 and previous[0] in _ARABIC_CONJUNCTIONS
+    joined = previous[1:] if is_joined else previous
     return not words.before.isdisjoint(
         (previous.casefold(), joined)
     ) or not words.near.isdisjoint(_small_words(f"{before} {after}"))
 
 
-def _stands_for_other(
+def stands_for_other(
     raw: str, start: int, end: int, entity_ids: Collection[str]
 ) -> bool:
     """Whether the words near ``raw[start:end]`` show that it stands for something else.
 
     "CAN" is the Africa Cup of Nations in "la CAN 2019", and Canada in "Andreescu (CAN)
-    bat Williams dans le premier set" and "les pays USA, CAN et MEX".
+    bat Williams dans le premier set".
     """
     other = _DENY_LIST.other_capitals.get(raw[start:end])
     if (
@@ -210,7 +209,6 @@ def _stands_for_other(
             and raw[start - 1 : start] == "("
             and raw[end : end + 1] == ")"
         )
-        or _is_in_code_list(raw, start)
     ):
         return False
     return not other.near.isdisjoint(
@@ -218,14 +216,9 @@ def _stands_for_other(
     )
 
 
-def _is_in_code_list(raw: str, start: int) -> bool:
-    """Whether the code at *start* is in a list with a code that has one meaning."""
-    first = max(0, start - _LANGUAGE_REACH)
-    return any(
-        listed.start() <= start - first < listed.end()
-        and not _DENY_LIST.other_capitals.keys() >= {*_LETTERS.findall(listed[0])}
-        for listed in _CODE_LIST.finditer(raw[first : start + _LANGUAGE_REACH])
-    )
+def has_other_meaning(code: str) -> bool:
+    """Whether *code* is listed as one that stands for something else too."""
+    return code in _DENY_LIST.other_capitals
 
 
 def _small_words(text: str) -> set[str]:
@@ -237,21 +230,15 @@ def _small_words(text: str) -> set[str]:
     }
 
 
-def is_word_in_capitals(
-    raw: str, start: int, end: int, entity_ids: Collection[str]
-) -> bool:
+def is_word_in_capitals(raw: str, start: int, end: int) -> bool:
     """Whether ``raw[start:end]`` is an ordinary word in a run of capitals.
 
     It is when it is listed, and only spaces and quotation marks separate it from
     another word in capitals, as in "TURKEY AND GREECE", or when it is part of a
     contraction, as in "IT'S". A number counts beside "PM" alone, as in "3 PM":
-    "CAN 2020" is a code and a year. In "sent to IT and FR" it is a code too. The words
-    near "CAN" and "CAF" can show that they stand for something else than the bundled
-    ones of *entity_ids*.
+    "CAN 2020" is a code and a year. In "sent to IT and FR" it is a code too.
     """
     surface = raw[start:end]
-    if _stands_for_other(raw, start, end, entity_ids):
-        return True
     if surface not in _DENY_LIST.capitals:
         return False
     if raw[end : end + 1] in _APOSTROPHES and raw[end + 1 : end + 2].isupper():

@@ -428,7 +428,7 @@ the old code, add a key that confirms it, as in `link_on=["sku", "name"]`.
 code, and a look-up of it is ambiguous. Correct the row, or use `add_attrs` for a value that
 several entities share.
 
-With an ID column, which `on_miss="mint"` or `columns={"id": ...}` reads, `augment` also warns when a code links a row to an
+With an ID column named in `columns={"id": ...}`, `augment` also warns when a code links a row to an
 entity with another ID and another name. The row may be a new record with a reused or
 mistyped code, and its attributes have replaced those of the entity. Correct the code and
 run it again. If the record changed its name and its ID, no change is needed.

@@ -119,9 +119,12 @@ def test_island_is_iceland_only_in_a_text_of_its_languages(
         ("Les pays sont USA, CAN et MEX.", ["USA", "CAN", "MEX"]),
         ("World Cup: CMR, CAF, COG", ["CMR", "CAF", "COG"]),
         ("La CAF, CAN 2019", []),
+        ("La CAN/CDM est finie", []),
+        ("Après la CAN, PSG joue dans la ligue", []),
         ("قضية فساد مالي منذ سنوات", []),
         ("انقلاب في مالي", ["مالي"]),
         ("الوضع خطير وفي مالي حرب", ["مالي"]),
+        ("فساد إداري و مالي", []),
     ],
 )
 def test_a_word_of_another_language_is_no_country(
