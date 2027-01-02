@@ -3539,9 +3539,10 @@ class Resolver:
                 desired.  Must match ``^[a-zA-Z0-9][a-zA-Z0-9_-]*$``.
             return_report: When ``True``, return an :class:`AugmentResult`
                 carrying the new resolver, tally counters and a message for
-                each skipped and ambiguous row, and for each code of a row that
-                another entity has or had.  The default returns only the
-                resolver.  When the overlay is served from
+                each skipped and ambiguous row, for each code of a row that
+                another entity has or had, and for each row that links by a code
+                to an entity with another ID and another name.  The default returns
+                only the resolver.  When the overlay is served from
                 the cache (``cache=True`` and identical inputs), tally counters
                 are read from a ``byod_tally.json`` sidecar persisted at build
                 time, so they equal those from the first build.
@@ -3557,7 +3558,9 @@ class Resolver:
                 entry in *link_on*. Also if it leaves out a row that *on_miss* does not
                 ask to leave out, such as an ambiguous one, if rows with dates link
                 to a loaded entity, if a row gives its entity a code that another one
-                has, or if it creates an entity with a code that another one had.
+                has, if it creates an entity with a code that another one had, or
+                if a row links by a code to an entity with another ID and another
+                name. IDs are read from ``columns={"id": ...}``.
 
         Raises:
             RecordsError: If records have a value that cannot be stored, do not

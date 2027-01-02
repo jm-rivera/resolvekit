@@ -29,7 +29,7 @@ Given this input:
 | 3 | Germany        | DEU  |
 | 4 | n/a            | NaN  |
 
-`n/a` hits the sentinel blocklist and returns `None` without touching the resolution pipeline. `Brasil` is a stored Portuguese name, so it matches exactly. `Cote dIvoire` lacks its accent and apostrophe, and resolves through fuzzy matching.
+`n/a` hits the sentinel blocklist and returns `None` without touching the resolution pipeline. `Brasil` is a stored Portuguese name, so it matches exactly. `Cote dIvoire` lacks its accent and apostrophe. It still has the words of one name, so it matches, and does not count as a spelling correction.
 
 ## The recipe
 
@@ -139,12 +139,10 @@ Rows without a value get `None`, and one warning says how many there are and why
 ```text
 ResolvekitWarning: to='iso3' of column 'country' gives no value for these:
   1 row without a match: 'n/a'.
-Check how these were read:
-  1 row with a spelling correction: 'Cote dIvoire' read as Côte d'Ivoire.
 bulk() without to= gives the result of each row. To accept rows without a value, pass on_no_match="null".
 ```
 
-The same warning counts values that were read as codes when the column also holds other values. A column of departments gives Croatia for "HR" and Italy for "IT". Numbers that are read as codes, such as those of your own data, are counted in every column. If the column does hold codes, [name their system](convert-between-code-systems.md) with `from_system=`.
+The same warning counts misspelt names, as in `1 row with a spelling correction: 'Germny' read as Germany`, and values that were read as codes when the column also holds other values. A column of departments gives Croatia for "HR" and Italy for "IT". Numbers that are read as codes, such as those of your own data, are counted in every column. If the column does hold codes, [name their system](convert-between-code-systems.md) with `from_system=`.
 
 The warning gives the name of the Series. A list, or a Series without a name, is not named.
 

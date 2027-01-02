@@ -115,7 +115,6 @@ def test_another_country_does_not_give_the_agency_of_a_common_name(auto):
         ("US Department of Agriculture", "org/oecd:agency:USA:2"),
         ("USDA", "org/oecd:agency:USA:2"),
         ("Department of Agriculture (USDA)", "org/oecd:agency:USA:2"),
-        ("Department of Defense (DOD)", "org/oecd:agency:USA:7"),
         ("Socialist Party USA", "politicalParty/SocialistPartyUSA"),
         # The ID has the name "Independent", which needs the country.
         ("politicalParty/Independent", "politicalParty/Independent"),
@@ -169,9 +168,14 @@ def test_parse_reads_the_country_beside_a_name_that_needs_it(auto, text, agency)
         ("National Science Foundation", "US", "LK"),
         ("Bureau of Labor Statistics", "US", "PH"),
         ("Central Statistics Office", "IE", "ZM"),
+        ("Department of Housing and Urban Development", "US", "NP"),
+        ("EPA", "US", "GH"),
+        ("DOL", "US", "PH"),
+        ("Department of Defense (DOD)", "US", "PH"),
+        ("Ministry of Economy and Finance (MEF)", "IT", "KH"),
     ],
 )
-def test_a_name_of_general_words_is_not_that_of_another_country(
+def test_a_name_that_many_countries_can_have_is_not_that_of_another_country(
     auto, org, name, home, other
 ):
     for resolver in (auto, org):

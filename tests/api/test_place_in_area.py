@@ -38,15 +38,21 @@ _PLACES = [
     ("bayamón-town", "geo.city", "Bayamón", "bayamón", ()),
     ("berlin-la", "geo.city", "Berlin", "country/USA", ("Berlin, LA",)),
     ("seoul", "geo.city", "Seoul", "country/KOR", ()),
+    ("iowa", "geo.admin1", "Iowa", "country/USA", ("State of Iowa",)),
+    ("iowa-city", "geo.city", "Iowa City", "iowa", ("Iowa City, Iowa",)),
+    ("victoria-county", "geo.admin2", "Victoria County", "texas", ()),
+    ("victoria-tx", "geo.city", "Victoria", "victoria-county", ()),
 ]
 
 
+_DATA = Path(str(files("resolvekit"))) / "_data"
+
+
 @pytest.fixture(scope="module")
-def places(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Resolver]:
-    """The bundled data and a pack with the countries and the places above."""
-    data = Path(str(files("resolvekit"))) / "_data"
+def pack(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    """A pack with the countries and the places above."""
     pack = tmp_path_factory.mktemp("places") / "pack"
-    shutil.copytree(data / "geo/countries", pack)
+    shutil.copytree(_DATA / "geo/countries", pack)
     normalize = TextNormalizer(GEO_NORMALIZATION_PROFILE).normalize
     with closing(sqlite3.connect(pack / "entities.sqlite")) as db, db:
         for key, kind, name, area, others in _PLACES:
@@ -71,12 +77,21 @@ def places(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Resolver]:
                 "INSERT INTO relations VALUES (?, 'contained_in', ?, NULL, NULL)",
                 (key, area),
             )
+        db.executemany(
+            "UPDATE entities SET attrs_json = ? WHERE entity_id = ?",
+            [('{"prominence": 0.9}', "iowa"), ('{"prominence": 0.1}', "iowa-city")],
+        )
     rebuild_fts(pack / "entities.sqlite")
     metadata = json.loads((pack / "metadata.json").read_text())
     metadata["checksums"]["sqlite"] = sha256_file(pack / "entities.sqlite")
     (pack / "metadata.json").write_text(json.dumps(metadata))
+    return pack
+
+
+@pytest.fixture(scope="module")
+def places(pack: Path) -> Iterator[Resolver]:
     with Resolver.from_datapacks(
-        datapack_paths=[pack, data / "org/institutions"], warm=False
+        datapack_paths=[pack, _DATA / "org/institutions"], warm=False
     ) as resolver:
         yield resolver
 
@@ -100,6 +115,8 @@ def places(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Resolver]:
         ("Berlin, Berlin", "berlin"),
         ("Berlin, State of Berlin", "berlin"),
         ("New York, New York", "new-york-city"),
+        ("State of Iowa, Iowa", "iowa"),
+        ("Victoria County, Victoria", "victoria-county"),
         # Without the comma, with a postcode and with a short word.
         ("FORT WORTH TX", "fort-worth"),
         ("Ft. Worth, TX", "fort-worth"),
@@ -115,6 +132,18 @@ def test_the_place_inside_the_area_is_found(
     result = places.resolve(text)
     assert result.entity_id == expected
     assert not result.is_spelling_correction
+
+
+def test_a_city_is_not_the_better_known_state_of_its_name(
+    pack: Path, tmp_path: Path
+) -> None:
+    # Prominence counts only in the package's own data, or a copy that says so.
+    copy = tmp_path / "pack"
+    shutil.copytree(pack, copy)
+    metadata = json.loads((copy / "metadata.json").read_text())
+    (copy / "metadata.json").write_text(json.dumps(metadata | {"shipped": True}))
+    with Resolver.from_datapacks(datapack_paths=[copy], warm=False) as resolver:
+        assert resolver.resolve_id("Iowa City, Iowa") == "iowa-city"
 
 
 @pytest.mark.parametrize(

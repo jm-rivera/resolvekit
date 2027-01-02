@@ -32,6 +32,7 @@ from resolvekit._core.parse.denylist import (
     is_name_in_other_language,
     is_word_in_capitals,
     reads_as_phrase,
+    stands_for_other,
 )
 from resolvekit._core.parse.offsets import PUNCTUATION, normalize_aligned
 from resolvekit._core.parse.readings import ARABIC, Reading, SourceText, without_unseen
@@ -186,7 +187,8 @@ class _RawHit(NamedTuple):
             differ only in the form of their apostrophes and dashes, or when one of
             them has "&" and the other "and".
         word_in_capitals: True when the surface is an ordinary word among other
-            words in capitals: "AND" in "TURKEY AND GREECE".
+            words in capitals: "AND" in "TURKEY AND GREECE". Also for "CAN" in "la CAN
+            2019", which stands for something else.
         in_other_language: True when the surface is an ordinary word that is a name in
             the language of the text: "Island" in "Die Regierung von Island".
         is_word: True when the surface is a code that the text does not show to be
@@ -854,12 +856,13 @@ class PackAutomaton:
                 # A comma does not stand for an "&": "Johnson, Johnson, and Smith".
                 continue
             spellings = self._spellings.get(name)
+            entity_ids = self._entity_ids(owner_rows)
             hits.append(
                 _RawHit(
                     start=start,
                     end=end,
                     surface=surface,
-                    entity_ids=self._entity_ids(owner_rows),
+                    entity_ids=entity_ids,
                     pack_id=self._pack_id,
                     code_shaped=name in self._code_shaped - self._other_uses,
                     noncode_owners=self._mixed.get(name),
@@ -871,7 +874,8 @@ class PackAutomaton:
                     ),
                     stored_names=stored_names,
                     lookup_text=lookup_text,
-                    word_in_capitals=is_word_in_capitals(raw, start, end),
+                    word_in_capitals=is_word_in_capitals(raw, start, end)
+                    or stands_for_other(raw, start, end, entity_ids),
                     in_other_language=is_name_in_other_language(raw, start, end),
                     stands_for=stands_for,
                 )

@@ -132,7 +132,9 @@ around it stay two records, such as Djibouti.
 (P300) that the packs lacked, and the provinces of Angola and the Central African Republic that have
 no code yet. Each has its English label and aliases, and its label in the official language of
 the country. `names` corrects wrong labels of other records, and `iso3166_2` adds codes that they
-lacked, and corrects that of Akershus.
+lacked, and corrects those of Akershus, of Lankaran and its district, and of the provinces of Iran,
+which ISO numbered again. The Iranian codes were read on 2 January 2027 from Wikidata (P300), and agree
+with the list of the Debian package `iso-codes`.
 
 `area-links-2027-01.csv` has the links that `replay_remote` adds and drops, checked on 1 January 2027:
 

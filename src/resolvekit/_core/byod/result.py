@@ -29,7 +29,8 @@ class AugmentResult:
             entities that match. ``on_miss="error"`` raises
             :class:`~resolvekit.errors.RecordsError` instead. A linked or new row has
             a message for each code that it gives its entity and that another entity
-            also has, or had before the row created a new one.
+            also has, or had before the row created a new one. A row that links by a
+            code to an entity with another ID and another name has one too.
 
     Note:
         When ``augment`` reuses a previously cached overlay (``cache=True`` and

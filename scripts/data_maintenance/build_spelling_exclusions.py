@@ -22,8 +22,8 @@ bodies or groups of countries in the geo packs hold, such as "NAFTA", counts whe
 review file lists it. Each word lists the entities that hold the name, so a name from
 other data is not affected.
 
-``other_uses`` holds the reviewed names of bundled organizations that mostly mean
-something else in a sentence, such as "3M". parse() never links them.
+``other_uses`` holds the reviewed names of bundled organizations and groups that mostly
+mean something else in a sentence, such as "3M" and "EDF". parse() never links them.
 
 ``place_words`` holds the reviewed names of places that are ordinary words too, such
 as "réunion". parse() links them only with a capital.
@@ -328,13 +328,16 @@ def name_words(
 
 
 def reviewed_words(
-    config: BuildConfig, *, kind: str, domain: Literal["geo", "org"]
+    config: BuildConfig, *, kind: str, domains: list[str]
 ) -> tuple[dict[str, list[str]], list[str]]:
     """Map the reviewed names of one kind to their owners, and list the stale ones."""
     reviewed = json.loads(config.review.read_text("utf-8"))[kind]
-    with Resolver.auto(domains=[domain]) as resolver:
-        store = resolver._runner.store_for_domain(domain)
-        owners = {word: sorted(set(store.lookup_name_exact(word))) for word in reviewed}
+    with Resolver.auto(domains=domains) as resolver:
+        stores = [resolver._runner.store_for_domain(domain) for domain in domains]
+        owners = {
+            word: sorted({eid for one in stores for eid in one.lookup_name_exact(word)})
+            for word in reviewed
+        }
     return (
         {word: ids for word, ids in owners.items() if ids},
         [word for word, ids in owners.items() if not ids],
@@ -383,10 +386,10 @@ def main(*, config: BuildConfig) -> int:
     payload["note"] = _NOTE
     payload["name_words"], stale_names = name_words(config, current=current)
     payload["other_uses"], stale_uses = reviewed_words(
-        config, kind="other_uses", domain="org"
+        config, kind="other_uses", domains=["geo", "org"]
     )
     payload["place_words"], stale_places = reviewed_words(
-        config, kind="place_words", domain="geo"
+        config, kind="place_words", domains=["geo"]
     )
     stale += stale_names + stale_uses + stale_places
     config.output.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")

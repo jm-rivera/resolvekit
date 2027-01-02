@@ -55,7 +55,7 @@ from resolvekit._core.registry import DomainPack, RoutingHints
 from resolvekit._core.store import EntityStore
 from resolvekit._core.store.interface import union_unless_unknown
 from resolvekit._core.store.store_view import StoreView
-from resolvekit._core.util.name_forms import without_end_stop
+from resolvekit._core.util.name_forms import code_beside, without_end_stop
 from resolvekit._core.util.normalization import (
     NormalizationError,
     TextNormalizer,
@@ -534,6 +534,7 @@ class MultiPackRunner:
         codes = [code]
         if code.isupper() and without_end_stop(code) != code:
             codes.append(without_end_stop(code))
+        beside = code_beside(query.raw_text)
         return Search(
             query=query,
             text=query.normalized.normalized
@@ -545,6 +546,11 @@ class MultiPackRunner:
                 p: [self._query_for_pack(p, _with_text(query, one)) for one in codes]
                 for p in queries
             },
+            beside_queries={
+                p: [self._query_for_pack(p, _with_text(query, beside))] for p in queries
+            }
+            if beside
+            else {},
             contexts={p: self._context_in(p, context) for p in queries},
             shown={p: self._searched(p, context, allowed) for p in queries},
             deadline=deadline,
