@@ -106,7 +106,11 @@ def correct_area_codes(databases: Sequence[Path], codes: Mapping[str, str]) -> N
             held = {key for (key,) in db.execute("SELECT entity_id FROM entities")}
             add_codes(
                 db,
-                {(key, "iso3166_2"): codes[key] for key in held & codes.keys()},
+                {
+                    (key, "iso3166_2"): code
+                    for key, code in codes.items()
+                    if key in held
+                },
             )
 
 
