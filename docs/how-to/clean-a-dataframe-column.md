@@ -232,7 +232,7 @@ for position, codes in found.items():
         df.loc[rest.index[position], "iso3"] = codes.pop()
 
 df["iso3"].tolist()
-# ['KEN', 'COD', 'SYR', None, None, None]
+# ['KEN', 'COD', 'SYR', nan, nan, nan]
 ```
 
 "Kenya / Uganda" has two countries. "Congo / Niger" has an ambiguous name, whose output is `None`, so the row also counts as two. `row_idx` is the position of the row in `rest`, counted from 0. The index of `df` must have no repeated labels.

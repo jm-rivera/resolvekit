@@ -35,10 +35,10 @@ XYZZY -> None
 
 `rk.resolve_id` returns a string entity ID, or `None` when nothing matches. The IDs use the format `domain/Value` — for countries this matches the [Data Commons](https://datacommons.org) DCID convention.
 
-"Brasil" resolves because resolvekit indexes multilingual aliases. "Cote dIvoire" resolves even without the accent. "XYZZY" returns `None` because nothing in the bundled data matches it above the threshold.
+"Brasil" resolves because resolvekit indexes multilingual aliases. "Cote dIvoire" resolves even without the accent. "XYZZY" returns `None` because no name in the bundled data is close to it.
 
 !!! note
-    `rk.resolve_id` returns `None` for a non-match and raises `AmbiguousResolutionError` when the scores of two entities are too close to choose between them. For `None` in both cases, pass `on_ambiguous="null"`.
+    `rk.resolve_id` returns `None` for a non-match and raises `AmbiguousResolutionError` when several entities fit the text equally well. For `None` in both cases, pass `on_ambiguous="null"`.
 
 ## Get a code directly
 

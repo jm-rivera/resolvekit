@@ -49,13 +49,13 @@ for name, old in before.items():
 | Part of an organization or group name, such as "Aviation" or "Developing countries" | An organization or group that has the word in its name | No match, with the names that contain the text in `candidates` |
 | Part of a country name, such as "Santa", "Sierra" or "Russian" | A country that has the word in one of its names | No match, with the countries in `candidates`. Common short forms, such as "Czech" and "Burkina", still match |
 | Part of the name of a region or town, such as "Phnom" or "Pasture" | A place that has the word in its name | No match, with the places in `candidates`. The kind of place can still be left out, as in "Chernihiv" for Chernihiv Oblast |
-| A misspelt name that could be another name or an ordinary word, such as "Swed", "Male" or "Nigera" | A country | No match, with the likely names in `candidates`. A misspelling that leaves one likely name, such as "Preu" for Peru, still matches |
+| A misspelt name that could be another name or an ordinary word, such as "Swed" or "Male" | A country | No match, with the likely names in `candidates`. A misspelling that leaves one likely name, such as "Preu" for Peru, still matches |
 | A misspelt name that several entities have, or that is part of the name of another one, such as "Ministry of Economy and Finanse" | Often one of them | Ambiguous when the correct name is |
 | The name of a ministry or office that many countries have, such as "Ministry of Commerce" | The agency of the one country in the data, here Thailand | Ambiguous. Pass the country, as in `context={"country": "TH"}` |
-| The name of a party that many countries have, such as "Green Party" | The party of the United States | Ambiguous. Pass `context={"country": "US"}` for that one |
+| The name of a party that many countries have, such as "Republican Party" | The party of the United States | Ambiguous. Pass `context={"country": "US"}` for that one |
 | A misspelt acronym of up to five characters, such as "NATOO" for NATO or "OPECC" for OPEC, also in `snap()` | The body or group | No match, usually with the body in `candidates`. A longer acronym, such as "COMESSA" for COMESA, still matches |
 | `on_ambiguous="best"` with a country in the context, for an agency or party that only other countries have in the data | The agency of another country | `None`, and `bulk()` counts the row in its warning |
-| "<NA>", which pandas writes for a missing value | Namibia | No match |
+| "<NA>", which pandas writes for a missing value | Namibia, in a resolver with only the `geo` domain | No match |
 | A number, such as 840 or "76" | A country | No match. Pass the system of your column, such as `from_system="iso_numeric"` |
 | A code of radio, railways or barcodes, such as "ARS" or "RC" | A country | No match, unless it is also an ISO or Olympic code. Pass the system, such as `from_system="itulettercode"` |
 | "ANT" | The Netherlands Antilles | Ambiguous with Antigua and Barbuda, whose Olympic code it is. Pass `from_system="iso3"` or `"ioccountrycode"` |
