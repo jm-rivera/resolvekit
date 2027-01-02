@@ -216,6 +216,8 @@ A former state has its own seat. The Soviet Union is a member of the UN until 19
 rk.group("UN", as_of="1975-12-31").contains(["USSR", "Russia"])    # [True, False]
 ```
 
+The UN dates this seat from 24 October 1945. Russia has continued it since 24 December 1991, and its row in `history()` starts on that day. To follow the seat from 1945, take the rows of both.
+
 Each published list has a first date. An earlier `as_of` raises `GroupCoverageError`, which gives that date in `history_from`. When `groups()` finds some lists that go back far enough and some that do not, it leaves out the others and names them in a `ResolvekitWarning`.
 
 Most lists by region, such as UN M.49 and the World Bank's regions, are known only in their current edition. For a table with several years, use them without `as_of`:
@@ -247,7 +249,9 @@ eu[eu["member"].isin(["GBR", "HRV"])]
 27    HRV  2013-07-01        None
 ```
 
-`valid_until` is the first day after membership. It is empty for a current member, and `valid_from` is empty where the source gives no date. For a list whose source gives no dates, a later change is dated the day on which it was first read, unless the official day is known.
+`valid_until` is the first day after membership. It is empty for a current member. `valid_from` is empty where the list does not give the day. Such a member belongs to the group from the first date that the list answers for, until its `valid_until`, if it has one. Use `as_of` to find the members on a date. `history()` can have days before the first date of the list, and can lack periods of membership that ended before it.
+
+For a list whose source gives no dates, a later change is dated the day on which it was first read, unless the official day is known.
 
 ## Choose a group by the terms of its source
 

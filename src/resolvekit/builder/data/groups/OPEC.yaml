@@ -10,13 +10,13 @@ licence: CC0 1.0
 reuse: open
 history_from: 2009-01-01
 check_after: 2027-12-24
-note: Indonesia was a member until the end of 2008. Its return is known by month, January to November 2016. Gabon was also a member from 1975 to 1995 and Ecuador from 1973 to 1992. The days of those periods are not confirmed, so the list answers from 1 January 2009.
+note: Indonesia was a member until the end of 2008. Its return is known by month, January to November 2016. Gabon was also a member from 1975 to 1995 and Ecuador from 1973 to 1992. The days of those periods are not confirmed, so the list answers from 1 January 2009. The founders count from the agreement of 14 September 1960. Qatar was admitted on 15 January 1961, as the United Nations Treaty Series records with that agreement (number 6363), and Nigeria on 12 July 1971, as the OPEC Secretariat stated for the fiftieth anniversary. Angola was admitted in December 2006 with effect from 1 January 2007. For Algeria, Ecuador, Libya and the United Arab Emirates no day is confirmed. OPEC gives the years 1969, 2007, 1962 and 1967.
 groups:
 - id: groups/OPEC
   name: Organization of the Petroleum Exporting Countries
   names: [OPEC countries, OPEC members]
   members:
-  - {iso3: AGO, until: 2024-01-01}
+  - {iso3: AGO, from: 2007-01-01, until: 2024-01-01}
   - {iso3: ARE, until: 2026-05-01}
   - {iso3: COG, from: 2018-06-22}
   - {iso3: DZA}
@@ -24,11 +24,11 @@ groups:
   - {iso3: GAB, from: 2016-07-01}
   - {iso3: GNQ, from: 2017-05-25}
   - {iso3: IDN, from: 2016-01-01, until: 2016-12-01}
-  - {iso3: IRN}
-  - {iso3: IRQ}
-  - {iso3: KWT}
+  - {iso3: IRN, from: 1960-09-14}
+  - {iso3: IRQ, from: 1960-09-14}
+  - {iso3: KWT, from: 1960-09-14}
   - {iso3: LBY}
-  - {iso3: NGA}
-  - {iso3: QAT, until: 2019-01-01}
-  - {iso3: SAU}
-  - {iso3: VEN}
+  - {iso3: NGA, from: 1971-07-12}
+  - {iso3: QAT, from: 1961-01-15, until: 2019-01-01}
+  - {iso3: SAU, from: 1960-09-14}
+  - {iso3: VEN, from: 1960-09-14}

@@ -155,6 +155,13 @@ def test_history_has_every_period_whatever_the_date(geo):
     table = pd.DataFrame(history)
     assert list(table.columns) == ["member", "valid_from", "valid_until"]
 
+    # A day before the first date of the list is kept, and the list does not go further back.
+    opec = geo.group("OPEC").history(to="iso3")
+    assert ("SAU", date(1960, 9, 14), None) in opec
+    with pytest.raises(GroupCoverageError):
+        geo.group("OPEC", as_of="1961-01-01")
+    assert all(start for _, start, _ in geo.group("African Union").history())
+
     # Aruba left the high-income group and came back.
     income = geo.group("High income", source="World Bank").history()
     aruba = [(start, end) for member, start, end in income if member == "country/ABW"]

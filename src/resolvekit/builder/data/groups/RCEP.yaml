@@ -16,18 +16,18 @@ groups:
   name: Regional Comprehensive Economic Partnership
   names: [RCEP]
   members:
-  - {iso3: AUS}
-  - {iso3: BRN}
-  - {iso3: CHN}
-  - {iso3: IDN}
-  - {iso3: JPN}
-  - {iso3: KHM}
-  - {iso3: KOR}
-  - {iso3: LAO}
-  - {iso3: MMR}
-  - {iso3: MYS}
-  - {iso3: NZL}
-  - {iso3: PHL}
-  - {iso3: SGP}
-  - {iso3: THA}
-  - {iso3: VNM}
+  - {iso3: AUS, from: 2020-11-15}
+  - {iso3: BRN, from: 2020-11-15}
+  - {iso3: CHN, from: 2020-11-15}
+  - {iso3: IDN, from: 2020-11-15}
+  - {iso3: JPN, from: 2020-11-15}
+  - {iso3: KHM, from: 2020-11-15}
+  - {iso3: KOR, from: 2020-11-15}
+  - {iso3: LAO, from: 2020-11-15}
+  - {iso3: MMR, from: 2020-11-15}
+  - {iso3: MYS, from: 2020-11-15}
+  - {iso3: NZL, from: 2020-11-15}
+  - {iso3: PHL, from: 2020-11-15}
+  - {iso3: SGP, from: 2020-11-15}
+  - {iso3: THA, from: 2020-11-15}
+  - {iso3: VNM, from: 2020-11-15}

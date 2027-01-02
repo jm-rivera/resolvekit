@@ -147,10 +147,10 @@ These lists have other members:
 
 | Group, by its 0.1 name | 0.1 | 1.0 | Change |
 | --- | --- | --- | --- |
-| `"OECD Development Assistance Committee"` | 32 | 33 | Adds Romania |
+| `"OECD Development Assistance Committee"` | 32 | 33 | Adds Romania. It is an Associate since 19 December 2025, and the OECD's code list counts it under the DAC |
 | `"Least Developed Countries"` | 44 | 43 | Removes Laos |
 | `"Small Island Developing States"` | 37 | 53 | Adds 16, such as Aruba and Puerto Rico |
-| `"BRICS"` | 10 | 11 | Adds Saudi Arabia |
+| `"BRICS"` | 10 | 11 | Adds Saudi Arabia. The BRICS presidency lists it, and it has not formally accepted |
 | `"World Bank High-Income Countries"` | 82 | 86 | Adds American Samoa, the Faroe Islands, Greenland and Guam |
 
 ### Code to change

@@ -10,64 +10,64 @@ licence: CC0 1.0
 reuse: open
 history_from: 2002-07-09
 check_after: 2027-12-24
-note: The African Union replaced the Organisation of African Unity on 9 July 2002, and the list answers from that date. Members that were suspended still count. Membership and the dates of Morocco and South Sudan compared with https://au.int/en/member_states/countryprofiles2.
+note: The African Union replaced the Organisation of African Unity on 9 July 2002, and the list answers from that date. The members of that organization count from the same day. https://au.int/en/member_states/countryprofiles2 gives the days on which they joined either of the two. Two of them deposited their ratification of the Constitutive Act later, Madagascar on 10 June 2003 and Guinea-Bissau on 7 July 2003, and the African Union counts their membership without a break. Members that were suspended still count. Membership and the dates of Morocco and South Sudan compared with https://au.int/en/member_states/countryprofiles2.
 groups:
 - id: groups/AU
   name: African Union
   names: [Union africaine]
   members:
-  - {iso3: AGO}
-  - {iso3: BDI}
-  - {iso3: BEN}
-  - {iso3: BFA}
-  - {iso3: BWA}
-  - {iso3: CAF}
-  - {iso3: CIV}
-  - {iso3: CMR}
-  - {iso3: COD}
-  - {iso3: COG}
-  - {iso3: COM}
-  - {iso3: CPV}
-  - {iso3: DJI}
-  - {iso3: DZA}
-  - {iso3: EGY}
-  - {iso3: ERI}
-  - {iso3: ESH}
-  - {iso3: ETH}
-  - {iso3: GAB}
-  - {iso3: GHA}
-  - {iso3: GIN}
-  - {iso3: GMB}
-  - {iso3: GNB}
-  - {iso3: GNQ}
-  - {iso3: KEN}
-  - {iso3: LBR}
-  - {iso3: LBY}
-  - {iso3: LSO}
+  - {iso3: AGO, from: 2002-07-09}
+  - {iso3: BDI, from: 2002-07-09}
+  - {iso3: BEN, from: 2002-07-09}
+  - {iso3: BFA, from: 2002-07-09}
+  - {iso3: BWA, from: 2002-07-09}
+  - {iso3: CAF, from: 2002-07-09}
+  - {iso3: CIV, from: 2002-07-09}
+  - {iso3: CMR, from: 2002-07-09}
+  - {iso3: COD, from: 2002-07-09}
+  - {iso3: COG, from: 2002-07-09}
+  - {iso3: COM, from: 2002-07-09}
+  - {iso3: CPV, from: 2002-07-09}
+  - {iso3: DJI, from: 2002-07-09}
+  - {iso3: DZA, from: 2002-07-09}
+  - {iso3: EGY, from: 2002-07-09}
+  - {iso3: ERI, from: 2002-07-09}
+  - {iso3: ESH, from: 2002-07-09}
+  - {iso3: ETH, from: 2002-07-09}
+  - {iso3: GAB, from: 2002-07-09}
+  - {iso3: GHA, from: 2002-07-09}
+  - {iso3: GIN, from: 2002-07-09}
+  - {iso3: GMB, from: 2002-07-09}
+  - {iso3: GNB, from: 2002-07-09}
+  - {iso3: GNQ, from: 2002-07-09}
+  - {iso3: KEN, from: 2002-07-09}
+  - {iso3: LBR, from: 2002-07-09}
+  - {iso3: LBY, from: 2002-07-09}
+  - {iso3: LSO, from: 2002-07-09}
   - {iso3: MAR, from: 2017-01-31}
-  - {iso3: MDG}
-  - {iso3: MLI}
-  - {iso3: MOZ}
-  - {iso3: MRT}
-  - {iso3: MUS}
-  - {iso3: MWI}
-  - {iso3: NAM}
-  - {iso3: NER}
-  - {iso3: NGA}
-  - {iso3: RWA}
-  - {iso3: SDN}
-  - {iso3: SEN}
-  - {iso3: SLE}
-  - {iso3: SOM}
+  - {iso3: MDG, from: 2002-07-09}
+  - {iso3: MLI, from: 2002-07-09}
+  - {iso3: MOZ, from: 2002-07-09}
+  - {iso3: MRT, from: 2002-07-09}
+  - {iso3: MUS, from: 2002-07-09}
+  - {iso3: MWI, from: 2002-07-09}
+  - {iso3: NAM, from: 2002-07-09}
+  - {iso3: NER, from: 2002-07-09}
+  - {iso3: NGA, from: 2002-07-09}
+  - {iso3: RWA, from: 2002-07-09}
+  - {iso3: SDN, from: 2002-07-09}
+  - {iso3: SEN, from: 2002-07-09}
+  - {iso3: SLE, from: 2002-07-09}
+  - {iso3: SOM, from: 2002-07-09}
   - {iso3: SSD, from: 2011-07-27}
-  - {iso3: STP}
-  - {iso3: SWZ}
-  - {iso3: SYC}
-  - {iso3: TCD}
-  - {iso3: TGO}
-  - {iso3: TUN}
-  - {iso3: TZA}
-  - {iso3: UGA}
-  - {iso3: ZAF}
-  - {iso3: ZMB}
-  - {iso3: ZWE}
+  - {iso3: STP, from: 2002-07-09}
+  - {iso3: SWZ, from: 2002-07-09}
+  - {iso3: SYC, from: 2002-07-09}
+  - {iso3: TCD, from: 2002-07-09}
+  - {iso3: TGO, from: 2002-07-09}
+  - {iso3: TUN, from: 2002-07-09}
+  - {iso3: TZA, from: 2002-07-09}
+  - {iso3: UGA, from: 2002-07-09}
+  - {iso3: ZAF, from: 2002-07-09}
+  - {iso3: ZMB, from: 2002-07-09}
+  - {iso3: ZWE, from: 2002-07-09}

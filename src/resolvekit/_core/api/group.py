@@ -41,7 +41,8 @@ class Membership(NamedTuple):
 
     Attributes:
         member: The member, as ``Group.members()`` returns it.
-        valid_from: First day of membership. None if the source does not say.
+        valid_from: First day of membership. None if the list does not give it. The
+            member then belongs to the group from the first date of the list.
         valid_until: First day after membership. None for a current member.
     """
 
@@ -176,7 +177,8 @@ class Group:
         """Return every period of membership that the list records.
 
         The date of the group does not matter. A member that left and came back has
-        one row for each period. ``pd.DataFrame(group.history())`` gives a table with
+        one row for each period. Periods that ended before the first date of the list
+        can be missing. ``pd.DataFrame(group.history())`` gives a table with
         the columns ``member``, ``valid_from`` and ``valid_until``.
 
         Args:
