@@ -371,6 +371,8 @@ class NameMatching:
             is_spelling_correction=_is_corrected(best),
             reasons=(reason,),
             candidates=tuple(summaries),
+            candidates_complete=status is not ResolutionStatus.AMBIGUOUS
+            or len(matches) <= MAX_RESULT_CANDIDATES,
         )
         unlisted = matches[MAX_RESULT_CANDIDATES:] if decision.matches else ()
         if not alone:
@@ -393,7 +395,6 @@ class NameMatching:
             )
         result._is_partial = resolved and best.is_partial
         result._own_named = frozenset(m.entity_id for m in matches if m.is_own)
-        result._candidate_preview_complete = len(matches) <= MAX_RESULT_CANDIDATES
         result._calibrated_scores = tuple(
             (match.pack_id, match.entity_id, candidate.scores.calibrated_score)
             for match, candidate in zip(matches, candidates, strict=True)

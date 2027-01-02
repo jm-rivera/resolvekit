@@ -2,6 +2,10 @@
 
 ## 1.0.1 (unreleased)
 
+**Added.** `entities()`, and `Resolver.entities()`, list every entity of a type, such as `rk.entities("org.institution", to="name")`.
+
+**Added.** `ResolutionResult.candidates_complete` is `False` when a result is ambiguous and `candidates`, which has at most ten, leaves out an entity that the text can mean.
+
 **Fixed.** A record of your own with the name of a published group, such as "European Commission" or "NATO", is ambiguous with the group, as with any bundled record of another type. The group won, and `PreferTypes` could not change that. `parse()` no longer links such a name without the preference either. [Prefer your own records](docs/how-to/rebuild-a-resolver.md#prefer-your-own-records) shows how to take yours.
 
 **Fixed.** Abbreviations such as "eu", "drc" and "fao" match in any case if the call has `entity_types`. Only codes such as "usa" did, and not with `entity_types=["geo"]`. The docs said that `domain="org"` has this effect, and it does not.

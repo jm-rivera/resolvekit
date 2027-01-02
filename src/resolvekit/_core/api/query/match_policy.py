@@ -124,6 +124,7 @@ class MatchPolicy:
                 "candidates": result.candidates
                 if listed
                 else (winner, *result.candidates)[:MAX_RESULT_CANDIDATES],
+                "candidates_complete": True,
                 "reasons": (ReasonCode.TYPE_PREFERENCE_TIEBREAK,),
             }
         )
@@ -152,9 +153,11 @@ class MatchPolicy:
                 "entity_id": None,
                 "score": None,
                 "candidates": tuple(tied[:MAX_RESULT_CANDIDATES]),
+                "candidates_complete": len(tied) <= MAX_RESULT_CANDIDATES,
                 "reasons": (ReasonCode.AMBIGUOUS_MULTIPLE_EXACT,),
             }
         )
+        changed._unlisted_exact = tuple(tied[MAX_RESULT_CANDIDATES:])
         changed._applied_rules = (
             *result._applied_rules,
             f"{preference} replaced {result.entity_id} by a tie between {_ids(tied)}.",
@@ -220,9 +223,16 @@ class MatchPolicy:
 
         update |= {"entity_id": None, "score": None}
         if open_ended:
-            update["status"] = ResolutionStatus.AMBIGUOUS
+            update |= {
+                "status": ResolutionStatus.AMBIGUOUS,
+                "candidates_complete": result.candidates_complete and not hidden,
+            }
         else:
-            update |= {"status": ResolutionStatus.NO_MATCH, "pack_id": None}
+            update |= {
+                "status": ResolutionStatus.NO_MATCH,
+                "pack_id": None,
+                "candidates_complete": True,
+            }
         if not result.is_resolved and open_ended:
             return result.model_copy(update=update)
         update["reasons"] = (ReasonCode.BELOW_MIN_TIER,)

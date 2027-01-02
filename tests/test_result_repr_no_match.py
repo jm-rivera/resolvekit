@@ -82,6 +82,8 @@ def test_ambiguous_repr_lists_candidates() -> None:
 def test_repr_counts_the_entities_that_candidates_leaves_out() -> None:
     few, many = map(resolvekit.resolve, ("Congo", "Ministry of Finance"))
     assert "leaves out" not in repr(few)
+    assert few.candidates_complete and not many.candidates_complete
+    assert type(many).model_validate_json(many.to_json()) == many
     assert len(many.candidates) == 10
     left_out = int(repr(many).split("leaves out ")[1].split()[0])
     national = {

@@ -285,6 +285,40 @@ None
 
 ---
 
+### `entities` { #entities }
+
+*Added in v1.0.1.*
+
+```python
+rk.entities(
+    entity_type: str | list[str],
+    *,
+    as_of: date | str | None = None,
+    to: str | None = None,
+) -> list[EntityRecord] | list[str | int | float | bool | None]
+```
+
+List the entities of a type, sorted by ID.
+
+```python
+rk.entities("geo.country", to="iso3")        # ['ABW', 'AFG', 'AGO', ...]
+rk.entities("org.institution", to="name")
+```
+
+**Parameters**
+
+| Name | Meaning |
+|---|---|
+| `entity_type` | One type or a list of them, with their subtypes. `"geo"` and `"org"` stand for their types, as in `entity_types` of a [context](#resolutioncontext). [`Resolver.available_entity_types()`](resolver.md#available_entity_types) has all of them. A type that no loaded module has raises a `ResolvekitWarning`. A place that one module has as a city and another as an administrative area is listed for both types. An empty list, a blank type and a renamed type raise `ValueError`. |
+| `as_of` | The day on which the entities are valid. `None` means today, so Czechoslovakia is listed only for an earlier day. |
+| `to` | A code system, an attribute or a name to return, such as `"iso3"`. `None` returns records. |
+
+**Returns** Records, or with `to=` one value for each entity, which is `None` where the entity has none. An unknown output, or one that is a list, raises [`UnknownOutputError`](#unknownoutputerror).
+
+For the entities in a region or a group, use [`Resolver.within()`](../how-to/list-entities-in-a-region.md).
+
+---
+
 ### `entity` { #entity }
 
 ```python
@@ -850,6 +884,7 @@ Frozen Pydantic model. Returned by `resolve()` (when `to` is not set) and by the
 | `match_tier` | `str | None` | How the match was found: `"exact_code"`, `"exact_name"`, `"fts"` (the name has more or fewer words), `"fuzzy"` (a corrected spelling), or `"suggested"` (a candidate that a [`Capability`](#capability) accepted or chose). Without a match, it is the tier of the closest candidate. |
 | `is_spelling_correction` | `bool` | `True` when the match was reached only after correcting the query's spelling or, for places and organizations, adding its missing accents. `match_tier` is then `"fuzzy"`. Each `CandidateSummary` has the same field. |
 | `candidates` | `tuple[CandidateSummary, ...]` | Top candidates (up to 10), including the winner on a resolved result. The answer comes first in a resolved result. In an ambiguous one, the candidates that may be the answer come first. A later candidate can therefore have a higher score. |
+| `candidates_complete` | `bool` | `False` when the result is ambiguous and `candidates` leaves out an entity that the text can mean, as for `"Ministry of Finance"`. Otherwise it is `True`, also for a `NO_MATCH`, whose near misses are only the closest names. `Added in v1.0.1.` |
 | `reasons` | `tuple[str, ...]` | Reason codes explaining the outcome (e.g. `("exact_code_match",)`). An `error` result has one for each kind of failure, and any other result has one. [`Capability`](#capability) lists the codes that your own capabilities add. |
 | `query_text` | `str | None` | The original input text as seen by the resolver. For a mention from `parse()` with other apostrophes or dashes than the stored name, it can differ from `surface`, which has the text of the document: `Guinea–Bissau` is looked up as `Guinea-Bissau`. |
 

@@ -194,6 +194,16 @@ r.within("Africa", entity_type="geo.country")                           # UN M.4
 `within()` keeps the date of the `Group` unless you pass another `as_of`. A group ID such
 as `"groups/NATO"` works as text too.
 
+## List every entity of a type
+
+`entities()` lists a type without a region. Most organizations are in no region, so this is how to list them:
+
+```python
+r.entities("geo.country", to="iso3")      # ['ABW', 'AFG', 'AGO', ...]
+r.entities("org.institution")             # EntityRecords
+r.entities("geo.country", as_of="1980-01-01", to="name")
+```
+
 ## Know what the name of a region means
 
 The name of a region means the group that [`group()`](resolve-group-membership.md) opens. The ID of a region means the entity with that ID and the places linked to it. The two can differ:

@@ -325,6 +325,8 @@ class ResolutionResult(BaseModel):  # noqa: PLW1641 - Pydantic adds the hash
         score: How strong the evidence for the match is, from 0 to 1. A near
             miss keeps the score of its closest candidate
         candidates: Top-k candidate summaries (bounded)
+        candidates_complete: False if the result is ambiguous and ``candidates``
+            leaves out an entity that the text can mean
         reasons: Reason codes explaining the result
         is_spelling_correction: True when the match was reached only after
             correcting the query's spelling. ``match_tier`` is then ``fuzzy``.
@@ -343,6 +345,7 @@ class ResolutionResult(BaseModel):  # noqa: PLW1641 - Pydantic adds the hash
     pack_id: str | None = Field(default=None)
     match_tier: MatchTier | None = Field(default=None)
     candidates: tuple[CandidateSummary, ...] = Field(default=(), max_length=10)
+    candidates_complete: bool = Field(default=True)
     reasons: tuple[ReasonCode, ...] = Field(default=())
     query_text: str | None = Field(default=None)
     is_spelling_correction: bool = Field(default=False)
@@ -359,7 +362,6 @@ class ResolutionResult(BaseModel):  # noqa: PLW1641 - Pydantic adds the hash
     # Only genuine calibrated assignments carry probability evidence. Keep it
     # on the owning decision so ordinary candidate copies remain lightweight.
     _calibrated_scores: tuple[tuple[str, str, float], ...] = PrivateAttr(default=())
-    _candidate_preview_complete: bool = PrivateAttr(default=False)
 
     # The packs that failed, and the packs that answered although a retrieval
     # source failed. Evaluation reports both. See ``_unless_undecided``.

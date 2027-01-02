@@ -931,6 +931,12 @@ r.diagnostics.cache.clear()
 
 ---
 
+### `entities(entity_type, *, as_of=None, to=None)`
+
+The entities of a type in this resolver, sorted by ID. [`rk.entities`](api.md#entities) has the parameters. They include your own records: `resolver.entities("custom", to="name")`.
+
+---
+
 ### `available_entity_types()`
 
 `frozenset[str]` — All entity types in the loaded data, such as `"geo.country"`. They include the types of your own records.

@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING
 
 from resolvekit._core.engine.interfaces import _TIMEOUT_RESULT
 from resolvekit._core.engine.settle import Owner
+from resolvekit._core.engine.tier_utils import MAX_RESULT_CANDIDATES
 from resolvekit._core.engine.validity import ruled_out_by_date
 from resolvekit._core.errors import (
     AmbiguousResolutionError,
@@ -221,7 +222,8 @@ class CodeLookup:
                 )
                 result = ResolutionResult(
                     status=ResolutionStatus.AMBIGUOUS,
-                    candidates=candidates[:10],
+                    candidates=candidates[:MAX_RESULT_CANDIDATES],
+                    candidates_complete=len(candidates) <= MAX_RESULT_CANDIDATES,
                     reasons=(ReasonCode.AMBIGUOUS_MULTIPLE_EXACT,),
                     query_text=value,
                 )

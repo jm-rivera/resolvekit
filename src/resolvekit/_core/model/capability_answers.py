@@ -89,6 +89,7 @@ class Reranking:
         answered_by: The rerankers that had an opinion.
         candidates: The first candidates of the new order, as many as a result
             lists. None if the rerankers left the order as it was.
+        is_cut: Whether more candidates are left than *candidates* has.
         taken_out: The IDs of the candidates that they took out.
         best_guess: What matching ranks first, if the first candidate of the new
             order is a guess. Scores do not choose between guesses.
@@ -101,6 +102,7 @@ class Reranking:
     said: tuple[tuple[str, str], ...] = ()
     answered_by: tuple[str, ...] = ()
     candidates: tuple[CandidateSummary, ...] | None = None
+    is_cut: bool = False
     taken_out: frozenset[str] = frozenset()
     best_guess: CandidateSummary | None = None
     chosen: CandidateSummary | None = None

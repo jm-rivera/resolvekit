@@ -80,6 +80,7 @@ _EXPECTED: dict[str, tuple[str, ...]] = {
         "catalogues",
         "configure",
         "download",
+        "entities",
         "entity",
         "group",
         "group_of",
@@ -281,7 +282,7 @@ def test_resolvekit_all() -> None:
 
 
 def test_resolvekit_all_count() -> None:
-    assert len(resolvekit.__all__) == 55
+    assert len(resolvekit.__all__) == 56
 
 
 def test_resolvekit_all_excludes_removed_names() -> None:
@@ -343,6 +344,7 @@ def test_resolvekit_builder_sqlite_all() -> None:
 
 _WRAPPERS = (
     "bulk",
+    "entities",
     "entity",
     "group",
     "group_of",
