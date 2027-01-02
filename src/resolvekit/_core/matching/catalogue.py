@@ -2,12 +2,12 @@
 
 from __future__ import annotations
 
+import itertools
 import math
 from bisect import bisect_left, bisect_right
 from collections import defaultdict
 from collections.abc import Iterable, Iterator, Mapping, Sequence, Set
 from functools import cached_property, lru_cache
-from itertools import accumulate
 from typing import Final, NamedTuple
 
 from resolvekit._core.matching.index import (
@@ -18,6 +18,7 @@ from resolvekit._core.matching.index import (
     OWN,
     NameKind,
     Segment,
+    spellings,
 )
 from resolvekit._core.matching.spelling import shortened_starts
 from resolvekit._core.matching.words import (
@@ -99,9 +100,9 @@ class Catalogue:
             pack in self._packs[:i] and len(segment.arrays["own"]) == len(segment)
             for i, (pack, segment) in enumerate(segments)
         ]
-        self._records = list(accumulate(map(len, self._segments), initial=0))
+        self._records = list(itertools.accumulate(map(len, self._segments), initial=0))
         rows = (len(segment.arrays["row"]) for segment in self._segments)
-        self._rows = list(accumulate(rows, initial=0))
+        self._rows = list(itertools.accumulate(rows, initial=0))
         self._rules = [[TypeRules.of(name) for name in s.types] for s in self._segments]
         self.has_cities = any(CITY_TYPE in s.types for s in self._segments)
         self._replaced = self._replacements()
@@ -300,6 +301,18 @@ class Catalogue:
     def name(self, row: int) -> str:
         segment, _, at = self._at(self._rows, row)
         return segment.text("name", at)
+
+    def is_shortened(self, row: int) -> bool:
+        """Whether the name is a longer one without its initials in brackets.
+
+        "Small Island Developing States (SIDS)" is also filed without "(SIDS)", and with
+        the spaces around it.
+        """
+        name = self.name(row)
+        return name != " ".join(name.split()) and any(
+            name in itertools.islice(spellings(longer), 1, 2)
+            for longer in self.names_of(self.owner(row)[0])
+        )
 
     def names_of(self, record: int) -> Iterator[str]:
         """Yield the names of a record."""

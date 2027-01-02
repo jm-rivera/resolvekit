@@ -437,7 +437,7 @@ class NameMatching:
             source_name=tier.value,
             raw_score=score,
             matched_field=f"code.{match.code_system}" if match.code_system else "name",
-            matched_value=match.name,
+            matched_value=match.stored,
             signals={
                 SPELLING_EDITS_SIGNAL: float(
                     sum(c.distance for c in match.corrections) or 1
@@ -510,16 +510,25 @@ def _tier(match: Match) -> MatchTier:
         return MatchTier.EXACT_CODE
     if _is_corrected(match):
         return MatchTier.FUZZY
-    return MatchTier.EXACT_NAME if match.is_exact else MatchTier.FTS
+    return MatchTier.EXACT_NAME if _is_whole_text(match) else MatchTier.FTS
+
+
+def _is_whole_text(match: Match) -> bool:
+    """Whether the text is the name, and not only a part of the text that was refused."""
+    return match.is_exact and not (
+        match.refusal in (Refusal.OTHER_NAME_IN_BRACKETS, Refusal.OTHER_NUMBER)
+        or (match.refusal is not None and match.with_area)
+    )
 
 
 def _score(match: Match) -> float:
     """Return how much of the agreement is left after the differences."""
     if match.code_system is not None:
         return CODE_SCORE
-    if match.is_exact and not match.lacks_accents:
+    is_same = match.is_exact and not match.lacks_accents
+    if is_same and _is_whole_text(match):
         return NAME_SCORE
-    if match.refusal in _UNLIKE:
+    if match.refusal in _UNLIKE and not is_same:
         (least, most), whole = _REFUSED, match.agree + match.price
         share = match.agree / whole if whole else 0.0
     else:

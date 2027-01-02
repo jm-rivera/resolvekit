@@ -1308,3 +1308,86 @@ def test_own_records_are_found_by_a_blocked_name(domain):
             for one in (resolver, both):
                 linked = [entity.surface for entity in one.parse(prose).entities]
                 assert linked == ["Kisumu Clinic"]
+
+
+_E_ACUTE = "e\N{COMBINING ACUTE ACCENT}"
+
+
+@pytest.mark.parametrize(
+    ("name", "written"),
+    [
+        ("Small Island Developing States", "Small  Island\tDeveloping States "),
+        (
+            "Small Island Developing States",
+            "Small\N{NO-BREAK SPACE}Island Developing States",
+        ),
+        ("République dominicaine", f"R{_E_ACUTE}publique dominicaine"),
+        ("アジア", "アシ\N{COMBINING KATAKANA-HIRAGANA VOICED SOUND MARK}ア"),
+        ("Guinea-Bissau", "Guinea\N{EN DASH}Bissau"),
+        ("Guinea-Bissau", "Guinea\N{MINUS SIGN}Bissau"),
+        (
+            "Organization for Security and Co-operation in Europe",
+            "Organization for Security and Co\N{NON-BREAKING HYPHEN}operation in Europe",
+        ),
+        ("EC", "EC."),
+        ("US of A", "US  of A"),
+        ("US of A", "U.S. of A."),
+    ],
+)
+def test_a_name_in_other_characters_is_the_same_name(bundled, name, written):
+    expected, found = bundled.resolve(name), bundled.resolve(written)
+    assert expected.is_resolved
+    assert expected.match_tier in ("exact_name", "exact_code")
+    assert (found.entity_id, found.match_tier, found.score) == (
+        expected.entity_id,
+        expected.match_tier,
+        expected.score,
+    )
+    assert [c.entity_id for c in found.candidates] == [
+        c.entity_id for c in expected.candidates
+    ]
+
+
+def test_a_name_comes_before_a_longer_one_without_its_bracket(bundled):
+    # The UN Statistics Division has "Small Island Developing States (SIDS)".
+    text = "Small Island Developing States"
+    assert bundled.resolve_id(text) == "groups/UN.SIDS"
+
+
+@pytest.mark.parametrize("text", ["UN agencies in Kenya", "Georgia (US)"])
+def test_a_name_inside_a_refused_text_is_no_exact_name(bundled, text):
+    result = bundled.resolve(text)
+    assert not result.is_resolved
+    assert result.match_tier == "fts"
+    scores = [candidate.score for candidate in result.candidates]
+    assert scores == sorted(scores, reverse=True)
+    assert scores[0] < 0.95
+
+
+@pytest.mark.parametrize(
+    "names",
+    [
+        ("Yahoo!", "Yahoo"),
+        ("Acme Inc", "Acme Inc."),
+        ("Zone A-B", "Zone A\N{EN DASH}B"),
+        ("Café", f"Caf{_E_ACUTE}"),
+    ],
+)
+def test_records_that_differ_in_a_mark_are_found_as_written(names):
+    with Resolver.from_records([{"n": n} for n in names], name="n") as own:
+        found = [own.resolve_id(name) for name in names]
+    assert found == ["custom/0", "custom/1"]
+
+
+def test_initials_stand_for_enough_words_of_a_name():
+    name = (
+        "more advanced developing countries and territories, unallocated by country"
+        " (DAC)"
+    )
+    records = [
+        {"id": "1", "name": name},
+        {"id": "2", "name": "Office of Ocean and Coast Labour (OOL)"},
+    ]
+    with Resolver.from_records(records, name="name", id="id") as own:
+        assert own.resolve_id("DAC") is None
+        assert own.resolve_id("OOL") == "custom/2"
