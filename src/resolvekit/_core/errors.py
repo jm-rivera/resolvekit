@@ -563,8 +563,7 @@ class AmbiguousResolutionError(ResolutionError):
         if candidates:
             preview = _candidate_preview(candidates)
             message = (
-                f"ambiguous resolution: {n} candidates [{preview}]; "
-                "see .candidates for the full set"
+                f"ambiguous resolution: {n} candidates [{preview}]; see .candidates"
             )
         else:
             message = f"ambiguous resolution: {n} candidates"

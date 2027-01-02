@@ -291,6 +291,10 @@ class ResolutionContext(BaseModel):
             return self._scopes.types[pack_id]
         return self.entity_types
 
+    def _names_whole(self, pack_id: str) -> bool:
+        """Whether ``entity_types`` has the domain of the pack, as in ``["geo"]``."""
+        return self._scopes is not None and self._scopes.types.get(pack_id, ()) is None
+
     def _is_guest(self, *packs: str) -> bool:
         """Whether the call searches *packs* only for the domains of other packs."""
         return self._scopes is not None and self._scopes.guests.issuperset(packs)

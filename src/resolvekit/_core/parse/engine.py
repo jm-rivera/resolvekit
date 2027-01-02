@@ -796,7 +796,7 @@ def _is_in_longer_name(text: str, start: int) -> bool:
 def _has_shipped_match(mention: _Mention) -> bool:
     """Whether neither the caller's records nor a custom capability gave the match."""
     return (mention.answers is None or mention.answers.decide_nothing) and not (
-        mention.result and mention.result._names_own_record
+        mention.result and mention.result._own_named
     )
 
 

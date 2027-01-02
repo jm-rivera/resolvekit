@@ -12,9 +12,11 @@ def apply_group_preference_tiebreak(result: ResolutionResult) -> ResolutionResul
     """Promote a unique top-2 group candidate from AMBIGUOUS to RESOLVED.
 
     Fires only when result.is_ambiguous and one published group is among the top 2
-    candidates. Two packs can each have a record with its ID. A candidate that was refused as a weak spelling correction or as
-    a partial name cannot be promoted. Neither can a group that only resembles the
-    text when the other candidate has it as its name or code: "Nanto" is not NATO.
+    candidates. Two packs can each have a record with its ID. A candidate that was
+    refused as a weak spelling correction or as a partial name cannot be promoted.
+    Neither can a group that only resembles the text when the other candidate has it as
+    its name or code: "Nanto" is not NATO. Nothing is promoted over a record to which the
+    caller gave the name.
     """
     if not result.is_ambiguous or len(result.candidates) < 2:
         return result
@@ -27,6 +29,8 @@ def apply_group_preference_tiebreak(result: ResolutionResult) -> ResolutionResul
         return result
     winner = groups[0]
     if not is_exact(winner) and any(map(is_exact, top_two)):
+        return result
+    if result._own_named - {winner.entity_id}:
         return result
     return result.model_copy(
         update={

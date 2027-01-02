@@ -351,12 +351,12 @@ def is_common_name(
     if result.status is ResolutionStatus.NO_MATCH:
         return False
     if result.is_ambiguous:
-        if result._names_own_record:
+        if result._own_named:
             return False
         is_common = backend._parse_policy_for(hit.pack_id).is_common_name
         candidates = {candidate.entity_id for candidate in result.candidates}
         return is_common is not None and is_common(hit.entity_ids, candidates)
-    if (country := result._named_after) is not None and not result._names_own_record:
+    if (country := result._named_after) is not None and not result._own_named:
         for pack_id in backend._runner.available_packs:
             if backend._runner.store_for_domain(pack_id).get_entity(country):
                 return True
@@ -379,7 +379,7 @@ def _is_ordinary_name(
     is_ordinary = backend._parse_policy_for(span.pack_id).is_ordinary_word
     if (
         is_ordinary is None
-        or result._names_own_record
+        or result._own_named
         or result.status is ResolutionStatus.NO_MATCH
         or result.match_tier is MatchTier.EXACT_CODE
     ):

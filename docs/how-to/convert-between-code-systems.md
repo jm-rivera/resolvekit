@@ -85,7 +85,7 @@ Auto-detection is deliberately case-sensitive for codes: `"US"` resolves as an
 ISO code, but `"us"` does not — lowercase two- and three-letter strings are
 indistinguishable from ordinary words (`"in"`, `"it"`, `"no"`), so treating
 them as codes would mis-resolve real text. Once you declare intent with
-`from_system`, case no longer matters: `from_system="iso2"` accepts `"us"`,
+`from_system`, or with [entity types](../explanation/how-resolution-works.md#abbreviations-in-small-letters), case no longer matters: `from_system="iso2"` accepts `"us"`,
 `"Us"`, and `"US"` alike.
 
 ```python

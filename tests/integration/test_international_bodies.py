@@ -155,11 +155,48 @@ def test_only_a_filter_of_the_caller_is_a_reason(bundled, scope):
         assert result.reasons == (ReasonCode.FILTERED_BY_CONSTRAINT,)
 
 
-@pytest.mark.parametrize("scope", SCOPES)
-def test_a_short_word_outside_capitals_is_no_body(bundled, scope):
-    texts = ["un", "au", "eu", "ec", "ue", "dac"]
-    assert [bundled.resolve_id(text, **scope) for text in texts] == [None] * 6
-    assert bundled.resolve_id("UN", **scope) == "groups/UN"
+def test_an_abbreviation_outside_capitals_needs_the_type(bundled):
+    texts = ["un", "eu", "Eu", "g7", "fao", "who"]
+    for scope in ({}, {"domain": "org"}, {"domain": ["geo", "org"]}):
+        assert [bundled.resolve_id(text, **scope) for text in texts] == [None] * 6
+    typed = {"context": {"entity_types": ["org"]}}
+    answers = [bundled.resolve_id(text, **typed) for text in texts]
+    assert None not in answers
+    assert answers == [bundled.resolve_id(text.upper(), **typed) for text in texts]
+
+    country = {"entity_types": ["geo.country"]}
+    found = bundled.bulk(["uk", "drc", "us", "eu", "roc"], context=country)
+    assert [row.entity_id for row in found] == [
+        "country/GBR",
+        "country/COD",
+        "country/USA",
+        None,
+        None,  # "ROC" is no name of a country either.
+    ]
+    # A code comes before the abbreviation of a group, as in capitals.
+    places = {"entity_types": ["geo", "org"]}
+    found = bundled.bulk(["au", "ec", "usa", "fao"], context=places)
+    assert [row.entity_id for row in found] == [
+        "country/AUS",
+        "country/ECU",
+        "country/USA",
+        bundled.resolve_id("FAO"),
+    ]
+    assert bundled.resolve_id("au", domain="geo") is None
+    # The company has the name as it is written, and the agency only in capitals.
+    company, agency = (bundled.resolve_id(text, **typed) for text in ("Gap", "GAP"))
+    assert company == bundled.resolve_id("Gap") != agency
+    # "CAF" is also a bank, and "É.-U." the United States.
+    for text in ("caf", "CAF"):
+        bank = bundled.resolve_id(text, context=places, prefer_types="org")
+        assert bank == "org/oecd:provider:1015"
+    for text in ("(eu)", "van (France)", "al, USA"):
+        assert bundled.resolve_id(text, context=country) is None
+
+    for kinds in (["org"], ["geo.country"], ["geo"]):
+        text = "He can echo those who read the drc file."
+        parsed = bundled.parse(text, context={"entity_types": kinds})
+        assert not parsed.entities
 
 
 def test_the_two_domains_together_do_not_share_the_answers_of_one(bundled):

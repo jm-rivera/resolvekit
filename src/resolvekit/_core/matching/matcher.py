@@ -192,6 +192,8 @@ class Scope:
         completes: Whether the start of a name matches.
         folds: Whether a name matches without its accents.
         exact_only: Whether a name must have the words of the text, and no others.
+        any_case: Whether the text "eu" can be the abbreviation "EU". It is no name without
+            this, and "(eu)" and "eu, France" are none with it.
         deadline: The monotonic time at which the search stops.
     """
 
@@ -206,6 +208,7 @@ class Scope:
     completes: bool = True
     folds: bool = True
     exact_only: bool = False
+    any_case: bool = False
     coded: frozenset[tuple[str, str]] = frozenset()
     deadline: float | None = None
 
@@ -344,6 +347,15 @@ class NameMatcher:
         if not words:
             return Decision()
         readings = list(self._readings(text, words))
+        if scope.any_case and len(_written_content(text)) <= _SHORT:
+            # "Gap" is the company of that name before it is the abbreviation "GAP".
+            as_written = replace(scope, any_case=False)
+            tried = (
+                (reading, hit) for reading in readings for hit in self._whole(reading)
+            )
+            whole = self._compare(tried, text, as_written)
+            if self._choose(whole, text, as_written, typed=typed):
+                scope = as_written
         repaired: list[_Reading] | None = None
         refused: list[Match] = []
         ways: list[tuple[Callable[[_Reading], Iterator[_Hit]], bool]] = [
@@ -892,7 +904,12 @@ class NameMatcher:
             # "Sudan (SU)" has a code that is not known, and no slip for "Sud".
             or (class_ == "country" and _is_code_beside(c.typed, text))
             for c in corrections
-        ) or (not own and self._is_written_otherwise(reading, name, text, rules)):
+        ) or (
+            not own
+            and self._is_written_otherwise(
+                reading, name, text, rules, any_case=scope.any_case
+            )
+        ):
             return None
         # Another letter makes other initials, as in "the USAF" and "UN DPO".
         initials = _written_content(name)
@@ -1190,7 +1207,13 @@ class NameMatcher:
         return self._catalogue.is_inside(record, area)
 
     def _is_written_otherwise(
-        self, reading: _Reading, name: str, text: str, rules: TypeRules
+        self,
+        reading: _Reading,
+        name: str,
+        text: str,
+        rules: TypeRules,
+        *,
+        any_case: bool,
     ) -> bool:
         """Whether a shipped name is only meant when it is written in another way."""
         if reading.price and not (reading.note and rules.name == COUNTRY_TYPE):
@@ -1208,7 +1231,8 @@ class NameMatcher:
         if written.isupper() or ("." in name and _POINTED.fullmatch(written)):
             return False  # "u.s.", and not "p.s.", which is no name of Palestine
         if (
-            _is_short_capitals(initials)
+            not (any_case and written.casefold() == name.casefold())
+            and _is_short_capitals(initials)
             and not reading.corrections
             and (
                 len(initials) < 4
