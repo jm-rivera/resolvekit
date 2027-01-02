@@ -5,7 +5,7 @@ from __future__ import annotations
 import logging
 import threading
 from collections.abc import Callable, Collection, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import partial
 from typing import TYPE_CHECKING, Final
 
@@ -115,6 +115,7 @@ class Search:
         context: What the call asks for.
         queries: The query as each pack normalizes it.
         code_queries: The same for each text that can be a code, the closest first.
+        beside_queries: The same for what can be a code beside the name, if anything.
         contexts: What the call asks for in each pack.
         shown: The only records of a pack that the call searches, or None for all.
         deadline: The monotonic time at which the search stops.
@@ -126,6 +127,7 @@ class Search:
     context: ResolutionContext
     queries: Mapping[str, Query]
     code_queries: Mapping[str, Sequence[Query]]
+    beside_queries: Mapping[str, Sequence[Query]]
     contexts: Mapping[str, ResolutionContext]
     shown: Mapping[str, frozenset[str] | None]
     deadline: float | None
@@ -208,8 +210,12 @@ class NameMatching:
         Returns the answer and the error of each pack that could not be read.
         """
         matcher, failed = self._matcher()
-        codes = self._codes(search, failed)
-        scope = self._scope(search, failed.keys(), whole_only=whole_only)
+        codes = self._codes(search, search.code_queries, failed)
+        beside = self._codes(search, search.beside_queries, failed)
+        scope = replace(
+            self._scope(search, failed.keys(), whole_only=whole_only),
+            coded=frozenset((hit.pack_id, hit.entity_id) for hit in beside),
+        )
         if most:
             closest = matcher.rank(search.text, scope, codes, most=most)
             return PipelineResult(
@@ -226,7 +232,7 @@ class NameMatching:
             Exception: What the first pack that could not be read failed with.
         """
         matcher, failed = self._matcher()
-        codes = self._codes(search, failed)
+        codes = self._codes(search, search.code_queries, failed)
         for error in failed.values():
             raise error
         found = matcher.owners(search.text, self._scope(search), codes)
@@ -288,10 +294,15 @@ class NameMatching:
             deadline=search.deadline,
         )
 
-    def _codes(self, search: Search, failed: dict[str, Exception]) -> list[CodeHit]:
-        """Look the text up as a code. A pack that fails is added to *failed*."""
+    def _codes(
+        self,
+        search: Search,
+        queries: Mapping[str, Sequence[Query]],
+        failed: dict[str, Exception],
+    ) -> list[CodeHit]:
+        """Look *queries* up as codes. A pack that fails is added to *failed*."""
         hits: list[CodeHit] = []
-        asked = [(p, one) for p, each in search.code_queries.items() for one in each]
+        asked = [(pack_id, one) for pack_id, each in queries.items() for one in each]
         for pack_id, query in asked:
             if any(hit.pack_id == pack_id for hit in hits):
                 continue

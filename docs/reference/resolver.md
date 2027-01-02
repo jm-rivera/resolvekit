@@ -515,7 +515,7 @@ Adds codes, names or attributes to the entities of this resolver, and returns a 
 
 **Returns** a `Resolver`, or an `AugmentResult` with `return_report=True`.
 
-**Warns** with a `ResolvekitWarning` when no row was linked or added, when the table has no column for an entry of `link_on`, when it leaves out a row that `on_miss` does not ask to leave out, such as an ambiguous one, when rows with dates link to a loaded entity, when a row gives its entity a code that another one has, or when it creates an entity with a code that another one had.
+**Warns** with a `ResolvekitWarning` when no row was linked or added, when the table has no column for an entry of `link_on`, when it leaves out a row that `on_miss` does not ask to leave out, such as an ambiguous one, when rows with dates link to a loaded entity, when a row gives its entity a code that another one has, when it creates an entity with a code that another one had, or when a code links a row to an entity with another ID and another name (with `on_miss="mint"`).
 
 **Raises**
 
@@ -797,7 +797,7 @@ The name of a region means the group that [`group()`](api.md#group) opens. The I
 - The name of a country means the country. `within("America")` lists the places in the United States. `parent_ids` needs the ID of a country, such as `country/USA`.
 
 !!! note
-    `geo.subregion` means a UN M.49 sub-region, such as Western Africa, with an ID like `m49/155`. `geo.region` means another area in the statistics of the UN, the World Bank or the OECD, such as "Africa, regional" or Scotland. Few areas of that type have a link to a region, and `within("Africa", entity_type="geo.region")` is empty.
+    `geo.subregion` means a UN M.49 sub-region, such as Western Africa, with an ID like `m49/155`. `geo.region` means another area in the statistics of the UN, the World Bank or the OECD, such as "Africa, regional" or Scotland. Few areas of that type have a link to a region. `within("Africa", entity_type="geo.region")` gives seven parts of countries, such as Zanzibar.
 
 **Example**
 

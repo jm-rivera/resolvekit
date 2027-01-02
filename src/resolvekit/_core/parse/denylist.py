@@ -7,7 +7,13 @@ The curated ``deny_list.json`` has these lists:
   place alias in another language. "island" matches "Island", the Danish, German
   and Norwegian name of Iceland.
 - ``other_languages``, for such a noun, common words of the languages in which it is a
-  name. It links with a capital when one of them is near and no word of ``english`` is.
+  name. It links with a capital, or in a script without capitals, when one of them is
+  near and no word of ``english`` is. An empty word in ``before`` stands for the start
+  of a sentence.
+- ``other_capitals``, for a code or acronym that stands for something else too, words
+  that are near it then. French "CAN" is a football cup, and "CAF" the African football
+  confederation. Near one of them it does not link. ``in_brackets`` says if that holds
+  in brackets too, where "(CAN)" is Canada.
 - ``capitals``, English words that are also codes or names in capitals, such as
   "AND" (Andorra). They and the ``terms`` do not link among other words in capitals.
 - ``phrases``, which hold a name without meaning it, such as "New Jersey". A phrase in
@@ -44,11 +50,19 @@ class _OtherLanguages(NamedTuple):
     near: frozenset[str]
 
 
+class _OtherCapitals(NamedTuple):
+    """The words near a code that stands for something else."""
+
+    near: frozenset[str]
+    in_brackets: bool
+
+
 class _DenyList(NamedTuple):
     terms: frozenset[str]
     other_languages: dict[str, _OtherLanguages]
     english: frozenset[str]
     capitals: frozenset[str]
+    other_capitals: dict[str, _OtherCapitals]
     phrases: tuple[str, ...]
     digest: str
 
@@ -64,6 +78,10 @@ def _load_deny_list() -> _DenyList:
         },
         english=frozenset(lists["english"]),
         capitals=frozenset(word.upper() for word in lists["terms"] + lists["capitals"]),
+        other_capitals={
+            code: _OtherCapitals(frozenset(one["near"]), one["in_brackets"])
+            for code, one in lists["other_capitals"].items()
+        },
         phrases=tuple(lists["phrases"]),
         digest=hashlib.sha256(payload).hexdigest(),
     )
@@ -127,7 +145,7 @@ def is_name_in_other_language(raw: str, start: int, end: int) -> bool:
     """
     surface = raw[start:end]
     words = _DENY_LIST.other_languages.get(surface.casefold())
-    if words is None or not surface.istitle():
+    if words is None or not (surface.istitle() or surface.upper() == surface.lower()):
         return False
     if not _HYPHENS.isdisjoint(raw[max(0, start - 1) : start] + raw[end : end + 1]):
         return False
@@ -154,6 +172,24 @@ def is_name_in_other_language(raw: str, start: int, end: int) -> bool:
     )
 
 
+def _stands_for_other(raw: str, start: int, end: int) -> bool:
+    """Whether the words near ``raw[start:end]`` show that it stands for something else.
+
+    "CAN" is the Africa Cup of Nations in "la CAN 2019", and Canada in "Andreescu (CAN)
+    bat Williams dans le premier set".
+    """
+    other = _DENY_LIST.other_capitals.get(raw[start:end])
+    if other is None or (
+        not other.in_brackets
+        and raw[start - 1 : start] == "("
+        and raw[end : end + 1] == ")"
+    ):
+        return False
+    return not other.near.isdisjoint(
+        _LETTERS.findall(raw[max(0, start - _LANGUAGE_REACH) : end + _LANGUAGE_REACH])
+    )
+
+
 def _small_words(text: str) -> set[str]:
     """Return the words of *text* that are not in capitals, in small letters."""
     return {
@@ -169,9 +205,12 @@ def is_word_in_capitals(raw: str, start: int, end: int) -> bool:
     It is when it is listed, and only spaces and quotation marks separate it from
     another word in capitals, as in "TURKEY AND GREECE", or when it is part of a
     contraction, as in "IT'S". A number counts beside "PM" alone, as in "3 PM":
-    "CAN 2020" is a code and a year. In "sent to IT and FR" it is a code too.
+    "CAN 2020" is a code and a year. In "sent to IT and FR" it is a code too. The words
+    near "CAN" and "CAF" can show that they stand for something else.
     """
     surface = raw[start:end]
+    if _stands_for_other(raw, start, end):
+        return True
     if surface not in _DENY_LIST.capitals:
         return False
     if raw[end : end + 1] in _APOSTROPHES and raw[end + 1 : end + 2].isupper():

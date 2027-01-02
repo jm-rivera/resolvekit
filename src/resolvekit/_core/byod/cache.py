@@ -23,7 +23,7 @@ if TYPE_CHECKING:
 
 # Bump when the build logic or cache layout changes in a way that
 # invalidates all existing cached BYOD packs.
-BYOD_CACHE_VERSION = "20"
+BYOD_CACHE_VERSION = "21"
 
 _TALLY_FILE = "byod_tally.json"
 _MANIFEST_FILE = "byod_cache.json"
@@ -39,6 +39,7 @@ class BuildTally:
     unused_dates: int
     left_out: list[str]
     shared_codes: list[str]
+    unlike: list[str]
 
 
 def _identity_fields(record: ByodRecord) -> dict[str, Any]:
@@ -179,7 +180,12 @@ def read_cached_tally(pack_dir: Path, key: str, row_count: int) -> BuildTally | 
             or any(
                 not isinstance(messages, list)
                 or any(not isinstance(message, str) for message in messages)
-                for messages in (tally.errors, tally.left_out, tally.shared_codes)
+                for messages in (
+                    tally.errors,
+                    tally.left_out,
+                    tally.shared_codes,
+                    tally.unlike,
+                )
             )
         ):
             raise ValueError("Invalid BYOD tally")

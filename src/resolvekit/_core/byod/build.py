@@ -47,6 +47,7 @@ from resolvekit._shared.build.base_builder import BaseDataPackBuilder, looked_up
 
 if TYPE_CHECKING:
     from resolvekit._core.datapack import PackContent
+    from resolvekit._core.model.entity import EntityRecord
     from resolvekit._core.registry import RecordRules
     from resolvekit._core.store.interface import EntityStore
     from resolvekit._shared.build.base_builder import ByodWriteMode
@@ -263,6 +264,33 @@ def _shared_codes(
                 )
 
 
+def _unlike_record(
+    record: ByodRecord,
+    entity: EntityRecord,
+    *,
+    namespace: str,
+    name_forms: Callable[[str], Iterable[str]],
+) -> str | None:
+    """Say how a row differs from the entity that its code links it to.
+
+    Only an ID of *namespace* is comparable. A table can have its own ID for a country
+    beside the name that it gives the country.
+    """
+    name, seed = record.canonical_name, record.entity_id_seed
+    if name is None or seed is None or not entity.entity_id.startswith(f"{namespace}/"):
+        return None
+    known = {entity.canonical_name, *(name.value for name in entity.names)}
+    known_forms = {form for value in known for form in name_forms(value)}
+    if entity.entity_id == f"{namespace}/{seed}" or any(
+        known_forms.intersection(name_forms(value)) for value in (name, *record.aliases)
+    ):
+        return None
+    return (
+        f"links to {entity.entity_id} ({entity.canonical_name}) by its code, and has "
+        f"the ID {seed!r} and the name {name!r}"
+    )
+
+
 def _period_text(period: Period) -> str:
     start, end = period
     return " ".join(
@@ -304,11 +332,13 @@ class ByodBuildOutcome(NamedTuple):
         minted: Rows minted as new entities.
         skipped: Unlinked rows silently dropped (``on_miss="skip"``).
         ambiguous: Rows with >1 base match (always skipped).
-        errors: One message for each skipped and ambiguous row, and for each code of
-            a row that another entity has or had.
+        errors: One message for each skipped and ambiguous row, for each code of a
+            row that another entity has or had, and for each row in ``unlike``.
         unused_dates: Linked rows with dates, which the entity does not take.
         left_out: The messages of rows that ``on_miss`` does not ask to leave out.
         shared_codes: The messages of codes that another entity has or had.
+        unlike: The messages of rows that link by a code to an entity with another ID
+            and another name.
         numbered: Whether the position of a row gave its entity the ID.
     """
 
@@ -322,6 +352,7 @@ class ByodBuildOutcome(NamedTuple):
     unused_dates: int
     left_out: list[str]
     shared_codes: list[str]
+    unlike: list[str]
     verified_pack: LoadedDataPack | None = None
     numbered: bool = False
 
@@ -499,7 +530,7 @@ def build_byod_pack(
 
 def _report_fields(
     tally: BuildTally,
-) -> tuple[int, int, int, int, list[str], int, list[str], list[str]]:
+) -> tuple[int, int, int, int, list[str], int, list[str], list[str], list[str]]:
     return (
         tally.linked,
         tally.minted,
@@ -509,6 +540,7 @@ def _report_fields(
         tally.unused_dates,
         tally.left_out,
         tally.shared_codes,
+        tally.unlike,
     )
 
 
@@ -550,6 +582,7 @@ def _run_build(
         unused_dates = 0
         errors: list[tuple[int, str]] = []
         shared_codes: list[tuple[int, str]] = []
+        unlike: list[tuple[int, str]] = []
         left_out: list[str] = []
         problems: list[RecordProblem] = []
         created: dict[str, list[_EntityRow]] = {}
@@ -662,6 +695,20 @@ def _run_build(
                 assert result.entity_id is not None
                 updated.setdefault(result.entity_id, []).append((row_index, record))
                 unused_dates += record.period is not None
+                if (
+                    borrowed_store is not None
+                    and schema.gives_name(rows[row_index])
+                    and (entity := borrowed_store.get_entity(result.entity_id))
+                    and (
+                        difference := _unlike_record(
+                            record, entity, namespace=namespace, name_forms=name_forms
+                        )
+                    )
+                ):
+                    asked = _asked(record, resolved_link_on)
+                    unlike.append(
+                        (row_index, f"record {row_index}{asked} {difference}")
+                    )
             elif result.action == "mint":
                 minted += 1
                 assert result.entity_id is not None
@@ -765,8 +812,9 @@ def _run_build(
         minted=minted,
         skipped=skipped,
         ambiguous=ambiguous,
-        errors=[message for _, message in sorted([*errors, *shared_codes])],
+        errors=[message for _, message in sorted([*errors, *shared_codes, *unlike])],
         unused_dates=unused_dates,
         left_out=left_out,
         shared_codes=[message for _, message in shared_codes],
+        unlike=[message for _, message in unlike],
     )

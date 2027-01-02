@@ -166,7 +166,7 @@ The price gives the [score](scores.md). Prices are fitted on labelled texts.
 
 One record that fits is the answer, and the status is `resolved`. When several fit equally well, these rules choose, in this order:
 
-1. A record that you added comes before the bundled data. Two of yours that have the same name are ambiguous.
+1. A record that you added comes before bundled records of its type. If the bundled record has another type, as when your office is called "Kenya", both are candidates. Pass `domain=` or `entity_types` to choose. Two records of yours with one name are ambiguous.
 2. A code comes before a name.
 3. A more common kind of record comes first: a country before a region or an organization, and these before a city.
 4. Among places, the one that is at least three times as well known. Otherwise all are candidates.

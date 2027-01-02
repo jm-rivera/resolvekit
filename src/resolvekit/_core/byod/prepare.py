@@ -396,6 +396,13 @@ def prepare_augment_pack(
                 f"{len(outcome.shared_codes)}, such as in {outcome.shared_codes[0]}. "
                 "return_report=True gives them all in .errors"
             )
+        if outcome.unlike:
+            warn_user(
+                f"{table}: rows that link by a code to an entity with another ID and "
+                f"another name: {len(outcome.unlike)}, such as {outcome.unlike[0]}. "
+                "Their values replace those of the entity. If a row is another record, "
+                "correct its code. return_report=True gives them all in .errors"
+            )
         if outcome.unused_dates:
             warn_user(
                 f"{table}: {outcome.unused_dates} of {len(records)} rows have dates "

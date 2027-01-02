@@ -139,6 +139,8 @@ result = rk.parse("The echo of the crisis reached ECHO.")
 # [('ECHO', 'org/oecd:agency:918:4')]
 ```
 
+Names of countries that are ordinary words in another language need a capital: Russian "того" (that) gives nothing and "Того" gives Togo. The same goes for Spanish "gana" (wins) and Ghana, French "grenade" and Grenada, and Portuguese "irão" (will go) and Iran. The list is built from Tatoeba's sentences. German "Mann" and "Gib" give nothing with a capital either, and Arabic "مالي" is Mali only behind a word such as "في" (in), at the start of a sentence, or near the name of a neighbour or a town of Mali.
+
 The first "echo" goes to `dropped_spans` with the reason `deny_list`. "Sida", the Swedish aid agency, links only as "Sida", because "sida" and "SIDA" are AIDS in French and Spanish.
 
 The rule covers one-word names in the bundled organization data. Any capitals still link for other organization names ("usaid"), for places ("germany", "western africa"), and for entities from your own data. An alias that you add to a bundled organization with such a name links only in the capitals you gave. `resolve()` and `bulk()` ignore capitals.
@@ -216,6 +218,10 @@ import resolvekit as rk
 ```
 
 The word goes to `dropped_spans` with the reason `deny_list`. Contractions such as "IT'S" and "CAN'T" count as ordinary words too, and so does "PM" beside a number, as in "3 PM". The rule covers a list of about 35 words, for records of your own as well. "US", "WHO" and "CAR" are not on it, so they always link, and neither are words of other languages, such as the French "LES" (Lesotho).
+
+"CAN" is also a football cup in French and Spanish texts. Near a common word of these languages, such as "la" or "del", it gives Canada only in brackets, as in "Andreescu (CAN)". "(CAF)" near a word of football is the African confederation and gives nothing. Elsewhere "CAF" gives the Central African Republic.
+
+Some acronyms of bundled agencies and funds mostly mean another body, such as "EDF" (the electricity company) and "RCN" (Radio Cadena Nacional). `parse()` does not link them. The full names link, and `resolve()` reads the acronyms.
 
 Separate codes with commas, slashes, tabs or line breaks. In "USA IT" and "USA CAN MEX", `parse()` does not link "IT" and "CAN". A year or another number beside a code changes nothing: "CAN 2020" gives Canada.
 

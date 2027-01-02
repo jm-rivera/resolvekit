@@ -51,8 +51,8 @@ To list the UN M.49 geographic sub-regions of Africa:
 # IDs: m49/011, m49/014, m49/015, m49/017, m49/018, m49/202
 ```
 
-With `entity_type="geo.region"` the list is empty, because no area of that type has a link
-to Africa. Few have a link to any region.
+`entity_type="geo.region"` gives seven parts of countries, such as Zanzibar and Rodrigues
+Island. Few areas of that type have a link to a region.
 
 ## Get the sub-region node itself
 

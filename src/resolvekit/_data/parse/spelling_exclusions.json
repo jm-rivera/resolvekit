@@ -5882,6 +5882,9 @@
         "org/oecd:agency:NOR:17",
         "org/oecd:agency:USA:1"
       ],
+      "alba": [
+        "Bolivarian_Alliance_for_the_Americas"
+      ],
       "apt": [
         "org/oecd:channel:21060"
       ],
@@ -5938,6 +5941,10 @@
       ],
       "cites": [
         "org/oecd:channel:47022"
+      ],
+      "coe": [
+        "org/oecd:channel:47138",
+        "org/oecd:provider:926"
       ],
       "col": [
         "org/oecd:channel:47025"
@@ -6032,6 +6039,9 @@
       ],
       "eon": [
         "figi/BBG001S69RM0"
+      ],
+      "espen": [
+        "org/oecd:agency:928:16"
       ],
       "exportateurs": [
         "org/oecd:channel:61008",
@@ -6146,6 +6156,9 @@
         "org/oecd:agency:GRC:15",
         "org/oecd:agency:ITA:8"
       ],
+      "laad": [
+        "Latin_American_Agribusiness_Dev_Corp"
+      ],
       "labor": [
         "org/oecd:agency:USA:17"
       ],
@@ -6172,6 +6185,13 @@
       ],
       "midis": [
         "org/oecd:agency:PER:6"
+      ],
+      "mies": [
+        "org/oecd:agency:ECU:5"
+      ],
+      "miga": [
+        "org/oecd:channel:44005",
+        "org/oecd:provider:902"
       ],
       "mirex": [
         "org/oecd:agency:DOM:2"
@@ -6288,6 +6308,10 @@
       "nonpartisan": [
         "politicalParty/Nonpartisan"
       ],
+      "ocha": [
+        "dc/s/UnitedNationsOfficeForTheCoordinationOfHumanitarianAffairsUnOcha",
+        "org/oecd:channel:41127"
+      ],
       "orange": [
         "figi/BBG001S8C6V8"
       ],
@@ -6351,6 +6375,9 @@
       "seco": [
         "org/oecd:agency:CHE:5"
       ],
+      "sefa": [
+        "org/oecd:agency:913:23"
+      ],
       "servir": [
         "org/oecd:agency:PER:1"
       ],
@@ -6376,6 +6403,9 @@
       "unaffiliated": [
         "politicalParty/Unaffiliated"
       ],
+      "unga": [
+        "UN_General_Assembly"
+      ],
       "unido": [
         "org/oecd:channel:41123",
         "org/oecd:provider:1406"
@@ -6388,6 +6418,12 @@
       ],
       "universities": [
         "org/oecd:agency:CZE:13"
+      ],
+      "unta": [
+        "org/oecd:provider:960"
+      ],
+      "vinci": [
+        "figi/BBG001S6HY00"
       ],
       "wag": [
         "org/oecd:agency:GBR:22"
@@ -6405,14 +6441,87 @@
     }
   },
   "place_words": {
+    "anguila": [
+      "country/AIA"
+    ],
+    "antigua": [
+      "country/ATG",
+      "undata-geo/G00000125"
+    ],
+    "argentine": [
+      "country/ARG"
+    ],
+    "australien": [
+      "country/AUS"
+    ],
+    "catar": [
+      "country/QAT"
+    ],
+    "chili": [
+      "country/CHL"
+    ],
+    "cina": [
+      "country/CHN"
+    ],
+    "dania": [
+      "country/DNK"
+    ],
+    "equador": [
+      "country/ECU"
+    ],
+    "figi": [
+      "country/FJI"
+    ],
+    "formosa": [
+      "country/TWN"
+    ],
+    "gana": [
+      "country/GHA"
+    ],
     "global": [
       "geo.region/oecd:999"
+    ],
+    "granada": [
+      "country/GRD"
+    ],
+    "grenade": [
+      "country/GRD"
+    ],
+    "inde": [
+      "country/IND"
+    ],
+    "indien": [
+      "country/IND"
+    ],
+    "ir\u00e1n": [
+      "country/IRN"
+    ],
+    "ir\u00e3o": [
+      "country/IRN"
+    ],
+    "italien": [
+      "country/ITA"
     ],
     "la reunion": [
       "country/REU"
     ],
     "la r\u00e9union": [
       "country/REU"
+    ],
+    "liber": [
+      "country/LBR"
+    ],
+    "malte": [
+      "country/MLT"
+    ],
+    "mena": [
+      "undata-geo/G00152000"
+    ],
+    "nato": [
+      "groups/NATO"
+    ],
+    "polen": [
+      "country/POL"
     ],
     "reunion": [
       "country/REU"
@@ -6428,22 +6537,176 @@
     ],
     "r\u00e9union": [
       "country/REU"
+    ],
+    "siam": [
+      "country/THA"
+    ],
+    "syrien": [
+      "country/SYR"
+    ],
+    "uman": [
+      "country/OMN"
+    ],
+    "viti": [
+      "country/FJI"
+    ],
+    "\u043a\u0443\u0431\u0430": [
+      "country/CUB"
+    ],
+    "\u043c\u0430\u043b\u0438": [
+      "country/MLI"
+    ],
+    "\u043f\u0435\u0440\u0443": [
+      "country/PER"
+    ],
+    "\u0442\u043e\u0433\u043e": [
+      "country/TGO"
     ]
   },
   "other_uses": {
     "3m": [
       "figi/BBG001S5T7X2"
     ],
+    "aef": [
+      "org/oecd:agency:NLD:11"
+    ],
+    "aif": [
+      "org/oecd:agency:915:19"
+    ],
     "amazon": [
       "figi/BBG001S5PQL7"
+    ],
+    "ato": [
+      "Arab_Towns_Organization"
     ],
     "bp": [
       "figi/BBG001S61CN0",
       "org/oecd:agency:NLD:12",
       "org/oecd:agency:PRT:20"
     ],
+    "ccf": [
+      "org/oecd:agency:915:3"
+    ],
+    "ccg": [
+      "undata-geo/G00500180"
+    ],
+    "cdb": [
+      "org/oecd:provider:906"
+    ],
+    "cdp": [
+      "org/oecd:agency:ITA:16"
+    ],
+    "cef": [
+      "org/oecd:provider:1025"
+    ],
+    "cei": [
+      "undata-geo/G00500160"
+    ],
+    "cip": [
+      "org/oecd:agency:1056:5"
+    ],
+    "eco": [
+      "org/oecd:agency:SVN:7"
+    ],
+    "edf": [
+      "European_Development_Fund"
+    ],
+    "emp": [
+      "org/oecd:agency:ESP:12"
+    ],
+    "epo": [
+      "undata-geo/G00500300"
+    ],
+    "epp": [
+      "org/oecd:agency:104:2"
+    ],
+    "fma": [
+      "org/oecd:provider:966"
+    ],
+    "fso": [
+      "org/oecd:agency:909:2"
+    ],
+    "fti": [
+      "org/oecd:provider:997"
+    ],
+    "hod": [
+      "org/oecd:agency:NOR:18"
+    ],
     "hp": [
       "figi/BBG001S6W7N7"
+    ],
+    "icd": [
+      "org/oecd:agency:976:3"
+    ],
+    "ico": [
+      "International_Coffee_Organization",
+      "org/oecd:agency:ESP:1"
+    ],
+    "iic": [
+      "org/oecd:provider:1019"
+    ],
+    "jsf": [
+      "org/oecd:agency:915:5"
+    ],
+    "mam": [
+      "org/oecd:agency:PRT:19"
+    ],
+    "mbr": [
+      "org/oecd:agency:ARE:18"
+    ],
+    "mgi": [
+      "org/oecd:agency:ITA:1"
+    ],
+    "mif": [
+      "org/oecd:agency:909:5"
+    ],
+    "mintel": [
+      "org/oecd:agency:ECU:8"
+    ],
+    "mtf": [
+      "org/oecd:agency:811:16"
+    ],
+    "ncm": [
+      "org/oecd:agency:NLD:33"
+    ],
+    "ndf": [
+      "org/oecd:provider:104"
+    ],
+    "ntf": [
+      "org/oecd:agency:914:2"
+    ],
+    "odc": [
+      "org/oecd:agency:JPN:15"
+    ],
+    "ptt": [
+      "org/oecd:agency:FRA:93"
+    ],
+    "rcn": [
+      "org/oecd:agency:NOR:19"
+    ],
+    "sdf": [
+      "org/oecd:agency:SAU:6"
+    ],
+    "sem": [
+      "org/oecd:agency:CHE:8"
+    ],
+    "seu": [
+      "org/oecd:agency:FRA:92"
+    ],
+    "sti": [
+      "org/oecd:agency:976:7"
+    ],
+    "stoa": [
+      "org/oecd:agency:FRA:45"
+    ],
+    "tda": [
+      "org/oecd:agency:USA:12"
+    ],
+    "wag": [
+      "org/oecd:agency:GBR:22"
+    ],
+    "wdf": [
+      "org/oecd:provider:1630"
     ]
   }
 }

@@ -93,8 +93,9 @@ class WordLists(NamedTuple):
     ``terms`` are close to a country name. ``unaccented`` equal a stored name
     without its accents. ``name_words`` are names of bundled organizations and
     groups of countries, each with the entities holding it, that link only in
-    their stored capitals. ``other_uses`` are names of bundled organizations that mostly
-    mean something else in a sentence, such as "3M", with the same, and never link.
+    their stored capitals. ``other_uses`` are names of bundled organizations and
+    groups that mostly mean something else in a sentence, such as "3M" and "EDF", with
+    the same, and never link.
     ``place_words`` are names of bundled places, each with the
     entities holding it, that are ordinary words unless their last word has a capital.
     """

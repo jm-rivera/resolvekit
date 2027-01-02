@@ -143,6 +143,8 @@ _IN_BRACKETS: Final = re.compile(r"([^()]+?)\s*\(([^()]+)\)")
 # Not "+", "#" and "&", which are part of names, or marks that belong to a letter.
 _MARKS: Final = rf"[\s{QUOTES}{_APOSTROPHES}\u2018{_STOPS}()\[\]{{}}<>*\u2020\u2021/|_\u2013\u2014-]+"
 _OUTER_MARKS: Final = re.compile(rf"^{_MARKS}|{_MARKS}$")
+_LAST_WORD: Final = re.compile(r"^.*[\s,(\[]|[\])]$", re.DOTALL)
+_CODE_BESIDE: Final = re.compile(r"[A-Z]{2,4}")
 _AFTER_DASH: Final = re.compile(r"\s+[-\u2013\u2014]\s+")
 # "Ceylon (now Sri Lanka)", "Ceylon, now Sri Lanka" and "Myanmar (formerly Burma)".
 _OTHER_TIME: Final = (
@@ -216,6 +218,13 @@ def name_and_short_name(text: str) -> tuple[str, str] | None:
         return None
     short, long = sorted(map(str.strip, parts), key=len)
     return (long, short) if short else None
+
+
+def code_beside(text: str) -> str | None:
+    """Return what can be the code beside a name: "SUD" in "Sudan (SUD)"."""
+    parts = name_and_short_name(text)
+    last = parts[1] if parts else _LAST_WORD.sub("", text.strip())
+    return last if _CODE_BESIDE.fullmatch(last) and last != text.strip() else None
 
 
 def other_forms(text: str) -> Iterator[tuple[str, ...]]:

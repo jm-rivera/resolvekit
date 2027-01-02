@@ -773,6 +773,11 @@ def test_country_typed_without_accents_is_a_correction(bundled, text, expected):
         ("Banque mondiale (BM)", "undata-geo/G00700300"),
         # Two countries have the name, and one of them the code.
         ("Congo (COD)", "country/COD"),
+        ("Congo (CGO)", "country/COG"),
+        # "Sud" is South in "Sud Sudan", and this is the Olympic code.
+        ("Sudan (SUD)", "country/SDN"),
+        ("Niger (NIG)", "country/NER"),
+        ("Thailand, TH", "country/THA"),
         # A name with the one of another time.
         ("Ceylon (now Sri Lanka)", "country/LKA"),
         ("Burma, now Myanmar", "country/MMR"),

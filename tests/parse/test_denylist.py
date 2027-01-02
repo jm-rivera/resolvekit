@@ -104,6 +104,28 @@ def test_island_is_iceland_only_in_a_text_of_its_languages(
     assert [entity.surface for entity in bundled.parse(text)] == surfaces
 
 
+@pytest.mark.parametrize(
+    ("text", "surfaces"),
+    [
+        ("Я не знал того человека.", []),
+        ("Президент Того прибыл в Москву.", ["Того"]),  # noqa: RUF001 - Russian
+        ("Der Mann sagt: Gib mir das Buch.", []),
+        ("Argentina le gana a Brasil.", ["Argentina", "Brasil"]),
+        ("Gana firma un acuerdo.", ["Gana"]),
+        ("La CAN 2019 a lieu en Égypte.", ["Égypte"]),
+        ("Andreescu (CAN) bat Williams dans le premier set.", ["CAN"]),
+        ("CAN 2020 and USA 2019", ["CAN", "USA"]),
+        ("La CAF organise la Coupe des champions (CAF).", []),
+        ("قضية فساد مالي منذ سنوات", []),
+        ("انقلاب في مالي", ["مالي"]),
+    ],
+)
+def test_a_word_of_another_language_is_no_country(
+    bundled: Resolver, text: str, surfaces: list[str]
+) -> None:
+    assert [entity.surface for entity in bundled.parse(text)] == surfaces
+
+
 def test_entity_names_are_not_denied() -> None:
     from resolvekit._core.parse.denylist import is_denied
 
@@ -399,6 +421,7 @@ def test_short_names_of_companies_with_another_use_do_not_link() -> None:
         "A 100 HP pump.",
         "Jag vill att barnen ska gå i skolan.",
         "An eon ago.",
+        "The power company EDF and the nurses of the RCN.",
     )
     with Resolver.auto(domains=["org"], warm=False) as resolver:
         assert resolver.resolve_id("3M") == resolver.resolve_id("3M Company")

@@ -1534,7 +1534,12 @@ class SQLiteEntityStore(EntityStore):
         if not self._has_fts:
             return self._search_prefix_like(query_norm, limit, entity_types, infix=True)
         return self._search_suggest_fts(
-            query_norm, entity_types, limit, prefix=True, deadline=deadline
+            query_norm,
+            entity_types,
+            limit,
+            prefix=True,
+            prominent_first=True,
+            deadline=deadline,
         )
 
     def _search_name_prefix(
@@ -1663,7 +1668,8 @@ class SQLiteEntityStore(EntityStore):
         if not self._has_fts or not query_norm or entity_types == frozenset():
             return None
         clause, parameters = _suggest_type_clause(entity_types)
-        join = "JOIN entities e ON e.entity_id = n.entity_id" if clause else ""
+        entities = "JOIN entities e ON e.entity_id = n.entity_id"
+        join = entities if clause else ""
         with self._connection() as conn:
             expression = query_norm
             try:
@@ -1689,8 +1695,9 @@ class SQLiteEntityStore(EntityStore):
                     rows = _read_at_once(
                         conn,
                         # JSON would round the rank to 15 digits.
-                        f"{_NAME_COLUMNS}, {match_rank}, printf('%!.17g', f.rank)",
-                        f"{_MATCHING_NAMES} {join}"
+                        f"{_NAME_COLUMNS}, {match_rank}, printf('%!.17g', f.rank),"
+                        f" {self._columns.prominence}",
+                        f"{_MATCHING_NAMES} {entities}"
                         f" WHERE f.value_norm MATCH ? {clause} {condition}",
                         (*priority, expression, *parameters, *phrase.parameters),
                     )
@@ -1709,6 +1716,7 @@ class SQLiteEntityStore(EntityStore):
                 entity_ids,
                 key=lambda entity_id: (
                     min(row[4] for row in grouped[entity_id]),
+                    -(grouped[entity_id][0][6] or 0.0),
                     min(float(row[5]) for row in grouped[entity_id]),
                     entity_id,
                 ),
@@ -1841,15 +1849,28 @@ class SQLiteEntityStore(EntityStore):
         limit: int,
         *,
         prefix: bool,
+        prominent_first: bool = False,
         deadline: float | None = None,
     ) -> list[tuple[str, float, int]]:
+        """Return the entities with a name that holds the query, best first.
+
+        With *prominent_first*, where the query falls in the name counts first and
+        prominence second. A pool of ``limit`` then holds London for "Lon", which many
+        names begin with.
+        """
         clause, parameters = (
             _suggest_type_clause(entity_types)
             if prefix
             else _legacy_type_clause(entity_types)
         )
-        join = "JOIN entities e ON f.entity_id = e.entity_id" if clause else ""
+        join = (
+            "JOIN entities e ON f.entity_id = e.entity_id"
+            if clause or prominent_first
+            else ""
+        )
         order = "score, f.entity_id"
+        if prominent_first:
+            order = f"{self._columns.prominence} DESC, {order}"
         priority: tuple[str, ...] = ()
         condition = ""
         expression = escape_fts5_query(query_norm)
