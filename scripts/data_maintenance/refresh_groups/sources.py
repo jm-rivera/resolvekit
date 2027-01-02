@@ -48,6 +48,11 @@ SOURCES: tuple[Source, ...] = (
         parse=united_nations.parse_least_developed,
     ),
     Source(
+        lists=("OHRLLS.SIDS",),
+        urls=(unctad.GROUPS,),
+        parse=united_nations.parse_ohrlls_small_islands,
+    ),
+    Source(
         lists=("UN.RegionalGroup",),
         urls=(united_nations.REGIONAL_GROUPS, united_nations.AREA_TREE),
         parse=united_nations.parse_regional_groups,

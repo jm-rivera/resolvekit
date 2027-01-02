@@ -6,6 +6,8 @@
 
 **Added.** `ResolutionResult.candidates_complete` is `False` when a result is ambiguous and `candidates`, which has at most ten, leaves out an entity that the text can mean.
 
+**Added.** An open list of the small island developing States, that of the UN-OHRLLS: `group("SIDS", source="UN-OHRLLS")`. It has 57 countries and territories and gives no `GroupTermsWarning`. `group("SIDS")` still returns the 53 of the UN Statistics Division, whose terms do not allow redistribution.
+
 **Fixed.** A record of your own with the name of a published group, such as "European Commission" or "NATO", is ambiguous with the group, as with any bundled record of another type. The group won, and `PreferTypes` could not change that. `parse()` no longer links such a name without the preference either. [Prefer your own records](docs/how-to/rebuild-a-resolver.md#prefer-your-own-records) shows how to take yours.
 
 **Fixed.** Abbreviations such as "eu", "drc" and "fao" match in any case if the call has `entity_types`. Only codes such as "usa" did, and not with `entity_types=["geo"]`. The docs said that `domain="org"` has this effect, and it does not.

@@ -6,8 +6,10 @@ from those: the classification of UNCTAD has every region except the parts of Oc
 and the locations of World Population Prospects have those. The corrections below make
 the copies equal to M.49, and each one fails once a copy no longer needs it.
 
-The small island developing States and the regional groups have no open copy, so they
-are read from the area tree of the SDG API and from the site of the UN.
+The regional groups have no open copy, and neither does the group of small island
+developing States in M.49. They are read from the site of the UN and from the area
+tree of the SDG API. UNCTAD has an open copy of the small island developing States of
+the UN-OHRLLS, which are other areas.
 """
 
 from __future__ import annotations
@@ -105,6 +107,7 @@ _LDC_PARTS = (
 )
 _UNCTAD_LLDC = "1620"
 _UNCTAD_LDC = "1610"
+_UNCTAD_SIDS = "1640"
 _UNCTAD_AUSTRALIA_AND_NEW_ZEALAND = "5520"
 
 # Areas that UNCTAD adds to M.49, besides former economies.
@@ -215,6 +218,10 @@ _LDC_INCLUDED = {
     }.items()
     for iso3 in countries
 }
+
+# The members of the UN-OHRLLS were read on this day for World Population Prospects 2024,
+# which has the same areas as UNCTAD.
+_OHRLLS_READ = date(2024, 5, 8)
 
 _LDC_GRADUATIONS = (
     "A/RES/49/133, 59/210, 60/33, 62/97, 64/295, 68/18, 70/78, 73/133 and 76/8"
@@ -366,6 +373,39 @@ def parse_small_islands(
             today,
             note="As in M.49, which adds territories to the member States of the UN.",
         ),
+    ]
+
+
+def parse_ohrlls_small_islands(
+    files: Sequence[Download], packs: Packs, today: date
+) -> list[ListSnapshot]:
+    """Read the small island developing States of the UN-OHRLLS from UNCTAD's copy."""
+    (file,) = files
+    name = "Small island developing States"
+    region = _Region(_UNCTAD_SIDS, name, _read_unctad(file)[_UNCTAD_SIDS])
+    return [
+        ListSnapshot(
+            id="OHRLLS.SIDS",
+            publisher="UN-OHRLLS",
+            name=name,
+            read=today,
+            **_AT_UNCTAD,
+            history_from=_OHRLLS_READ,
+            check_after=year_after(today),
+            note=(
+                "The member States of the UN and the associate members of its regional "
+                "commissions, as in https://www.un.org/ohrlls/content/list-sids. The "
+                "list of M.49 (UN.SIDS) lacks Bermuda, the Cayman Islands, Guadeloupe, "
+                "Martinique and the Turks and Caicos Islands, and adds Bonaire, Sint "
+                "Eustatius and Saba. The list answers from the day on which World "
+                "Population Prospects 2024 read the same members."
+            ),
+            groups=(
+                _whole("OHRLLS.SIDS", region, packs).model_copy(
+                    update={"code": None, "names": ("SIDS",)}
+                ),
+            ),
+        )
     ]
 
 
@@ -596,7 +636,8 @@ def _read_unctad(file: Download) -> dict[str, dict[str, str]]:
     }
     needed = {
         *(unctad for *_, unctad in (*_M49, *_SDG) if unctad),
-        *(_UNCTAD_LLDC, _UNCTAD_LDC, _UNCTAD_AUSTRALIA_AND_NEW_ZEALAND),
+        *(_UNCTAD_LLDC, _UNCTAD_LDC, _UNCTAD_SIDS),
+        _UNCTAD_AUSTRALIA_AND_NEW_ZEALAND,
     }
     if missing := needed - groups.keys():
         raise SourceError(f"{file.url} has no groups {sorted(missing)}")
