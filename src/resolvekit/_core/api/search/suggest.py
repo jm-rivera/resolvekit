@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import unicodedata
+from collections.abc import Callable
 from functools import partial
 from itertools import chain, permutations
 from typing import TYPE_CHECKING, Literal
@@ -17,9 +18,10 @@ if TYPE_CHECKING:
 
 from resolvekit._core._retrieval_health import record_retrieval_failure
 from resolvekit._core.api.query.context import _normalize_domain
-from resolvekit._core.engine.multi_runner import MultiPackRunner, scoped
+from resolvekit._core.engine.multi_runner import scoped
 from resolvekit._core.engine.suggest_rank import sort_key
-from resolvekit._core.model.query import ResolutionContext
+from resolvekit._core.matching import NATIONAL_TYPES
+from resolvekit._core.model.query import Query, ResolutionContext
 from resolvekit._core.model.result import (
     CandidateEvidenceSummary,
     CandidateSummary,
@@ -29,12 +31,12 @@ from resolvekit._core.model.result import (
     SuggestionResult,
 )
 from resolvekit._core.util.name_forms import (
+    name_and_short_name,
     other_forms,
     plain_text,
     without_closing_marks,
-    without_end_stop,
 )
-from resolvekit._core.util.normalization import NormalizationError
+from resolvekit._core.util.normalization import NormalizationError, match_text
 
 # A shorter text with a raised digit can be a unit, such as "m\u00b2".
 _SHORTEST_MARKED = 4
@@ -135,46 +137,52 @@ class SuggestFlow:
             pack_filter=pack_filter,
         )
         candidates = find(query_norm=query_norm, top_k=top_k)
-        # A footnote mark, as in "France (1)", counts only if no name, and no record of
-        # the caller, is like the text as typed.
-        bare = self._normalized(without_closing_marks(raw))
-        runner = self._runner
-        if (
-            isinstance(runner, MultiPackRunner)
-            and bare not in ("", self._normalized(without_end_stop(raw)))
-            and len(bare) >= _SHORTEST_MARKED
-            and not any(
-                c.match_class is MatchClass.EXACT_PREFIX
-                or (c.pack_id and runner._is_own_record(c.pack_id, c.entity_id))
-                for c in candidates
+        literals = _literals(candidates)
+        prepare = self._query_preparer.prepare_query
+        named = (
+            self._runner.suggest_named(
+                *prepare(
+                    raw, ResolutionContext(entity_types=entity_types), pack_filter
+                ),
+                fuzzy=fuzzy,
+                deadline=deadline,
             )
-            and (found := find(query_norm=bare, top_k=top_k))
-            and found[0].match_class is MatchClass.EXACT_PREFIX
-        ):
-            query_norm, candidates = bare, found
-        # A name can be stored in full-width letters, so the text as typed comes first.
-        # The other forms are those in which resolve() looks a name up.
-        if all(c.match_class is MatchClass.FUZZY for c in candidates):
-            plain = plain_text(raw)
-            forms = [(plain,), *other_forms(plain), _reordered(plain)]
-            for form in dict.fromkeys(chain.from_iterable(forms)):
-                text = self._normalized(form)
-                if not text or text == query_norm:
-                    continue
-                if found := find(query_norm=text, top_k=top_k, fuzzy="never"):
-                    query_norm, candidates = text, found
-                    break
-            else:
-                text = self._normalized(plain)
-                if not candidates and text and text != query_norm:
-                    query_norm, candidates = text, find(query_norm=text, top_k=top_k)
+            if entity_types != frozenset() and (not literals or _can_come_first(raw))
+            else []
+        )
+        if not literals:
+            if found := self._in_other_forms(raw, query_norm, find, top_k=top_k):
+                query_norm, candidates = found
+                literals = _literals(candidates)
+            if not literals and (not candidates or (named and named[0].exact_match)):
+                candidates = named
+        known = {c.entity_id: c for c in literals}
+        first = _named_first(raw, named)
+        if first:
+            # A name that was read without a typo leaves out the names that need one.
+            others = (
+                literals if first[0].match_class is not MatchClass.FUZZY else candidates
+            )
+            first = [known.get(c.entity_id, c) for c in first]
+            candidates = _merged(first, others)
+            if _has_second_name(raw) and not any(
+                match_text(c.matched_value) == match_text(raw) for c in first
+            ):
+                # A longer name that holds both parts with their marks is the one being
+                # typed: "Core resources - dev".
+                typed = [c for c in literals if c.literal_match]
+                candidates = _merged(typed, candidates)
+        candidates = candidates[:top_k]
+        # The text holds the names of these. The names of the others hold the text.
+        whole_names = {
+            c.entity_id: c.matched_value_norm for c in named if c.entity_id not in known
+        }
         candidates = self._with_code(
-            raw,
+            *prepare(raw, ResolutionContext(), pack_filter),
             candidates,
             top_k=top_k,
             entity_types=entity_types,
             deadline=deadline,
-            packs=pack_filter,
         )
         capabilities = self.capabilities
         if candidates and capabilities is not None and capabilities.reranks(None):
@@ -202,7 +210,7 @@ class SuggestFlow:
         for cand in candidates:
             display = _render_display(cand=cand, runner=self._runner, spec=spec)
             highlight_ranges = _compute_highlight_ranges(
-                query_norm=query_norm,
+                query_norm=whole_names.get(cand.entity_id, query_norm),
                 display=display,
                 match_class=cand.match_class,
             )
@@ -227,23 +235,52 @@ class SuggestFlow:
 
         return results
 
+    def _in_other_forms(
+        self,
+        raw: str,
+        query_norm: str,
+        find: Callable[..., list[SuggestCandidate]],
+        *,
+        top_k: int,
+    ) -> tuple[str, list[SuggestCandidate]] | None:
+        """Search for *raw* as a name or its start is written elsewhere: "N Kor".
+
+        Returns the normalized form that was found, and its candidates.
+        """
+        # A name can be stored in full-width letters, so the text as typed comes first.
+        plain = plain_text(raw)
+        bare = without_closing_marks(plain)
+        marked = (bare,) if len(bare) >= _SHORTEST_MARKED else ()
+        forms = [(plain,), marked, *other_forms(plain), _reordered(plain)]
+        for form in dict.fromkeys(chain.from_iterable(forms)):
+            text = self._normalized(form)
+            if not text or text == query_norm:
+                continue
+            if found := find(query_norm=text, top_k=top_k, fuzzy="never"):
+                return text, found
+        text = self._normalized(plain)
+        if (
+            text
+            and text != query_norm
+            and (found := find(query_norm=text, top_k=top_k))
+        ):
+            return text, found
+        return None
+
     def _with_code(
         self,
-        text: str,
+        query: Query,
+        context: ResolutionContext,
         candidates: list[SuggestCandidate],
         *,
         top_k: int,
         entity_types: frozenset[str] | None,
-        packs: frozenset[str] | None,
         deadline: float | None,
     ) -> list[SuggestCandidate]:
         """Put the entities whose code is the text before the other candidates.
 
         "CHE" is Switzerland, and also the start of an old name of Czechia.
         """
-        query, context = self._query_preparer.prepare_query(
-            text, ResolutionContext(), packs
-        )
         owners = self._runner.suggest_code(
             query, context, entity_type_prefixes=entity_types, deadline=deadline
         )
@@ -262,6 +299,52 @@ class SuggestFlow:
             return self._query_preparer.normalize(text).normalized
         except NormalizationError:
             return ""
+
+
+def _literals(candidates: list[SuggestCandidate]) -> list[SuggestCandidate]:
+    return [c for c in candidates if c.match_class is not MatchClass.FUZZY]
+
+
+def _has_second_name(text: str) -> bool:
+    return name_and_short_name(_bare(text)) is not None
+
+
+def _bare(text: str) -> str:
+    return without_closing_marks(plain_text(text))
+
+
+def _can_come_first(text: str) -> bool:
+    """Whether what *text* names can come before the names that hold the text.
+
+    That takes a second name in the text, or an acronym, which is one word.
+    """
+    return _has_second_name(text) or len(text.split()) == 1
+
+
+def _named_first(text: str, named: list[SuggestCandidate]) -> list[SuggestCandidate]:
+    """Return those of *named* that come before the names that hold the text.
+
+    These are the answers to a name with a second name, as in "India (IN)", which is
+    also the start of "India (incl. Sikkim)" without its marks, and a body of one
+    country whose acronym is its own: "CIDA", but not "FIN".
+    """
+    if _has_second_name(text):
+        return named[:1] if named and named[0].typo_count else named
+    return [
+        c
+        for c in named
+        if len(named) == 1
+        and c.entity_type in NATIONAL_TYPES
+        and match_text(c.matched_value) == match_text(text)
+    ]
+
+
+def _merged(
+    first: list[SuggestCandidate], others: list[SuggestCandidate]
+) -> list[SuggestCandidate]:
+    """Return *first* and then those of *others* that are other entities."""
+    ids = {candidate.entity_id for candidate in first}
+    return [*first, *(c for c in others if c.entity_id not in ids)]
 
 
 def _reordered(text: str) -> tuple[str, ...]:
@@ -384,7 +467,6 @@ def _compute_highlight_ranges(
         return []
 
     from resolvekit._core.engine.suggest_rank import match_text_with_offsets
-    from resolvekit._core.util.normalization import match_text
 
     query_text = match_text(query_norm)
     if not query_text:

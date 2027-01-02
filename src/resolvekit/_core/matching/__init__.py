@@ -3,6 +3,7 @@
 from resolvekit._core.matching.catalogue import Catalogue
 from resolvekit._core.matching.index import (
     COUNTRY_TYPE,
+    NATIONAL_TYPES,
     Segment,
     build_segment,
     country_names,
@@ -15,9 +16,11 @@ from resolvekit._core.matching.matcher import (
     Refusal,
     Scope,
 )
+from resolvekit._core.matching.spelling import is_town_word
 
 __all__ = [
     "COUNTRY_TYPE",
+    "NATIONAL_TYPES",
     "Catalogue",
     "CodeHit",
     "Decision",
@@ -28,4 +31,5 @@ __all__ = [
     "Segment",
     "build_segment",
     "country_names",
+    "is_town_word",
 ]

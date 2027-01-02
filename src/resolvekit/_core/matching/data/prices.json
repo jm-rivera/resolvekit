@@ -24,5 +24,6 @@
  "own_missing_word": 3,
  "own_bits": 8,
  "town_word_in_name": 0.5,
- "topic_bits": 20
+ "topic_bits": 20,
+ "generic_bits": 9
 }

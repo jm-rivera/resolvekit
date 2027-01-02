@@ -1298,12 +1298,12 @@ The four values, in ranking order (best first):
 
 | Value | String | Meaning |
 |---|---|---|
-| `EXACT_PREFIX` | `"exact_prefix"` | The display/name starts with the query. |
+| `EXACT_PREFIX` | `"exact_prefix"` | The name starts with the query, or the query is the name with a code or a mark beside it. |
 | `TOKEN_PREFIX` | `"token_prefix"` | A word/token inside the name starts with the query. |
 | `INFIX` | `"infix"` | The query appears inside a word of the name. |
 | `FUZZY` | `"fuzzy"` | A RapidFuzz near-match (typo tolerance). |
 
-`suggest()` sorts by a lexicographic cascade: `(match_class, typed-punctuation match, whole-name match, typo_count, ended, -prominence, name-kind, name length, entity_id)`. So an exact prefix outranks a fuzzy match. When the query contains punctuation, names that hold it as typed come next. A state that no longer exists comes after the current places. Among ties, an entity whose complete name was typed (e.g. an acronym like `"EU"`) wins, then fewer typos, then more-prominent entities (where the tier is ranked). Three quarters of the prominence counts when the match is on a name other than the displayed one, so "arg" gives Argentina before Algeria ("Argelia" in Spanish). The whole prominence counts for `FUZZY` matches.
+`suggest()` sorts by a lexicographic cascade: `(match_class, typed-punctuation match, whole-name match, typo_count, ended, -prominence, name-kind, name length, entity_id)`. So an exact prefix outranks a fuzzy match. When the query contains punctuation, names that hold it as typed come next. A state that no longer exists comes after the current places. Among ties, an entity whose complete name was typed (e.g. an acronym like `"EU"`) wins, unless it is a body of one country whose name or acronym `resolve()` does not read as that body, such as `"fin"`, then fewer typos, then more-prominent entities (where the tier is ranked). Three quarters of the prominence counts when the match is on a name other than the displayed one, so "arg" gives Argentina before Algeria ("Argelia" in Spanish). The whole prominence counts for `FUZZY` matches.
 
 ---
 

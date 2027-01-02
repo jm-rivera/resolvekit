@@ -23,6 +23,11 @@ _SMALL_ENTITY_TYPE_PREFIXES: frozenset[str] = frozenset(
     }
 )
 
+# The types of places smaller than a country.
+SMALL_PLACES: frozenset[str] = frozenset(
+    {"geo.city", *(f"geo.admin{level}" for level in range(1, 6))}
+)
+
 small_place_scope = partial(index_scope, _SMALL_ENTITY_TYPE_PREFIXES)
 
 # Bodies with member countries. They are organizations too.

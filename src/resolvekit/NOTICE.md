@@ -51,6 +51,9 @@ The mappings and any errors in them are ResolveKit's responsibility.
 - **License:** Creative Commons CC0 1.0 Universal (public domain dedication)
   https://creativecommons.org/publicdomain/zero/1.0/
 
+`_core/matching/data/known_names.bin` has hashes of the first word of the names of
+companies.
+
 Most names of organizations and groups in
 `builder/data/organization_names.yaml` are labels, short names and aliases of the
 items named there, retrieved on 30 December 2026. A language model chose them, and no
@@ -71,7 +74,8 @@ frequencies of [wordfreq](https://github.com/rspeer/wordfreq), which are not inc
 ## Tatoeba
 
 - **Contributes:** some of the words and short phrases in
-  `_data/parse/spelling_exclusions.json`, some of the Chinese and Japanese words
+  `_data/parse/spelling_exclusions.json`, the words in
+  `_packs/geo/ordinary_words.json`, some of the Chinese and Japanese words
   in `_data/parse/deny_list.json`, and most of the words in
   `_core/matching/data/other_meanings.json`. No sentence is redistributed.
 - **Upstream:** https://tatoeba.org/en/downloads
@@ -80,14 +84,17 @@ frequencies of [wordfreq](https://github.com/rspeer/wordfreq), which are not inc
 - **Modifications:** texts of one or a few words within two letters of the name of a
   country, region or organization, and words that equal a stored name without its
   accents, were extracted, normalized and selected by a language model or by how
-  often they occur. No person has checked the selection.
+  often they occur. The words in `ordinary_words.json` are names of places that the
+  sentences mostly have in small letters. No person has checked the selection.
 - **Attribution required:** Tatoeba (https://tatoeba.org) and its contributors.
 
 ## US Census Bureau
 
 - **Contributes:** the personal names in `_core/matching/data/other_meanings.json`, from
   the lists of frequent names of the 1990 census. They were read from the PyPI
-  package `names` 0.3.0.
+  package `names` 0.3.0. `_core/matching/data/known_names.bin` has hashes of surnames
+  from the 2010 census, read from a copy at https://github.com/fivethirtyeight/data
+  (CC BY 4.0).
 - **Upstream:** https://www.census.gov/topics/population/genealogy/data/1990_census.html
 - **License:** public domain, as a work of the US Government
 - **Modifications:** only names that `resolve()` would correct to a country, region

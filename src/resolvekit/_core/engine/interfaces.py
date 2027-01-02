@@ -324,6 +324,30 @@ class ResolverBackend(Protocol):
         """
         return []
 
+    def suggest_named(
+        self,
+        query: Query,
+        context: ResolutionContext,
+        *,
+        fuzzy: Literal["auto", "always", "never"] = "auto",
+        deadline: float | None = None,
+    ) -> list[SuggestCandidate]:
+        """Return what the whole text names, as ``resolve()`` reads it.
+
+        Args:
+            query: The text, with the packs to search.
+            context: What to search in them.
+            fuzzy: Which types can be found by a misspelt name, as in
+                :meth:`suggest_prefix`.
+            deadline: Absolute ``time.monotonic()`` deadline. When it passes, the list
+                is empty.
+
+        Returns:
+            One candidate, several if the text is ambiguous, or none, also if the text
+            is only a part of a name. A misspelt name has the match class ``FUZZY``.
+        """
+        return []
+
 
 @dataclass(frozen=True, slots=True)
 class CodeQuery:

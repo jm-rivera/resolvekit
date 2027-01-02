@@ -78,7 +78,7 @@ One matcher searches the names of every loaded pack at once. It reads the text i
 
 **Starts and parts of names.** The last step takes names that have more words than the text. `"Siemens"` finds Siemens AG, `"Republic of Slovakia"` finds Slovakia, and `"New Zeal"` finds New Zealand. The tier is `fts`.
 
-The matcher stops at the first of these steps that gives an answer. A text that is a stored name is not corrected to another.
+The matcher stops at the first of these steps that gives an answer. A text that is a stored name is not corrected to another. One case goes on: if the word for the form of a state stands behind the name of a country that does not have it there, a name with one wrong letter comes first. So `"Dominica Republic"` is the Dominican Republic, and counts as corrected.
 
 ### Names that match only as a whole
 
@@ -86,9 +86,9 @@ Formal names in other languages than English, former names such as `"British Gui
 
 ### Places and the areas around them
 
-Areas are countries, regions, continents and administrative areas of the loaded modules. The record must lie in each area that the text names. When an area is known and holds no such place, the result is `no_match`: `"Houston, Ontario"` is not corrected to another name. A postal code behind the area is left out, so `"Houston TX 77002"` is Houston, Texas. A list of areas that do not contain each other, such as `"Kenya, Uganda"`, gives no match.
+Areas are countries, regions, continents and administrative areas of the loaded modules. The record must lie in each area that the text names. When an area is known and holds no such place, the result is `no_match`: `"Houston, Ontario"` is not corrected to another name. For an organization, only a country or an area in one counts, so `"National Bank of Europe"` is not the national bank of a European country. A postal code behind the area is left out, so `"Houston TX 77002"` is Houston, Texas. A list of areas that do not contain each other, such as `"Kenya, Uganda"`, gives no match.
 
-A context `country` or `parent_ids` chooses between places and bodies with one name, like an area in the text. A name such as `"Ministry of Finance"` that many countries use stays ambiguous if the data lacks the one of that country.
+A context `country` or `parent_ids` chooses between places and bodies with one name, like an area in the text. A name such as `"Ministry of Finance"` that many countries use stays ambiguous if the data lacks the one of that country. So does a name of general words that the data has once: with Sri Lanka as the country, `"National Science Foundation"` is not the one of the United States.
 
 People leave out accents, so a place that is much better known comes before one that is spelt like the text. With cities loaded, `"Sao Paulo"` is São Paulo in Brazil, and not a village stored as "Sao Paulo".
 
@@ -105,6 +105,8 @@ resolvekit has a list of 822 texts that are close to a stored name and mean some
 - names of countries in the languages for which CLDR has moderate or modern coverage
 - English words that occur in at least two sentences of Tatoeba, and French, Spanish, German, Portuguese, and Italian words that occur in at least ten
 - first names and the 10,000 most common surnames of the 1990 US Census
+
+A second list has surnames of at least 1,000 people in the 2010 US Census and companies with articles in five or more Wikipedias, if they are close to a stored word. A text of one such word needs more evidence to count as misspelt: `"Nestlé"` is not corrected to Neste, and `"Pearse"` not to Perse, the French name of Persia. Misspellings that are also such a name are lost with it.
 
 The record that the text resembles can still be in `candidates`. An exact name or code always matches. A word that the list lacks can still be corrected, so check the results with `is_spelling_correction` in a column of free text, or pass `min_tier="exact"`.
 
