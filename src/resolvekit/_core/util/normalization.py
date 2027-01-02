@@ -340,7 +340,7 @@ _UNDECOMPOSED_LATIN: Final = str.maketrans(
 
 # Apostrophes and dashes that a keyboard gives as "'" and "-". The Hawaiian okina
 # (U+02BB) is a letter and is left alone.
-_TYPED_PUNCTUATION: Final = str.maketrans(
+TYPED_PUNCTUATION: Final = str.maketrans(
     dict.fromkeys("`\u00b4\u2018\u2019\u201b\u02bc\u2032\uff07", "'")
     | dict.fromkeys("\u2010\u2011\u2012\u2013\u2014\u2015\u2212\ufe58\ufe63\uff0d", "-")
 )
@@ -348,10 +348,10 @@ _TYPED_PUNCTUATION: Final = str.maketrans(
 
 def straighten_punctuation(text: str) -> str:
     """Return ``text`` with every apostrophe as ``'`` and every dash as ``-``."""
-    return text.translate(_TYPED_PUNCTUATION)
+    return text.translate(TYPED_PUNCTUATION)
 
 
-_TO_ASCII: Final = _WithoutMarks({**_UNDECOMPOSED_LATIN, **_TYPED_PUNCTUATION})
+_TO_ASCII: Final = _WithoutMarks({**_UNDECOMPOSED_LATIN, **TYPED_PUNCTUATION})
 
 
 def fold_to_ascii(text: str) -> str | None:

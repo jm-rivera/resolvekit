@@ -9,7 +9,7 @@
   "index_versions": {
     "fts": "fts5"
   },
-  "build_timestamp": "2026-12-31T16:26:35.002918+00:00",
+  "build_timestamp": "2027-01-02T14:38:29.664086+00:00",
   "source_datasets": [
     "datacommons",
     "oecd_dfo",
@@ -18,7 +18,7 @@
   "artifacts": null,
   "description": null,
   "checksums": {
-    "sqlite": "52f96bffb6d3a38667d3b5a6f05b0cc48c5989cd07f09cba500df02c28003d5d"
+    "sqlite": "6406f19e411c8dcd7817cb3f44b998da88d7f9ea344356832850957b75404dd2"
   },
   "distribution": "bundled",
   "remote_artifacts": null,
@@ -32,7 +32,7 @@
   "allow_new_entities": false,
   "quality_metrics": {
     "entity_count": 200,
-    "names_count": 882,
+    "names_count": 883,
     "canonical_placeholder_count": 2,
     "codes_count": 695,
     "relations_count": 4,

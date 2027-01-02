@@ -52,17 +52,18 @@ from resolvekit._core.matching.words import (
     is_initials_of,
     labels,
     load_data,
-    narrow_marks,
     run_together,
     similar_spellings,
     spaced_numbers,
     split_words,
+    standard_form,
     tells_apart,
 )
 from resolvekit._core.util.name_forms import (
     code_beside,
     name_and_short_name,
     without_closing_marks,
+    without_end_stop,
 )
 from resolvekit._core.util.name_words import number_in_digits
 from resolvekit._core.util.normalization import without_accents
@@ -138,7 +139,8 @@ class Match:
     record: int
     pack_id: str
     entity_id: str
-    name: str
+    name: str  # in its standard form
+    stored: str  # the name as the data have it, or the code as typed
     price: float = 0.0
     agree: float = 0.0
     unlike: int = 0  # the letters that differ, to order names that do not match
@@ -152,6 +154,7 @@ class Match:
     lacks_country: bool = False  # the name begins with a country that is not said
     is_partial: bool = False  # the name has more words
     is_own: bool = False  # the caller gave the record this name
+    is_shortened: bool = False  # the name is a part of a longer one of the record
     is_main: bool = False  # this is the canonical name
     country_named: str | None = None  # a body whose whole name is that of its country
     is_fixed: bool = False  # the name stays with this record, not with its successor
@@ -338,11 +341,11 @@ class NameMatcher:
 
     def find(self, text: str, scope: Scope, codes: Iterable[CodeHit] = ()) -> Decision:
         """Decide what *text* names among the records of *scope*."""
-        text = narrow_marks(text)
+        named = self._by_code(codes, text)
+        typed, text = text, standard_form(text)
         words = split_words(text)
         if not words:
             return Decision()
-        named = self._by_code(codes, text)
         readings = list(self._readings(text, words))
         if scope.any_case and len(_written_content(text)) <= _SHORT:
             # "Gap" is the company of that name before it is the abbreviation "GAP".
@@ -350,7 +353,8 @@ class NameMatcher:
             tried = (
                 (reading, hit) for reading in readings for hit in self._whole(reading)
             )
-            if self._choose(self._compare(tried, text, as_written), text, as_written):
+            whole = self._compare(tried, text, as_written)
+            if self._choose(whole, text, as_written, typed=typed):
                 scope = as_written
         repaired: list[_Reading] | None = None
         refused: list[Match] = []
@@ -377,7 +381,7 @@ class NameMatcher:
             tried = ((reading, hit) for reading in todo for hit in search(reading))
             found = self._compare(tried, text, scope, named)
             named = []
-            if decided := self._choose(found, text, scope):
+            if decided := self._choose(found, text, scope, typed=typed):
                 if corrected or search != self._whole or not scope.corrects:
                     return decided
                 return self._misspelt(readings, decided, text, scope) or decided
@@ -389,7 +393,7 @@ class NameMatcher:
                     pair for reading in readings for pair in self._one_off(reading)
                 )
                 found = self._compare(tried, text, scope)
-                if decided := self._choose(found, text, scope):
+                if decided := self._choose(found, text, scope, typed=typed):
                     return decided
                 refused += found
             elif any(map(_is_settled, found)) or (
@@ -402,8 +406,8 @@ class NameMatcher:
         self, text: str, scope: Scope, codes: Iterable[CodeHit] = (), *, most: int
     ) -> tuple[Match, ...]:
         """Return the records closest to *text*, whether or not it names one."""
-        text = narrow_marks(text)
         decision = self.find(text, scope, codes)
+        text = standard_form(text)
         found = [*decision.matches, *decision.near]
         if len(found) < most:
             check_deadline(scope.deadline)
@@ -418,11 +422,11 @@ class NameMatcher:
         A pack where it is a code gives no names. The filters of the call are only
         noted, as a refusal.
         """
-        text = narrow_marks(text)
+        named = self._by_code(codes, text)
+        text = standard_form(text)
         words = split_words(text)
         if not words:
             return ()
-        named = self._by_code(codes, text)
         reading = _Reading(words)
         tried = ((reading, hit) for hit in self._whole(reading))
         coded = {match.pack_id for match in named}
@@ -455,6 +459,7 @@ class NameMatcher:
                 record,
                 hit.pack_id,
                 hit.entity_id,
+                standard_form(text),
                 text,
                 # "the CAF" can have the code "CAF", and is sooner a name.
                 price=_PRICES["type_unsaid"] * hit.behind_article,
@@ -496,7 +501,7 @@ class NameMatcher:
             for hit in self._whole(self._one_word(reading, typed, meant, known=True))
         )
         found = [m for m in self._compare(tried, text, scope) if m.accounts]
-        return self._choose(found, text, scope)
+        return self._choose(found, text, scope, typed=text)
 
     def _readings(self, text: str, words: list[str]) -> Iterator[_Reading]:
         yield _Reading(words)
@@ -882,10 +887,11 @@ class NameMatcher:
         pack_id = catalogue.pack(record)
         if pack_id not in scope.packs or kind in (NameKind.CODE, NameKind.AREA):
             return None
-        name, own = catalogue.name(hit.row), catalogue.is_own(hit.row)
+        stored, own = catalogue.name(hit.row), catalogue.is_own(hit.row)
+        name = standard_form(stored)
         corrections = reading.corrections
         # "Furr Development Agency" has no slip for "für": the name has no such word.
-        theirs = split_words(name)
+        theirs = split_words(stored)
         # "Ipsen (United Kingdom)" has none for "Inseln", and the letter "ħ" of
         # "Ħamrun" is in no name of Cameroon.
         light = LIGHT_WORDS[class_] - FUNCTION_WORDS
@@ -1065,6 +1071,8 @@ class NameMatcher:
             < _PRICES["bits"]
         ):
             refusal = Refusal.NAME_OF_ITS_OWN
+        elif missing and _is_general(body, missing, text):
+            refusal = Refusal.OTHER_WORDS
         elif (
             price + small > agree
             or (class_ == "country" and not self._takes_phrase(words, theirs))
@@ -1103,6 +1111,7 @@ class NameMatcher:
             pack_id,
             catalogue.entity_id(record),
             name,
+            stored,
             price=price + slips,
             agree=agree + slips,
             notes=tuple(notes),
@@ -1112,6 +1121,7 @@ class NameMatcher:
             is_exact=is_exact,
             is_partial=bool(missing),
             is_own=own,
+            is_shortened=is_exact and catalogue.is_shortened(hit.row),
             is_main=catalogue.is_main(hit.row),
             is_fixed=kind is NameKind.WHOLE,
             is_coded=is_coded,
@@ -1215,6 +1225,8 @@ class NameMatcher:
             and ("ambiguous_code", "") in self._said_of(words)
         ):
             return True  # other publishers have the code for another place
+        if text.replace(".", "") == name.replace(".", ""):
+            return False  # "US of A", whose "of" is in small letters
         written = re.sub(r"^[Tt]he ", "", text)
         if written.isupper() or ("." in name and _POINTED.fullmatch(written)):
             return False  # "u.s.", and not "p.s.", which is no name of Palestine
@@ -1365,7 +1377,9 @@ class NameMatcher:
 
     # The decision
 
-    def _choose(self, found: list[Match], text: str, scope: Scope) -> Decision | None:
+    def _choose(
+        self, found: list[Match], text: str, scope: Scope, *, typed: str
+    ) -> Decision | None:
         """Return the record that fits best, those that fit equally, or None."""
         catalogue = self._catalogue
         fitting = [match for match in found if match.refusal is None]
@@ -1447,6 +1461,9 @@ class NameMatcher:
         }
         closest = min(_likeness(text, match) for match in best.values())
         matches = [m for m in best.values() if _likeness(text, m) == closest]
+        # Records can differ only in a mark, as "Yahoo" and "Yahoo!".
+        written = typed.casefold()
+        matches = [m for m in matches if m.stored.casefold() == written] or matches
         matches += self._better_known(matches, best.values(), text)
         if len({match.corrections for match in matches}) == 1:
             matches = self._most_prominent(matches, text)
@@ -1659,6 +1676,7 @@ class NameMatcher:
                 record,
                 catalogue.pack(record),
                 catalogue.entity_id(record),
+                standard_form(catalogue.name(row)),
                 catalogue.name(row),
                 price=price,
                 agree=weights[row],
@@ -1727,6 +1745,18 @@ class NameMatcher:
         corrected = [match for match in near[_MAX_NEAR - 1 :] if match.corrections]
         last = (corrected or near[_MAX_NEAR - 1 :])[:1]
         return Decision(near=(*near[: _MAX_NEAR - 1], *last))
+
+
+def _is_general(body: list[str], missing: list[str], text: str) -> bool:
+    """Whether the text has too general a meaning to stand for a longer name.
+
+    "Foundations" only says what the body is. "Foreign companies" are many, and no body
+    whose name begins with "Foreign", but "Microsoft companies" can be Microsoft Corp.
+    """
+    if len(body) == 1 and body[0] in KINDS:
+        return True
+    left_out = {split_words(text)[-1]} - {*body}
+    return left_out == {"companies"} and not LEGAL_FAMILY.keys() >= {*missing}
 
 
 @cache
@@ -1944,7 +1974,9 @@ def _likeness(text: str, match: Match) -> int:
             i
             for i, same in enumerate(
                 (
-                    text.casefold() == match.name.casefold(),
+                    not match.is_shortened
+                    and without_end_stop(text).casefold()
+                    == without_end_stop(match.name).casefold(),
                     _plain(text) == _plain(match.name),
                     theirs in (words, *_with_saint(text, words)),
                     sorted(theirs) == sorted(words),
