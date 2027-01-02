@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.0.1 (unreleased)
+## 1.0.1 (2027-01-02)
 
 **Added.** `entities()`, and `Resolver.entities()`, list every entity of a type, such as `rk.entities("org.institution", to="name")`.
 
