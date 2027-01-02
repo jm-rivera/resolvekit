@@ -1461,9 +1461,11 @@ class NameMatcher:
         }
         closest = min(_likeness(text, match) for match in best.values())
         matches = [m for m in best.values() if _likeness(text, m) == closest]
-        # Records can differ only in a mark, as "Yahoo" and "Yahoo!".
-        written = typed.casefold()
-        matches = [m for m in matches if m.stored.casefold() == written] or matches
+        # A caller's records can differ only in a mark, as "Yahoo" and "Yahoo!". In the
+        # shipped data, the mark says only which source a name is from.
+        written = [m for m in matches if m.stored.casefold() == typed.casefold()]
+        if any(m.is_own for m in written):
+            matches = written
         matches += self._better_known(matches, best.values(), text)
         if len({match.corrections for match in matches}) == 1:
             matches = self._most_prominent(matches, text)
