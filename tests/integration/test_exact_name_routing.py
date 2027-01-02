@@ -283,6 +283,15 @@ def test_a_text_that_means_something_else_is_not_corrected_to_a_country(bundled)
         "آسيان",  # ASEAN, one letter from Asia.
         "الأمن",  # Security, close to Yemen.
         "البحرية",  # The navy, close to Bahrain.
+        # Companies and a surname that the data lacks.
+        "Nestlé",
+        "Inditex",
+        "Venesco LLC",
+        "Ipsen (United Kingdom)",
+        "Pearse",
+        # Places whose names have letters that the country's name lacks.
+        "Ħamrun",
+        "Al Buţnān",
     ]
     misspelt = {
         "Rwnda": "country/RWA",
@@ -292,6 +301,8 @@ def test_a_text_that_means_something_else_is_not_corrected_to_a_country(bundled)
         "Serbian": "country/SRB",
         "Isländer": "country/ISL",
         "Suede": "country/SWE",
+        # The surname of few people.
+        "Demark": "country/DNK",
     }
     result = bundled.bulk([*others, *misspelt])
     assert [r.entity_id for r in result] == [None] * len(others) + [*misspelt.values()]
@@ -437,6 +448,8 @@ def test_country_is_routed_when_the_text_looks_like_an_acronym(bundled):
 
 
 def test_requested_type_limits_routing(bundled):
+    # The French initials of the United States are "É.-U.".
+    assert bundled.resolve_id("EU", context={"entity_types": {"geo.country"}}) is None
     result = bundled.resolve("CIRAD", context={"entity_types": {"geo.country"}})
     assert all(c.pack_id == "geo" for c in result.candidates)
 
@@ -530,6 +543,16 @@ def test_a_misspelt_name_of_the_caller_is_corrected(text):
     assert result.is_resolved
     assert result.candidates[0].is_spelling_correction
     assert result.reasons == (ReasonCode.FUZZY_MATCH,)
+
+
+def test_a_word_of_most_own_names_does_not_speak_for_a_correction():
+    villages = ["Siribo", "Sigor", "Sosia", "Gitumbi"]
+    rows = [{"name": f"{village} Primary School"} for village in villages]
+    with Resolver.from_records(rows, name="name", cache=False) as resolver:
+        missing = resolver.resolve("Sotik Primary School")
+        misspelt = resolver.resolve("Siribbo Primary School")
+    assert missing.status is ResolutionStatus.NO_MATCH
+    assert misspelt.is_resolved
 
 
 def test_no_match_keeps_a_specific_reason(bundled):
@@ -630,6 +653,20 @@ def test_spelling_correction_flag_survives_copies_and_caches(bundled):
         ("République de Corée", "country/KOR", False),
         # The realm has this name too.
         ("Kingdom of Denmark", "country/DNK", False),
+        ("People's Republik of China", "country/CHN", False),
+        # "Republic of" can stand before any country, and not behind it.
+        ("Republic of Dominica", "country/DMA", False),
+        ("Dominica Republic", "country/DOM", True),
+        ("The Dominica Republic", "country/DOM", True),
+        ("Dominica, Republic of", "country/DMA", False),
+        ("Dominica (Republic)", "country/DMA", False),
+        ("France, République", "country/FRA", False),
+        ("Malta (Repubblica)", "country/MLT", False),
+        ("Fiji Islands", "country/FJI", False),
+        # What a table or a sentence adds to the name.
+        ("France (country)", "country/FRA", False),
+        ("Kenya 1", "country/KEN", False),
+        ("China's", "country/CHN", False),
     ],
 )
 def test_a_slip_beside_the_name_of_a_country(bundled, text, expected, corrected):
@@ -725,6 +762,8 @@ def test_country_typed_without_accents_is_a_correction(bundled, text, expected):
         # "DR" is Doctor only where that gives a name.
         ("Dr Congo", "country/COD"),
         ("DR (Dominican Republic)", "country/DOM"),
+        # Two countries have the short name, and one the full one.
+        ("Congo (Republic of the Congo)", "country/COG"),
         # A name with its short name or its initials.
         ("U.S. Agency for International Development (USAID)", "org/oecd:agency:USA:1"),
         ("Banque africaine de d\u00e9veloppement (BAD)", "org/oecd:provider:913"),

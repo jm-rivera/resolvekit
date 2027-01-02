@@ -1150,6 +1150,7 @@
       "National Water and Sanitation Agency"
     ],
     "CAN": [
+      "International Development Research Centre",
       "Ministère des Finances Canada"
     ],
     "CHE": [
@@ -1199,6 +1200,9 @@
       "Ministère fédéral du logement, du développement urbain et de la construction",
       "Ministère fédéral du numérique et de la modernisation de l'état"
     ],
+    "DNK": [
+      "Investment Fund for Developing Countries"
+    ],
     "DOM": [
       "Ministerio de Economía, Planificación y Desarrollo",
       "Ministerio de Industria, Comercio y Mipymes",
@@ -1241,6 +1245,8 @@
       "Department for Work and Pensions",
       "Department of Energy and Climate Change",
       "Department of Health and Social Care",
+      "Foreign & Commonwealth Office",
+      "Foreign, Commonwealth and Development Office",
       "Gouvernement Ecossais",
       "HM Revenue and Customs",
       "Home Office"
@@ -1405,11 +1411,16 @@
       "Ministry of Social Development and Human Security",
       "The Office of the Royal Development Project Board"
     ],
+    "TWN": [
+      "Fonds de coopération et de développement international",
+      "International Cooperation and Development Fund"
+    ],
     "URY": [
       "Agencia Uruguaya de Cooperación Internacional"
     ],
     "USA": [
       "Ace Party",
+      "African Development Foundation",
       "Agency for International Development",
       "Alaskan Independence Party",
       "American Independent Conservative",
@@ -1434,6 +1445,7 @@
       "Independent Conservative Democratic",
       "Independent Party of Delaware",
       "Industrial Government Party",
+      "International Development Finance Corporation",
       "Jewish Christian National",
       "Jewish/Christian National",
       "La Raza Unida",
@@ -1457,6 +1469,7 @@
       "Tea Party",
       "Theo Democratic",
       "Theo-Democratic",
+      "Trade and Development Agency",
       "US Labor Party",
       "US Taxpayers Party",
       "United Citizen",

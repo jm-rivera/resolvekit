@@ -225,6 +225,19 @@ def test_text_that_identifies_the_entity_still_matches(
             "German Investment and Development Company",
             "org/oecd:agency:DEU:4",
         ),
+        # A body of one country is not that of a continent.
+        ("both", "National Bank of Europe", "org/oecd:agency:CZE:10"),
+        # What stands behind the dash is a part of the body, and no description.
+        (
+            "org",
+            "European Molecular Biology Laboratory",
+            "dc/s/EuropeanMolecularBiologyLaboratory-"
+            "EuropeanBioinformaticsInstituteEmbl-ebi",
+        ),
+        # The form of a state behind the name, which the country lacks.
+        ("geo", "Kuba Kingdom", "country/CUB"),
+        # The other Korea has "People's" in its name.
+        ("geo", "People's Republic of Korea", "country/PRK"),
     ],
 )
 def test_a_text_with_a_word_more_or_less_lists_the_name(
@@ -238,10 +251,13 @@ def test_a_text_with_a_word_more_or_less_lists_the_name(
 def test_a_national_agency_is_found_without_the_description_behind_its_name(
     resolvers: dict[str, Resolver],
 ) -> None:
-    text = "Caixa Geral de Dep\u00f3sitos"  # "- Portuguese Public Bank"
-    for context in (None, {"country": "PT"}):
-        found = resolvers["org"].resolve_id(text, context=context)
-        assert found == "org/oecd:agency:PRT:21"
+    for text, agency in (
+        ("Caixa Geral de Dep\u00f3sitos", 21),  # "- Portuguese Public Bank"
+        ("Banco Portugu\u00eas de Fomento", 22),  # "- Development Bank"
+    ):
+        for context in (None, {"country": "PT"}):
+            found = resolvers["org"].resolve_id(text, context=context)
+            assert found == f"org/oecd:agency:PRT:{agency}"
 
 
 @pytest.fixture(scope="module")

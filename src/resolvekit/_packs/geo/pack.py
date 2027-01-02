@@ -17,12 +17,14 @@ from resolvekit._core.util.normalization import NormalizationProfile
 from resolvekit._packs._calibrator import load_pack_calibrator
 from resolvekit._packs._places import (
     BODY_TYPES,
+    SMALL_PLACES,
     UNREPORTED_PLACES,
     small_place_scope,
 )
 from resolvekit._packs.geo.codes import find_codes
 from resolvekit._packs.geo.constraints import GeoContainmentConstraint
 from resolvekit._packs.geo.normalizer import GEO_CODE_COLUMNS, GeoNormalizer
+from resolvekit._packs.geo.ordinary_words import is_ordinary_word
 from resolvekit._packs.geo.short_input import short_input_blocked
 from resolvekit._shared.constraints import (
     AttributeConstraint,
@@ -65,13 +67,10 @@ def _is_country_code(text: str, entity: EntityRecord) -> bool:
     )
 
 
-_SMALL_PLACES: Final = frozenset({"geo.city", *(f"geo.admin{i}" for i in range(1, 6))})
-
-
 def _is_sooner_acronym(text: str, entity_type: str) -> bool:
     """Whether *text* is 4 to 10 capitals, and the entity is smaller than a country."""
     shaped = 4 <= len(text) <= 10 and text.isupper() and "." not in text
-    return shaped and entity_type in _SMALL_PLACES
+    return shaped and entity_type in SMALL_PLACES
 
 
 # Data Commons stores populated places at whatever administrative level it
@@ -80,7 +79,7 @@ def _is_sooner_acronym(text: str, entity_type: str) -> bool:
 # geo.region accept it. geo.country accepts only countries, so that "Georgia" is the
 # US state only when the caller has not asked for a country.
 _TYPE_COMPATIBILITY: Final = {
-    "geo.city": _SMALL_PLACES,
+    "geo.city": SMALL_PLACES,
     "geo.continental_union": frozenset({"geo.organization"}),
     "geo.region": frozenset({"geo.organization"}),
 }
@@ -101,10 +100,12 @@ _GEO_PARSE_POLICY = ParsePolicy(
         }
     ),
     country_types=frozenset({"geo.country"}),
+    place_types=SMALL_PLACES,
     excluded_types=UNREPORTED_PLACES,
     code_systems=("iso2", "iso3"),
     reads_as_code=_is_country_code,
     is_sooner_acronym=_is_sooner_acronym,
+    is_ordinary_word=is_ordinary_word,
     tie_rank=0,
 )
 

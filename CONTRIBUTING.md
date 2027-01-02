@@ -110,7 +110,9 @@ Names of organizations and groups are in English, French and Spanish. To add one
 
 `src/resolvekit/_core/matching/data/national_names.json` sorts names of national agencies that hold no word of their country, or that hold only its name in front. It must have each that begins like the name of a ministry or an office, and can have others. Put a name that other countries give to a body of their own, such as "Ministry of Commerce", under `needs_country`, and any other under `identifies`. Every name of a political party must be in the file too. Edit it by hand.
 
-The other files in `src/resolvekit/_core/matching/data/` say how much a difference between a text and a name counts. `prices.json` and `knowledge.json` are edited by hand. `scripts.data_maintenance.build_word_statistics` writes `letters.json` and `town_words.bin` after a rebuild of the large geographic packs. Run `scripts.benchmark.compare_matching` after a change to any of them. A change to `knowledge.json` also needs new index files of the large packs, which `scripts.data_maintenance.replay_remote` writes.
+The other files in `src/resolvekit/_core/matching/data/` say how much a difference between a text and a name counts. `prices.json` and `knowledge.json` are edited by hand. `scripts.data_maintenance.build_word_statistics` writes `letters.json` and `town_words.bin` after a rebuild of the large geographic packs. `scripts.data_maintenance.build_known_names` writes `known_names.bin`, the surnames and companies that are no misspellings. Run `scripts.benchmark.compare_matching` after a change to any of them. A change to `knowledge.json` also needs new index files of the large packs, which `scripts.data_maintenance.replay_remote` writes.
+
+`scripts.data_maintenance.build_ordinary_words` writes `src/resolvekit/_packs/geo/ordinary_words.json`, the names of places that `parse()` reads as words. Run it after a rebuild of the large geographic packs too.
 
 These checks find mistakes:
 

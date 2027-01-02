@@ -47,19 +47,28 @@ def _run_counts() -> tuple[dict[str, int], Counter[str], Counter[str]]:
 
 
 @cache
-def _town_words() -> array[int]:
-    path = files("resolvekit._core.matching").joinpath("data", "town_words.bin")
+def _listed_words(name: str) -> array[int]:
+    path = files("resolvekit._core.matching").joinpath("data", name)
     words = array("I", path.read_bytes())
     if sys.byteorder != "little":
         words.byteswap()
     return words
 
 
-def is_town_word(word: str) -> bool:
-    """Whether the name of some town has the word, in any pack of resolvekit."""
-    words, key = _town_words(), key_of("word", word) >> 32
+def _is_listed(word: str, name: str) -> bool:
+    words, key = _listed_words(name), key_of("word", word) >> 32
     at = bisect_left(words, key)
     return at < len(words) and words[at] == key
+
+
+def is_town_word(word: str) -> bool:
+    """Whether the name of some town has the word, in any pack of resolvekit."""
+    return _is_listed(word, "town_words.bin")
+
+
+def is_known_name(word: str) -> bool:
+    """Whether the word is a surname or a company that the packs need not have."""
+    return _is_listed(word, "known_names.bin")
 
 
 def bits_as_a_name(word: str) -> float:

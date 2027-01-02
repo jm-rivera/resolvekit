@@ -1,6 +1,6 @@
 """Domain pack registry for managing available packs."""
 
-from collections.abc import Callable, Collection, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from importlib import import_module
 from typing import TYPE_CHECKING, Any, Protocol
@@ -66,6 +66,9 @@ class ParsePolicy:
     # language is the name of a language: "中国语" is Chinese. A name of one Arabic word is
     # found without its hamza only for them, because many towns have an ordinary word.
     country_types: frozenset[str] = frozenset()
+    # Entity types of places smaller than a country. Such a place is read together with
+    # the area behind it: "Montréal, QC".
+    place_types: frozenset[str] = frozenset()
     # Entity types whose links are dropped from the output.
     excluded_types: frozenset[str] = frozenset()
     # The code systems whose codes are found where a text shows a code: "France (FR)".
@@ -79,6 +82,12 @@ class ParsePolicy:
     # Whether a text is sooner an acronym than the name, stored in lower case, of an
     # entity of this type: "SWIFT" for the town. It is then no mention.
     is_sooner_acronym: Callable[[str, str], bool] | None = None
+    # Whether a text is sooner a word or a number than the name of these entities, which
+    # the second argument reads: "Tower" for the town. It is then a mention only if the
+    # text says where it is.
+    is_ordinary_word: (
+        Callable[[str, Callable[[], Iterable["EntityRecord"]]], bool] | None
+    ) = None
     # Settles overlapping links of two packs with the same score. The lower wins.
     tie_rank: int = 99
 
