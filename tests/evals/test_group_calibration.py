@@ -1,4 +1,4 @@
-"""Exercise verified scores on the ordinary mixed-pack group tiebreak."""
+"""Exercise verified scores on a tie between two packs that a preference settles."""
 
 import hashlib
 import json
@@ -12,10 +12,11 @@ import pytest
 from resolvekit import Resolver
 from resolvekit._core.model import ReasonCode
 from resolvekit.calibration.models import PlattCalibrator, save_calibrator
+from resolvekit.capabilities import PreferTypes
 from resolvekit.evals import Case, Dataset, Resolved
 
 
-def test_calibrated_cross_pack_group_winner_retains_score(tmp_path, monkeypatch):
+def test_calibrated_cross_pack_winner_retains_score(tmp_path, monkeypatch):
     cache = tmp_path / "cache"
     monkeypatch.setenv("RESOLVEKIT_CACHE_DIR", str(cache))
     monkeypatch.setenv("RESOLVEKIT_OFFLINE", "1")
@@ -45,9 +46,13 @@ def test_calibrated_cross_pack_group_winner_retains_score(tmp_path, monkeypatch)
         custom = next((cache / "byod").glob("*/metadata.json")).parent
     domains = ["geo", "custom"]
     expected = Resolved(pack_id="geo", entity_id="EuropeanUnion")
-    with Resolver.from_datapacks(datapack_paths=[geo, custom], warm=False) as mixed:
+    with Resolver.from_datapacks(
+        datapack_paths=[geo, custom],
+        capabilities=[PreferTypes("geo.continental_union")],
+        warm=False,
+    ) as mixed:
         result = mixed.resolve("European Union", domain=domains)
-        assert result.reasons == (ReasonCode.GROUP_PREFERENCE_TIEBREAK,)
+        assert result.reasons == (ReasonCode.TYPE_PREFERENCE_TIEBREAK,)
         assert result.entity_id == expected.entity_id
         assert result.score == pytest.approx(probability)
         report = Dataset(

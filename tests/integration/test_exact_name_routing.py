@@ -230,6 +230,22 @@ def test_own_record_stands_in_only_when_the_context_rules_out_a_place():
         assert ruled_out.status is ResolutionStatus.NO_MATCH
 
 
+def test_own_record_ties_with_a_group_of_its_name_unless_its_type_is_preferred():
+    names = ["European Commission", "NATO", "DAC", "Kenya"]
+    rows = [{"id": name, "name": name} for name in names]
+    source = RecordSource("rows", name="name", id="id", domain="donors")
+    spec = ResolverSpec(sources=[Modules(), source])
+    with Resolver.from_spec(spec, inputs={"rows": rows}) as resolver:
+        for name in names:
+            found = resolver.resolve(name)
+            assert found.status is ResolutionStatus.AMBIGUOUS
+            assert f"donors/{name}" in {c.entity_id for c in found.candidates}
+            chosen = resolver.resolve_id(name, prefer_types="donors")
+            assert chosen == f"donors/{name}"
+        # A group of whose names none is in the rows.
+        assert resolver.resolve_id("ASEAN") == "groups/ASEAN"
+
+
 def test_user_alias_of_a_national_agency_still_ties_with_the_code():
     governments = _COUNTRIES.parents[1] / "org" / "governments"
     with (

@@ -155,11 +155,28 @@ def test_only_a_filter_of_the_caller_is_a_reason(bundled, scope):
         assert result.reasons == (ReasonCode.FILTERED_BY_CONSTRAINT,)
 
 
-@pytest.mark.parametrize("scope", SCOPES)
-def test_a_short_word_outside_capitals_is_no_body(bundled, scope):
-    texts = ["un", "au", "eu", "ec", "ue", "dac"]
-    assert [bundled.resolve_id(text, **scope) for text in texts] == [None] * 6
-    assert bundled.resolve_id("UN", **scope) == "groups/UN"
+def test_an_abbreviation_outside_capitals_needs_the_type(bundled):
+    texts = ["un", "eu", "Eu", "g7", "fao", "who"]
+    for scope in ({}, {"domain": "org"}, {"domain": ["geo", "org"]}):
+        assert [bundled.resolve_id(text, **scope) for text in texts] == [None] * 6
+    typed = {"context": {"entity_types": ["org"]}}
+    answers = [bundled.resolve_id(text, **typed) for text in texts]
+    assert None not in answers
+    assert answers == [bundled.resolve_id(text.upper(), **typed) for text in texts]
+
+    country = {"entity_types": ["geo.country"]}
+    found = bundled.bulk(["uk", "drc", "us", "eu", "roc"], context=country)
+    assert [row.entity_id for row in found] == [
+        "country/GBR",
+        "country/COD",
+        "country/USA",
+        None,
+        None,  # "ROC" is no name of a country either.
+    ]
+    for kinds in (["org"], ["geo.country"]):
+        text = "He can echo those who read the drc file."
+        parsed = bundled.parse(text, context={"entity_types": kinds})
+        assert not parsed.entities
 
 
 def test_the_two_domains_together_do_not_share_the_answers_of_one(bundled):

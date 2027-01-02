@@ -258,7 +258,7 @@ rk.resolve_id("Bank of Thailand")  # -> "org/oecd:agency:THA:22"
 There is one exception. The short names of organizations are abbreviations in
 capitals, so lowercase and title-case text of up to three letters, such as "in" or
 "Aus", is not looked up in the organizations. It is if your own data has it as a
-name or a code, or if you pass `domain="org"` or organization types.
+name or a code, or if you pass [organization types](how-resolution-works.md#abbreviations-in-small-letters).
 
 Some donors report aid under the name of the country itself. `"Russia"` resolves
 to the country, and the agency follows it in `candidates`.

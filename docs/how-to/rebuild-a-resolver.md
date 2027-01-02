@@ -77,6 +77,35 @@ A table with `domain="geo"` or `domain="org"` joins the bundled places or organi
 
 The modules load first, in a fixed order. The other sources follow in the order given.
 
+### Prefer your own records
+
+A name that one of your records shares with a bundled record of another type is ambiguous. To take your record, name its type in `PreferTypes`. The type is the `domain=` of the table, unless you set `entity_type=`:
+
+```
+ambiguous
+donors/EUI
+country/KEN
+```
+
+```python
+from resolvekit import Resolver, ResolverSpec
+from resolvekit.capabilities import PreferTypes
+from resolvekit.specs import Modules, RecordSource
+
+sources = [Modules(), RecordSource("donors", name="name", id="code", domain="donors")]
+donors = [{"code": "EUI", "name": "European Commission"}]
+
+with Resolver.from_spec(ResolverSpec(sources=sources), inputs={"donors": donors}) as r:
+    print(r.resolve("European Commission").status)
+
+spec = ResolverSpec(sources=sources, capabilities=[PreferTypes("donors")])
+with Resolver.from_spec(spec, inputs={"donors": donors}) as r:
+    print(r.resolve_id("European Commission"))
+    print(r.resolve_id("Kenya"))
+```
+
+The preference applies to names and codes that match exactly. [Prefer an entity type](configure-matching.md#prefer-an-entity-type) has the rules. For a table with `domain="org"`, give it an `entity_type=` of its own, because `"org"` covers the bundled organizations too.
+
 ## Rebind named tables
 
 Use `RecordSource` to name a base table and `Overlay` to name each update table. Every overlay links against the preceding catalogue. ResolveKit binds matching capabilities once, after applying the last overlay. A recipe with overlays needs sources of one domain.

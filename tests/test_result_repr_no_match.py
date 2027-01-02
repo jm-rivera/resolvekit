@@ -79,6 +79,22 @@ def test_ambiguous_repr_lists_candidates() -> None:
     assert "NO_MATCH" not in r
 
 
+def test_repr_counts_the_entities_that_candidates_leaves_out() -> None:
+    few, many = map(resolvekit.resolve, ("Congo", "Ministry of Finance"))
+    assert "leaves out" not in repr(few)
+    assert len(many.candidates) == 10
+    left_out = int(repr(many).split("leaves out ")[1].split()[0])
+    national = {
+        record.entity_id
+        for record in resolvekit.default()._runner.list_entities_by_type(
+            entity_type="org.government_organization"
+        )
+        if "Ministry of Finance"
+        in {record.canonical_name, *(n.value for n in record.names)}
+    }
+    assert len(national) == 10 + left_out
+
+
 def test_printed_result_is_as_short_as_its_repr() -> None:
     result = resolvekit.resolve("Congo Republic", to=None)
     france = resolvekit.default().bulk(["France"])[0]

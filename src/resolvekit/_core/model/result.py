@@ -399,8 +399,8 @@ class ResolutionResult(BaseModel):  # noqa: PLW1641 - Pydantic adds the hash
     # a code or on a capability's answer changed the outcome, one sentence or two for
     # each change. explain() shows them.
     _applied_rules: tuple[str, ...] = PrivateAttr(default=())
-    # A candidate matched by a name or code that the caller gave it.
-    _names_own_record: bool = PrivateAttr(default=False)
+    # The candidates matched by a name or code that the caller gave them.
+    _own_named: frozenset[str] = PrivateAttr(default=frozenset())
     # The matched name has words that the text leaves out.
     _is_partial: bool = PrivateAttr(default=False)
 
@@ -761,7 +761,10 @@ class ResolutionResult(BaseModel):  # noqa: PLW1641 - Pydantic adds the hash
                 line += f", from_system={system!r}"
             yield line
         if (others := len(self.candidates) - len(shown)) > 0:
-            yield f"and {others} more in .candidates"
+            left_out = len(self._unlisted_exact)
+            yield f"and {others} more in .candidates" + (
+                f", which leaves out {left_out} with this name" if left_out else ""
+            )
 
     def __repr__(self) -> str:
         s = self.status.value
