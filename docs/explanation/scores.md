@@ -85,7 +85,7 @@ result = rk.resolve("Heard & Islands")
 print(result.status)   # no_match
 print(result.score)    # None
 print(result.reasons)  # (<ReasonCode.PARTIAL_NAME: 'partial_name'>,)
-print(result.candidates[0].entity_id, result.candidates[0].score)  # country/HMD 0.596
+print(result.candidates[0].entity_id, result.candidates[0].score)  # country/HMD 0.5949
 ```
 
 [How resolution works](how-resolution-works.md#decision) lists the reasons. A candidate that the context leaves out, or whose country is missing, can have the score of an exact name. So a high score in `candidates` does not mean that the name was accepted.

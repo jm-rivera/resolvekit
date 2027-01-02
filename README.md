@@ -56,7 +56,7 @@ df["iso3"] = rk.bulk(df["country"], to="iso3")
 # United States   USA
 #        Brasil   BRA
 #  Cote dIvoire   CIV
-#           n/a  None
+#           n/a   NaN
 ```
 
 After `import resolvekit.pandas`, the same call is a method of the column: `df["country"].resolvekit.resolve("iso3")`. `import resolvekit.polars` adds it to Polars. For several columns at once, use the DataFrame: `df.resolvekit.add_columns("country", {"code": "iso3", "label": "name"})`.

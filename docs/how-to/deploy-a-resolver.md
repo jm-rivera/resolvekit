@@ -69,7 +69,7 @@ A fingerprint covers the same runtime and code, so it equals the exported ID onl
 
 ## Know what a resolver reads and writes
 
-`Resolver.from_bundle()` reads the bundle where it is and writes nothing. It checks every file, then copies the databases and the spelling dictionaries to memory, which takes about as much memory as the bundle has on disk. A later change to the bundle, or its removal, does not reach the answers. `fingerprint()`, `snapshot()`, `augment()` and `variant()` read its files again and raise an error if they changed, so keep the bundle in place if you call these.
+`Resolver.from_bundle()` reads the bundle where it is and writes nothing. It checks every file, then copies the databases to memory, which takes about as much memory as the bundle has on disk. A later change to the bundle, or its removal, does not reach the answers. `fingerprint()`, `snapshot()`, `augment()` and `variant()` read its files again and raise an error if they changed, so keep the bundle in place if you call these.
 
 A bundle larger than 64 MB, such as one with `geo.cities`, is copied to the temporary directory instead, and needs about three times its size there. A resolver removes its copy when it closes. A worker that is terminated leaves it, and `multiprocessing.Pool` terminates its workers at the end of a `with` block. Call `close()` and `join()` on the pool instead.
 
@@ -84,6 +84,11 @@ Fork while no other thread uses a resolver or `sqlite3`. SQLite has locks of its
 A resolver holds database connections, so it cannot be pickled or sent to a worker of a `spawn` pool. Open it in each worker, or export a bundle once and give the workers its path:
 
 ```python
+import multiprocessing
+
+from resolvekit import Resolver
+
+
 def start_worker(bundle_path):
     global resolver
     resolver = Resolver.from_bundle(bundle_path)

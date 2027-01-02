@@ -101,7 +101,7 @@ import resolvekit.pandas  # noqa: F401  (adds .resolvekit to pandas)
 df = pd.DataFrame({"country": country})
 df["iso3"] = df["country"].resolvekit.resolve("iso3", resolver=resolver)
 df["iso3"].tolist()
-# ['FRA', 'COG', 'COG', 'FRA', None, 'FRA']
+# ['FRA', 'COG', 'COG', 'FRA', nan, 'FRA']
 ```
 
 To mark the answers of a person in a published table, call `bulk()` without `to=`. Their `match_reason` is `capability_match`, and `capability_rejected` for a value marked `IGNORE`. Answers from the `match()` of your own capability have the same reasons:

@@ -124,4 +124,4 @@ Pass a set or a list, not a bare string: `context={"entity_types": {"geo.country
 
 - [**`resolve()` reference**](../reference/api.md) — full parameter list including `context=`, `domain=`, and `to=`.
 - [**Handle ambiguous matches**](handle-ambiguous-matches.md) — inspect candidates and set a tiebreak policy when a span could link to more than one entity.
-- [**How resolution works**](../explanation/how-resolution-works.md) — the scoring and calibration pipeline that runs behind each `resolve()` call.
+- [**How resolution works**](../explanation/how-resolution-works.md) — what happens in each `resolve()` call.

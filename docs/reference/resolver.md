@@ -50,7 +50,7 @@ r = Resolver.lite(module_ids=["geo.countries", "geo.admin1"])
 ```
 
 !!! note
-    `geo.admin1` is a remote module (15 MB). Call `rk.download("geo.admin1")` first on a fresh install.
+    `geo.admin1` is a remote module (16 MB). Call `rk.download("geo.admin1")` first on a fresh install.
 
 ---
 
