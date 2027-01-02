@@ -293,7 +293,22 @@ africa.reuse     # 'restricted'
 africa.licence   # 'WHO terms, no commercial use without permission'
 ```
 
-You can use an open list from the same `groups()` table, or ask the publisher for permission. If you have decided that the terms do not stop your use, silence the warning:
+For the small island developing States, the UN has two lists. `group("SIDS")` returns the one in M.49 of the UN Statistics Division. Its terms allow personal, non-commercial use, without redistribution. The list of the UN-OHRLLS, the UN office for these States, is open:
+
+```python
+sids = rk.group("SIDS", source="UN-OHRLLS")
+sids.reuse               # 'open'
+len(sids.countries())    # 57
+```
+
+| | `group("SIDS")` | `group("SIDS", source="UN-OHRLLS")` |
+| --- | --- | --- |
+| Countries and territories | 53 | 57 |
+| Only in this list | Bonaire, Sint Eustatius and Saba | Bermuda, Cayman Islands, Guadeloupe, Martinique, Turks and Caicos Islands |
+| Licence | UN terms, personal and non-commercial use | CC BY 3.0 IGO |
+| First date for `as_of=` | 2026-12-24 | 2024-05-08 |
+
+For other names, you can use an open list from the same `groups()` table, or ask the publisher for permission. If you have decided that the terms do not stop your use, silence the warning:
 
 ```python
 import warnings

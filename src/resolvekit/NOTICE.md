@@ -276,6 +276,7 @@ resolvekit changes what it reads: it matches members to its own entity IDs, adds
 [Creative Commons Attribution 3.0 IGO](https://creativecommons.org/licenses/by/3.0/igo/).
 
 - United Nations, read from the classification of [UNCTAD](https://unctadstat.unctad.org/EN/Classifications.html): M.49, SDG regions, least developed countries, and landlocked developing countries (`UN.M49`, `UN.SDG`, `UN.LDC`, `UN.LLDC`).
+- UN-OHRLLS, read from the same classification of UNCTAD: small island developing States (`OHRLLS.SIDS`).
 - United Nations Department of Economic and Social Affairs, read from [World Population Prospects 2024](https://population.un.org/wpp/): development regions, regional commissions, the regions of UNICEF, the parts of Oceania in M.49, and the members of IGAD, OIC and WAEMU (`UN.Development`, `UN.RegionalCommission`, `UNICEF.Region`, `IGAD`, `OIC`, `WAEMU`).
 - UNCTAD: development status, and the members of the G77 (`UNCTAD.DevelopmentStatus`, `G77`).
 - UNDP: human development groups and developing regions (`UNDP.HumanDevelopment`, `UNDP.Region`).
@@ -306,7 +307,7 @@ Works of the United States Government have no copyright protection in the United
 - IMF: all IMF lists (`IMF.*`), from the statistical appendix of the World Economic Outlook, October 2026. The [IMF terms](https://www.imf.org/en/about/copyright-and-terms) allow reuse of statistical data with attribution, and ask users to request permission for commercial reuse. For other content, such as the text of a publication, they require permission beyond personal, non-commercial use and fair use. They do not say which of the two a list of countries is.
 - IHME: regions and super-regions of the Global Burden of Disease study (`IHME.*`). The [IHME terms](https://www.healthdata.org/data-tools-practices/data-practices/terms-and-conditions) allow non-commercial use.
 - WHO: regions (`WHO.Region`). The [WHO terms](https://www.who.int/about/policies/publishing/copyright) require permission for commercial use.
-- United Nations: small island developing States, and regional groups of Member States (`UN.SIDS`, `UN.RegionalGroup`). The [UN terms](https://www.un.org/en/about-us/terms-of-use) allow personal, non-commercial use of material from its website, without redistribution.
+- United Nations: small island developing States in M.49, and regional groups of Member States (`UN.SIDS`, `UN.RegionalGroup`). The [UN terms](https://www.un.org/en/about-us/terms-of-use) allow personal, non-commercial use of material from its website, without redistribution.
 
 ### Unstated: the source gives no terms of reuse
 

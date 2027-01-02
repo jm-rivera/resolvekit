@@ -103,6 +103,8 @@
   aliases: [Uppsala Conflict Data Program]
 - name: UN
   aliases: [United Nations, U.N., UNSD]
+- name: UN-OHRLLS
+  aliases: [OHRLLS, 'UN Office of the High Representative for the Least Developed Countries, Landlocked Developing Countries and Small Island Developing States']
 - name: UNCTAD
   aliases: [UN Trade and Development, UNCTADstat]
 - name: UNDP

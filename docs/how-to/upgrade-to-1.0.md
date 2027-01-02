@@ -97,7 +97,7 @@ Every loaded domain is now searched, so a resolver with places and organizations
 
 `within()` and `parent_ids` in `context=` now read the published lists of each group, so regions such as "Africa" and "Western Europe" have other members.
 
-A group list whose source does not allow every use now gives a `GroupTermsWarning`, for example `group("SIDS")` or `resolver.within("Small Island Developing States")`. Python run with `-W error` turns it into an error. To silence it, use `warnings.simplefilter("ignore", rk.GroupTermsWarning)`. [`GroupTermsWarning`](../reference/api.md#grouptermswarning) lists the calls that give it.
+A group list whose source does not allow every use now gives a `GroupTermsWarning`, for example `group("SIDS")` or `resolver.within("Small Island Developing States")`. Python run with `-W error` turns it into an error. To silence it, use `warnings.simplefilter("ignore", rk.GroupTermsWarning)`. [`GroupTermsWarning`](../reference/api.md#grouptermswarning) lists the calls that give it. For the small island developing States, `group("SIDS", source="UN-OHRLLS")` is an open list with [a few other members](resolve-group-membership.md#when-the-publisher-you-need-is-restricted).
 
 `Resolver.auto()` and the default resolver load only the data that ships with an installed package. They no longer load modules that you downloaded, and 1.0 does not read data that 0.1 downloaded. Download the modules again, and name every module that you use:
 

@@ -229,6 +229,16 @@ def test_area_tree_gives_the_small_islands(packs):
     assert (sids.via, sids.reuse) == (None, "restricted")
 
 
+def test_open_copy_gives_the_small_islands_of_ohrlls(packs):
+    # UNCTAD adds the former Netherlands Antilles and the former Trust Territory.
+    world = (*_UNCTAD_COPY["0000"], "060", "710", "530", "582")
+    copy = _unctad_copy(_0000=world, _1640=("332", "060", "530", "582"))
+    (sids,) = united_nations.parse_ohrlls_small_islands([copy], packs, TODAY)
+    assert [group.id for group in sids.groups] == ["groups/OHRLLS.SIDS"]
+    assert sorted(_keys(sids.groups[0])) == ["BMU", "HTI"]
+    assert (sids.publisher, sids.via, sids.reuse) == ("UN-OHRLLS", "UNCTAD", "open")
+
+
 _UNCTAD_COPY = {
     # M.49 has no Kosovo, no Taiwan and no former economies.
     "0000": (
@@ -252,7 +262,7 @@ _UNCTAD_COPY = {
 }
 _OTHER_GROUPS_OF_UNCTAD = (
     *("5110", "5122", "5123", "5124", "5223", "5310", "5340", "5350", "5410", "5420"),
-    *("5704", "5705", "1610"),
+    *("5704", "5705", "1610", "1640"),
 )
 
 

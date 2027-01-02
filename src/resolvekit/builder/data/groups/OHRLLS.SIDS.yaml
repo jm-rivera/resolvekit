@@ -1,0 +1,73 @@
+id: OHRLLS.SIDS
+publisher: UN-OHRLLS
+name: Small island developing States
+read: 2027-01-02
+url: https://unctadstat.unctad.org/EN/Classifications/Dim_Countries_Hierarchy_UnctadStat_All_Flat.csv
+via: UNCTAD
+licence: CC BY 3.0 IGO
+reuse: open
+history_from: 2024-05-08
+check_after: 2028-01-02
+note: The member States of the UN and the associate members of its regional commissions, as in https://www.un.org/ohrlls/content/list-sids. The list of M.49 (UN.SIDS) lacks Bermuda, the Cayman Islands, Guadeloupe, Martinique and the Turks and Caicos Islands, and adds Bonaire, Sint Eustatius and Saba. The list answers from the day on which World Population Prospects 2024 read the same members.
+groups:
+- id: groups/OHRLLS.SIDS
+  name: Small island developing States
+  names: [SIDS]
+  members:
+  - {iso3: ABW}
+  - {iso3: AIA}
+  - {iso3: ASM}
+  - {iso3: ATG}
+  - {iso3: BHS, label: Bahamas (The)}
+  - {iso3: BLZ}
+  - {iso3: BMU}
+  - {iso3: BRB}
+  - {iso3: COK}
+  - {iso3: COM}
+  - {iso3: CPV}
+  - {iso3: CUB}
+  - {iso3: CUW}
+  - {iso3: CYM}
+  - {iso3: DMA}
+  - {iso3: DOM}
+  - {iso3: FJI}
+  - {iso3: FSM, label: Micronesia (Federated States of)}
+  - {iso3: GLP}
+  - {iso3: GNB}
+  - {iso3: GRD}
+  - {iso3: GUM}
+  - {iso3: GUY}
+  - {iso3: HTI}
+  - {iso3: JAM}
+  - {iso3: KIR}
+  - {iso3: KNA}
+  - {iso3: LCA}
+  - {iso3: MDV}
+  - {iso3: MHL}
+  - {iso3: MNP}
+  - {iso3: MSR}
+  - {iso3: MTQ}
+  - {iso3: MUS}
+  - {iso3: NCL}
+  - {iso3: NIU}
+  - {iso3: NRU, label: Naoero}
+  - {iso3: PLW}
+  - {iso3: PNG}
+  - {iso3: PRI}
+  - {iso3: PYF}
+  - {iso3: SGP}
+  - {iso3: SLB}
+  - {iso3: STP, label: Sao Tome and Principe}
+  - {iso3: SUR}
+  - {iso3: SXM, label: Sint Maarten (Dutch part)}
+  - {iso3: SYC}
+  - {iso3: TCA}
+  - {iso3: TLS}
+  - {iso3: TON}
+  - {iso3: TTO}
+  - {iso3: TUV}
+  - {iso3: VCT}
+  - {iso3: VGB}
+  - {iso3: VIR, label: United States Virgin Islands}
+  - {iso3: VUT}
+  - {iso3: WSM}

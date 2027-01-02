@@ -171,6 +171,19 @@ def test_history_has_every_period_whatever_the_date(geo):
     assert first_days == sorted(first_days)
 
 
+def test_small_islands_have_an_open_list(geo):
+    with pytest.warns(GroupTermsWarning):
+        default = geo.group("SIDS")
+    assert (default.id, default.reuse) == ("groups/UN.SIDS", "restricted")
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        ohrlls = geo.group("Small Island Developing States", source="UN-OHRLLS")
+    assert ohrlls.reuse == "open"
+    here, there = (set(one.countries(to="iso3")) for one in (default, ohrlls))
+    assert here - there == {"BES"}
+    assert there - here == {"BMU", "CYM", "GLP", "MTQ", "TCA"}
+
+
 def test_codes_and_names(geo):
     group = geo.group("G7")
     assert group.countries(to="iso3") == G7
