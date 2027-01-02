@@ -38,6 +38,7 @@ def apply_group_preference_tiebreak(result: ResolutionResult) -> ResolutionResul
             "entity_id": winner.entity_id,
             "score": winner.score,
             "pack_id": winner.pack_id,
+            "candidates_complete": True,
             # The preference decided this result, so no match tier explains
             # it, but a correction is always reported as fuzzy.
             "match_tier": reported_tier(None, corrected=winner.is_spelling_correction),

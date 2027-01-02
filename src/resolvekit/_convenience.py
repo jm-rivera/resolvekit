@@ -48,9 +48,11 @@ if TYPE_CHECKING:
         _OutputValue,
         _ResolveTarget,
         _ResolveValue,
+        _TextTarget,
     )
     from resolvekit._core.model import EntityRecord, ResolutionContext
     from resolvekit._core.model.bulk_result import BulkColumn, BulkResult
+    from resolvekit._core.model.entity_attributes import _BundledCodeSystem
     from resolvekit._core.model.result import SuggestionResult
     from resolvekit._core.parse.result import ParseResult
     from resolvekit._core.util.lookup_input import _LookupText
@@ -608,6 +610,42 @@ def snap(
             context=context,
             timeout=timeout,
         )
+
+
+@overload
+def entities(
+    entity_type: str | list[str],
+    *,
+    as_of: date | str | None = None,
+    to: None = None,
+) -> list[EntityRecord]: ...
+@overload
+def entities(
+    entity_type: str | list[str],
+    *,
+    as_of: date | str | None = None,
+    to: _TextTarget | _BundledCodeSystem,
+) -> list[str | None]: ...
+@overload
+def entities(
+    entity_type: str | list[str],
+    *,
+    as_of: date | str | None = None,
+    to: str,
+) -> list[str | int | float | bool | None]: ...
+def entities(
+    entity_type: str | list[str],
+    *,
+    as_of: date | str | None = None,
+    to: str | None = None,
+) -> list[EntityRecord] | list[str | None] | list[str | int | float | bool | None]:
+    """Return the entities of a type that are valid today, sorted by ID.
+
+    ``entities("geo.country", to="iso3")`` gives the code of every country. *as_of* lists
+    those of another day. See :meth:`Resolver.entities` for the arguments and errors.
+    """
+    with _ActiveResolver() as resolver:
+        return resolver.entities(entity_type, as_of=as_of, to=to)
 
 
 @refuse_code_arguments

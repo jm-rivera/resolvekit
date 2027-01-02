@@ -126,7 +126,8 @@ from resolvekit._core.engine import (
 )
 from resolvekit._core.engine.interfaces import _TIMEOUT_RESULT, ResolverBackend
 from resolvekit._core.engine.multi_runner import scoped
-from resolvekit._core.entity_types import check_entity_types
+from resolvekit._core.engine.validity import dates_note
+from resolvekit._core.entity_types import check_entity_types, has_type
 from resolvekit._core.errors import (
     _ambiguous_error,
     _resolution_error,
@@ -732,6 +733,98 @@ class Resolver:
             cache_info=cache_info,
             modules_catalog=modules_catalog,
         )
+
+    @overload
+    def entities(
+        self,
+        entity_type: str | list[str],
+        *,
+        as_of: date | str | None = None,
+        to: None = None,
+    ) -> list[EntityRecord]: ...
+    @overload
+    def entities(
+        self,
+        entity_type: str | list[str],
+        *,
+        as_of: date | str | None = None,
+        to: _TextTarget | _BundledCodeSystem,
+    ) -> list[str | None]: ...
+    @overload
+    def entities(
+        self,
+        entity_type: str | list[str],
+        *,
+        as_of: date | str | None = None,
+        to: str,
+    ) -> list[str | int | float | bool | None]: ...
+    def entities(
+        self,
+        entity_type: str | list[str],
+        *,
+        as_of: date | str | None = None,
+        to: str | None = None,
+    ) -> list[EntityRecord] | list[str | None] | list[str | int | float | bool | None]:
+        """Return the entities of a type, sorted by ID.
+
+        ``within()`` lists those inside a region or a group.
+
+        Args:
+            entity_type: One type or a list of them, such as ``"geo.country"``, with
+                their subtypes. The name of a domain, such as ``"org"``, stands for its
+                types, as in ``entity_types`` of a context.
+                ``available_entity_types()`` has all of them. A resolver built from your
+                own runner needs full types. A place that one module has as a city and
+                another as an administrative area is listed for both types. A type that no loaded module has matches nothing, with a
+                ``ResolvekitWarning``.
+            as_of: The day on which the entities are valid. None means today, so
+                Czechoslovakia is listed only for an earlier day.
+            to: Output to return, such as ``"iso3"`` or ``"name"``. None returns
+                records.
+
+        Returns:
+            Records, or one value for each entity, in the same order. The value is None
+            where an entity has none.
+
+        Raises:
+            UnknownOutputError: *to* is unknown or a list.
+            ValueError: *entity_type* is empty, blank or a name that has changed.
+            TypeError: *entity_type* is not a string or a collection of strings.
+            ResolverClosedError: Resolver is closed.
+
+        Examples:
+            >>> r.entities("geo.country", to="iso3")
+            >>> r.entities(["org.institution", "geo.organization"], to="name")
+        """
+        with Operation(self):
+            target = None if to is None else self._scalar_target(to)
+            kinds = check_entity_types(entity_type, argument="entity_type")
+            self._context_checks.warn_unknown(kinds, "entity_type")
+            if isinstance(self._runner, MultiPackRunner):
+                kinds = self._runner.with_shared_types(kinds)
+            day = coerce_as_of(as_of) or date.today()
+            # A runner of the caller declares only prefixes, so *kinds* are read too.
+            types = [
+                one
+                for one in sorted(self.available_entity_types() | kinds)
+                if has_type(one, kinds)
+            ]
+            # If several domains have the ID, the first by name with a valid record
+            # gives it.
+            found: dict[str, EntityRecord] = {}
+            for pack_id in sorted(self._runner.available_packs):
+                store = self._runner.store_for_domain(pack_id)
+                listed = [r for one in types for r in store.list_entities_by_type(one)]
+                others = store.ids_with_other_type(None, kinds)
+                for record in (*listed, *store.bulk_get_entities([*others]).values()):
+                    if dates_note(record, day) is None:
+                        found.setdefault(record.entity_id, record)
+            records = [found[entity_id] for entity_id in sorted(found)]
+            if target is None:
+                return records
+            return cast(
+                "list[_ScalarOutput]", [read_target(one, target) for one in records]
+            )
 
     def available_entity_types(self) -> frozenset[str]:
         """Return the fine-grained entity types of the loaded records.

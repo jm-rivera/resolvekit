@@ -575,11 +575,11 @@ class MergingCompositeStore(EntityStore):
 
     @override
     def ids_with_other_type(
-        self, entity_ids: set[str], types: frozenset[str]
+        self, entity_ids: set[str] | None, types: frozenset[str]
     ) -> set[str]:
         found: set[str] = set()
         for i, store in enumerate(self._stores):
-            found |= store.ids_with_other_type(self._visible_in(i, entity_ids), types)
+            found |= self._visible_in(i, store.ids_with_other_type(entity_ids, types))
         return found
 
     def codes_by_id(self, entity_ids: set[str], system: str) -> dict[str, str]:

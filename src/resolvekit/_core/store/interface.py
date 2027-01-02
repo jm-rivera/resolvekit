@@ -264,10 +264,11 @@ class EntityStore(ABC):
         }
 
     def ids_with_other_type(
-        self, entity_ids: set[str], types: frozenset[str]
+        self, entity_ids: set[str] | None, types: frozenset[str]
     ) -> set[str]:
         """Return those of *entity_ids* that have one of *types* in another module.
 
+        None means every ID of the store.
         Two of resolvekit's modules can hold one place under different types. Its
         record has the type of the first.
         """

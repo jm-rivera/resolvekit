@@ -75,9 +75,15 @@ class _ComposedSQLiteEntityStore(SQLiteEntityStore):
 
     @override
     def ids_with_other_type(
-        self, entity_ids: set[str], types: frozenset[str]
+        self, entity_ids: set[str] | None, types: frozenset[str]
     ) -> set[str]:
-        rows = self._read_rows("other_types", "entity_type", entity_ids)
+        if entity_ids is None:
+            with self._connection() as conn:
+                rows = conn.execute(
+                    "SELECT entity_id, entity_type FROM other_types"
+                ).fetchall()
+        else:
+            rows = self._read_rows("other_types", "entity_type", entity_ids)
         return {entity_id for entity_id, kind in rows if has_type(kind, types)}
 
 

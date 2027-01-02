@@ -250,11 +250,19 @@ def _reordered(result: ResolutionResult, reranking: Reranking) -> ResolutionResu
         won = [c for c in result.candidates if c.entity_id == result.entity_id]
         others = [c for c in candidates if c.entity_id != result.entity_id]
         candidates = (*won, *others)[:MAX_RESULT_CANDIDATES]
-    reordered = result.model_copy(update={"candidates": candidates})
-    reordered._best_guess = reranking.best_guess
-    reordered._candidate_preview_complete = False
     # A tie-break needs every exact match that is left.
     gone = {c.entity_id for c in candidates} | reranking.taken_out
+    fits = not result.is_ambiguous or (
+        all(c.entity_id in gone for c in result.candidates)
+        and (
+            result.candidates_complete
+            or (bool(reranking.taken_out) and not reranking.is_cut)
+        )
+    )
+    reordered = result.model_copy(
+        update={"candidates": candidates, "candidates_complete": fits}
+    )
+    reordered._best_guess = reranking.best_guess
     reordered._corrected_names = tuple(
         c for c in result._corrected_names if c.entity_id not in reranking.taken_out
     )
@@ -377,7 +385,7 @@ def _settle_exact(
         unnamed = [owner for owner in owners if owner.entity_id not in named]
         rivals = [
             listed.get(owner.entity_id) or owner_summary(owner, get_entity)
-            for owner in unnamed[:MAX_RESULT_CANDIDATES]
+            for owner in unnamed[: MAX_RESULT_CANDIDATES + 1]  # one too many shows
         ]
         conflict = _conflict(result, rivals, hits, get_entity)
         answers = defaultdict(set)
@@ -432,9 +440,14 @@ def _settle_suggestions(
     candidates = _listing(result.candidates, hits, get_entity, most=_MAX_SUGGESTIONS)
     if candidates == result.candidates:
         return result
-    result = result.model_copy(update={"candidates": candidates})
-    result._candidate_preview_complete = False
-    return result
+    listed = {c.entity_id for c in candidates}
+    fits = not result.is_ambiguous or (
+        result.candidates_complete
+        and all(c.entity_id in listed for c in (*result.candidates, *accepted))
+    )
+    return result.model_copy(
+        update={"candidates": candidates, "candidates_complete": fits}
+    )
 
 
 def _resolved(
@@ -487,6 +500,8 @@ def _conflict(
             match_tier=leading.match_tier,
             is_spelling_correction=leading.is_spelling_correction,
             candidates=(*described, *candidates[LISTED_CANDIDATES:]),
+            candidates_complete=len(candidates)
+            == len({c.entity_id for c in (*rivals, *hits)}),
             reasons=(ReasonCode.CAPABILITY_CONFLICT,),
         ),
     )

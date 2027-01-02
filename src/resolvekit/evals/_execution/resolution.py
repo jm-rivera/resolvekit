@@ -97,7 +97,7 @@ def _observe(resolver: Resolver, case: Case, asked: AskedCapabilities) -> Observ
         if item.pack_id is not None
     )
     complete = bool(full_tie) or (
-        result._candidate_preview_complete and len(candidates) == len(summaries)
+        result.candidates_complete and len(candidates) == len(summaries)
     )
     order = None
     if candidates:

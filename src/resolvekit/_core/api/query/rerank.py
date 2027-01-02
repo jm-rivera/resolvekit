@@ -181,6 +181,7 @@ class Ranking:
             said=tuple(self.said),
             answered_by=tuple(self.answered_by),
             candidates=None if self.candidates == self.question.candidates else listed,
+            is_cut=len(self.candidates) > MAX_RESULT_CANDIDATES,
             taken_out=frozenset(self.levels.keys() - left),
             best_guess=None if guess is None else guess.model_copy(),
             chosen=None if chosen is None else chosen.model_copy(),
