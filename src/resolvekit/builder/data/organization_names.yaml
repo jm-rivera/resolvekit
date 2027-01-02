@@ -175,6 +175,9 @@ names:
   org/oecd:provider:976:  # Islamic Development Bank, Q41230
     es: [Banco Islámico de Desarrollo]
     fr: [Banque islamique de développement]
+  # UN Secretariat. The name in the OECD's list of providers, with the accent that it lacks.
+  org/oecd:provider:1036:
+    fr: [Secrétariat des Nations Unies]
   org/oecd:provider:1024:  # Asian Infrastructure Investment Bank, Q18109843
     es: [Banco Asiático de Inversión en Infraestructura]
     fr: ["Banque asiatique d'investissement pour les infrastructures", BAII]  # the last: OECD channels

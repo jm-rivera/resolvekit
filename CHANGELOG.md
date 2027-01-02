@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.0.1 (unreleased)
+
+**Fixed.** A name matches as exact whatever characters it is written with. Two spaces, tabs, a no-break space, accents as characters of their own (Unicode NFD, as in file names on macOS), and long dashes or a minus sign for a hyphen gave another score, and sometimes another record: "Small  Island Developing States" with two spaces gave the list of the UN Statistics Division. "Japan Bank for International Co–operation" with a long dash gave no match.
+
+**Fixed.** A general word no longer stands for a longer name of your own records. "foreign companies" gave a record "Foreign, Commonwealth & Development Office", and "foundations" a record "Foundation for Innovative New Diagnostics". The plural "companies" was left out like the legal form "Company". A text that only says what kind of body it is, such as "foundation", now gives no match, with the name in `candidates`. The start of a name, such as "Nairobi" for "Nairobi County Hospital", still matches.
+
+**Fixed.** "US of A", a stored name, matches the United States. It gave no match.
+
+**Fixed.** "EC." with a full stop lists the European Union beside Ecuador, as "EC" does.
+
+**Fixed.** Initials in brackets are read as an acronym only if they stand for enough words of the name. A letter for "and" or "of" counts only if at most one other word has no letter. "DAC" was an acronym of "more advanced developing countries and territories, unallocated by country (DAC)" in the catalogue `development_finance`.
+
+**Fixed.** A result without a match has the tier `exact_name` only if the whole text is a name. "UN agencies in Kenya" had it for "UN agencies", and the candidate had the score 0.95, which is now 0.92.
+
+**Data.** The UN Secretariat has its French name with the accent, "Secrétariat des Nations Unies".
+
 ## 1.0.0 (2027-01-02)
 
 [How to upgrade to 1.0](docs/how-to/upgrade-to-1.0.md) lists what to change in code and files written for 0.1.
