@@ -102,8 +102,8 @@ _BREAK: Final = re.compile(r"[,()]")
 # What a name adds about itself, as in "FSD Africa (FSDA)".
 _DESCRIPTION: Final = re.compile(r"\s*[(\[]")
 _DASH: Final = re.compile(r"\s[-–—]\s")  # noqa: RUF001 - a dash
-# A macron, a dot or a line below, and the Maltese "ħ".
-_ROMANIZED: Final = frozenset("\u0304\u0323\u0331ħ")
+# A dot or a line below, and the Maltese "ħ". Latvian names have the macron.
+_ROMANIZED: Final = frozenset("\u0323\u0331ħ")
 _HANGING: Final = re.compile(r"\w\s+[-–—]\s*$")  # noqa: RUF001 - a dash
 _INITIALS_IN_BRACKETS: Final = re.compile(r"\(([A-Z]{3,})\)")
 _POINTED: Final = re.compile(r"(?:[^\W\d_]\.\s?){2,}")  # "e.u."
@@ -1662,7 +1662,7 @@ def _function_word_near(typed: str) -> str | None:
 
 
 def _romanized(text: str) -> frozenset[str]:
-    """Return the marks that romanized names of places have, as in "Buţnān"."""
+    """Return the marks that romanized names of places have, as in "Ḥalab"."""
     return _ROMANIZED & {*unicodedata.normalize("NFD", text.casefold())}
 
 

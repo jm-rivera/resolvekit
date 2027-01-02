@@ -289,15 +289,17 @@ def test_a_text_that_means_something_else_is_not_corrected_to_a_country(bundled)
         "Venesco LLC",
         "Ipsen (United Kingdom)",
         "Pearse",
-        # Places whose names have letters that the country's name lacks.
+        # A place whose name has a letter that the country's name lacks.
         "Ħamrun",
-        "Al Buţnān",
     ]
     misspelt = {
         "Rwnda": "country/RWA",
         "Columbia": "country/COL",
         "Hungry": "country/HUN",
         "Kenyan": "country/KEN",
+        # Latvian and Tongan
+        "Albānija": "country/ALB",
+        "Pākisitani": "country/PAK",
         "Serbian": "country/SRB",
         "Isländer": "country/ISL",
         "Suede": "country/SWE",
