@@ -375,7 +375,8 @@ def test_an_olympic_code_that_others_use_for_another_place_needs_its_system(
             [rule] = geo.resolve(text).explain().applied_rules
             assert "ioccountrycode" in rule
     # "ROC" is a short name of Taiwan, and was the team of Russia.
-    assert geo.resolve("ROC").entity_id is None
+    for text in ("ROC", "ROC."):
+        assert geo.resolve(text).entity_id is None
     for text in ("The ROC", "R.O.C.", "Taiwan (ROC)", "Taiwan, ROC"):
         assert geo.resolve_id(text) == "country/TWN"
     codes = {"GER": "country/DEU", "SUI": "country/CHE", "NED": "country/NLD"}

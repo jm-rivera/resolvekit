@@ -319,11 +319,15 @@ class NameMatcher:
     def _is_short_for_shared(self, initials: str, record: int) -> bool:
         """Whether *initials* stand for a name that needs its country.
 
-        "EPA" is "Environmental Protection Agency", which Ghana has too. "USDA" has the
-        country among its letters.
+        "EPA" is "Environmental Protection Agency", which Ghana has too, and "DOL" is
+        "Department of Labor". "USDA" has the country among its letters.
         """
         return any(
-            initials == "".join(word[0] for word in words if word not in FUNCTION_WORDS)
+            initials
+            in (
+                "".join(word[0] for word in words),
+                "".join(word[0] for word in words if word not in FUNCTION_WORDS),
+            )
             and not self._identifies(words, record, "", is_whole=True, elsewhere=True)
             for words in map(split_words, self._catalogue.names_of(record))
             if len(words) > 1
@@ -1185,7 +1189,7 @@ class NameMatcher:
         words, initials = reading.words, _written_content(name)
         if (
             initials == name.removeprefix("The ")
-            and "." not in text
+            and "." not in text.rstrip(".")
             and ("ambiguous_code", "") in self._said_of(words)
         ):
             return True  # other publishers have the code for another place
@@ -1739,8 +1743,18 @@ def _is_cut(typed: str, meant: str, name: str) -> bool:
     )
 
 
+_MARKED_CODE: Final = re.compile(r"[,(\[]\s*([^\W\d_]{2,3})[)\]]?[\s.]*$")
+
+
 def _is_code_beside(word: str, text: str) -> bool:
-    """Whether *word* is written like a code beside a name that is not in capitals."""
+    """Whether *word* is written like a code beside a name.
+
+    Brackets or a comma show it in capitals or small letters, and else only its own
+    capitals do. "Korea (Sth)" has no code.
+    """
+    if (marked := _MARKED_CODE.search(text)) is not None:
+        code = marked[1]
+        return code.casefold() == word and (code.isupper() or code.islower())
     return not text.isupper() and (code_beside(text) or "").casefold() == word
 
 

@@ -116,14 +116,32 @@ def test_island_is_iceland_only_in_a_text_of_its_languages(
         ("Andreescu (CAN) bat Williams dans le premier set.", ["CAN"]),
         ("CAN 2020 and USA 2019", ["CAN", "USA"]),
         ("La CAF organise la Coupe des champions (CAF).", []),
+        ("Les pays sont USA, CAN et MEX.", ["USA", "CAN", "MEX"]),
+        ("World Cup: CMR, CAF, COG", ["CMR", "CAF", "COG"]),
+        ("La CAF, CAN 2019", []),
         ("قضية فساد مالي منذ سنوات", []),
         ("انقلاب في مالي", ["مالي"]),
+        ("الوضع خطير وفي مالي حرب", ["مالي"]),
     ],
 )
 def test_a_word_of_another_language_is_no_country(
     bundled: Resolver, text: str, surfaces: list[str]
 ) -> None:
     assert [entity.surface for entity in bundled.parse(text)] == surfaces
+
+
+@pytest.mark.parametrize(
+    ("name", "text"),
+    [
+        ("Mann", "Herr Mann"),
+        ("مالي", "كان مالي هنا"),
+        ("CAN", "La CAN 2019"),
+        ("CAF", "the CAF Cup"),
+    ],
+)
+def test_a_record_of_the_caller_with_such_a_name_links(name: str, text: str) -> None:
+    with Resolver.from_records([{"name": name}], name="name") as own:
+        assert [entity.surface for entity in own.parse(text)] == [name]
 
 
 def test_entity_names_are_not_denied() -> None:

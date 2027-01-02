@@ -281,7 +281,7 @@ def _unlike_record(
         return None
     known = {entity.canonical_name, *(name.value for name in entity.names)}
     known_forms = {form for value in known for form in name_forms(value)}
-    if entity.entity_id == f"{namespace}/{seed}" or any(
+    if entity.entity_id in (seed, f"{namespace}/{seed}") or any(
         known_forms.intersection(name_forms(value)) for value in (name, *record.aliases)
     ):
         return None

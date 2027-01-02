@@ -6,14 +6,18 @@ The curated ``deny_list.json`` has these lists:
   several languages, such as "the", "de" and "et", and common nouns that equal a
   place alias in another language. "island" matches "Island", the Danish, German
   and Norwegian name of Iceland.
+- ``owners``, for a term that is also a common personal name or word of users' own
+  data, the bundled entities that it does not link to. A record of other data with the
+  name "Mann" links.
 - ``other_languages``, for such a noun, common words of the languages in which it is a
   name. It links with a capital, or in a script without capitals, when one of them is
   near and no word of ``english`` is. An empty word in ``before`` stands for the start
   of a sentence.
 - ``other_capitals``, for a code or acronym that stands for something else too, words
   that are near it then. French "CAN" is a football cup, and "CAF" the African football
-  confederation. Near one of them it does not link. ``in_brackets`` says if that holds
-  in brackets too, where "(CAN)" is Canada.
+  confederation. Near one of them it does not link to its ``owners``, unless it is in a
+  list of codes. ``in_brackets`` says if that holds in brackets too, where "(CAN)" is
+  Canada.
 - ``capitals``, English words that are also codes or names in capitals, such as
   "AND" (Andorra). They and the ``terms`` do not link among other words in capitals.
 - ``phrases``, which hold a name without meaning it, such as "New Jersey". A phrase in
@@ -30,6 +34,7 @@ import hashlib
 import importlib.resources
 import json
 import re
+from collections.abc import Collection
 from typing import NamedTuple
 
 from resolvekit._core.util.name_forms import QUOTES
@@ -54,11 +59,13 @@ class _OtherCapitals(NamedTuple):
     """The words near a code that stands for something else."""
 
     near: frozenset[str]
+    owners: frozenset[str]
     in_brackets: bool
 
 
 class _DenyList(NamedTuple):
     terms: frozenset[str]
+    owners: dict[str, frozenset[str]]
     other_languages: dict[str, _OtherLanguages]
     english: frozenset[str]
     capitals: frozenset[str]
@@ -72,6 +79,7 @@ def _load_deny_list() -> _DenyList:
     lists = json.loads(payload)
     return _DenyList(
         terms=frozenset(term.casefold() for term in lists["terms"]),
+        owners={term: frozenset(ids) for term, ids in lists["owners"].items()},
         other_languages={
             term: _OtherLanguages(frozenset(words["before"]), frozenset(words["near"]))
             for term, words in lists["other_languages"].items()
@@ -79,7 +87,9 @@ def _load_deny_list() -> _DenyList:
         english=frozenset(lists["english"]),
         capitals=frozenset(word.upper() for word in lists["terms"] + lists["capitals"]),
         other_capitals={
-            code: _OtherCapitals(frozenset(one["near"]), one["in_brackets"])
+            code: _OtherCapitals(
+                frozenset(one["near"]), frozenset(one["owners"]), one["in_brackets"]
+            )
             for code, one in lists["other_capitals"].items()
         },
         phrases=tuple(lists["phrases"]),
@@ -113,8 +123,11 @@ _WORD_BEFORE_REACH = 40
 # How far around a word to look for the language of the text.
 _LANGUAGE_REACH = 80
 _LETTERS = re.compile(r"[^\W\d_]+")
+_ARABIC_CONJUNCTIONS = ("\u0648", "\u0641")
 _LINE_END = re.compile(r"[\n\r]")
 _HYPHENS = frozenset("-\u2010\u2011")
+# Codes of three letters with only a comma, a semicolon or a slash between them.
+_CODE_LIST = re.compile(r"\b[A-Z]{3}(?:\s*[,;/|]\s*[A-Z]{3})+\b")
 
 
 def denylist_identity() -> str:
@@ -124,16 +137,22 @@ def denylist_identity() -> str:
     return _DENY_LIST.digest
 
 
-def is_denied(surface: str) -> bool:
+def is_denied(surface: str, entity_ids: Collection[str] = ()) -> bool:
     """Return True if *surface* matches a deny-listed word, ignoring case.
 
     Args:
         surface: Raw span surface from the automaton hit.
+        entity_ids: The entities with this name. Some words are only denied for the
+            bundled ones.
 
     Returns:
         True when the casefolded surface is in the deny set.
     """
-    return surface.casefold() in _DENY_LIST.terms
+    word = surface.casefold()
+    owners = _DENY_LIST.owners.get(word)
+    return word in _DENY_LIST.terms and (
+        owners is None or owners.issuperset(entity_ids)
+    )
 
 
 def is_name_in_other_language(raw: str, start: int, end: int) -> bool:
@@ -167,26 +186,45 @@ def is_name_in_other_language(raw: str, start: int, end: int) -> bool:
         for word in (previous, following)
     ):
         return False
-    return previous.casefold() in words.before or not words.near.isdisjoint(
-        _small_words(f"{before} {after}")
-    )
+    # Arabic writes "and" and "so" as the first letter of the next word.
+    joined = previous[1:] if previous[:1] in _ARABIC_CONJUNCTIONS else previous
+    return not words.before.isdisjoint(
+        (previous.casefold(), joined)
+    ) or not words.near.isdisjoint(_small_words(f"{before} {after}"))
 
 
-def _stands_for_other(raw: str, start: int, end: int) -> bool:
+def _stands_for_other(
+    raw: str, start: int, end: int, entity_ids: Collection[str]
+) -> bool:
     """Whether the words near ``raw[start:end]`` show that it stands for something else.
 
     "CAN" is the Africa Cup of Nations in "la CAN 2019", and Canada in "Andreescu (CAN)
-    bat Williams dans le premier set".
+    bat Williams dans le premier set" and "les pays USA, CAN et MEX".
     """
     other = _DENY_LIST.other_capitals.get(raw[start:end])
-    if other is None or (
-        not other.in_brackets
-        and raw[start - 1 : start] == "("
-        and raw[end : end + 1] == ")"
+    if (
+        other is None
+        or not other.owners.issuperset(entity_ids)
+        or (
+            not other.in_brackets
+            and raw[start - 1 : start] == "("
+            and raw[end : end + 1] == ")"
+        )
+        or _is_in_code_list(raw, start)
     ):
         return False
     return not other.near.isdisjoint(
         _LETTERS.findall(raw[max(0, start - _LANGUAGE_REACH) : end + _LANGUAGE_REACH])
+    )
+
+
+def _is_in_code_list(raw: str, start: int) -> bool:
+    """Whether the code at *start* is in a list with a code that has one meaning."""
+    first = max(0, start - _LANGUAGE_REACH)
+    return any(
+        listed.start() <= start - first < listed.end()
+        and not _DENY_LIST.other_capitals.keys() >= {*_LETTERS.findall(listed[0])}
+        for listed in _CODE_LIST.finditer(raw[first : start + _LANGUAGE_REACH])
     )
 
 
@@ -199,17 +237,20 @@ def _small_words(text: str) -> set[str]:
     }
 
 
-def is_word_in_capitals(raw: str, start: int, end: int) -> bool:
+def is_word_in_capitals(
+    raw: str, start: int, end: int, entity_ids: Collection[str]
+) -> bool:
     """Whether ``raw[start:end]`` is an ordinary word in a run of capitals.
 
     It is when it is listed, and only spaces and quotation marks separate it from
     another word in capitals, as in "TURKEY AND GREECE", or when it is part of a
     contraction, as in "IT'S". A number counts beside "PM" alone, as in "3 PM":
     "CAN 2020" is a code and a year. In "sent to IT and FR" it is a code too. The words
-    near "CAN" and "CAF" can show that they stand for something else.
+    near "CAN" and "CAF" can show that they stand for something else than the bundled
+    ones of *entity_ids*.
     """
     surface = raw[start:end]
-    if _stands_for_other(raw, start, end):
+    if _stands_for_other(raw, start, end, entity_ids):
         return True
     if surface not in _DENY_LIST.capitals:
         return False

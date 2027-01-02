@@ -47,7 +47,7 @@
 
 **Fixed.** The acronym in brackets behind the name of a ministry or agency no longer overrides the country in the context. "Ministry of Economy and Finance (MEF)" with Cambodia gave the ministry of Italy, and is now ambiguous. "EPA" and "Census Bureau" with the country Ghana no longer give the agencies of the United States.
 
-**Fixed.** A town that has the name of its state and "City" is no longer read as the state: "Iowa City, Iowa" gave Iowa. A county or district beside its own short name, such as "Victoria County, Victoria", is the county and not the town.
+**Fixed.** A town called after its state, with "City", is no longer read as the state when the data has the town: "Iowa City, Iowa" gave Iowa. A county or district beside its own short name, such as "Victoria County, Victoria", is the county and not the town.
 
 **Fixed.** The ISO 3166-2 codes of the provinces of Iran are the current ones. ISO has given most of the old codes to other provinces: "IR-07" was Tehran and is Fars. Lankaran District has `AZ-LAN` and the city of Lankaran `AZ-LA`. A district of Argentina has its name, Veinticinco de Mayo, in place of a vandalized one.
 
@@ -67,7 +67,7 @@
 - Rows that link to one loaded entity and differ in a code or an attribute raise `RecordsError` with the code `conflicting_values`. The last code and the first attribute were kept. A table with one row for each country and year loaded before and now raises, so keep one year or give each year a column.
 - It warns when it leaves out a row that `on_miss` does not ask to leave out, such as a row whose name two entities have.
 - A code that an earlier `augment()` replaced no longer links a row by itself. A new record with a code that once belonged to another entity was merged into that entity, and is now a new entity with `on_miss="mint"`, with a warning. To link late rows with the old code, add a second key, as in `link_on=["code", "name"]`. The old code finds the last entity that had it until another one gets it.
-- With `on_miss="mint"` and an ID column, it warns when a code links a row to an entity with another ID and another name, and `errors` in the report names the row. A new record with a reused or mistyped code replaced the values of the old one without a message. The row still links, because a record can change its name and keep its code.
+- With an ID column, it warns when a code links a row to an entity with another ID and another name, and `errors` in the report names the row. A new record with a reused or mistyped code replaced the values of the old one without a message. The row still links, because a record can change its name and keep its code.
 - It warns when a row gives its entity a code that another entity has, and `errors` in the report has a message for each such code. A look-up of the code then raised `AmbiguousResolutionError`, and nothing had said why.
 
 **Changed behaviour.** `on_ambiguous="best"` gives no value where nothing speaks for a candidate, and `bulk(to=...)` counts such rows in its warning:
@@ -79,7 +79,7 @@
 
 **Changed behaviour.** `parse()` no longer links words that are also the name of a small place, such as "House", "Street" and "english" with the module of cities, and "global" with the default data. It links such a place where the text gives its area, as in "House, New Mexico". Numbers such as "1", the name of a district, and "State Department" in "Washington State Department of Commerce" do not link either, and "QC" in "Montréal, QC" is not Quezon City.
 
-**Changed behaviour.** `parse()` no longer links words of other languages that are also the name of a country. Russian "того" gave Togo, German "Mann" the Isle of Man, Spanish "gana" Ghana, Italian "nato" NATO, and Arabic "مالي" Mali in "قضية فساد مالي". Most of the names link with their capital, as in "Того". "CAN" in a French or Spanish sentence gives Canada only in brackets, and "(CAF)" near a word of football gives nothing. Acronyms of agencies and funds that mostly mean another body, such as "EDF" and "RCN", do not link, and their full names do.
+**Changed behaviour.** `parse()` no longer links words of other languages that are also the name of a country. Russian "того" gave Togo, German "Mann" the Isle of Man, Spanish "gana" Ghana, Italian "nato" NATO, and Arabic "مالي" Mali in "قضية فساد مالي". Most of the names link with their capital, as in "Того". "CAN" in a French or Spanish sentence gives Canada only in brackets, and "(CAF)" near a word of football gives nothing. In a list of codes, such as "USA, CAN, MEX", both are countries. Records of your own with these names still link. Acronyms of agencies and funds that mostly mean another body, such as "EDF" and "RCN", do not link, and their full names do.
 
 **Fixed.** `snap()` and `suggest()` read a name before a footnote mark, as `resolve()` does. `snap()` gave None for "Republic of Slovakia (a)", and `suggest("France (1)")` gave only a fund of the Inter-American Development Bank.
 

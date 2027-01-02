@@ -854,12 +854,13 @@ class PackAutomaton:
                 # A comma does not stand for an "&": "Johnson, Johnson, and Smith".
                 continue
             spellings = self._spellings.get(name)
+            entity_ids = self._entity_ids(owner_rows)
             hits.append(
                 _RawHit(
                     start=start,
                     end=end,
                     surface=surface,
-                    entity_ids=self._entity_ids(owner_rows),
+                    entity_ids=entity_ids,
                     pack_id=self._pack_id,
                     code_shaped=name in self._code_shaped - self._other_uses,
                     noncode_owners=self._mixed.get(name),
@@ -871,7 +872,7 @@ class PackAutomaton:
                     ),
                     stored_names=stored_names,
                     lookup_text=lookup_text,
-                    word_in_capitals=is_word_in_capitals(raw, start, end),
+                    word_in_capitals=is_word_in_capitals(raw, start, end, entity_ids),
                     in_other_language=is_name_in_other_language(raw, start, end),
                     stands_for=stands_for,
                 )
@@ -912,15 +913,16 @@ class PackAutomaton:
             # As in find(), a comma does not stand for the "&" of "Johnson & Johnson".
             if "," in surface and not self._ampersands.keys().isdisjoint(names):
                 continue
+            entity_ids = self._entity_ids(form.rows)
             found.append(
                 _RawHit(
                     *span,
                     surface=surface,
-                    entity_ids=self._entity_ids(form.rows),
+                    entity_ids=entity_ids,
                     pack_id=self._pack_id,
                     stored_names=names,
                     lookup_text=surface,
-                    word_in_capitals=is_word_in_capitals(source.raw, *span),
+                    word_in_capitals=is_word_in_capitals(source.raw, *span, entity_ids),
                 )
             )
         return found

@@ -220,7 +220,9 @@ def read_codes(
                 [*(entity_ids or token.entity_ids)],
                 codes.pack_id,
                 code_shaped=True,
-                word_in_capitals=is_word_in_capitals(raw, token.start, token.end),
+                word_in_capitals=is_word_in_capitals(
+                    raw, token.start, token.end, entity_ids or token.entity_ids
+                ),
                 is_word=not entity_ids,
                 lookup_text=None if surface == code else code,
             )
@@ -355,7 +357,7 @@ def _in_rows(
             token.text
             for token in row
             if token.text not in _ROW_WORDS
-            and not is_word_in_capitals(raw, token.start, token.end)
+            and not is_word_in_capitals(raw, token.start, token.end, token.entity_ids)
         }
         if len(no_words) >= _SHORTEST_LIST and _is_in_place(text, row):
             found |= _meanings(row, codes)

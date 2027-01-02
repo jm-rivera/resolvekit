@@ -3560,7 +3560,7 @@ class Resolver:
                 to a loaded entity, if a row gives its entity a code that another one
                 has, if it creates an entity with a code that another one had, or
                 if a row links by a code to an entity with another ID and another
-                name. IDs are compared with ``on_miss="mint"``.
+                name. IDs are read with ``on_miss="mint"`` or ``columns={"id": ...}``.
 
         Raises:
             RecordsError: If records have a value that cannot be stored, do not

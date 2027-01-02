@@ -409,7 +409,7 @@ def _is_ordinary_word(hit: _RawHit) -> bool:
     from resolvekit._core.parse.denylist import is_denied
 
     return (
-        is_denied(hit.surface)
+        is_denied(hit.surface, hit.entity_ids)
         and not hit.surface.isupper()
         and not hit.in_other_language
     )

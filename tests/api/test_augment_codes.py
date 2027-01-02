@@ -72,9 +72,10 @@ def test_a_reissued_code_creates_a_new_entity(
     [
         ({"sid": "S3", "name": "River School"}, True),
         ({"sid": "S1", "name": "River School"}, False),  # the school has a new name
+        ({"sid": "school/S1", "name": "River School"}, False),
         ({"sid": "S3", "name": "HILL SCHOOL"}, False),  # the table has its own IDs
     ],
-    ids=["another-record", "another-name", "another-id"],
+    ids=["another-record", "another-name", "whole-id", "another-id"],
 )
 def test_a_current_code_of_an_unlike_record_is_reported(
     schools: Resolver, row: dict, warns: bool

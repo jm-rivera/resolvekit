@@ -776,6 +776,7 @@ def test_country_typed_without_accents_is_a_correction(bundled, text, expected):
         ("Congo (CGO)", "country/COG"),
         # "Sud" is South in "Sud Sudan", and this is the Olympic code.
         ("Sudan (SUD)", "country/SDN"),
+        ("Sudan (SUD).", "country/SDN"),
         ("Niger (NIG)", "country/NER"),
         ("Thailand, TH", "country/THA"),
         # A name with the one of another time.
@@ -820,6 +821,10 @@ def test_name_written_in_another_form_is_an_exact_match(bundled, text, expected)
         # "The" makes an ordinary word more likely
         ("The Cook", None),
         ("Ceylon (now Kenya)", None),
+        # "SU" is no slip for the "Sud" of "Sud Sudan".
+        ("Sudan (SU)", None),
+        ("SUDAN (SU)", None),
+        ("sudan, su", None),
         # Without the mark, this is the code of Colombia.
         ("CO\u00b2", None),
     ],

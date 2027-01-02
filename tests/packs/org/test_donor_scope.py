@@ -170,6 +170,7 @@ def test_parse_reads_the_country_beside_a_name_that_needs_it(auto, text, agency)
         ("Central Statistics Office", "IE", "ZM"),
         ("Department of Housing and Urban Development", "US", "NP"),
         ("EPA", "US", "GH"),
+        ("DOL", "US", "PH"),
         ("Department of Defense (DOD)", "US", "PH"),
         ("Ministry of Economy and Finance (MEF)", "IT", "KH"),
     ],
