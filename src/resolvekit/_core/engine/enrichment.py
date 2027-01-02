@@ -70,7 +70,7 @@ def derive_parent_context(
             if relation.relation_type == kind
             and (parent := get_entity(relation.target_id)) is not None
         ]
-        # A former area of a place has no country.
+        # A parent in the same country says more than one in a country of the past.
         above.sort(key=lambda one: parent_country not in (one.iso2, one.country_code))
         parent_name = above[0].canonical_name if above else None
 

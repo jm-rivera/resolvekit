@@ -74,6 +74,26 @@ def test_an_area_takes_the_names_codes_and_places_of_its_double(
     }
 
 
+def test_a_listed_code_belongs_to_one_place_in_all_packs(tmp_path: Path) -> None:
+    regions = _database(tmp_path / "region.sqlite", {"callao": []})
+    provinces = _database(tmp_path / "province.sqlite", {"province": []})
+    for path, place, code in (
+        (regions, "callao", "PE-OLD"),
+        (provinces, "province", "PE-CAL"),
+    ):
+        with closing(sqlite3.connect(path)) as db, db:
+            db.execute(
+                "INSERT INTO codes VALUES (?, 'iso3166_2', ?, ?)",
+                (place, code, code.casefold()),
+            )
+
+    area_changes.correct_area_codes([regions, provinces], {"callao": "PE-CAL"})
+
+    codes = "SELECT entity_id, value FROM codes"
+    assert _rows(regions, codes) == {("callao", "PE-CAL")}
+    assert _rows(provinces, codes) == set()
+
+
 def test_links_are_changed_in_every_pack_that_has_the_place(tmp_path: Path) -> None:
     areas = _database(
         tmp_path / "area.sqlite", {"volta": [], "oti": [], "jasikan": ["volta"]}

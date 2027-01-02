@@ -146,10 +146,12 @@ lacked, and corrects that of Akershus.
   has the older regions of Mali, Algeria and Angola. There, the district and the town with the
   name of the new area are linked to it, and the others are not.
 - A place without a country gets a link to that of its Wikidata item (P17), or to its state if its ID is
-  that of a place in the United States. 118 places stay without one. Most are historical, such as Polish
+  that of a place in the United States. 119 places stay without one. Most are historical, such as Polish
   communes before 1939.
 - Links to another country that the name of an area caused are replaced, such as those of four
-  communes of Vietnam to Luoyang in China.
+  communes of Vietnam to Luoyang in China. Links to a country that the place is not in, by its
+  coordinates and its other links, are dropped, such as that of Middelburg to a former department of France.
+- The Russian units in Crimea and Zaporizhzhia are also linked to the Ukrainian ones.
 
 `replay_remote` also stores the `country_code` of each place. The docstring of `store_countries` has the rule.
 

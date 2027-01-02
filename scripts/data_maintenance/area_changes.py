@@ -95,8 +95,23 @@ def add_codes(db: sqlite3.Connection, codes: Mapping[tuple[str, str], str]) -> N
     )
 
 
+def correct_area_codes(databases: Sequence[Path], codes: Mapping[str, str]) -> None:
+    """Give each ISO 3166-2 code of *codes*, by entity ID, to that place alone."""
+    for database in databases:
+        with closing(sqlite3.connect(database)) as db, db:
+            db.executemany(
+                "DELETE FROM codes WHERE system = 'iso3166_2' AND value = ?",
+                [(code,) for code in codes.values()],
+            )
+            held = {key for (key,) in db.execute("SELECT entity_id FROM entities")}
+            add_codes(
+                db,
+                {(key, "iso3166_2"): codes[key] for key in held & codes.keys()},
+            )
+
+
 def correct_labels(databases: Sequence[Path], labels: Mapping[str, str]) -> None:
-    """Replace the wrong canonical names of *labels*, and drop names of Wikipedia pages.
+    """Replace the wrong canonical names of *labels*.
 
     Raises:
         ValueError: If no database has one of the IDs.
@@ -105,10 +120,6 @@ def correct_labels(databases: Sequence[Path], labels: Mapping[str, str]) -> None
     missing = set(labels)
     for database in databases:
         with closing(sqlite3.connect(database)) as db, db:
-            db.execute(
-                "DELETE FROM names WHERE name_kind != 'canonical'"
-                " AND (value LIKE 'Template:%' OR value LIKE 'Category:%')"
-            )
             for key, label in labels.items():
                 found = db.execute(
                     "SELECT canonical_name_norm FROM entities WHERE entity_id = ?",
@@ -134,6 +145,14 @@ def correct_labels(databases: Sequence[Path], labels: Mapping[str, str]) -> None
                 )
     if missing:
         raise ValueError(f"Labels of unknown places: {sorted(missing)}")
+
+
+def drop_page_names(database: Path) -> None:
+    """Drop the names that are titles of Wikipedia templates and categories."""
+    with closing(sqlite3.connect(database)) as db, db:
+        db.execute(
+            "DELETE FROM names WHERE value LIKE 'Template:%' OR value LIKE 'Category:%'"
+        )
 
 
 def merge_retired(databases: Sequence[Path]) -> None:

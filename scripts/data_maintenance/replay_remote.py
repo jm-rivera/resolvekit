@@ -33,9 +33,10 @@ from resolvekit.builder.utils import sha256_file
 
 from .area_changes import (
     add_areas,
-    add_codes,
     change_links,
+    correct_area_codes,
     correct_labels,
+    drop_page_names,
     merge_retired,
     rename_subdivision_codes,
     store_countries,
@@ -358,10 +359,7 @@ def replay(destination: Path, inputs: Path | None = None) -> None:
             rename_subdivision_codes(database)
         correct_labels(databases, changes["names"])
         add_areas(admin1, changes["areas"])
-        with closing(sqlite3.connect(admin1)) as db, db:
-            add_codes(
-                db, {(k, "iso3166_2"): v for k, v in changes["iso3166_2"].items()}
-            )
+        correct_area_codes(databases, changes["iso3166_2"])
         merge_retired(databases)
         sitelinks, populations = place_signals()
         sitelinks |= {row["entity_id"]: row["sitelinks"] for row in changes["areas"]}
@@ -373,6 +371,7 @@ def replay(destination: Path, inputs: Path | None = None) -> None:
         for database in databases:
             store_prominence(database, sitelinks=sitelinks, populations=populations)
             add_names(database, names)
+            drop_page_names(database)
             add_coordinates(database, coordinates)
         copy_city_areas(
             stage / "geo" / "cities" / "entities.sqlite",

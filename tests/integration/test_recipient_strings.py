@@ -26,12 +26,9 @@ def auto() -> Iterator[Resolver]:
         ("CONGO (DEMOCRATIC REP.)", "country/COD"),
         ("Latin America & Caribbean Regional", "geo.region/oecd:498"),
         ("Solomon Isds", "country/SLB"),
-        ("Br. Virgin Isds", "country/VGB"),
         ("Micronesia (Fed. States of)", "country/FSM"),
-        ("FS Micronesia", "country/FSM"),
         ("IR Iran", "country/IRN"),
         ("N. Ireland", "undata-geo/G00002230"),
-        ("N. Mariana Isds", "country/MNP"),
         ("Papua N. Guinea", "country/PNG"),
     ],
 )

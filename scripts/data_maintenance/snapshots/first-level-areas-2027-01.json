@@ -76,6 +76,8 @@
     {"entity_id": "wikidataId/Q2734700", "country": "country/WLF", "iso3166_2": "WF-AL", "latitude": -14.3167, "longitude": -178.1167, "sitelinks": 22, "names": {"en": ["Alo"], "fr": ["Alo"]}}
   ],
   "names": {
+    "wikidataId/Q86779482": "Busseron Township",
+    "wikidataId/Q86807303": "Turtlecreek Township",
     "wikidataId/Q332113": "Kayes Region",
     "wikidataId/Q190131": "Saladin Governorate",
     "ausSACode21/702": "Northern Territory - Outback",

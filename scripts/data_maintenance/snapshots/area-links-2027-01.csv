@@ -137,6 +137,8 @@ wikidataId/Q113662,add,wikidataId/Q50632
 wikidataId/Q113697,add,wikidataId/Q50632
 wikidataId/Q113729,add,wikidataId/Q50632
 wikidataId/Q1139604,add,country/USA
+wikidataId/Q114333615,add,country/UKR
+wikidataId/Q114333615,add,wikidataId/Q171334
 wikidataId/Q114797740,add,country/ESP
 wikidataId/Q114904432,add,country/ESP
 wikidataId/Q115341136,add,country/POL
@@ -223,6 +225,8 @@ wikidataId/Q15577530,add,country/XKS
 wikidataId/Q15577530,drop,country/XKX
 wikidataId/Q156125,add,wikidataId/Q50619
 wikidataId/Q156420,add,wikidataId/Q50614
+wikidataId/Q15966495,add,country/UKR
+wikidataId/Q15966495,add,wikidataId/Q756294
 wikidataId/Q16123684,add,country/SAU
 wikidataId/Q1617461,add,wikidataId/Q131747739
 wikidataId/Q1617461,drop,wikidataId/Q190066
@@ -266,6 +270,7 @@ wikidataId/Q1902391,drop,wikidataId/Q656845
 wikidataId/Q1911249,add,country/CAN
 wikidataId/Q1914893,add,country/CAN
 wikidataId/Q19459488,add,country/NPL
+wikidataId/Q19566,drop,country/RUS
 wikidataId/Q196331,add,wikidataId/Q18808
 wikidataId/Q196331,drop,wikidataId/Q109342
 wikidataId/Q1971370,add,wikidataId/Q169501
@@ -276,6 +281,9 @@ wikidataId/Q20081879,add,country/UKR
 wikidataId/Q203050,add,wikidataId/Q131759114
 wikidataId/Q2033319,add,country/NAM
 wikidataId/Q2080814,add,country/BGR
+wikidataId/Q20968772,add,country/MAR
+wikidataId/Q20968772,drop,country/FRA
+wikidataId/Q20968772,drop,wikidataId/Q237164
 wikidataId/Q214178,add,wikidataId/Q1074138
 wikidataId/Q21556432,add,country/HUN
 wikidataId/Q21694711,add,country/GBR
@@ -300,6 +308,9 @@ wikidataId/Q2365,add,wikidataId/Q2254
 wikidataId/Q2367,add,wikidataId/Q2254
 wikidataId/Q2367960,add,wikidataId/Q136956700
 wikidataId/Q2367960,drop,wikidataId/Q235703
+wikidataId/Q23685637,drop,country/ESP
+wikidataId/Q23691541,drop,country/ESP
+wikidataId/Q2371735,drop,country/RUS
 wikidataId/Q2372,add,wikidataId/Q2254
 wikidataId/Q2375,add,wikidataId/Q2254
 wikidataId/Q2413391,add,wikidataId/Q109313604
@@ -323,6 +334,9 @@ wikidataId/Q26087,add,wikidataId/Q50631
 wikidataId/Q26095965,drop,wikidataId/Q576162
 wikidataId/Q26096698,drop,wikidataId/Q576162
 wikidataId/Q26097240,drop,wikidataId/Q576162
+wikidataId/Q26110784,drop,wikidataId/Q191299
+wikidataId/Q26110850,drop,wikidataId/Q191299
+wikidataId/Q26110873,drop,wikidataId/Q191299
 wikidataId/Q26362,add,country/DEU
 wikidataId/Q2644349,add,wikidataId/Q139918
 wikidataId/Q2644349,drop,wikidataId/Q139907
@@ -332,6 +346,7 @@ wikidataId/Q2671791,add,country/ROU
 wikidataId/Q26772445,add,wikidataId/Q140207
 wikidataId/Q26772445,drop,wikidataId/Q139907
 wikidataId/Q2700910,add,country/NPL
+wikidataId/Q27189578,drop,country/FRA
 wikidataId/Q2720320,add,country/ESP
 wikidataId/Q27344854,add,country/XKS
 wikidataId/Q27344854,drop,country/XKX
@@ -349,6 +364,8 @@ wikidataId/Q27655112,add,country/CZE
 wikidataId/Q27963506,add,country/NPL
 wikidataId/Q281000,add,wikidataId/Q131522025
 wikidataId/Q281000,drop,wikidataId/Q461298
+wikidataId/Q2828792,drop,country/FRA
+wikidataId/Q2898863,drop,country/JOR
 wikidataId/Q291729,add,wikidataId/Q131747739
 wikidataId/Q291729,drop,wikidataId/Q190066
 wikidataId/Q2928489,add,wikidataId/Q122148951
@@ -376,6 +393,7 @@ wikidataId/Q3031980,add,wikidataId/Q109313604
 wikidataId/Q3049715,add,wikidataId/Q139936248
 wikidataId/Q3049715,drop,wikidataId/Q7442738
 wikidataId/Q3124743,add,country/MMR
+wikidataId/Q3148138,drop,country/FRA
 wikidataId/Q31870571,add,wikidataId/Q4796
 wikidataId/Q3191794,add,wikidataId/Q48804004
 wikidataId/Q3191794,drop,wikidataId/Q712832
@@ -400,6 +418,7 @@ wikidataId/Q3342368,drop,wikidataId/Q712832
 wikidataId/Q3346557,add,wikidataId/Q720843
 wikidataId/Q3444141,add,country/USA
 wikidataId/Q3482077,add,wikidataId/Q212768
+wikidataId/Q3561792,drop,country/IRQ
 wikidataId/Q35713287,add,country/TUR
 wikidataId/Q3594267,add,country/XKS
 wikidataId/Q3594267,drop,country/XKX
@@ -519,6 +538,7 @@ wikidataId/Q5154010,add,wikidataId/Q720843
 wikidataId/Q5154016,add,wikidataId/Q720843
 wikidataId/Q5154029,add,wikidataId/Q720843
 wikidataId/Q5154039,add,wikidataId/Q720843
+wikidataId/Q52101,drop,wikidataId/Q2863883
 wikidataId/Q521702,add,wikidataId/Q113896904
 wikidataId/Q521702,drop,wikidataId/Q848567
 wikidataId/Q5295935,add,wikidataId/Q8684
@@ -547,6 +567,7 @@ wikidataId/Q578014,add,wikidataId/Q131447789
 wikidataId/Q578014,drop,wikidataId/Q332113
 wikidataId/Q583462,add,country/DEU
 wikidataId/Q5848422,add,country/ESP
+wikidataId/Q59074,drop,wikidataId/Q1008057
 wikidataId/Q59089,add,country/XKS
 wikidataId/Q59089,drop,country/XKX
 wikidataId/Q6017060,add,country/ESP
@@ -558,6 +579,7 @@ wikidataId/Q614243,add,wikidataId/Q131314964
 wikidataId/Q614243,drop,wikidataId/Q332113
 wikidataId/Q616335,add,wikidataId/Q60764360
 wikidataId/Q616335,drop,wikidataId/Q870155
+wikidataId/Q6168618,drop,country/SRB
 wikidataId/Q62140,add,wikidataId/Q50631
 wikidataId/Q62289,add,country/USA
 wikidataId/Q623159,add,wikidataId/Q1074443
@@ -584,6 +606,7 @@ wikidataId/Q65330718,drop,wikidataId/Q1888356
 wikidataId/Q6535,add,wikidataId/Q50632
 wikidataId/Q6821855,add,wikidataId/Q131588980
 wikidataId/Q6821855,drop,wikidataId/Q233233
+wikidataId/Q690333,drop,country/NOR
 wikidataId/Q6933678,add,wikidataId/Q749665
 wikidataId/Q6944712,add,wikidataId/Q749665
 wikidataId/Q6961930,add,wikidataId/Q25618976

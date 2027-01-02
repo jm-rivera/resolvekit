@@ -179,9 +179,9 @@
 
 **Fixed.** About 250 districts had no province, or a former one, and have a link to the present one. Among them are those of Western North and Oti in Ghana and of South Ethiopia. The former provinces of Vietnam are inside the ones that they joined in 2025, so their districts are found there too. In the new regions of Algeria, Angola, Mali and the Palestinian Territories, some districts and most towns still have only the former region or the country.
 
-**Fixed.** Places in the modules of cities and administrative areas have the `country_code` of their country, without the modules in between. It was `None`, and a result showed no country if the area above the place was not loaded. About 120 have none, most of them former areas. A place in a territory with its own code, such as Puerto Rico, has that code.
+**Fixed.** Places in the modules of cities and administrative areas have the `country_code` of their country, without the modules in between. It was `None`, and a result showed no country if the area above the place was not loaded. About 120 have none, most of them former areas. A place in a territory with its own code, such as Puerto Rico, has that code, and `context={"country": "PR"}` finds it. With `"US"`, a place of a state with the same name comes first, so "San Juan" is ambiguous. `parent_ids` with a country also finds the places whose district is not loaded.
 
-**Added.** 62 first-level areas that had no ISO 3166-2 code have it, such as the provinces of Nepal and the regions that Ghana created in 2019.
+**Added.** 64 first-level areas that had no ISO 3166-2 code have it, such as the provinces of Nepal and the regions that Ghana created in 2019.
 
 **Fixed.** Wrong names of areas: Saladin in Iraq was shown as "Diyala Governorate", Kayes in Mali as "Nioros Region", and two regions of Australia as "Australian Capital Territory" and "South Australia". Places in Puerto Rico and New Mexico with an accent had broken letters, as in "CataÃ±o".
 
