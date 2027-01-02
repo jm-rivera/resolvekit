@@ -38,8 +38,8 @@
     },
     "names": {
       "url": "https://github.com/jm-rivera/resolvekit/releases/download/data-v2026.12/geo-admin5-entities.names.gz",
-      "sha256": "ab703f0ce6a25a8a331ed02cb83a3b4768cbc751281bf21a4b33ef7f7645b55f",
-      "gz_sha256": "7edaa91c361fb7dc68798b0b278e3ea5267260d151dfb7bc2b4896fde6f8573c",
+      "sha256": "eb3258bbee9e12f503631a70ac4e80e58fd6afd1ff338a7f8173436cb34d0fac",
+      "gz_sha256": "ed3636d5561eb70aa7ec523b0b590201ad57c38360d897c0bf224cd7c32af7f1",
       "size_mb": 3.51
     }
   },

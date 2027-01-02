@@ -262,6 +262,23 @@ def test_narrow_read_agrees_with_full_records(tmp_path, monkeypatch, legacy):
         assert read(store._suggest_entities) == full
 
 
+@pytest.mark.parametrize("legacy", [False, True])
+def test_a_well_known_place_is_read_among_many_with_its_first_letters(tmp_path, legacy):
+    names = {f"b{i:04}": [f"Long {i}"] for i in range(3000)}
+    path = _database(
+        tmp_path / "x.sqlite", names | {"z": ["London Town"]}, legacy=legacy
+    )
+    with closing(sqlite3.connect(path)) as conn, conn:
+        conn.execute(
+            """UPDATE entities SET attrs_json = '{"prominence": 0.9}'"""
+            " WHERE entity_id = 'z'"
+        )
+    with closing(SQLiteEntityStore(path, shipped=True)) as store:
+        runner = single_pack_runner(store=store, pack_id="custom")
+        hits = runner.suggest_prefix(query_norm="lon", top_k=5, fuzzy="never")
+        assert hits[0].entity_id == "z"
+
+
 def test_damaged_overlay_index_keeps_suggestions(tmp_path):
     base = SQLiteEntityStore(_database(tmp_path / "base.sqlite", {"a": ["Apple"]}))
     path = _database(tmp_path / "overlay.sqlite", {"a": ["Apple", "Apple Tree"]})

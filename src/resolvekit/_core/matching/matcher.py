@@ -60,6 +60,7 @@ from resolvekit._core.matching.words import (
     tells_apart,
 )
 from resolvekit._core.util.name_forms import (
+    code_beside,
     name_and_short_name,
     without_closing_marks,
 )
@@ -155,6 +156,7 @@ class Match:
     country_named: str | None = None  # a body whose whole name is that of its country
     is_fixed: bool = False  # the name stays with this record, not with its successor
     code_system: str | None = None
+    is_coded: bool = False  # the text has a code of the record beside the name
     unsaid: frozenset[str] = frozenset()  # the name of a country lacks these forms
     accounts: bool = False  # only misspelt words differ
 
@@ -179,6 +181,8 @@ class Scope:
         countries: Those of every country that it names, also as a parent.
         parents: The IDs of the records that the one meant is a part of.
         exists: Keeps the records that the call searches at all.
+        coded: The pack and ID of each record that has the word beside the name as a
+            code, as Sudan has "SUD" in "Sudan (SUD)".
         admits: Keeps the records that the filters of the call accept.
         successor: Gives the record that followed another by the date of the call.
         corrects: Whether misspelt names match.
@@ -199,6 +203,7 @@ class Scope:
     completes: bool = True
     folds: bool = True
     exact_only: bool = False
+    coded: frozenset[tuple[str, str]] = frozenset()
     deadline: float | None = None
 
 
@@ -310,6 +315,23 @@ class NameMatcher:
                 self._identifies(words, record, "", is_whole=True) for words in full
             )
         return known
+
+    def _is_short_for_shared(self, initials: str, record: int) -> bool:
+        """Whether *initials* stand for a name that needs its country.
+
+        "EPA" is "Environmental Protection Agency", which Ghana has too, and "DOL" is
+        "Department of Labor". "USDA" has the country among its letters.
+        """
+        return any(
+            initials
+            in (
+                "".join(word[0] for word in words),
+                "".join(word[0] for word in words if word not in FUNCTION_WORDS),
+            )
+            and not self._identifies(words, record, "", is_whole=True, elsewhere=True)
+            for words in map(split_words, self._catalogue.names_of(record))
+            if len(words) > 1
+        )
 
     def find(self, text: str, scope: Scope, codes: Iterable[CodeHit] = ()) -> Decision:
         """Decide what *text* names among the records of *scope*."""
@@ -494,8 +516,8 @@ class NameMatcher:
         if len(words) > 1 and words[-1] in LEGAL_FAMILY:
             yield _Reading(words[:-1], price=_PRICES["type_unsaid"])
         bracket = BRACKET.search(text)
-        if len(words) > 2 and words[-1] not in words[:-1]:
-            # "World Trade Organization WTO"
+        if len(words) > 1 and words[-1] not in words[:-1]:
+            # "World Trade Organization WTO", "Sudan SUD"
             yield _Reading(words[:-1], also=words[-1:], unmarked=True)
         if parts := name_and_short_name(text):
             yield _Reading(split_words(parts[0]), also=split_words(parts[1]))
@@ -513,8 +535,12 @@ class NameMatcher:
         place = _POSTCODE.sub("", text)
         placed = split_words(place)
         codes = place.rsplit(maxsplit=1)[-1].isupper() or place.islower()
+        # "Victoria County, Victoria" is a county, and not Victoria in County Victoria.
+        before_comma = len(split_words(place.partition(",")[0])) if "," in place else 0
         for i in range(max(1, len(placed) - _MAX_AREA_WORDS), len(placed)):
-            if _joins(reversed(placed[:i])):
+            if _joins(reversed(placed[:i])) or (
+                i == before_comma - 1 and placed[i] in LIGHT_WORDS["place"]
+            ):
                 continue
             # "Universidad de las Américas" has the continent in its name.
             is_linked = placed[i - 1] in FUNCTION_WORDS
@@ -858,6 +884,8 @@ class NameMatcher:
             or (class_ == "company" and c.typed in LEGAL_FAMILY)
             or (c.distance > 1 and c.meant in light and c.meant not in theirs)
             or (class_ == "country" and not _romanized(text) <= _romanized(name))
+            # "Sudan (SU)" has a code that is not known, and no slip for "Sud".
+            or (class_ == "country" and _is_code_beside(c.typed, text))
             for c in corrections
         ) or (not own and self._is_written_otherwise(reading, name, text, rules)):
             return None
@@ -991,6 +1019,9 @@ class NameMatcher:
         small = 0 if class_ == "country" else _letters_of_function_words(words, theirs)
         is_exact = not price and not corrections and _said(words) == _said(theirs)
         refusal = None
+        is_coded = (
+            bool(reading.also) and (pack_id, catalogue.entity_id(record)) in scope.coded
+        )
         if not all(
             self._is_in(record, area, words, text)
             and not (corrections and record in area)
@@ -1008,7 +1039,7 @@ class NameMatcher:
             refusal = Refusal.OTHER_AREA  # "Russia" in France is no agency of Russia
         elif own and any(map(str.isdecimal, reading.note)):
             refusal = Refusal.OTHER_NUMBER  # the caller can number the records
-        elif reading.also and not self._is_also(record, reading):
+        elif reading.also and not is_coded and not self._is_also(record, reading):
             if reading.unmarked:
                 return None
             refusal = Refusal.OTHER_NAME_IN_BRACKETS
@@ -1046,6 +1077,8 @@ class NameMatcher:
                 text,
                 is_whole=is_whole,
                 elsewhere=bool(scope.countries),
+                lacks_country=kind is NameKind.WITHOUT_COUNTRY
+                or catalogue.names_country(hit.missing, home),
             )
         ):
             refusal = Refusal.NEEDS_COUNTRY
@@ -1065,6 +1098,7 @@ class NameMatcher:
             is_own=own,
             is_main=catalogue.is_main(hit.row),
             is_fixed=kind is NameKind.WHOLE,
+            is_coded=is_coded,
             country_named=home
             if rules.national and home and catalogue.names_country(theirs, home)
             else None,
@@ -1138,7 +1172,13 @@ class NameMatcher:
         if self._catalogue.rules(record).class_ not in ("country", "place"):
             # A body of one country is not that of a continent: "Bank of Asia".
             area = self._within_country(frozenset(area))
-        return record in area or self._catalogue.is_inside(record, area)
+        if record in area:
+            # "Salzburg State, Salzburg" can be the state. "Iowa City, Iowa" is not the
+            # state of Iowa, which no name calls a city.
+            names = self._catalogue.names_of(record)
+            other = {*split_words(text)} - {*words} - FUNCTION_WORDS
+            return other <= {word for name in names for word in split_words(name)}
+        return self._catalogue.is_inside(record, area)
 
     def _is_written_otherwise(
         self, reading: _Reading, name: str, text: str, rules: TypeRules
@@ -1147,7 +1187,11 @@ class NameMatcher:
         if reading.price and not (reading.note and rules.name == COUNTRY_TYPE):
             return True  # "Merck KGaA" is not "Merck"
         words, initials = reading.words, _written_content(name)
-        if initials == name and ("ambiguous_code", "") in self._said_of(words):
+        if (
+            initials == name.removeprefix("The ")
+            and "." not in text.rstrip(".")
+            and ("ambiguous_code", "") in self._said_of(words)
+        ):
             return True  # other publishers have the code for another place
         written = re.sub(r"^[Tt]he ", "", text)
         if written.isupper() or ("." in name and _POINTED.fullmatch(written)):
@@ -1225,11 +1269,15 @@ class NameMatcher:
         *,
         is_whole: bool,
         elsewhere: bool = False,
+        lacks_country: bool = False,
     ) -> bool:
         """Whether a name of a national body identifies it without its country.
 
         With *elsewhere*, the caller names another country. "National Science
         Foundation" is then a body of that country, and "Statistics Canada" is not.
+        Initials in brackets then count as they do alone: "(MEF)" in Cambodia says no
+        more than "MEF". With *lacks_country*, the name has its country in front or
+        behind, and the text does not say it, as in "Department of Housing".
 
         If one of its names needs the country, so do its translations. Its initials
         need it if each of its full names does: "MAG" could be any "Ministry of
@@ -1246,41 +1294,49 @@ class NameMatcher:
         if "identifies" in listed:
             return True
         if any(
-            self._alone_has_name(record, split_words(initials))
+            self._alone_has_name(record, said := split_words(initials))
+            and (
+                not elsewhere
+                or self._identifies(said, record, "", is_whole=True, elsewhere=True)
+            )
             for initials in _INITIALS_IN_BRACKETS.findall(text)
         ):
             return True
-        if (
-            "needs_country" in listed
-            or len("".join(words)) < 3
-            or (elsewhere and self._is_generic(words, home))
-        ):
+        if "needs_country" in listed or len("".join(words)) < 3:
             return False
-        if is_whole and len(words) == 1:
-            return self._has_full_name_of_its_own(record)
         parts = (
             words[i:j]
             for i in range(len(words))
             for j in range(i + 1, min(len(words), i + 4) + 1)
         )
-        if (is_whole and record not in self._shared_names) or any(
-            self._catalogue.names_country(part, home) for part in parts
+        says_country = any(self._catalogue.names_country(part, home) for part in parts)
+        if (
+            elsewhere
+            and not says_country
+            and (lacks_country or self._is_generic(words))
         ):
-            return True
-        return any(
-            self._catalogue.word_use(word).national == 1
-            and self._catalogue.begins_like_country(word, home)
-            for word in words
-            if word not in FUNCTION_WORDS
+            return False
+        if is_whole and len(words) == 1:
+            return self._has_full_name_of_its_own(record) and not (
+                elsewhere and self._is_short_for_shared(words[0], record)
+            )
+        return (
+            says_country
+            or (is_whole and record not in self._shared_names)
+            or any(
+                self._catalogue.word_use(word).national == 1
+                and self._catalogue.begins_like_country(word, home)
+                for word in words
+                if word not in FUNCTION_WORDS
+            )
         )
 
-    def _is_generic(self, body: list[str], home: str) -> bool:
+    def _is_generic(self, body: list[str]) -> bool:
         """Whether many countries can have a body with a name of these words."""
         catalogue = self._catalogue
         body = [word for word in body if word not in FUNCTION_WORDS]
         return (
             len(body) > 1
-            and not any(catalogue.names_country([word], home) for word in body)
             and max(map(catalogue.telling, body)) < _PRICES["generic_bits"]
         )
 
@@ -1290,6 +1346,8 @@ class NameMatcher:
         """Return the record that fits best, those that fit equally, or None."""
         catalogue = self._catalogue
         fitting = [match for match in found if match.refusal is None]
+        # "Sudan (SUD)" is Sudan with its code, and not "Sud Sudan".
+        fitting = [match for match in fitting if match.is_coded] or fitting
         if scope.countries and any(
             match.refusal is Refusal.OUT_OF_SCOPE
             and match.is_exact
@@ -1683,6 +1741,21 @@ def _is_cut(typed: str, meant: str, name: str) -> bool:
     return meant.startswith(typed) or (
         typed.startswith(meant) and f"{meant}." in name.casefold()
     )
+
+
+_MARKED_CODE: Final = re.compile(r"[,(\[]\s*([^\W\d_]{2,3})[)\]]?[\s.]*$")
+
+
+def _is_code_beside(word: str, text: str) -> bool:
+    """Whether *word* is written like a code beside a name.
+
+    Brackets or a comma show it in capitals or small letters, and else only its own
+    capitals do. "Korea (Sth)" has no code.
+    """
+    if (marked := _MARKED_CODE.search(text)) is not None:
+        code = marked[1]
+        return code.casefold() == word and (code.isupper() or code.islower())
+    return not text.isupper() and (code_beside(text) or "").casefold() == word
 
 
 def _is_settled(match: Match) -> bool:

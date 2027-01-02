@@ -3,7 +3,7 @@
 Resolve against your own entities and attach external data to an existing resolver —
 using `Resolver.from_records` and `Resolver.augment`.
 
-Use [a recipe with named inputs](rebuild-a-resolver.md#rebind-named-tables) when you need to save the build settings and rebind tables. Named inputs check all declared columns and IDs. `Resolver.from_records()` and `augment()` raise `ValueError` when the data lacks a column that you name. A row with a blank `id` in `from_records()` gives a `ResolvekitWarning` and gets its position as the ID.
+Use [a recipe with named inputs](rebuild-a-resolver.md#rebind-named-tables) when you need to save the build settings and rebind tables. Named inputs check all declared columns and IDs. `Resolver.from_records()` and `augment()` raise `ValueError` when the data lacks a column that you name. A row with a blank `id` in `from_records()` gives a `ResolvekitWarning` and gets a number as its ID. The numbers count only the rows without an ID.
 
 To search your records and the bundled countries or organizations with one resolver, [list both in a recipe](rebuild-a-resolver.md#combine-sources).
 
@@ -427,6 +427,11 @@ the old code, add a key that confirms it, as in `link_on=["sku", "name"]`.
 `augment` warns when a row gives its entity a code that another entity has. Both keep the
 code, and a look-up of it is ambiguous. Correct the row, or use `add_attrs` for a value that
 several entities share.
+
+With an ID column named in `columns={"id": ...}`, `augment` also warns when a code links a row to an
+entity with another ID and another name. The row may be a new record with a reused or
+mistyped code, and its attributes have replaced those of the entity. Correct the code and
+run it again. If the record changed its name and its ID, no change is needed.
 
 Rows for one entity must agree: `augment` raises
 [`RecordsError`](../reference/api.md#recordserror) if a code or an attribute of one

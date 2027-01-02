@@ -67,6 +67,34 @@ def test_a_reissued_code_creates_a_new_entity(
     assert resolver.resolve_id("009") == "school/S1"
 
 
+@pytest.mark.parametrize(
+    ("row", "warns"),
+    [
+        ({"sid": "S3", "name": "River School"}, True),
+        ({"sid": "S1", "name": "River School"}, False),  # the school has a new name
+        ({"sid": "school/S1", "name": "River School"}, False),
+        ({"sid": "S3", "name": "HILL SCHOOL"}, False),  # the table has its own IDs
+    ],
+    ids=["another-record", "another-name", "whole-id", "another-id"],
+)
+def test_a_current_code_of_an_unlike_record_is_reported(
+    schools: Resolver, row: dict, warns: bool
+) -> None:
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        report = schools.augment(
+            [{"regno": "001", "head": "Achieng", **row}],
+            link_on=["regno", "name"],
+            columns={"id": "sid"},
+            add_attrs=["head"],
+            on_miss="mint",
+            return_report=True,
+            cache=False,
+        )
+    assert (report.linked, len(report.errors), len(caught)) == (1, warns, warns)
+    assert all("school/S1" in message for message in report.errors)
+
+
 def test_a_replaced_code_still_finds_its_entity(corrected: Resolver) -> None:
     assert corrected.resolve_id("001", from_system="regno") == "school/S1"
 

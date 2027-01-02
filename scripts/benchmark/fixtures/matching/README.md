@@ -17,6 +17,7 @@
 | --- | --- | --- |
 | country official styles | names of countries as publishers write them, written by hand | the country |
 | country: one typo, two typos | the short names of countries, changed at random | the country |
+| country and its code | the names of ISO 3166 countries with their two-letter, three-letter and Olympic code, in brackets and behind a comma. Codes that two countries have are left out. | the country |
 | organization, region: as stored | the canonical names of the bundled organizations and regions. Records can share a name, so some labels cannot be reached. | the record |
 | organization, region: one typo, two typos, last word cut, word missing | the names above, changed at random | the same record |
 | word replaced, word added | the names above, with a word of another name | nothing |

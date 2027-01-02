@@ -22,7 +22,7 @@ from typing import TYPE_CHECKING, NamedTuple
 from resolvekit._core.model.query import ResolutionContext
 from resolvekit._core.parse.addresses import outside_addresses, without_currency
 from resolvekit._core.parse.automaton import _RawHit
-from resolvekit._core.parse.denylist import is_word_in_capitals
+from resolvekit._core.parse.denylist import has_other_meaning, is_word_in_capitals
 from resolvekit._core.parse.readings import without_unseen
 
 if TYPE_CHECKING:
@@ -225,11 +225,26 @@ def read_codes(
                 lookup_text=None if surface == code else code,
             )
         )
+    listed = {
+        token[:2]
+        for group in _separated(plain.text, tokens)
+        if any(
+            one.owners
+            and len(one.text) == _MOST_LETTERS
+            and not has_other_meaning(one.text)
+            for one in group
+        )
+        for token in group
+    }
     others = []
-    for hit in hits:
-        span = hit.start, hit.end
+    for found_hit in hits:
+        span = found_hit.start, found_hit.end
         if span in shown:
             continue
+        hit = found_hit
+        if span in listed and hit.word_in_capitals:
+            # "CAN" is Canada in "les pays USA, CAN et MEX", and no football cup.
+            hit = hit._replace(word_in_capitals=is_word_in_capitals(raw, *span))
         text = without_unseen(hit.surface) if span in short else ""
         is_word = (
             span not in alone
@@ -309,18 +324,23 @@ def _beside(text: str, at: int, step: int) -> Iterator[int]:
             yield at
 
 
+def _separated(text: str, tokens: list[_Token]) -> list[list[_Token]]:
+    """Return *tokens* in groups that only separators divide, such as "KE, UG"."""
+    groups: list[list[_Token]] = []
+    for token in tokens:
+        if groups and _is_separator(text, groups[-1][-1].last, token.first):
+            groups[-1].append(token)
+        else:
+            groups.append([token])
+    return groups
+
+
 def _in_lists(
     text: str, tokens: list[_Token], codes: PackCodes
 ) -> dict[tuple[int, int], tuple[str, ...]]:
     """Return the codes that are in a list, with their entities."""
-    lists: list[list[_Token]] = []
-    for token in tokens:
-        if lists and _is_separator(text, lists[-1][-1].last, token.first):
-            lists[-1].append(token)
-        else:
-            lists.append([token])
     shown: dict[tuple[int, int], tuple[str, ...]] = {}
-    for listed in lists:
+    for listed in _separated(text, tokens):
         if len({token.text for token in listed}) < _SHORTEST_LIST or not all(
             token.entity_ids for token in listed
         ):

@@ -1,6 +1,6 @@
 {
   "version": "1.1",
-  "note": "Curated deny-list for the parse() precision gate. 'terms' covers two categories: (a) multi-language function words/conjunctions that should never resolve to an entity (e.g. 'the', 'de', 'et'), and (b) common-noun English surfaces that collide with foreign-language place aliases (e.g. 'island'/'islands' match Iceland's Danish/German/Norwegian alias 'Island'). Each term is stored in its ordinary lowercase form; matching is casefolded at runtime against hit.surface. The gate fires ONLY for lowercase/mixed-case surfaces — all-caps surfaces (e.g. 'LA', 'IN') bypass the deny-list and fall through to the code-case channel, which is the correct layer for casing discrimination. This means terms like 'la' and 'in' (whose uppercase forms are wanted codes) are safe to include: 'la'/'La' → dropped here; 'LA' → deferred to code-channel. 'perse' is a French word and a surname, 'tanganyika' also a lake, and 'عمان' also the capital of Jordan. The Chinese and Japanese terms are names of two or three characters that are part of many other names and words, such as '波斯' in '波斯尼亚' and '西亚' in '加西亚', or a surname, as '加納' is in Japanese. INVARIANT: a term must NEVER be added whose UPPERCASE form is a wanted ISO code or org acronym — the code channel owns those. 'island'/'islands' are safe because neither 'ISLAND' nor 'ISLANDS' is a wanted code. 'capitals' lists English words that parse() links when they are in capitals, because they equal a code or an acronym: 'AND' is Andorra. Beside another word in capitals or an apostrophe, a word of either list is an ordinary word, and so is 'PM' beside a number. Leave out 'us', 'who', 'dot' and 'car', which are also common as codes or acronyms, and words that parse() does not link. 'phrases' hold a stored name without meaning it, so the name inside them does not link. A phrase that is itself a stored name links as that name. The first-level areas are the ISO 3166-2 subdivisions (pycountry 26.2.16) whose name holds the name of another country, with their English names, and some with their Spanish, French, Portuguese, Italian and German ones. The other phrases in Latin letters are regions, animals, hospitals named after Saint Vincent or 'Beth Israel' (which names of hospitals and synagogues hold), and 'Swedish Institute of', which begins the names of research institutes. 'ETH Zurich' is a university, and ETH also the code of Ethiopia. 'Macedonia Central' and 'Mongolia Interior' are left out, because English texts have them in 'Macedonia Central Bank' and 'Mongolia Interior Minister'. 'Northern Cyprus' is listed because resolve() does not give Cyprus for it. 'St Vincent', 'St Vincent's Health' and 'St Vincent Medical' are left out, because they also mean the country. 'المغرب العربي' is the Maghreb, and holds the name of Morocco. The Chinese and Japanese ones come from the words of up to 12 characters that hold a bundled name in three word lists: the large dictionary of jieba (https://github.com/fxsjy/jieba, MIT, simplified and traditional Chinese), IPADIC as shipped with MeCab (NAIST and ICOT terms, Japanese) and SudachiDict 20250825 (https://github.com/WorksApplications/SudachiDict, Apache-2.0, Japanese). Others come from reading the links in Tatoeba's sentences (https://tatoeba.org, CC BY 2.0 FR, retrieved 2026-12-30) and in news and encyclopedia texts, or are further forms of these words. A language model chose the words that do not mean the country. '大日本' is part of the names of companies. The names of languages, such as '中国语', are left out, because parse() recognizes them by a rule. A phrase can be the shared part of several words, such as '沿海地' of '沿海地区' and '沿海地带'. '中国地方' (the Chugoku region) is listed with the Japanese letters that follow it, because in Chinese it begins '中国地方政府', China's local governments. Left out: gulfs, rivers and seas named after a country, which link in English too, most products and customs named after one, the names of people, and words that are too rare. The list is not complete. 'other_languages' has the 'terms' that are the name of a country in another language. 'Island' is Iceland in German, Danish, Norwegian and Swedish. 'near' has common words of these languages, and 'before' the ones that show the language only directly before the name, because they are also parts of names, such as 'Ludwig von Mises'. The words are among the most frequent ones of these languages in Tatoeba's sentences, or are common prepositions, and are rare in its English ones. Leave out words that English has too, such as 'die', 'hat' and 'in', and articles that begin titles, such as 'Das Boot'. 'english' has common words that these languages lack or rarely use. One of them near the name shows that the text is English.",
+  "note": "Curated deny-list for the parse() precision gate. 'terms' covers two categories: (a) multi-language function words/conjunctions that should never resolve to an entity (e.g. 'the', 'de', 'et'), and (b) common-noun English surfaces that collide with foreign-language place aliases (e.g. 'island'/'islands' match Iceland's Danish/German/Norwegian alias 'Island'). Each term is stored in its ordinary lowercase form; matching is casefolded at runtime against hit.surface. The gate fires ONLY for lowercase/mixed-case surfaces — all-caps surfaces (e.g. 'LA', 'IN') bypass the deny-list and fall through to the code-case channel, which is the correct layer for casing discrimination. This means terms like 'la' and 'in' (whose uppercase forms are wanted codes) are safe to include: 'la'/'La' → dropped here; 'LA' → deferred to code-channel. 'perse' is a French word and a surname, 'mann' (Isle of Man) the German for man, 'gib' (Gibraltar) the German for give, 'مالي' (Mali) also the Arabic for financial, 'tanganyika' also a lake, and 'عمان' also the capital of Jordan. The Chinese and Japanese terms are names of two or three characters that are part of many other names and words, such as '波斯' in '波斯尼亚' and '西亚' in '加西亚', or a surname, as '加納' is in Japanese. INVARIANT: a term must NEVER be added whose UPPERCASE form is a wanted ISO code or org acronym — the code channel owns those. 'island'/'islands' are safe because neither 'ISLAND' nor 'ISLANDS' is a wanted code. 'capitals' lists English words that parse() links when they are in capitals, because they equal a code or an acronym: 'AND' is Andorra. Beside another word in capitals or an apostrophe, a word of either list is an ordinary word, and so is 'PM' beside a number. Leave out 'us', 'who', 'dot' and 'car', which are also common as codes or acronyms, and words that parse() does not link. 'phrases' hold a stored name without meaning it, so the name inside them does not link. A phrase that is itself a stored name links as that name. The first-level areas are the ISO 3166-2 subdivisions (pycountry 26.2.16) whose name holds the name of another country, with their English names, and some with their Spanish, French, Portuguese, Italian and German ones. The other phrases in Latin letters are regions, animals, hospitals named after Saint Vincent or 'Beth Israel' (which names of hospitals and synagogues hold), and 'Swedish Institute of', which begins the names of research institutes. 'ETH Zurich' is a university, and ETH also the code of Ethiopia. 'Macedonia Central' and 'Mongolia Interior' are left out, because English texts have them in 'Macedonia Central Bank' and 'Mongolia Interior Minister'. 'Northern Cyprus' is listed because resolve() does not give Cyprus for it. 'St Vincent', 'St Vincent's Health' and 'St Vincent Medical' are left out, because they also mean the country. 'المغرب العربي' is the Maghreb, and holds the name of Morocco. The Chinese and Japanese ones come from the words of up to 12 characters that hold a bundled name in three word lists: the large dictionary of jieba (https://github.com/fxsjy/jieba, MIT, simplified and traditional Chinese), IPADIC as shipped with MeCab (NAIST and ICOT terms, Japanese) and SudachiDict 20250825 (https://github.com/WorksApplications/SudachiDict, Apache-2.0, Japanese). Others come from reading the links in Tatoeba's sentences (https://tatoeba.org, CC BY 2.0 FR, retrieved 2026-12-30) and in news and encyclopedia texts, or are further forms of these words. A language model chose the words that do not mean the country. '大日本' is part of the names of companies. The names of languages, such as '中国语', are left out, because parse() recognizes them by a rule. A phrase can be the shared part of several words, such as '沿海地' of '沿海地区' and '沿海地带'. '中国地方' (the Chugoku region) is listed with the Japanese letters that follow it, because in Chinese it begins '中国地方政府', China's local governments. Left out: gulfs, rivers and seas named after a country, which link in English too, most products and customs named after one, the names of people, and words that are too rare. The list is not complete. 'other_languages' has the 'terms' that are the name of a country in another language. 'Island' is Iceland in German, Danish, Norwegian and Swedish. 'near' has common words of these languages, and 'before' the ones that show the language only directly before the name, because they are also parts of names, such as 'Ludwig von Mises'. The words are among the most frequent ones of these languages in Tatoeba's sentences, or are common prepositions, and are rare in its English ones. Leave out words that English has too, such as 'die', 'hat' and 'in', and articles that begin titles, such as 'Das Boot'. 'مالي' is Mali at the start of a sentence, behind a preposition or a word such as army or north, and near a town or a neighbour of Mali. 'owners' has the bundled entities that 'mann', 'gib' and 'مالي' do not link to, so that a record of a user's own data with this name links. 'other_capitals' has codes and acronyms that stand for something else near some words: 'CAN' is the Africa Cup of Nations in French and the Andean Community in Spanish, so it has common words of these languages, and 'CAF', the Development Bank of Latin America, is the African football confederation near words of football. With 'in_brackets', that holds in brackets too. It holds only for the entities in 'owners', and not beside the code of a country, as in 'USA, CAN'. 'english' has common words that these languages lack or rarely use. One of them near the name shows that the text is English.",
   "terms": [
     "or",
     "the",
@@ -27,6 +27,9 @@
     "maurícia",
     "mauricia",
     "perse",
+    "mann",
+    "gib",
+    "مالي",
     "عمان",
     "波斯",
     "西亚",
@@ -62,7 +65,97 @@
     "南美",
     "シャム"
   ],
+  "owners": {
+    "mann": [
+      "country/IMN"
+    ],
+    "gib": [
+      "country/GIB"
+    ],
+    "مالي": [
+      "country/MLI"
+    ]
+  },
   "other_languages": {
+    "مالي": {
+      "before": [
+        "",
+        "في",
+        "فى",
+        "إلى",
+        "الى",
+        "من",
+        "مع",
+        "شمال",
+        "شمالي",
+        "بشمال",
+        "جنوب",
+        "وسط",
+        "شرق",
+        "شرقي",
+        "غرب",
+        "جيش",
+        "وجيش",
+        "لجيش",
+        "رئيس",
+        "حكومة",
+        "منتخب",
+        "دولة",
+        "جمهورية",
+        "حدود",
+        "عاصمة",
+        "سكان",
+        "برلمان",
+        "سلطات",
+        "خارجية",
+        "شعب",
+        "انقلاب",
+        "وزراء",
+        "سفير",
+        "سفارة",
+        "قوات",
+        "داخل",
+        "خارج",
+        "عن",
+        "على",
+        "ضد",
+        "نحو",
+        "عبر",
+        "لدى",
+        "قرب",
+        "حول",
+        "تقع",
+        "تعاني",
+        "تشهد",
+        "شهدت",
+        "زار",
+        "زارت",
+        "غادر",
+        "غادرت",
+        "مواطني",
+        "أراضي",
+        "حكام",
+        "زعماء",
+        "جنوبي",
+        "غربي"
+      ],
+      "near": [
+        "باماكو",
+        "تمبكتو",
+        "تومبكتو",
+        "غاو",
+        "كيدال",
+        "أزواد",
+        "الطوارق",
+        "النيجر",
+        "والنيجر",
+        "السنغال",
+        "والسنغال",
+        "موريتانيا",
+        "وموريتانيا",
+        "بوركينا"
+      ]
+    },
     "island": {
       "before": [
         "von",
@@ -206,6 +299,67 @@
     "so",
     "van"
   ],
+"other_capitals": {
+    "CAF": {
+      "in_brackets": true,
+      "owners": [
+        "country/CAF",
+        "org/oecd:provider:1015"
+      ],
+      "near": [
+        "football",
+        "foot",
+        "fútbol",
+        "futbol",
+        "soccer",
+        "Coupe",
+        "Copa",
+        "Cup",
+        "Ligue",
+        "Champions",
+        "FIFA",
+        "CAN",
+        "Fédération",
+        "fédération"
+      ]
+    },
+    "CAN": {
+      "in_brackets": false,
+      "owners": [
+        "country/CAN"
+      ],
+      "near": [
+        "en",
+        "La",
+        "Le",
+        "le",
+        "la",
+        "les",
+        "des",
+        "du",
+        "et",
+        "est",
+        "pour",
+        "une",
+        "aux",
+        "dans",
+        "avec",
+        "sur",
+        "cette",
+        "aussi",
+        "qui",
+        "ont",
+        "été",
+        "el",
+        "los",
+        "las",
+        "del",
+        "por",
+        "para",
+        "con"
+      ]
+    }
+  },
   "phrases": [
     "East African Development Bank",
     "New Jersey",

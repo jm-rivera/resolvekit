@@ -412,6 +412,7 @@ def default_resolver() -> Iterator[Resolver]:
             "США и ЮАР",
             [(0, 3, "country/USA"), (6, 9, "country/ZAF")],
         ),
+        ("È nato a Roma. La Nato", [(18, 22, "groups/NATO")]),
         ("Puerto Rico is a commonwealth", [(0, 11, "country/PRI")]),
         # Crude oil in several languages.
         ("cijena nafta raste u Peru", [(21, 25, "country/PER")]),
@@ -446,6 +447,7 @@ def default_resolver() -> Iterator[Resolver]:
         "lowercase-countries",
         "lowercase-in-cyrillic",
         "capitals-in-cyrillic",
+        "group-with-the-name-of-a-word",
         "commonwealth",
         "trade-bloc-in-lower-case",
         "trade-bloc-in-capitals",
