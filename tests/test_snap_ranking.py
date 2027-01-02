@@ -382,6 +382,44 @@ def test_diagnostics_search_keeps_parent_country():
         }
 
 
+def test_diagnostics_search_prefers_a_parent_in_the_country_of_the_place():
+    from resolvekit._core.model import EntityRecord, RelationRecord
+    from tests.conftest import MockEntityStore
+
+    def record(key: str, country: str | None, *parents: str) -> EntityRecord:
+        return EntityRecord(
+            entity_id=key,
+            entity_type="geo.city",
+            canonical_name=key.title(),
+            canonical_name_norm=key,
+            country_code=country,
+            relations=[
+                RelationRecord(relation_type="contained_in", target_id=parent)
+                for parent in parents
+            ],
+        )
+
+    places = [
+        record("naryn", "KG", "former uyezd", "naryn region"),
+        record("former uyezd", None),
+        record("naryn region", "KG"),
+    ]
+    store = MockEntityStore(
+        entities={place.entity_id: place for place in places},
+        names={"naryn": ["naryn"]},
+    )
+    runner = _two_pack_runner(store, MockEntityStore())
+    with Resolver(runner=runner, warm=False) as resolver:
+        hit = resolver.diagnostics.search("Naryn")[0]
+    assert hit.parent_name == "Naryn Region"
+
+
+def test_diagnostics_search_names_the_country_of_an_area_with_a_country_code():
+    with Resolver.auto(warm=False) as resolver:
+        hit = resolver.diagnostics.search("Scotland")[0]
+    assert (hit.parent_name, hit.parent_country) == ("United Kingdom", "GB")
+
+
 def test_snap_loads_no_records_for_the_hits_it_ranks(monkeypatch):
     from resolvekit._core.api.search import ranked
 

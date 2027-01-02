@@ -183,7 +183,19 @@
 
 **Added.** Cities and administrative areas have 3,585 more names. Former names such as "Saigon", "Leningrad" and "Madras" are found, and so are provinces by their short names, such as "Kogi" for Kogi State. A city that has such a name and is nearly as well known comes first, as for "Lviv" and "Toyama". Pass `entity_types` to get the province. 36,513 places without coordinates have them now, such as Delhi, Moscow and Jakarta.
 
-**Changed.** Brittany and 17 other first-level areas had two records, and have one. The old IDs, such as `nuts/FRH`, give the record that stays.
+**Changed.** Brittany and 92 other first-level areas had two records, and have one. The old IDs, such as `nuts/FRH`, give the record that stays. "Bungoma" and "Nandi" gave an empty record of these Kenyan counties, and "Kongo Central" was ambiguous.
+
+**Added.** `geo.admin1` has 74 more first-level areas, from Wikidata. Among them are the Kenyan counties of Nyeri, Murang'a and Kirinyaga, the counties that Norway restored in 2024, and the new provinces and regions of Algeria, Angola and Mali. With only `geo.admin1` loaded, "Nyeri" and "Murang'a" gave nothing. With the cities too, they still give the town, and `entity_types=["geo.admin1"]` gives the county.
+
+**Fixed.** About 250 districts had no province, or a former one, and have a link to the present one. Among them are those of Western North and Oti in Ghana and of South Ethiopia. The former provinces of Vietnam are inside the ones that they joined in 2025, so their districts are found there too. In the new regions of Algeria, Angola, Mali and the Palestinian Territories, some districts and most towns still have only the former region or the country.
+
+**Fixed.** Places in the modules of cities and administrative areas have the `country_code` of their country, without the modules in between. It was `None`, and a result showed no country if the area above the place was not loaded. About 120 have none, most of them former areas. A place in a territory with its own code, such as Puerto Rico, has that code, and `context={"country": "PR"}` finds it. With `"US"`, a place of a state with the same name comes first, so "San Juan" is ambiguous. `parent_ids` with a country also finds the places whose district is not loaded.
+
+**Added.** 64 first-level areas that had no ISO 3166-2 code have it, such as the provinces of Nepal and the regions that Ghana created in 2019.
+
+**Fixed.** Wrong names of areas: Saladin in Iraq was shown as "Diyala Governorate", Kayes in Mali as "Nioros Region", and two regions of Australia as "Australian Capital Territory" and "South Australia". Places in Puerto Rico and New Mexico with an accent had broken letters, as in "CataÃ±o".
+
+**Fixed.** "Île-de-France" no longer gives Mauritius, whose name was Isle de France until 1810. More short forms match: "Solomon Isds" and the other names with "Isds" in UN Comtrade, "Micronesia (Fed. States of)", "IR Iran", "N. Ireland", "N. Mariana" and "Papua N. Guinea".
 
 **Documented.** [Coverage of towns](docs/explanation/entities-and-modules.md#coverage-of-towns) says how many towns of each size `resolve()` finds.
 

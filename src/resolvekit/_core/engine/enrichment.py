@@ -48,8 +48,8 @@ def derive_parent_context(
 ) -> tuple[str | None, str | None]:
     """Derive the ``(parent_name, parent_country)`` that tells namesakes apart.
 
-    Follows relations through *get_entity* only when the entity carries no
-    country of its own, or belongs to a government.
+    Takes the country from the relations, through *get_entity*, only when the entity
+    carries none of its own.
     """
     # Country records carry iso2. Cities and regions hold their country in the
     # country_code field.
@@ -62,12 +62,17 @@ def derive_parent_context(
     parent_name: str | None = None
 
     if entity.country_code is not None and get_entity is not None:
-        owners = [
-            get_entity(relation.target_id)
+        # The government of an agency says more than the place that it is in.
+        above = [
+            parent
+            for kind in ("subsidiary_of", "contained_in")
             for relation in entity.relations
-            if relation.relation_type == "subsidiary_of"
+            if relation.relation_type == kind
+            and (parent := get_entity(relation.target_id)) is not None
         ]
-        parent_name = next((one.canonical_name for one in owners if one), None)
+        # A parent in the same country says more than one in a country of the past.
+        above.sort(key=lambda one: parent_country not in (one.iso2, one.country_code))
+        parent_name = above[0].canonical_name if above else None
 
     if parent_country is None and get_entity is not None:
         # Follow the first contained_in / part_of relation to a country parent.

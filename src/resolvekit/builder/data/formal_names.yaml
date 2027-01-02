@@ -4269,6 +4269,10 @@ removed_names:
     en:
       # A label for the code
       - 'ISO 3166-1:MP'
+  MUS:
+    fr:
+      # The name from 1715 to 1810, and that of a region of France today
+      - Île de France
   NPL:
     en:
       # A town and a district of Nepal, and a city of Peru
@@ -4332,6 +4336,8 @@ table_names:
   - Micronesia (country)
   # World Integrated Trade Solution (WITS)
   - FS Micronesia
+  # Shortens "Micronesia (Federated States of)", the UN name (M49)
+  - Micronesia (Fed. States of)
   HKG:
   # IMF, Direction of Trade Statistics
   - 'China, P.R.: Hong Kong'
@@ -4341,6 +4347,10 @@ table_names:
   IOT:
   # UN Comtrade
   - Br. Indian Ocean Terr.
+  IRN:
+  # Shortens "Islamic Republic of Iran", as UN agencies write it
+  - IR Iran
+  - I.R. Iran
   LAO:
   # Gapminder, https://github.com/open-numbers/ddf--gapminder--systema_globalis
   - Lao
@@ -4359,9 +4369,14 @@ table_names:
   MNP:
   # UN Comtrade
   - N. Mariana Isds
+  # Shortens "N. Mariana Isds", the name of UN Comtrade
+  - N. Mariana
   NFK:
   # UN Comtrade
   - Norfolk Isds
+  PNG:
+  # Shortens "Papua New Guinea" as UN Comtrade shortens "N. Mariana Isds"
+  - Papua N. Guinea
   PRI:
   # World Bank
   - Puerto Rico (US)
