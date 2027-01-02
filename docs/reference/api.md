@@ -1076,7 +1076,7 @@ A printed group shows its terms if its source is not open.
 
 **`members(*, to=None)`** also returns the lines that are not countries, after the countries. A line that no loaded pack has is given by the publisher's code. With `to=`, values are text, and a member without one raises [`OutputMissingError`](#outputmissingerror).
 
-**`history(*, to=None)`** returns every period of membership that the list records, whatever the date of the group. Each one is a `Membership`, a named tuple with `member`, `valid_from` and `valid_until`. `member` is what `members(to=)` returns, with the same error for a missing code. `valid_from` is `None` where the source does not say. `valid_until` is the first day after membership, and `None` for a current member. The order is by `valid_from`, then `member`, with undated periods first.
+**`history(*, to=None)`** returns every period of membership that the list records, whatever the date of the group. Each one is a `Membership`, a named tuple with `member`, `valid_from` and `valid_until`. `member` is what `members(to=)` returns, with the same error for a missing code. `valid_from` is `None` where the list does not give the day. The member then belongs to the group from the first date of the list. Periods that ended before that date can be missing. `valid_until` is the first day after membership, and `None` for a current member. The order is by `valid_from`, then `member`, with undated periods first.
 
 **`contains(values, *, from_system=None)`** returns whether each value is a member. One value gives a `bool`. A column, in any shape that [`bulk`](#bulk) takes, gives the same shape, with the index and name kept and booleans inside. A missing value is `False`.
 

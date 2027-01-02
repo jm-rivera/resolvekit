@@ -9,16 +9,16 @@ licence: EEAS legal notice, reuse with acknowledgement
 reuse: open
 history_from: 1981-05-25
 check_after: 2027-12-24
-note: The six members founded the council.
+note: The six members founded the council with the charter of 25 May 1981.
 groups:
 - id: groups/GCC
   name: Gulf Cooperation Council
   names: [GCC, Cooperation Council for the Arab States of the Gulf]
   entities: [undata-geo/G00500180]
   members:
-  - {iso3: ARE}
-  - {iso3: BHR}
-  - {iso3: KWT}
-  - {iso3: OMN}
-  - {iso3: QAT}
-  - {iso3: SAU}
+  - {iso3: ARE, from: 1981-05-25}
+  - {iso3: BHR, from: 1981-05-25}
+  - {iso3: KWT, from: 1981-05-25}
+  - {iso3: OMN, from: 1981-05-25}
+  - {iso3: QAT, from: 1981-05-25}
+  - {iso3: SAU, from: 1981-05-25}

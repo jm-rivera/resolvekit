@@ -17,10 +17,10 @@ groups:
   names: [OECS]
   entities: [undata-geo/G00500450]
   members:
-  - {iso3: ATG}
-  - {iso3: DMA}
-  - {iso3: GRD}
-  - {iso3: KNA}
-  - {iso3: LCA}
-  - {iso3: MSR}
-  - {iso3: VCT}
+  - {iso3: ATG, from: 1981-06-18}
+  - {iso3: DMA, from: 1981-06-18}
+  - {iso3: GRD, from: 1981-06-18}
+  - {iso3: KNA, from: 1981-06-18}
+  - {iso3: LCA, from: 1981-06-18}
+  - {iso3: MSR, from: 1981-06-18}
+  - {iso3: VCT, from: 1981-06-18}

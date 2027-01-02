@@ -26,6 +26,8 @@
 
 **Data.** The UN Secretariat has its French name with the accent, "Secrétariat des Nations Unies".
 
+**Data.** `Group.history()` gives the day of joining of more members. In OPEC, 12 of the 16 periods had no `valid_from`, and 4 have none now. In the Commonwealth, 31 of 60 had none, and 1 has none now. Every member of the African Union, the Alliance of Sahel States, the Andean Community, the Arab Maghreb Union, the CPLP, the GCC, the OECS, RCEP and the SCO has one. `members()`, `contains()` and `as_of=` answer as before.
+
 ## 1.0.0 (2027-01-02)
 
 [How to upgrade to 1.0](docs/how-to/upgrade-to-1.0.md) lists what to change in code and files written for 0.1.
