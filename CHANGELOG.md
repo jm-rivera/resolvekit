@@ -2,6 +2,12 @@
 
 ## 1.0.1 (unreleased)
 
+**Fixed.** A record of your own with the name of a published group, such as "European Commission" or "NATO", is ambiguous with the group, as with any bundled record of another type. The group won, and `PreferTypes` could not change that. `parse()` no longer links such a name without the preference either. [Prefer your own records](docs/how-to/rebuild-a-resolver.md#prefer-your-own-records) shows how to take yours.
+
+**Fixed.** Abbreviations such as "eu", "drc" and "fao" match in any case if the call has `entity_types`. Only codes such as "usa" did, and not with `entity_types=["geo"]`. The docs said that `domain="org"` has this effect, and it does not.
+
+**Fixed.** The repr of an ambiguous result says how many entities with exactly this name `candidates` leaves out.
+
 **Fixed.** A name matches as exact with other spaces, accents and dashes than the stored one. Two spaces, tabs, a no-break space, accents as characters of their own (Unicode NFD, as in file names on macOS), and long dashes or a minus sign for a hyphen gave another score, and sometimes another record: "Small  Island Developing States" with two spaces gave the list of the UN Statistics Division. "Japan Bank for International Co–operation" with a long dash gave no match.
 
 **Fixed.** A general word no longer stands for a longer name of your own records. "foreign companies" gave a record "Foreign, Commonwealth & Development Office", and "foundations" a record "Foundation for Innovative New Diagnostics". The plural "companies" was left out like the legal form "Company", and still is if the rest is a whole name, as in "Microsoft companies". One word that only says what kind of body it is, such as "foundation", now gives no match, with the name in `candidates`. The start of a name, such as "Nairobi" for "Nairobi County Hospital", still matches.

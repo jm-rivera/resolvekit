@@ -12,7 +12,7 @@ from resolvekit._core.model.query import _SpanContext
 from resolvekit._shared import short_input
 
 # Geo entity types that signal the caller explicitly wants a country/region
-# match. When any of these appear in ``ResolutionContext.entity_types``, the
+# match. When any of these, or ``"geo"``, appear in the types of the call, the
 # short-input gates are bypassed (single letters and lowercase short alpha
 # inputs are allowed to resolve via codes/aliases).
 _GEO_CODE_CONTEXT_TYPES = frozenset(
@@ -36,6 +36,8 @@ def has_geo_code_context(context: ResolutionContext) -> bool:
     types = context.entity_types
     if isinstance(context, _SpanContext):
         types = context.detected_types
+    elif context._names_whole("geo"):
+        return True
     if not types:
         return False
     return bool(types & _GEO_CODE_CONTEXT_TYPES)

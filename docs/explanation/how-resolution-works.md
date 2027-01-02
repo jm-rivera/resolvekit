@@ -59,7 +59,7 @@ The normalized form is what gets compared against the data. The original text is
 
 One matcher searches the names of every loaded pack at once. It reads the text in each way that makes sense, and looks for a name that fits one of them.
 
-**Codes.** The text is looked up in the code systems that are read without `from_system=`, such as ISO 3166 alpha-2 and alpha-3, Olympic codes, DCID, Wikidata ID, and most codes of your own records. `"DEU"`, `"DE"` and `"country/DEU"` all give Germany. A code of letters counts in capitals, so `"usa"` gives no match. A number, such as `"840"`, matches no country. The codes that need `from_system=` are listed under [Forcing the input system](../how-to/convert-between-code-systems.md#forcing-the-input-system).
+**Codes.** The text is looked up in the code systems that are read without `from_system=`, such as ISO 3166 alpha-2 and alpha-3, Olympic codes, DCID, Wikidata ID, and most codes of your own records. `"DEU"`, `"DE"` and `"country/DEU"` all give Germany. A code of letters counts in capitals, so `"usa"` gives no match without the [type of the record](#abbreviations-in-small-letters). A number, such as `"840"`, matches no country. The codes that need `from_system=` are listed under [Forcing the input system](../how-to/convert-between-code-systems.md#forcing-the-input-system).
 
 **Ways to read the text.** Besides the whole text as a name, the matcher reads it as:
 
@@ -95,6 +95,18 @@ People leave out accents, so a place that is much better known comes before one 
 ### Names in capitals
 
 Text in capitals is read like any other. A country, region, group or organization comes before a smaller place of the same name, so `"MENA"` is the region. An acronym that the loaded data lacks can match a town: with cities and no organizations loaded, `"NASA"` gives the village of Naşa. Pass `domain="org"` or `entity_types` when a column holds one kind of name.
+
+### Abbreviations in small letters
+
+Most abbreviations of two or three letters, such as "EU", "G7" or "DRC", match only in capitals, because so short a text in small letters is often a word. `"eu"` gives no match and lists the European Union. Longer ones, such as `"nato"`, match in any case unless they are ordinary words. If you know that the text is a name of some type, pass the type, and capitals no longer matter:
+
+```python
+rk.resolve("drc").status                                                  # no_match
+rk.resolve_id("drc", context={"entity_types": ["geo.country"]})           # country/COD
+rk.resolve_id("eu", context={"entity_types": ["geo.continental_union"]})  # EuropeanUnion
+```
+
+A bundled name that matches without this comes before an abbreviation: with the type `"org"`, `"Gap"` is the company and `"GAP"` an agency. Words such as "car" and "and" are then countries too, by their abbreviation or code. `domain=` does not have this effect, and neither do types in a call of `parse()`. Abbreviations in your own data match in any case.
 
 ### Texts with another meaning
 
@@ -166,7 +178,7 @@ The price gives the [score](scores.md). Prices are fitted on labelled texts.
 
 One record that fits is the answer, and the status is `resolved`. When several fit equally well, these rules choose, in this order:
 
-1. A record that you added comes before bundled records of its type. If the bundled record has another type, as when your office is called "Kenya", both are candidates. Pass `domain=` or `entity_types` to choose. Two records of yours with one name are ambiguous.
+1. A record that you added comes before bundled records of its type. If the bundled record has another type, as when your office is called "Kenya", both are candidates. Pass `domain=` or `entity_types` to choose, or [prefer the type of your records](../how-to/rebuild-a-resolver.md#prefer-your-own-records). Two records of yours with one name are ambiguous.
 2. A code comes before a name.
 3. A more common kind of record comes first: a country before a region or an organization, and these before a city.
 4. Among places, the one that is at least three times as well known. Otherwise all are candidates.

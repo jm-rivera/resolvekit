@@ -49,6 +49,7 @@ from resolvekit._core.model import (
     ResolutionStatus,
     ScoreSummary,
 )
+from resolvekit._core.model.query import _SpanContext
 from resolvekit._core.model.result import Cause
 from resolvekit._core.store import EntityStore
 from resolvekit._core.util.fork import reset_in_forked_child
@@ -291,6 +292,9 @@ class NameMatching:
             completes=any(one.parts for one in methods) and not whole_only,
             folds=any(one.spelling for one in methods),
             exact_only=not any(one.parts or one.spelling for one in methods),
+            # A word of a sentence is no name because the call asks for a type.
+            any_case=bool(context.entity_types)
+            and not isinstance(context, _SpanContext),
             deadline=search.deadline,
         )
 
@@ -388,7 +392,7 @@ class NameMatching:
                 if match.corrections and not match.is_partial
             )
         result._is_partial = resolved and best.is_partial
-        result._names_own_record = any(match.is_own for match in matches)
+        result._own_named = frozenset(m.entity_id for m in matches if m.is_own)
         result._candidate_preview_complete = len(matches) <= MAX_RESULT_CANDIDATES
         result._calibrated_scores = tuple(
             (match.pack_id, match.entity_id, candidate.scores.calibrated_score)
