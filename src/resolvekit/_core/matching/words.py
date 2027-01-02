@@ -6,13 +6,18 @@ import hashlib
 import json
 import math
 import re
+import unicodedata
 from collections.abc import Iterator, Sequence
 from functools import cache, lru_cache
 from importlib.resources import files
 from typing import Any, Final
 
 from resolvekit._core.util.name_words import ROMAN_NUMERALS, number_in_digits
-from resolvekit._core.util.normalization import fold_for_match, without_accents
+from resolvekit._core.util.normalization import (
+    TYPED_PUNCTUATION,
+    fold_for_match,
+    without_accents,
+)
 
 
 @cache
@@ -54,7 +59,11 @@ _FIXED_WORDS: Final = _DIRECTIONS | {*_KNOWLEDGE["fixed_words"].split()}
 # Words that stand for longer or other ones, such as "st" and "islands".
 COMMON_SPELLINGS: Final = frozenset(_ONE_SPELLING.values())
 _HAN: Final = re.compile(r"[\u3400-\u9fff]")
-_WIDE_MARKS: Final = str.maketrans("（）［］，：；", "()[],:;")  # noqa: RUF001 - full width
+# Brackets and commas of Chinese and Japanese, and dashes and apostrophes. One of these
+# is a letter to Unicode (U+02BC), and stays in its word.
+_STANDARD_MARKS: Final = str.maketrans("（）［］，：；", "()[],:;") | {  # noqa: RUF001 - full width
+    code: mark for code, mark in TYPED_PUNCTUATION.items() if not chr(code).isalpha()
+}
 _LETTERS: Final = str.maketrans("łøđðþıæœºª", "loddtiaooa")
 _WORD: Final = re.compile(r"[^\W_]+")
 _INITIALS: Final = re.compile(
@@ -124,9 +133,16 @@ def spaced_numbers(text: str) -> str:
     return _DECIMAL_COMMA.sub(", ", text)
 
 
-def narrow_marks(text: str) -> str:
-    """Return *text* with the brackets and commas of Chinese and Japanese as others."""
-    return text.translate(_WIDE_MARKS)
+def standard_form(text: str) -> str:
+    """Return *text* with one form of each letter, space and mark that looks the same.
+
+    Accents are composed, each run of spaces is one space, and the dashes, apostrophes
+    and wide brackets are those of a keyboard. Two texts that differ only in these are
+    written alike.
+    """
+    if not text.isascii():
+        text = unicodedata.normalize("NFC", text).translate(_STANDARD_MARKS)
+    return " ".join(text.split())
 
 
 def has_han(word: str) -> bool:
@@ -195,8 +211,15 @@ def key_of(*parts: str) -> int:
 
 
 def is_initials_of(short: str, words: list[str]) -> bool:
-    """Whether the letters of *short* begin words of *words*, in order."""
-    letters = iter(word[0] for word in words)
+    """Whether the letters of *short* begin words of *words*, in order.
+
+    Small words count, as in "DFID", if at most one other word is without a letter. So
+    "DAC" is not short for "Developing countries and territories, unallocated by
+    country", where "and" would be its second letter.
+    """
+    telling = [word for word in words if word not in FUNCTION_WORDS]
+    read = words if len(telling) <= len(short) + 1 else telling
+    letters = iter(word[0] for word in read)
     return len(short) > 1 and all(letter in letters for letter in short)
 
 

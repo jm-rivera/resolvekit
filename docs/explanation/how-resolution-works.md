@@ -72,11 +72,11 @@ One matcher searches the names of every loaded pack at once. It reads the text i
 | a country and one of its bodies | `"Thailand Ministry of Commerce"` | the Thai ministry |
 | a name with a legal form | `"Canon Ltd"` | Canon Inc. |
 
-**Equal ways to write a word.** Case, punctuation, hyphens and function words such as "the" and "of" make no difference, and neither does the spelling of common words: "St" is "Saint", "Dept" is "Department", "N" before a name is "North", "&" is "and", "II" behind a name is "2". So `"N Korea"`, `"St Kitts"` and `"Guinea Bissau"` match stored names and count as exact.
+**Equal ways to write a word.** Case, punctuation, hyphens and function words such as "the" and "of" make no difference, and neither does the spelling of common words: "St" is "Saint", "Dept" is "Department", "N" before a name is "North", "&" is "and", "II" behind a name is "2". So `"N Korea"`, `"St Kitts"` and `"Guinea Bissau"` match stored names and count as exact. So does a name with two spaces for one, with a long dash for a hyphen, or with its accents as characters of their own (Unicode NFD). If two records differ only in such a mark, as `"Yahoo"` and `"Yahoo!"`, the one written like the text is the answer.
 
 **Misspelt names.** When no whole name fits, the matcher looks for names whose words are a slip or two away. A slip is a letter that is missing, added, replaced or swapped with its neighbour. Words of up to four letters allow one slip, and longer ones two. `"Germny"`, `"Frnace"` and `"Untied Kingdm"` are corrected. The match has the tier `fuzzy` and `is_spelling_correction=True`. A name without its accents, such as `"Bresil"`, is found in the same way and counts as corrected.
 
-**Starts and parts of names.** The last step takes names that have more words than the text. `"Siemens"` finds Siemens AG, `"Republic of Slovakia"` finds Slovakia, and `"New Zeal"` finds New Zealand. The tier is `fts`.
+**Starts and parts of names.** The last step takes names that have more words than the text. `"Siemens"` finds Siemens AG, `"Republic of Slovakia"` finds Slovakia, and `"New Zeal"` finds New Zealand. The tier is `fts`. Of your own records, the start of a name is enough if one record has it: `"Nairobi"` finds a record "Nairobi County Hospital". One word that only says what kind of body it is, such as `"foundation"`, stands for no longer name.
 
 The matcher stops at the first of these steps that gives an answer. A text that is a stored name is not corrected to another. One case goes on: if the word for the form of a state stands behind the name of a country that does not have it there, a name with one wrong letter comes first. So `"Dominica Republic"` is the Dominican Republic, and counts as corrected.
 

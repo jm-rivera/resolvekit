@@ -847,7 +847,7 @@ Frozen Pydantic model. Returned by `resolve()` (when `to` is not set) and by the
 | `score` | `float | None` | Score in `[0, 1]`. A `NO_MATCH` result can carry the score of its closest candidate. |
 | `entity` | [`EntityRecord`](#entityrecord) `| None` | Populated when `include_entity=True`. |
 | `pack_id` | `str | None` | Domain pack that produced the result (e.g. `"geo"`). |
-| `match_tier` | `str | None` | How the match was found: `"exact_code"`, `"exact_name"`, `"fts"` (the name has more or fewer words), `"fuzzy"` (a corrected spelling), or `"suggested"` (a candidate that a [`Capability`](#capability) accepted or chose). |
+| `match_tier` | `str | None` | How the match was found: `"exact_code"`, `"exact_name"`, `"fts"` (the name has more or fewer words), `"fuzzy"` (a corrected spelling), or `"suggested"` (a candidate that a [`Capability`](#capability) accepted or chose). Without a match, it is the tier of the closest candidate. |
 | `is_spelling_correction` | `bool` | `True` when the match was reached only after correcting the query's spelling or, for places and organizations, adding its missing accents. `match_tier` is then `"fuzzy"`. Each `CandidateSummary` has the same field. |
 | `candidates` | `tuple[CandidateSummary, ...]` | Top candidates (up to 10), including the winner on a resolved result. The answer comes first in a resolved result. In an ambiguous one, the candidates that may be the answer come first. A later candidate can therefore have a higher score. |
 | `reasons` | `tuple[str, ...]` | Reason codes explaining the outcome (e.g. `("exact_code_match",)`). An `error` result has one for each kind of failure, and any other result has one. [`Capability`](#capability) lists the codes that your own capabilities add. |
