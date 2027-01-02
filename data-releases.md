@@ -88,8 +88,8 @@ uv run python -m scripts.data_maintenance.check_dfo_geography ../apis
     `scripts/build/build_data.py`. There is no CLI.
 
     Output lands in `src/resolvekit/_data/{domain}/{module}/`. Each pack
-    gets `entities.sqlite`, `metadata.json`, and — when the recipe sets
-    `include_symspell=True` — `symspell.dict`. The builder stamps
+    gets `entities.sqlite` and `metadata.json`, and each remote pack also gets
+    `entities.names`, the prepared index of its names. The builder stamps
     `distribution="bundled"`; the release script promotes remote tiers
     later.
 
@@ -117,13 +117,6 @@ uv run python -m scripts.data_maintenance.check_dfo_geography ../apis
         while every other pack carries the new one — a silent mismatch
         that only surfaces as a logged warning (minor bump) or a hard
         `IncompatibleVersionError` (major bump) at load time.
-
-    !!! warning "Heads up: targeted rebuilds clobber calibrators"
-        `_publish_pack` does an atomic swap of the whole module directory.
-        Any file the builder didn't produce in this run (calibrators,
-        hand-curated overrides) gets wiped. If you rebuild
-        `geo.countries`, restore the calibrator afterwards — see
-        [Troubleshooting](#troubleshooting).
 
     !!! warning "Check suggestions after rebuilding region prominence"
         `enrich_prominence.py` scores a region by the countries it contains,
@@ -209,11 +202,11 @@ uv run python -m scripts.data_maintenance.check_dfo_geography ../apis
     `release_data` prepares files locally; it does not upload a GitHub
     release. For each remote module (`geo.admin1..5`, `geo.cities`) it gzips with a fixed timestamp
     `entities.sqlite` and every entry in `metadata.artifacts`
-    (e.g. `symspell.dict`), then writes the per-artifact spec into
+    (e.g. `entities.names`), then writes the per-artifact spec into
     `metadata.remote_artifacts`. For bundled modules it just stamps
     `data_version` and `datapack_id`.
 
-    Every remote pack must have its database and `symspell.dict` in
+    Every remote pack must have its database and `entities.names` in
     `src/resolvekit/_data/geo/`, which step 7 of an earlier release removes and
     step 1 builds again, and `release_data` stops before writing anything if one
     is missing.
@@ -337,17 +330,16 @@ uv run python -m scripts.data_maintenance.check_dfo_geography ../apis
 7. **Clean the source tree.**
 
     Remove the now-published bytes for remote tiers (gitignored but disk
-    is finite — admin4 alone is ~365 MB uncompressed):
+    is finite — admin4 alone is 403 MB uncompressed):
 
     ```bash
     for tier in admin1 admin2 admin3 admin4 admin5 cities; do
         d="src/resolvekit/_data/geo/$tier"
-        rm -f "$d/entities.sqlite" "$d/symspell.dict" "$d"/geo-*.gz
+        rm -f "$d/entities.sqlite" "$d/entities.names" "$d"/geo-*.gz
     done
     ```
 
-    Leave bundled-tier sqlites and symspell files in place — those ship
-    in the wheel.
+    Leave bundled-tier sqlites in place. They ship in the wheel.
 
 8. **Verify, merge, and tag the package release.**
 
@@ -390,8 +382,8 @@ resolvekit.download('geo.admin5', force=True)
 ```
 
 Expected: progress bars for `geo-admin5-entities.sqlite.gz` and
-`geo-admin5-symspell.dict.gz`, then a clean exit. `admin5` is the
-cheapest tier to test against (~1.9 MB sqlite, ~38 KB dict). Cache
+`geo-admin5-entities.names.gz`, then a clean exit. `admin5` is the
+cheapest tier to test against (2.3 MB and 1.9 MB). Cache
 state can be inspected via `resolvekit.modules()`; cache files land at
 `$XDG_CACHE_HOME/resolvekit/`, defaulting to `~/.cache/resolvekit/`.
 Run this download check before merging the data-release PR. `force=True`
@@ -468,32 +460,6 @@ that, assume consumption.
 **`Refusing to re-release data-vX.YY: a GitHub release tag with that
 name already exists.`** — Tag is immutable. Bump the CalVer and re-run
 from step 2.
-
-**Calibrator missing after a targeted rebuild.** The builder doesn't
-produce calibrators and `_publish_pack` swaps the module directory
-atomically. Restore from the previous release commit:
-
-```bash
-git checkout <prev-release-commit> -- \
-    src/resolvekit/_data/geo/countries/geo_calibrator.json
-```
-
-Then re-add it to the module's `metadata.json` under `artifacts` and
-`checksums`:
-
-```json
-"artifacts": {
-    "symspell": "symspell.dict",
-    "calibrator": "geo_calibrator.json"
-},
-"checksums": {
-    "sqlite": "...",
-    "symspell": "...",
-    "calibrator": "<sha256 of the restored file>"
-}
-```
-
-Re-run step 3 (`sync_manifest`) and step 4 (`verify_bundled_data`).
 
 **Gzip hashes differ between runs.** Release compression uses a zero
 timestamp and level 6. Check the source bytes, asset name and compression

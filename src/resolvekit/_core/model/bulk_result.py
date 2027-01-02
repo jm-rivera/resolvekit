@@ -847,9 +847,8 @@ class BulkResult(Generic[_Shape]):  # noqa: UP046 - the default needs Python 3.1
                 ignores is not pointed out, nor is an ID that went to another entity.
             min_tier: Weakest kind of match that needs no review, as in ``resolve``.
                 ``"exact"`` (default) accepts codes, names and the answers that a
-                capability gave with ``match()``. ``"acronym"`` adds acronym matches
-                and ``"fts"`` adds full-text matches. Spelling corrections always
-                need review. ``None`` accepts every resolved row except a
+                capability gave with ``match()``. ``"fts"`` adds names with more
+                or fewer words. Spelling corrections always need review. ``None`` accepts every resolved row except a
                 capability's suggestion, which always needs review.
 
         Raises:

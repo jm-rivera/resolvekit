@@ -49,14 +49,18 @@ for name, old in before.items():
 | Part of an organization or group name, such as "Aviation" or "Developing countries" | An organization or group that has the word in its name | No match, with the names that contain the text in `candidates` |
 | Part of a country name, such as "Santa", "Sierra" or "Russian" | A country that has the word in one of its names | No match, with the countries in `candidates`. Common short forms, such as "Czech" and "Burkina", still match |
 | Part of the name of a region or town, such as "Phnom" or "Pasture" | A place that has the word in its name | No match, with the places in `candidates`. The kind of place can still be left out, as in "Chernihiv" for Chernihiv Oblast |
-| A short misspelt name, such as "Preu" | A country | No match. One wrong letter needs five letters, and two need nine. This includes missing letters, so "Swed" and "Male" match no country. Acronyms have a stricter rule, in the next row |
+| A misspelt name that could be another name or an ordinary word, such as "Swed", "Male" or "Nigera" | A country | No match, with the likely names in `candidates`. A misspelling that leaves one likely name, such as "Preu" for Peru, still matches |
 | A misspelt name that several entities have, or that is part of the name of another one, such as "Ministry of Economy and Finanse" | Often one of them | Ambiguous when the correct name is |
 | The name of a ministry or office that many countries have, such as "Ministry of Commerce" | The agency of the one country in the data, here Thailand | Ambiguous. Pass the country, as in `context={"country": "TH"}` |
 | The name of a party that many countries have, such as "Green Party" | The party of the United States | Ambiguous. Pass `context={"country": "US"}` for that one |
 | A misspelt acronym of up to five characters, such as "NATOO" for NATO or "OPECC" for OPEC, also in `snap()` | The body or group | No match, usually with the body in `candidates`. A longer acronym, such as "COMESSA" for COMESA, still matches |
 | `on_ambiguous="best"` with a country in the context, for an agency or party that only other countries have in the data | The agency of another country | `None`, and `bulk()` counts the row in its warning |
 | "<NA>", which pandas writes for a missing value | Namibia | No match |
-| A code that several places own, such as "76" | One of them | Ambiguous. Pass the system of your column, such as `from_system="iso_numeric"` |
+| A number, such as 840 or "76" | A country | No match. Pass the system of your column, such as `from_system="iso_numeric"` |
+| A code of radio, railways or barcodes, such as "ARS" or "RC" | A country | No match, unless it is also an ISO or Olympic code. Pass the system, such as `from_system="itulettercode"` |
+| "ANT" | The Netherlands Antilles | Ambiguous with Antigua and Barbuda, whose Olympic code it is. Pass `from_system="iso3"` or `"ioccountrycode"` |
+| The acronym of a ministry or office that many countries have, such as "MAG" or "DOE" | The agency of the one country in the data | Ambiguous. Pass the country |
+| `to="iso2"` for a city or province, such as London | "GB-LND" | `OutputMissingError`, and `None` in `bulk()`. Use `to="iso3166_2"` |
 | A FIPS 10-4 code that is no ISO code, such as "SW" or "WA" | The country, here Sweden or Namibia | No match. Pass `from_system="fips104"` |
 | An organization, such as "UNICEF" or "GAVI" | One of several records for it, or an ambiguous result | Its only record, often with another ID |
 | "UNICEF" or "World Bank", in a resolver with only the `geo` domain, such as `Resolver.auto(domains=["geo"])` | A record of the UN statistics, or the list of low-income countries | No match. These organizations are in the modules of the `org` domain. Those with member countries, such as the UN and NATO, still match. Open the resolver with both domains |
@@ -78,7 +82,7 @@ for name, old in before.items():
 | `resolver.related("Kenya", relation="member_of")` | The groups that Kenya belongs to | An empty list with a warning, and `entity("Kenya").relations` has no groups. Use `resolver.groups(member="Kenya")` |
 | `snap(query="Congo", candidates=["Congo-Brazzaville", "Congo-Kinshasa"])` | One of them | `None`, because the query names both |
 | `snap(query="Tanzanya", candidates=["Tanzania", "Kenya"])` | `"country/TZA"` | `"Tanzania"`, as in your list. For the ID, pass `to=EntityRecord` and read `entity_id`. A candidate given as an ID still returns that ID, also when it is an old one |
-| `snap()` with a text that `resolve()` does not match, such as "united" with `["country/USA"]` or "Gbon" with `["country/GAB"]` | The closest candidate | `None`. For the closest one, pass `max_distance=0.6` |
+| `snap()` with a text that names no candidate, such as "united" with `["country/USA"]` | The closest candidate | `None`. For the closest one, pass `max_distance=0.6` |
 | `snap(query="Congo", candidates=["Congo", "DR Congo"])` | "DR Congo" | `"Congo"`, because the query equals it |
 | `snap(query="Other", candidates=["Germany", "Other"])` | `None` | `"Other"`. With `to=` the answer is still `None`, because "Other" names no entity |
 | `parse()` on ordinary words such as "peace" | An organization | No link. Such a name links only in its stored capitals |
@@ -150,7 +154,7 @@ These lists have other members:
 | 0.1 | 1.0 |
 | --- | --- |
 | `result.confidence` | `result.score`. It is not a probability |
-| `Resolver.auto(confidence_threshold=...)` | There is no score threshold for `resolve()` or `bulk()`. To apply one, keep an answer when `result.entity_id` is set and `result.score` is at least your threshold. A `no_match` result can carry the score of its closest candidate. `min_tier=` on a call limits the [kinds of match](../reference/api.md#resolve), and takes no number |
+| `Resolver.auto(confidence_threshold=...)` | There is no score threshold for `resolve()` or `bulk()`. To apply one, keep an answer when `result.entity_id` is set and `result.score` is at least your threshold. The score of a `no_match` result is `None`. `min_tier=` on a call limits the [kinds of match](../reference/api.md#resolve), and takes no number |
 | `parse(text, confidence_threshold=0.8)` | `parse(text, min_score=0.8)` |
 | `rk.configure(default_to="iso3")`, `Resolver.auto(default_to="iso3")` | `rk.to("iso3")`, `Resolver.auto().to("iso3")` |
 | `resolve(text, as_result=True)` | `resolve(text)` |
@@ -169,7 +173,7 @@ These lists have other members:
 | `for name in resolver.known_groups(): resolver.members_of(name)` | `for group in resolver.groups(): group.countries()`. Several publishers use one name, so `group(name)` can give another list, or raise `AmbiguousGroupError` |
 | `resolver.resolve_explained(text)` | `result = resolver.resolve(text)`, then `result.explain()` |
 | `resolver.resolve_detailed(text)` | `resolver.resolve(text)`, with the candidates in `result.candidates` and their evidence in `result.explain()` |
-| `features_ms`, `scoring_ms`, `constraints_ms` and `decision_ms` in `scorecard.timing` | Leave them out. They did not measure those steps |
+| `generation_ms`, `features_ms`, `scoring_ms`, `constraints_ms` and `decision_ms` in `scorecard.timing` | Leave them out. They did not measure those steps |
 | `resolver.available_packs` | `resolver.domains`, a sorted list |
 | `resolver.data_version_summary()` | `resolver.info.data_version`, which is `None` without loaded modules |
 | `entity(iso3="FRA")`, `entity(wikidata="Q142")` | `entity("FRA", from_system="iso3")`, `entity("Q142", from_system="wikidata")` |
@@ -212,9 +216,11 @@ These lists have other members:
 - `suggest()` prefers places whose displayed name matches, so the order changes for some short texts: "arg" gives Argentina before Algeria ("Argelia"), and "de" gives Denmark before Germany ("Deutschland"). States that no longer exist come after the current places of the same `match_class`.
 - `suggest()` gives fewer fuzzy matches, and can give an empty list, because it leaves out names that do not resemble the text. "germny" gives Germany and no longer Greece.
 - `suggest()` corrects misspelt names of your own cities and of `geo.admin2` to `geo.admin5`, unless you load them with `domain="geo"`. These names count towards the limit of 25,000 names, above which `fuzzy="auto"` corrects none.
-- `from_records(domain="org")`, and `augment()` on data that has a spelling dictionary, now correct misspelt names. "Horizonn Logistics" finds your record called Horizon Logistics, with `is_spelling_correction=True`. Pass `min_tier="exact"` to refuse corrections.
+- `from_records(domain="org")` and `augment()` now correct misspelt names. "Horizonn Logistics" finds your record called Horizon Logistics, with `is_spelling_correction=True`. Pass `min_tier="exact"` to refuse corrections.
 - `errors` in the report of `augment()` has a message for each skipped and ambiguous row. It was always empty.
 - `augment()` warns when it leaves out a row that `on_miss` does not ask to leave out, such as an ambiguous one.
+- `augment()` does not link a row by a code that an earlier `augment()` replaced. With `on_miss="mint"` the row becomes a new entity, with a warning. Add a second key, such as `link_on=["code", "name"]`, to link late rows with an old code.
+- `augment()` warns when two entities get or have the same code.
 
 ### Data to change
 
@@ -268,7 +274,7 @@ To use the corrections in `rk.bulk()`, open a block with `rk.override(resolver)`
 
 - Entity IDs: no country ID has changed. 377 IDs of organizations, groups and UN statistics regions have a replacement, which `rk.entity(old_id).entity_id` gives. Store the new ones, because `resolve()` does not read every old one.
 - `politicalParty/None`, `politicalParty/Other` and `politicalParty/Unknown` are gone, and have no replacement. They stood for a missing value. `undata-geo/G00003070`, which the data of early 0.1 releases had for "Taiwan province of China", has none either. Use `country/TWN`. A review file that names one raises `CorrectionsError`.
-- Stored results: rename `confidence` to `score`. A result ignores fields that it does not have, so the old name is lost without an error. The keys `trace` and `refinement_hints` are gone from `to_dict()` and `to_json()`.
+- Stored results: rename `confidence` to `score`. A result ignores fields that it does not have, so the old name is lost without an error. Scores are on another scale, so do not compare stored ones with new ones. The `match_tier` value `"acronym"` no longer appears: an acronym is `"exact_name"`. The keys `trace` and `refinement_hints` are gone from `to_dict()` and `to_json()`.
 - Pickled results: 1.0 does not open a pickle that 0.1 wrote. Store a `ResolutionResult` with its `to_dict()` or `to_json()`.
 - Saved evaluation datasets: a suggest case with an empty, blank or renamed `entity_type` no longer loads. Remove the field from the file, or use the new name, such as `org.institution` for `org.lending_entity`. A case with an empty list or a dotted name in `domain` does not load either.
 - Review files of 0.1 still work, in `to_review()` and in `Corrections.from_csv()`. New files have `cand_1_score` in place of `cand_1_conf`, and start with a byte order mark. Read them in Python with `encoding="utf-8-sig"`.
@@ -277,12 +283,12 @@ To use the corrections in `rk.bulk()`, open a block with `rk.override(resolver)`
 
 [`Capability`](write-your-own-capability.md) is the supported way to add your own matching. Write `match()` for answers that are certain, `search()` for scored candidates, and `rerank()` to put candidates in order.
 
-`resolvekit.extensions`, `resolvekit.core`, `resolvekit.packs` and `resolvekit.shared` are gone, and an import from them raises an `ImportError`. Results, records, `TraceSink`, `TextNormalizer` and `NormalizationProfile` are in `resolvekit.types`. The names of the pipeline, such as `CandidateSource`, `Constraint`, `Scorer`, `EntityStore` and `register_pack_factory()`, are now [private](../reference/stability.md#private). They are in `resolvekit._core`, `resolvekit._packs` and `resolvekit._shared`, and can change in any release. If you keep using them:
+`resolvekit.extensions`, `resolvekit.core`, `resolvekit.packs` and `resolvekit.shared` are gone, and an import from them raises an `ImportError`. Results, records, `TraceSink`, `TextNormalizer` and `NormalizationProfile` are in `resolvekit.types`. `EntityStore` and `register_pack_factory()` are now [private](../reference/stability.md#private). They are in `resolvekit._core` and `resolvekit._packs`, and can change in any release.
 
-- A `CandidateSource` declares `tier`, and each `CandidateEvidence` has a `match_tier`. Remove `reason_code` and `supports()`.
-- Replace `requires_existing_candidates` with `phase = SourcePhase.RERANK`.
-- Override `should_stop()` in place of `PipelineConfig`.
-- `confidence_band` is `score_band`, and `ConfidenceBand` is `ScoreBand`.
+The pipeline of sources, constraints, scorers and decision policies is gone. Its classes, such as `CandidateSource`, `Scorer`, `DecisionPolicy`, `FeatureVector` and `PipelineConfig`, have no replacement of the same form. One matcher now reads the names of every domain. Write a `Capability` for what your source, scorer or constraint did.
+
+If you keep using the private names:
+
 - An `EntityStore` implements `code_systems()` and `attribute_names()`.
 - `Resolver` no longer has `store_for()`, `store_for_domain()` or `pack_normalizers`. Read the data with `entity()`, `names()`, `related()` and `within()`. `resolve_explained()`, `resolve_detailed()`, `available_packs` and `data_version_summary()` are gone too, with the replacements [above](#code-to-change). A subclass that overrides one of these gets no error, and its method is not called.
 

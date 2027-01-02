@@ -101,7 +101,7 @@ def _asset_name(module_id: str, local_filename: str) -> str:
     for a release sit in a flat, collision-free namespace::
 
         geo.cities + entities.sqlite -> geo-cities-entities.sqlite.gz
-        geo.cities + symspell.dict   -> geo-cities-symspell.dict.gz
+        geo.cities + entities.names  -> geo-cities-entities.names.gz
     """
     slug = module_id_to_package_name(module_id).removeprefix("resolvekit-")
     return f"{slug}-{local_filename}.gz"

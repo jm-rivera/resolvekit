@@ -1,0 +1,593 @@
+# Names of regions, and the countries that areas are in.
+#
+# names: by entity ID and language, beside the name that a region has in its source. Those
+# in other languages than English match only as a whole, so that suggest() lists "Europe"
+# before "Europe orientale" for "europ". The first one of a language is the one to show.
+#
+# The names of M.49 regions come from two sources. Those in Chinese, French, Russian and
+# Spanish are on https://unstats.un.org/unsd/methodology/m49/. Those in the other
+# languages, and further ones in these four, are from CLDR 49, with the traditional
+# Chinese ones of its locales zh-Hant and zh-Hant-HK. A language model gave "中部非洲",
+# "Africa australe", "الجنوب الأفريقي", "Kusini mwa Afrika" and the Japanese and Russian
+# names of Micronesia. Left out are names that mean a
+# country more often: "Africa del Sud", "Afrika ya Kusini", "Южная Африка" and
+# "أفريقيا الجنوبية" (South Africa), "中非" (the Central African Republic, or China and
+# Africa), "中美" (China and the United States), and "Micronesia" in any language.
+#
+# The names of undata-geo regions are in English. Their names in the source have a prefix
+# ("MDG Region: ...") or an income group behind them.
+#
+# countries: the ISO3 code of the country that an area belongs to, which Data Commons
+# does not say. Left out are areas of former states and claims in Antarctica. If another
+# module has a place of the same name and country, such as Dubai, the name gives that place.
+version: 2
+
+names:
+  m49/011:  # Western Africa
+    ar:
+      - غرب أفريقيا
+    de:
+      - Westafrika
+    es:
+      - África occidental
+    fr:
+      - Afrique occidentale
+    it:
+      - Africa occidentale
+    ja:
+      - 西アフリカ
+    pt:
+      - África Ocidental
+    ru:
+      - Западная Африка
+    sw:
+      - Afrika ya Magharibi
+    zh:
+      - 西非
+  m49/013:  # Central America
+    ar:
+      - أمريكا الوسطى
+    de:
+      - Mittelamerika
+    es:
+      - América central
+      - Centroamérica
+    fr:
+      - Amérique centrale
+    it:
+      - America Centrale
+    ja:
+      - 中央アメリカ
+    pt:
+      - América Central
+    ru:
+      - Центральная Америка
+    sw:
+      - Amerika ya Kati
+    zh:
+      - 中美洲
+  m49/014:  # Eastern Africa
+    ar:
+      - شرق أفريقيا
+    de:
+      - Ostafrika
+    es:
+      - África oriental
+    fr:
+      - Afrique orientale
+    it:
+      - Africa orientale
+    ja:
+      - 東アフリカ
+    pt:
+      - África Oriental
+    ru:
+      - Восточная Африка
+    sw:
+      - Afrika ya Mashariki
+    zh:
+      - 东非
+      - 東非
+  m49/015:  # Northern Africa
+    ar:
+      - شمال أفريقيا
+    de:
+      - Nordafrika
+    es:
+      - África septentrional
+    fr:
+      - Afrique septentrionale
+    it:
+      - Nordafrica
+    ja:
+      - 北アフリカ
+    pt:
+      - África Setentrional
+      - Norte de África
+    ru:
+      - Северная Африка
+    sw:
+      - Afrika ya Kaskazini
+    zh:
+      - 北非
+  m49/017:  # Middle Africa
+    ar:
+      - وسط أفريقيا
+    de:
+      - Zentralafrika
+    es:
+      - África central
+    fr:
+      - Afrique centrale
+    it:
+      - Africa centrale
+    ja:
+      - 中部アフリカ
+    pt:
+      - África Central
+    ru:
+      - Центральная Африка
+    sw:
+      - Afrika ya Kati
+    zh:
+      - 中部非洲
+  m49/018:  # Southern Africa
+    ar:
+      - الجنوب الأفريقي
+    de:
+      - Südliches Afrika
+    es:
+      - África meridional
+    fr:
+      - Afrique australe
+    it:
+      - Africa australe
+    ja:
+      - 南部アフリカ
+    pt:
+      - África Meridional
+      - África Austral
+    ru:
+      - Южная часть Африки
+    sw:
+      - Kusini mwa Afrika
+    zh:
+      - 南部非洲
+      - 非洲南部
+  m49/029:  # Caribbean
+    ar:
+      - الكاريبي
+    de:
+      - Karibik
+    es:
+      - El Caribe
+      - Caribe
+    fr:
+      - Caraïbes
+    it:
+      - Caraibi
+    ja:
+      - カリブ
+    pt:
+      - Caribe
+      - Caraíbas
+    ru:
+      - Карибский бассейн
+      - Карибы
+    sw:
+      - Karibiani
+    zh:
+      - 加勒比
+      - 加勒比地区
+      - 加勒比海
+  m49/030:  # Eastern Asia
+    ar:
+      - شرق آسيا
+    de:
+      - Ostasien
+    es:
+      - Asia oriental
+    fr:
+      - Asie orientale
+      - "Asie de l’Est"
+    it:
+      - Asia orientale
+    ja:
+      - 東アジア
+    pt:
+      - Ásia Oriental
+    ru:
+      - Восточная Азия
+    sw:
+      - Asia ya Mashariki
+    zh:
+      - 东亚
+      - 東亞
+  m49/034:  # Southern Asia
+    ar:
+      - جنوب آسيا
+    de:
+      - Südasien
+    es:
+      - Asia meridional
+    fr:
+      - Asie méridionale
+      - Asie du Sud
+    it:
+      - Asia del Sud
+    ja:
+      - 南アジア
+    pt:
+      - Ásia Meridional
+      - Ásia do Sul
+    ru:
+      - Южная Азия
+    sw:
+      - Asia ya Kusini
+    zh:
+      - 南亚
+      - 南亞
+  m49/035:  # South-eastern Asia
+    ar:
+      - جنوب شرق آسيا
+    de:
+      - Südostasien
+    es:
+      - Asia sudoriental
+      - Sudeste asiático
+    fr:
+      - Asie du Sud-Est
+    it:
+      - Sud-est asiatico
+    ja:
+      - 東南アジア
+    pt:
+      - Sudeste Asiático
+    ru:
+      - Юго-Восточная Азия
+    sw:
+      - Asia ya Kusini Mashariki
+    zh:
+      - 东南亚
+      - 東南亞
+  m49/039:  # Southern Europe
+    ar:
+      - جنوب أوروبا
+    de:
+      - Südeuropa
+    es:
+      - Europa meridional
+    fr:
+      - Europe méridionale
+      - Europe du Sud
+    it:
+      - Europa meridionale
+    ja:
+      - 南ヨーロッパ
+    pt:
+      - Europa Meridional
+      - Europa do Sul
+    ru:
+      - Южная Европа
+    sw:
+      - Ulaya ya Kusini
+    zh:
+      - 南欧
+      - 南歐
+  m49/053:  # Australia and New Zealand
+    ar:
+      - أسترالاسيا
+    de:
+      - Australasien
+    es:
+      - Australia y Nueva Zelandia
+      - Australasia
+    fr:
+      - Australie et Nouvelle-Zélande
+      - Australasie
+    it:
+      - Australasia
+    ja:
+      - オーストララシア
+    pt:
+      - Australásia
+    ru:
+      - Австралия и Новая Зеландия
+      - Австралазия
+    sw:
+      - Australasia
+    zh:
+      - 澳大利亚和新西兰
+      - 澳大拉西亚
+      - 澳洲與紐西蘭
+      - 澳大拉西亞
+  m49/054:  # Melanesia
+    ar:
+      - ميلانيزيا
+    de:
+      - Melanesien
+    es:
+      - Melanesia
+    fr:
+      - Mélanésie
+    it:
+      - Melanesia
+    ja:
+      - メラネシア
+    pt:
+      - Melanésia
+    ru:
+      - Меланезия
+    sw:
+      - Melanesia
+    zh:
+      - 美拉尼西亚
+      - 美拉尼西亞
+  m49/057:  # Micronesia
+    ar:
+      - الجزر الميكرونيزية
+    de:
+      - Mikronesisches Inselgebiet
+    es:
+      - Región de Micronesia
+    fr:
+      - région micronésienne
+    it:
+      - Regione micronesiana
+    ja:
+      - ミクロネシア地域
+    pt:
+      - Região da Micronésia
+    ru:
+      - Микронезийский регион
+    sw:
+      - Eneo la Mikronesia
+    zh:
+      - 密克罗尼西亚地区
+      - 密克羅尼西亞群島
+  m49/061:  # Polynesia
+    ar:
+      - بولينيزيا
+    de:
+      - Polynesien
+    es:
+      - Polinesia
+    fr:
+      - Polynésie
+    it:
+      - Polinesia
+    ja:
+      - ポリネシア
+    pt:
+      - Polinésia
+    ru:
+      - Полинезия
+    sw:
+      - Polinesia
+    zh:
+      - 波利尼西亚
+      - 玻利尼西亚
+      - 玻里尼西亞
+      - 波利尼西亞
+  m49/143:  # Central Asia
+    ar:
+      - وسط آسيا
+    de:
+      - Zentralasien
+    es:
+      - Asia central
+    fr:
+      - Asie centrale
+    it:
+      - Asia centrale
+    ja:
+      - 中央アジア
+    pt:
+      - Ásia Central
+    ru:
+      - Центральная Азия
+    sw:
+      - Asia ya Kati
+    zh:
+      - 中亚
+      - 中亞
+  m49/145:  # Western Asia
+    ar:
+      - غرب آسيا
+    de:
+      - Westasien
+    es:
+      - Asia occidental
+    fr:
+      - Asie occidentale
+      - "Asie de l’Ouest"
+    it:
+      - Asia occidentale
+    ja:
+      - 西アジア
+    pt:
+      - Ásia Ocidental
+    ru:
+      - Западная Азия
+    sw:
+      - Asia ya Magharibi
+    zh:
+      - 西亚
+      - 西亞
+  m49/151:  # Eastern Europe
+    ar:
+      - شرق أوروبا
+    de:
+      - Osteuropa
+    es:
+      - Europa oriental
+    fr:
+      - Europe orientale
+      - "Europe de l’Est"
+    it:
+      - Europa orientale
+    ja:
+      - 東ヨーロッパ
+    pt:
+      - Europa Oriental
+    ru:
+      - Восточная Европа
+    sw:
+      - Ulaya ya Mashariki
+    zh:
+      - 东欧
+      - 東歐
+  m49/154:  # Northern Europe
+    ar:
+      - شمال أوروبا
+    de:
+      - Nordeuropa
+    es:
+      - Europa septentrional
+    fr:
+      - Europe septentrionale
+      - Europe du Nord
+    it:
+      - Europa settentrionale
+    ja:
+      - 北ヨーロッパ
+    pt:
+      - Europa Setentrional
+      - Europa do Norte
+    ru:
+      - Северная Европа
+    sw:
+      - Ulaya ya Kaskazini
+    zh:
+      - 北欧
+      - 北歐
+  m49/155:  # Western Europe
+    ar:
+      - غرب أوروبا
+    de:
+      - Westeuropa
+    es:
+      - Europa occidental
+    fr:
+      - Europe occidentale
+      - "Europe de l’Ouest"
+    it:
+      - Europa occidentale
+    ja:
+      - 西ヨーロッパ
+    pt:
+      - Europa Ocidental
+    ru:
+      - Западная Европа
+    sw:
+      - Ulaya ya Magharibi
+    zh:
+      - 西欧
+      - 西歐
+  m49/202:  # Sub-Saharan Africa
+    ar:
+      - أفريقيا جنوب الصحراء الكبرى
+    de:
+      - Subsahara-Afrika
+    es:
+      - África Subsahariana
+    fr:
+      - Afrique subsaharienne
+    it:
+      - Africa subsahariana
+    ja:
+      - サブサハラアフリカ
+    pt:
+      - África Subsaariana
+      - África subsariana
+    ru:
+      - Африка к югу от Сахары
+      - Тропическая Африка
+    sw:
+      - Afrika ya Kusini mwa Jangwa la Sahara
+    zh:
+      - 撒哈拉以南非洲
+      - 撒哈拉沙漠以南非洲
+  m49/419:  # Latin America and the Caribbean
+    ar:
+      - أمريكا اللاتينية
+    de:
+      - Lateinamerika
+    es:
+      - Latinoamérica
+    fr:
+      - Amérique latine
+    it:
+      - America Latina
+    ja:
+      - ラテンアメリカ
+    pt:
+      - América Latina
+    ru:
+      - Латинская Америка и Карибский бассейн
+      - Латинская Америка
+    sw:
+      - Amerika ya Kilatini
+    zh:
+      - 拉丁美洲和加勒比
+      - 拉丁美洲
+  undata-geo/G00002230:  # Northern Ireland
+    en:
+      # Shortens "Northern Ireland"
+      - N. Ireland
+  undata-geo/G00138200:  # Latin America: Low and middle income
+    en:
+      - Latin America
+  undata-geo/G00152000:  # Middle East and North Africa
+    en:
+      - MENA
+  undata-geo/G01100210:  # MDG Region: Northern Africa
+    en:
+      - Northern Africa
+  undata-geo/G01100220:  # MDG Region: Sub-Saharan Africa
+    en:
+      - Sub-Saharan Africa
+      - Sub Saharan Africa
+  undata-geo/G01100290:  # MDG Region: Latin America and the Caribbean
+    en:
+      - Latin America and the Caribbean
+
+countries:
+  undata-geo/G00000010: ARE  # Abu Dhabi
+  undata-geo/G00000030: ARE  # Ajman
+  undata-geo/G00000200: PRT  # Azores Islands
+  undata-geo/G00000250: VGB  # Beef Island
+  undata-geo/G00000330: BES  # Bonaire
+  undata-geo/G00000520: ESP  # Canary Islands
+  undata-geo/G00000570: ESP  # Ceuta and Melilla (Spanish North Africa)
+  undata-geo/G00000860: ARE  # Dubai
+  undata-geo/G00000880: CHL  # Easter Island
+  undata-geo/G00000920: GBR  # England
+  undata-geo/G00000930: GBR  # England and Wales
+  undata-geo/G00001130: ARE  # Fujairah
+  undata-geo/G00001160: PSE  # Gaza Strip
+  undata-geo/G00001530: UMI  # Johnston Island
+  undata-geo/G00001600: KIR  # Kiribati, Canton and Enderbury Islands
+  undata-geo/G00001740: GNQ  # Macias Nguema Biyogo (Bioko)
+  undata-geo/G00001800: MYS  # Malaysia, Sabah and Sarawak
+  undata-geo/G00001890: MUS  # Mauritius Island
+  undata-geo/G00001900: MUS  # Mauritius Island and Rodrigues Island
+  undata-geo/G00001970: UMI  # Midway Islands
+  undata-geo/G00002230: GBR  # Northern Ireland
+  undata-geo/G00002260: JPN  # Okinawa
+  undata-geo/G00002440: ARE  # Ras al Khaimah
+  undata-geo/G00002490: MUS  # Rodrigues Island
+  undata-geo/G00002550: JPN  # Ryukyu Islands
+  undata-geo/G00002560: BES  # Saba
+  undata-geo/G00002580: MUS  # Saint Brandon and Agalega
+  undata-geo/G00002720: GGY  # Sark
+  undata-geo/G00002740: GBR  # Scotland
+  undata-geo/G00002790: ARE  # Sharjah
+  undata-geo/G00002830: BES  # Sint Eustatius
+  undata-geo/G00003230: ARE  # Umm al Qaiwain
+  undata-geo/G00003280: TZA  # United Republic of Tanzania (mainland)
+  undata-geo/G00003290: TZA  # United Republic of Tanzania (Zanzibar)
+  undata-geo/G00003310: UMI  # United States miscellaneous Pacific Islands
+  undata-geo/G00003330: UMI  # Palmyra Atoll
+  undata-geo/G00003420: UMI  # Wake Island
+  undata-geo/G00003430: GBR  # Wales

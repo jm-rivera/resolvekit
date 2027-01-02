@@ -344,9 +344,9 @@ def resolve(
             at the module level.
         timeout: Maximum seconds to wait.
         min_tier: Weakest kind of match to accept. ``"exact"`` accepts codes and
-            names, ``"acronym"`` adds acronym matches and ``"fts"`` adds full-text
-            matches. Fuzzy matches and spelling corrections never qualify. With
-            no candidate left, the result is NO_MATCH.
+            names, and ``"fts"`` adds names with more or fewer words. Spelling
+            corrections never qualify. With no candidate left, the result is
+            NO_MATCH.
         prefer_types: Entity types that break a tie, such as
             ``"org.institution"``. An ambiguous result resolves
             when exactly one of the entities that carry the query as a code or
@@ -408,9 +408,9 @@ def resolve_id(
         context: Optional resolution context.
         timeout: Maximum seconds to wait.
         min_tier: Weakest kind of match to accept. ``"exact"`` accepts codes and
-            names, ``"acronym"`` adds acronym matches and ``"fts"`` adds full-text
-            matches. Fuzzy matches and spelling corrections never qualify. With
-            no candidate left, the result is NO_MATCH.
+            names, and ``"fts"`` adds names with more or fewer words. Spelling
+            corrections never qualify. With no candidate left, the result is
+            NO_MATCH.
         prefer_types: Entity types that break a tie, such as
             ``"org.institution"``. An ambiguous result resolves
             when exactly one of the entities that carry the query as a code or
@@ -521,8 +521,7 @@ def bulk(
         on_error: Policy for a row whose lookup failed: ``"raise"`` (default),
             ``"warn"``, ``"null"`` or ``"keep"``.
         fill_value: Text for the rows without a value.
-        min_tier: Weakest kind of match to accept: ``"exact"``, ``"acronym"`` or
-            ``"fts"``.
+        min_tier: Weakest kind of match to accept: ``"exact"`` or ``"fts"``.
         prefer_types: Entity types that break a tie, such as
             ``"org.institution"``.
         timeout: Time budget in seconds, shared by all rows. Rows not reached in time
@@ -827,7 +826,7 @@ def parse(
     raw-input offsets, score, type, and full ``.resolution.explain()``,
     ordered by ascending start offset.
 
-    Two abstention channels: NIL spans (detected but below threshold,
+    Two abstention channels: NIL spans (detected but not linked,
     ``status=NO_MATCH``) appear only with ``include_nil=True``; gate-rejected
     spans (sentinel/short-input/word-boundary) always live on
     ``ParseResult.dropped_spans`` as a debug channel and are never emitted as
@@ -847,9 +846,8 @@ def parse(
             span.
         to: Output pivot applied to each RESOLVED entity (e.g. ``"iso3"``).
             NIL spans get ``output=None``.  Does not collapse the result.
-        min_score: Minimum score.  ``None`` uses
-            each pack's built-in threshold.
-        include_nil: Surface detected-but-below-threshold spans when ``True``.
+        min_score: Minimum score.  ``None`` accepts every match.
+        include_nil: Surface detected spans that were not linked when ``True``.
         correct_spelling: Also find misspelt country names, such as
             "bangladseh". A word of six letters or more may be one edit from the
             name, a word of nine or more two edits, and it must point to one country. Exact mentions always win. Corrected entities have
@@ -964,7 +962,7 @@ def parse_bulk(
     Single-threaded.
 
     Two abstention channels: ``include_nil=True`` surfaces
-    detected-but-below-threshold spans as NIL entities; gate-rejected
+    detected spans that were not linked as NIL entities; gate-rejected
     spans always land on ``ParseResult.dropped_spans``.
 
     Cost is ``O(rows x spans x packs x passes x pipeline)``.  When
@@ -978,7 +976,7 @@ def parse_bulk(
         context: Resolution hints broadcast to every span in every row.
         to: Output pivot applied to each RESOLVED entity.
         min_score: Minimum score.
-        include_nil: Surface detected-but-below-threshold spans when ``True``.
+        include_nil: Surface detected spans that were not linked when ``True``.
         correct_spelling: Also find misspelt country names, such as
             "bangladseh". A word of six letters or more may be one edit from the
             name, a word of nine or more two edits, and it must point to one country. Exact mentions always win. Corrected entities have

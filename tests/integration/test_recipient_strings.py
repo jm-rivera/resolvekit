@@ -5,7 +5,6 @@ from collections.abc import Iterator
 import pytest
 
 from resolvekit import Resolver
-from resolvekit._packs.geo.sources.query_shapes import has_rep_word
 
 
 @pytest.fixture(scope="module")
@@ -20,11 +19,17 @@ def auto() -> Iterator[Resolver]:
         ("MALI REP", "country/MLI"),
         ("Mali Rep", "country/MLI"),
         ("Mali Rep.", "country/MLI"),
+        ("Jordan rep", "country/JOR"),
         ("NIGER REP", "country/NER"),
         ("Rep. of Moldova", "country/MDA"),
         ("KOREA REP", "country/KOR"),
         ("CONGO (DEMOCRATIC REP.)", "country/COD"),
         ("Latin America & Caribbean Regional", "geo.region/oecd:498"),
+        ("Solomon Isds", "country/SLB"),
+        ("Micronesia (Fed. States of)", "country/FSM"),
+        ("IR Iran", "country/IRN"),
+        ("N. Ireland", "undata-geo/G00002230"),
+        ("Papua N. Guinea", "country/PNG"),
     ],
 )
 def test_recipient_string_resolves(auto: Resolver, text: str, expected: str) -> None:
@@ -51,18 +56,15 @@ def test_congo_rep_is_not_the_democratic_republic(auto: Resolver, text: str) -> 
         "state rep",
         "Repton",
         "report",
-        "Jordan rep",
     ],
 )
 def test_other_uses_of_rep_match_nothing(auto: Resolver, text: str) -> None:
     assert auto.resolve_id(text) is None
 
 
-def test_has_rep_word() -> None:
-    assert has_rep_word("MALI REP")
-    assert has_rep_word("Rep. of Moldova")
-    assert not has_rep_word("REP")
-    assert not has_rep_word("mali report")
+@pytest.mark.parametrize("text", ["Île-de-France", "Ile de France"])
+def test_a_region_of_france_is_not_mauritius(auto: Resolver, text: str) -> None:
+    assert auto.resolve_id(text) is None
 
 
 def test_na_stays_unmatched(auto: Resolver) -> None:
@@ -104,6 +106,6 @@ def test_continent_has_the_code_of_its_regional_recipient(
     assert region == f"geo.region/oecd:{code}"
 
 
-def test_bare_recipient_codes_keep_their_meaning(auto: Resolver) -> None:
-    assert auto.resolve_id("298") is None
-    assert auto.resolve_id("498") == "country/MDA"
+def test_bare_recipient_codes_find_nothing(auto: Resolver) -> None:
+    # 498 is also Moldova's ISO number.
+    assert [auto.resolve_id(code) for code in ("298", "498")] == [None, None]

@@ -316,8 +316,8 @@ def _wheel_size_mb_from_pkg_dir(pkg_dir: Path, dist_name: str) -> float | None:
     Excluded from the count:
     - ``__pycache__`` trees
     - Build-provenance files: ``changelog.md``, ``diff_*.json``, ``qa_report.json``,
-      ``reports/`` trees, ``*.sqlite.gz``, ``*.dict.gz``
-    - ``entities.sqlite`` and ``symspell.dict`` inside *remote* module directories
+      ``reports/`` trees, ``*.sqlite.gz``, ``*.names.gz``
+    - ``entities.sqlite`` and ``entities.names`` inside *remote* module directories
       (those files are downloaded on first use and are not part of the wheel)
     """
     data_dir = pkg_dir / "_data"
@@ -346,9 +346,9 @@ def _wheel_size_mb_from_pkg_dir(pkg_dir: Path, dist_name: str) -> float | None:
             name in ("changelog.md", "qa_report.json")
             or fnmatch.fnmatch(name, "diff_*.json")
             or "reports" in path.parts
-            or name.endswith((".sqlite.gz", ".dict.gz"))
+            or name.endswith((".sqlite.gz", ".names.gz"))
         )
-        is_remote_data = name in ("entities.sqlite", "symspell.dict") and any(
+        is_remote_data = name in ("entities.sqlite", "entities.names") and any(
             str(path).startswith(str(rdir)) for rdir in remote_dirs
         )
         return is_provenance or is_remote_data

@@ -65,29 +65,29 @@ After `import resolvekit.pandas`, the same call is a method of the column: `df["
 
 ### Every match carries a score
 
-`score` runs from 0 to 1. It has not been validated as a probability, so `0.93` does not mean that 93% of such matches are correct. A code match and a fuzzy name match are on the same scale:
+`score` runs from 0 to 1 and says how well the text agrees with the name. It has not been validated as a probability, so `0.8` does not mean that 80% of such matches are correct. Codes, exact names and corrected names are on the same scale:
 
 ```python
 r = rk.resolve("US")
 r.entity_id     # "country/USA"
-r.score    # 0.974
+r.score    # 0.97
 r.match_tier    # "exact_code"
 ```
 
-Call `r.explain(verbosity="full").as_text()` for a scorecard of which matchers fired, what they matched, and why this candidate won. It renders to text, Markdown, or JSON.
+Call `r.explain(verbosity="full").as_text()` for a scorecard of what matched and why. It renders to text, Markdown, or JSON.
 
 ### It abstains instead of guessing
 
-When two candidates score too close to separate, the result is ambiguous — `score` is `None`, and each candidate carries its own score:
+When two records fit equally well, the result is ambiguous — `score` is `None`, and each candidate carries its own score:
 
 ```python
 r = rk.resolve("Congo")
 r.is_ambiguous                          # True
 [(c.entity_id, round(c.score, 3)) for c in r.candidates[:2]]
-# [("country/COD", 0.941), ("country/COG", 0.934)]
+# [("country/COD", 0.95), ("country/COG", 0.95)]
 ```
 
-`resolve_id()` raises `AmbiguousResolutionError` by default; pass `on_ambiguous="null"` for `None` or `"best"` to take the top candidate. Placeholder inputs like `"n/a"` or `"unknown"` short-circuit to no-match before scoring.
+`resolve_id()` raises `AmbiguousResolutionError` by default; pass `on_ambiguous="null"` for `None` or `"best"` to take the top candidate. Placeholder inputs like `"n/a"` or `"unknown"` give no match at once.
 
 ### Query the graph — including as of a past date
 
@@ -116,9 +116,9 @@ import resolvekit as rk
 for e in rk.parse("Leaders from Kenya, Uganda and the United States met to discuss trade."):
     if e.entity_id:
         print(f"{e.surface!r} [{e.start}:{e.end}] -> {e.entity_id} ({e.score:.2f})")
-# 'Kenya' [13:18] -> country/KEN (0.94)
-# 'Uganda' [20:26] -> country/UGA (0.94)
-# 'the United States' [31:48] -> country/USA (0.96)
+# 'Kenya' [13:18] -> country/KEN (0.95)
+# 'Uganda' [20:26] -> country/UGA (0.95)
+# 'the United States' [31:48] -> country/USA (0.95)
 ```
 
 `parse_bulk()` runs over a list or Series and tags each span with its source row index.
@@ -203,21 +203,21 @@ r.entity("abc", from_system="sku").entity_id   # "custom/w1"
 
 ## How it compares
 
-resolvekit is benchmarked against eight other resolvers on a public, reproducible suite — run it yourself with `uv run python -m benchmarks`. Methodology and per-dataset numbers are in [benchmarks/README.md](https://github.com/jm-rivera/resolvekit/blob/main/benchmarks/README.md); the figures below are from the committed 2026-06-10 run. A dash means the tool was skipped because the dataset is outside its scope, not that it scored zero.
+resolvekit is benchmarked against eight other resolvers on a public, reproducible suite — run it yourself with `uv run python -m benchmarks`. Methodology and per-dataset numbers are in [benchmarks/README.md](https://github.com/jm-rivera/resolvekit/blob/main/benchmarks/README.md); the figures below are from a run on 2027-01-01 with every optional pack loaded. A dash means the tool was skipped because the dataset is outside its scope, not that it scored zero.
 
 | tool | offline | entity types | `countries_en` | `countries_multilingual` | `admin` | `cities` |
 |---|---|---|---|---|---|---|
-| **resolvekit** | yes | country, admin1–5, city, continent, org | **0.793** | 0.632 | **0.935** | **0.858** |
-| **resolvekit** (typed) | yes | same, with type hints | **0.794** | 0.614 | **0.977** | **0.862** |
-| hdx_python_country | yes | country | 0.642 | 0.565 | — | — |
-| countryguess | yes | country | 0.675 | 0.512 | — | — |
-| country_converter | yes | country | 0.566 | 0.419 | — | — |
-| geonamescache | yes | country, city | 0.057 | 0.148 | — | 0.000 |
-| rapidfuzz_dict | yes | country | 0.469 | 0.370 | — | — |
-| pycountry | yes | country | 0.099 | 0.143 | — | — |
-| data_commons_resolve | no | country, admin1–2, city | 0.625 | **0.827** | 0.598 | 0.502 |
+| **resolvekit** | yes | country, admin1–5, city, continent, org | **0.735** | **0.838** | **0.857** | **0.727** |
+| **resolvekit** (typed) | yes | same, with type hints | **0.745** | **0.842** | **0.885** | **0.728** |
+| hdx_python_country | yes | country | 0.644 | 0.568 | — | — |
+| countryguess | yes | country | 0.677 | 0.512 | — | — |
+| country_converter | yes | country | 0.568 | 0.417 | — | — |
+| geonamescache | yes | country, city | 0.057 | 0.144 | — | 0.000 |
+| rapidfuzz_dict | yes | country | 0.470 | 0.366 | — | — |
+| pycountry | yes | country | 0.098 | 0.139 | — | — |
+| data_commons_resolve | no | country, admin1–2, city | 0.618 | 0.825 | 0.597 | 0.503 |
 
-The lead is widest on sub-national data. Six of the eight competitors are country-only and can't answer admin or city queries at all. On `cities`, resolvekit scores 0.858 against data_commons_resolve's 0.502 and geonamescache's 0.000; on `admin`, 0.935 against data_commons_resolve's 0.598. resolvekit is also the only tool that emits a calibrated score (ECE 0.043 on the geo eval set).
+An ambiguous result counts as right when it lists the expected record. Most of the texts are made by adding errors to a name, and some of those, such as "Republic of Cro", are too far from it to settle. Six of the eight other tools cover countries only.
 
 ## How it works
 
@@ -225,7 +225,7 @@ The lead is widest on sub-national data. Six of the eight competitors are countr
 
 **The graph.** Those entities are nodes in a graph, not rows in a flat code table. A small set of typed, time-aware edges — `contained_in`, `part_of`, `subsidiary_of` — connect them, each carrying a `[valid_from, valid_until)` validity window. The members of country groups, with their dates, are in a catalogue beside the graph. Together they answer questions a code-conversion library can't: which countries were in the EU on a given date, what a region contains, which government an agency belongs to. It's a small, fixed graph for entity relations — there's no query language, just the membership and containment methods on `Resolver`.
 
-**Resolution.** A query is normalized, then run through a cascade of matchers, cheapest first — exact code, exact name, full-text search, fuzzy edit distance, then SymSpell typo correction — stopping once a confident match is found. Each candidate is scored by a calibrated model that folds match tier, edit distance, query length, and entity prominence into one score value, so a code match and a fuzzy name match sit on the same scale. The result is `resolved` when the top candidate clears the threshold and leads the runner-up by a margin, `ambiguous` when two are too close to separate, and `no_match` when nothing clears it.
+**Resolution.** The text is normalized and read as a code, a name, or a name with the area around it. resolvekit looks for a name that fits, then for a misspelt name, and then for the start of a longer name. It weighs each difference between the text and the name. The result is `resolved` when one record fits, `ambiguous` when several fit equally well, and `no_match` when none does, with the closest names listed.
 
 Country, region, continent, and organization modules ship in the wheel; sub-national admin levels and cities are separate packs that you download and load by name. See [How resolution works](https://jm-rivera.github.io/resolvekit/explanation/how-resolution-works/), [The entity graph](https://jm-rivera.github.io/resolvekit/explanation/knowledge-graph/), and [Offline-first and the data-pack split](https://jm-rivera.github.io/resolvekit/explanation/offline-and-data-packs/).
 

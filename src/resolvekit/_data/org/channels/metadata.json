@@ -9,20 +9,16 @@
   "feature_schema_version": "org.features.v1",
   "normalizer_version": "casefold.1",
   "index_versions": {
-    "fts": "fts5",
-    "symspell": "symspell.dict"
+    "fts": "fts5"
   },
   "build_timestamp": "2026-12-30T13:31:37.971871+00:00",
   "source_datasets": [
     "oecd_dfo"
   ],
-  "artifacts": {
-    "symspell": "symspell.dict"
-  },
+  "artifacts": null,
   "description": "OECD CRS channels of delivery. Loads only on request.",
   "checksums": {
-    "sqlite": "a710a36ee79c50db48071df9a8522f3eefb976349d2f66861980dd15bb756fa5",
-    "symspell": "2fe873a4518b8fe4ad8c4ea46855bb403e72e0a1194c4ffc5af690fb0192b6ea"
+    "sqlite": "a710a36ee79c50db48071df9a8522f3eefb976349d2f66861980dd15bb756fa5"
   },
   "distribution": "bundled",
   "remote_artifacts": null,

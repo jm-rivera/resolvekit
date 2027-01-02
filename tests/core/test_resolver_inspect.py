@@ -3,14 +3,9 @@
 import pytest
 
 from resolvekit._core.api import Resolver
-from resolvekit._core.engine import CandidateSource
-from resolvekit._core.engine.decision import ThresholdDecisionPolicy
 from resolvekit._core.explain import NullTraceSink
 from resolvekit._core.model import (
-    CandidateEvidence,
     EntityRecord,
-    GenerationContext,
-    MatchTier,
 )
 from resolvekit._core.model.entity import CodeRecord
 from resolvekit._core.model.inspection import InspectionReport, InspectMatch
@@ -23,38 +18,6 @@ class MockEntityStoreWithSystems(MockEntityStore):
 
     def code_systems(self) -> frozenset[str]:
         return frozenset(system for system, _ in self._codes)
-
-
-class FuzzyFTSSource(CandidateSource):
-    """Returns near-match candidates regardless of exact text."""
-
-    tier = MatchTier.FTS
-
-    @property
-    def name(self) -> str:
-        return "mock_fts"
-
-    def generate(self, ctx: GenerationContext) -> list[CandidateEvidence]:
-        return [
-            CandidateEvidence(
-                entity_id="country/USA",
-                source_name=self.name,
-                raw_score=0.82,
-                rank=1,
-                matched_field="fts",
-                matched_value="united states",
-                match_tier=self.tier,
-            ),
-            CandidateEvidence(
-                entity_id="country/GBR",
-                source_name=self.name,
-                raw_score=0.51,
-                rank=2,
-                matched_field="fts",
-                matched_value="united kingdom",
-                match_tier=self.tier,
-            ),
-        ]
 
 
 def _make_geo_store() -> MockEntityStoreWithSystems:
@@ -98,11 +61,7 @@ def _make_resolver(store: MockEntityStoreWithSystems | None = None) -> Resolver:
     runner = single_pack_runner(
         trace_sink=NullTraceSink(),
         store=store,
-        sources=[FuzzyFTSSource()],
         pack_id="geo",
-        decision_policy=ThresholdDecisionPolicy(
-            score_threshold=0.8, min_gap=0.1, gap_inclusive=True
-        ),
     )
     return Resolver(runner=runner, normalizer=TextNormalizer())
 
@@ -187,8 +146,7 @@ def test_inspect_unfiltered_fuzzy_candidates():
     resolver = _make_resolver()
     report = resolver.diagnostics.inspect("Unted Stats")
 
-    # FuzzyFTSSource always returns candidates, even ones below threshold.
-    assert len(report.fuzzy_candidates) > 0
+    assert [c.entity_id for c in report.fuzzy_candidates][:1] == ["country/USA"]
 
 
 def test_inspect_str_renders_human_text():

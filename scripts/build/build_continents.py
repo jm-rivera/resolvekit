@@ -7,7 +7,6 @@ from ``resolvekit.builder.sources.seed.continents``.
 
 The script writes:
   src/resolvekit/_data/geo/continents/entities.sqlite
-  src/resolvekit/_data/geo/continents/symspell.dict
   src/resolvekit/_data/geo/continents/metadata.json
 
 It is safe to re-run; the pack is regenerated in place and the data_version
@@ -33,7 +32,6 @@ from resolvekit.builder.sources.seed.continents import (
     WORLD_EDGES,
 )
 from resolvekit.builder.sqlite import (
-    build_symspell_dictionary,
     connect_sqlite,
     ensure_sqlite_schema,
     rebuild_fts,
@@ -167,7 +165,7 @@ def build_continents_sqlite(db_path: Path, normalizer: TextNormalizer) -> None:
                         value_norm,
                         lang,
                         "",
-                        1 if name_kind == "canonical" else 0,
+                        int(name_kind != "alias"),
                     ),
                 )
 
@@ -194,13 +192,9 @@ def main() -> None:
 
     normalizer = TextNormalizer()
     db_path = _OUTPUT_DIR / "entities.sqlite"
-    symspell_path = _OUTPUT_DIR / "symspell.dict"
     meta_path = _OUTPUT_DIR / "metadata.json"
 
     build_continents_sqlite(db_path, normalizer)
-
-    build_symspell_dictionary(db_path, symspell_path)
-    logger.info("Wrote symspell dict to %s", symspell_path)
 
     metrics, issues = validate_domain_db(db_path, allow_external_relation_targets=True)
     if issues:
@@ -209,7 +203,6 @@ def main() -> None:
 
     checksums = {
         "sqlite": sha256_file(db_path),
-        "symspell": sha256_file(symspell_path),
     }
 
     metadata = DataPackMetadata(
@@ -220,10 +213,9 @@ def main() -> None:
         entity_schema_version=ENTITY_SCHEMA_VERSION,
         feature_schema_version=FEATURE_SCHEMA_VERSION,
         normalizer_version=NORMALIZER_VERSION,
-        index_versions={"fts": "fts5", "symspell": "symspell.dict"},
+        index_versions={"fts": "fts5"},
         build_timestamp=utc_now_iso(),
         source_datasets=["seed", "un_system"],
-        artifacts={"symspell": symspell_path.name},
         description=None,
         checksums=checksums,
         distribution="bundled",

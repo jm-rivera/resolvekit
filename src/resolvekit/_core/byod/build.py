@@ -8,7 +8,7 @@ from __future__ import annotations
 import itertools
 import os
 import shutil
-from collections.abc import Callable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal, NamedTuple
@@ -35,11 +35,11 @@ from resolvekit._core.datapack import (
     LoadedDataPack,
 )
 from resolvekit._core.errors import RecordProblem, RecordsError
-from resolvekit._core.linking.base_linker import NameLinkKey
+from resolvekit._core.linking.base_linker import NameLinkKey, current_owners
+from resolvekit._core.linking.exact_code import code_spellings
 from resolvekit._core.overlay_loader import OverlayLoader, is_legacy_byod
 from resolvekit._core.registry import (
     builtin_record_rules,
-    needs_spelling_dictionary,
     record_rules_for,
 )
 from resolvekit._core.util.normalization import NormalizationError, TextNormalizer
@@ -186,6 +186,83 @@ def _conflicts(
     return described
 
 
+class _GivenCode(NamedTuple):
+    """A code that a row of ``augment()`` gives its entity."""
+
+    row: int
+    entity_id: str
+    system: str
+    value: str
+    creates: bool
+
+
+def _given_codes(
+    created: Mapping[str, Sequence[_EntityRow]],
+    updated: Mapping[str, Sequence[tuple[int, ByodRecord]]],
+) -> Iterator[_GivenCode]:
+    """Yield the codes that are stored, as ``_lost_values`` describes them."""
+    for entity_id, rows in created.items():
+        given = set().union(*(row.record.codes for row in rows))
+        for row in rows:
+            for system, value in (row.looked_up | row.record.codes).items():
+                if system in row.record.codes or system not in given:
+                    yield _GivenCode(row.row, entity_id, system, value, True)
+    for entity_id, linked in updated.items():
+        for position, record in linked:
+            for system, value in record.codes.items():
+                yield _GivenCode(position, entity_id, system, value, False)
+
+
+def _shared_codes(
+    codes: Iterable[_GivenCode],
+    *,
+    store: EntityStore,
+    normalize: Callable[[str, str], str],
+) -> Iterator[tuple[int, str]]:
+    """Describe the codes that a row gives its entity and another one has or had."""
+    shown: dict[tuple[str, str], str] = {}
+    holders: dict[tuple[str, str], dict[str, _GivenCode]] = {}
+    for code in codes:
+        normalized = normalize(code.system, code.value)
+        key = (code.system, code_spellings(code.system, normalized)[0])
+        shown[code.entity_id, code.system] = key[1]
+        holders.setdefault(key, {}).setdefault(code.entity_id, code)
+
+    for (system, key), given in holders.items():
+        loaded: dict[str, None] = {}
+        former: dict[str, None] = {}
+        for spelling in code_spellings(system, key):
+            _, owners, replaced = current_owners(
+                system, spelling, store, normalize=lambda _system, value: value
+            )
+            loaded |= dict.fromkeys(owners)
+            former |= dict.fromkeys(replaced)
+        # A row can give a loaded entity another code in the same call.
+        kept = [eid for eid in loaded if shown.get((eid, system), key) == key]
+        holders_now = list(dict.fromkeys([*kept, *given]))
+        for entity_id, code in given.items():
+            if entity_id in loaded:
+                continue
+            asked = f"record {code.row} ({system}={code.value!r})"
+            if len(holders_now) > 1:
+                # Enough for the message. Thousands of rows can give one code.
+                others = [
+                    eid for eid in holders_now[: _LISTED_VALUES + 1] if eid != entity_id
+                ][:_LISTED_VALUES]
+                listed = _listed(others, total=len(holders_now) - 1)
+                yield (
+                    code.row,
+                    f"{asked}: {entity_id} gets a code that {listed} also has, "
+                    "which makes the code ambiguous",
+                )
+            elif code.creates and former:
+                yield (
+                    code.row,
+                    f"{asked}: {entity_id} is a new entity, and {_listed(list(former))} "
+                    "had its code before",
+                )
+
+
 def _period_text(period: Period) -> str:
     start, end = period
     return " ".join(
@@ -204,9 +281,10 @@ def _asked(record: ByodRecord, link_on: Sequence[str]) -> str:
     return f" ({shown})" if shown else ""
 
 
-def _listed(values: Sequence[str]) -> str:
+def _listed(values: Sequence[str], *, total: int | None = None) -> str:
+    """Return the first values. *total* counts them if *values* is only a part."""
     listed = ", ".join(values[:_LISTED_VALUES])
-    if (left := len(values) - _LISTED_VALUES) > 0:
+    if (left := (total or len(values)) - _LISTED_VALUES) > 0:
         listed += f" and {left} more"
     return listed
 
@@ -226,9 +304,11 @@ class ByodBuildOutcome(NamedTuple):
         minted: Rows minted as new entities.
         skipped: Unlinked rows silently dropped (``on_miss="skip"``).
         ambiguous: Rows with >1 base match (always skipped).
-        errors: One message for each skipped and ambiguous row.
+        errors: One message for each skipped and ambiguous row, and for each code of
+            a row that another entity has or had.
         unused_dates: Linked rows with dates, which the entity does not take.
         left_out: The messages of rows that ``on_miss`` does not ask to leave out.
+        shared_codes: The messages of codes that another entity has or had.
         numbered: Whether the position of a row gave its entity the ID.
     """
 
@@ -241,6 +321,7 @@ class ByodBuildOutcome(NamedTuple):
     errors: list[str]
     unused_dates: int
     left_out: list[str]
+    shared_codes: list[str]
     verified_pack: LoadedDataPack | None = None
     numbered: bool = False
 
@@ -307,10 +388,6 @@ def build_byod_pack(
     cache = cache and rules is builtin_record_rules(domain)
 
     base_packs = tuple(base_packs)
-    if pack_type == "overlay":
-        spelling = any(pack.artifact_path("symspell") for pack in base_packs)
-    else:
-        spelling = needs_spelling_dictionary(domain)
     mode: ByodWriteMode = "verified" if borrowed_store is not None else "standalone"
     parents = tuple(parents) if parents is not None else ()
     for pack in parents:
@@ -355,7 +432,7 @@ def build_byod_pack(
         options=key_options,
         base_identity=[pack.content for pack in base_packs],
     )
-    key = cache_key_for_build(identity, spelling=spelling)
+    key = cache_key_for_build(identity)
 
     if cache:
         hit_dir = cached_pack_dir(key)
@@ -391,7 +468,6 @@ def build_byod_pack(
             borrowed_store=borrowed_store,
             byod_missing_declared_id=byod_missing_declared_id,
             declared_outputs=declared_outputs,
-            spelling=spelling,
         )
         verified_pack = validate_output(build_dir)
         if final_dir is None:
@@ -423,7 +499,7 @@ def build_byod_pack(
 
 def _report_fields(
     tally: BuildTally,
-) -> tuple[int, int, int, int, list[str], int, list[str]]:
+) -> tuple[int, int, int, int, list[str], int, list[str], list[str]]:
     return (
         tally.linked,
         tally.minted,
@@ -432,6 +508,7 @@ def _report_fields(
         tally.errors,
         tally.unused_dates,
         tally.left_out,
+        tally.shared_codes,
     )
 
 
@@ -454,7 +531,6 @@ def _run_build(
     borrowed_store: EntityStore | None,
     byod_missing_declared_id: bool,
     declared_outputs: tuple[str, ...],
-    spelling: bool,
 ) -> BuildTally:
     """Execute the build inside *build_dir* and return tallies."""
     verified = mode == "verified"
@@ -472,7 +548,8 @@ def _run_build(
         skipped = 0
         ambiguous = 0
         unused_dates = 0
-        errors: list[str] = []
+        errors: list[tuple[int, str]] = []
+        shared_codes: list[tuple[int, str]] = []
         left_out: list[str] = []
         problems: list[RecordProblem] = []
         created: dict[str, list[_EntityRow]] = {}
@@ -616,19 +693,21 @@ def _run_build(
                 )
             elif result.status == "ambiguous":
                 ambiguous += 1
-                errors.append(
+                message = (
                     f"record {row_index}{_asked(record, resolved_link_on)}: "
                     f"Multiple entities match: {_listed(result.candidates)}"
                 )
-                left_out.append(errors[-1])
+                errors.append((row_index, message))
+                left_out.append(message)
             else:
                 skipped += 1
-                errors.append(
+                message = (
                     f"record {row_index}{_asked(record, resolved_link_on)}: "
                     f"{result.message}"
                 )
+                errors.append((row_index, message))
                 if on_miss == "mint" or result.candidates:
-                    left_out.append(errors[-1])
+                    left_out.append(message)
 
         for creating in created.values():
             problems += _lost_values(
@@ -640,9 +719,15 @@ def _run_build(
             )
         if problems:
             raise RecordsError(sorted(problems, key=lambda problem: problem.row))
+        if borrowed_store is not None:
+            shared_codes = sorted(
+                _shared_codes(
+                    _given_codes(created, updated),
+                    store=borrowed_store,
+                    normalize=normalizer.normalize_code,
+                )
+            )
         builder.finalize()
-        if spelling:
-            builder.write_spelling_dictionary()
 
         if pack_type == "overlay":
             byod = ByodOverlayMetadata(
@@ -680,7 +765,8 @@ def _run_build(
         minted=minted,
         skipped=skipped,
         ambiguous=ambiguous,
-        errors=errors,
+        errors=[message for _, message in sorted([*errors, *shared_codes])],
         unused_dates=unused_dates,
         left_out=left_out,
+        shared_codes=[message for _, message in shared_codes],
     )

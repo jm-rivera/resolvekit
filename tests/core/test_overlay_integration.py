@@ -10,7 +10,7 @@ import pytest
 
 from resolvekit._core.datapack import NORMALIZER_VERSION
 from resolvekit._core.model.entity import CodeRecord, EntityRecord, NameRecord
-from resolvekit._shared import BaseDataPackBuilder
+from resolvekit._shared.build import BaseDataPackBuilder
 
 
 def _write_simple_metadata(

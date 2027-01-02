@@ -11,7 +11,6 @@ import pytest
 
 from resolvekit import Resolver
 from resolvekit._core.api.loading import pack_loader, paths, store_builder
-from resolvekit._core.errors import IncompatibleFeatureSchemaError
 from resolvekit._core.linking import BaseNormalizer
 from resolvekit._core.registry import _pack_factories, register_pack_factory
 from resolvekit._core.store.sqlite import SQLiteEntityStore
@@ -132,7 +131,7 @@ def test_failed_open_closes_each_store_once(
 
 
 @pytest.mark.parametrize("corrupt", [False, True])
-def test_all_stores_open_before_factories_and_feature_validation(
+def test_all_stores_open_before_factories(
     datapack_paths, tracked_handles, monkeypatch, corrupt
 ):
     geo, custom, overlay = datapack_paths
@@ -143,22 +142,22 @@ def test_all_stores_open_before_factories_and_feature_validation(
 
     connections, close_calls = tracked_handles
     factory_calls = []
-    geo_factory = pack_loader.get_pack_factory("geo")
 
-    def create_geo():
-        factory_calls.append("geo")
-        assert [store._db_path.parent for store in connections] == [
-            custom,
-            geo,
-            overlay,
-        ]
-        assert not close_calls
-        return geo_factory()
+    class NoPack:
+        def __init__(self):
+            factory_calls.append("geo")
+            assert [store._db_path.parent for store in connections] == [
+                custom,
+                geo,
+                overlay,
+            ]
+            assert not close_calls
+            raise RuntimeError("no pack")
 
     monkeypatch.setattr(
         pack_loader,
         "get_pack_factory",
-        lambda domain: create_geo if domain == "geo" else None,
+        lambda domain: NoPack if domain == "geo" else None,
     )
     if corrupt:
         # Bypass the artifact checksum so the failure comes from opening the store.
@@ -172,7 +171,7 @@ def test_all_stores_open_before_factories_and_feature_validation(
         assert not factory_calls
         assert [store._db_path.parent for store in close_calls] == [geo]
     else:
-        with pytest.raises(IncompatibleFeatureSchemaError):
+        with pytest.raises(RuntimeError, match="no pack"):
             Resolver.from_datapacks(datapack_paths=[overlay, custom, geo], warm=False)
         assert factory_calls == ["geo"]
         assert close_calls == Counter(dict.fromkeys(connections, 1))

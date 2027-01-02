@@ -11,7 +11,6 @@ from datetime import date
 
 import pytest
 
-from resolvekit._core.engine.decision import ThresholdDecisionPolicy
 from resolvekit._core.engine.interfaces import PipelineResult, ResolverBackend
 from resolvekit._core.engine.multi_runner import MultiPackRunner
 from resolvekit._core.model import (
@@ -22,10 +21,6 @@ from resolvekit._core.model import (
     ResolutionResult,
 )
 from tests.conftest import MockEntityStore, make_query, single_pack_runner
-
-_DEFAULT_POLICY = ThresholdDecisionPolicy(
-    score_threshold=0.8, min_gap=0.1, gap_inclusive=True
-)
 
 
 @pytest.fixture()
@@ -51,7 +46,6 @@ def runner(normal_entity: EntityRecord) -> MultiPackRunner:
         store=store,
         pack_id="geo",
         type_prefixes=frozenset({"geo"}),
-        decision_policy=_DEFAULT_POLICY,
     )
 
 
@@ -74,7 +68,8 @@ class TestAvailableEntityTypes:
 
     def test_empty_when_not_declared(self) -> None:
         r = single_pack_runner(
-            store=MockEntityStore(), pack_id="geo", decision_policy=_DEFAULT_POLICY
+            store=MockEntityStore(),
+            pack_id="geo",
         )
         assert runner_has_no_type_prefixes(r)
 

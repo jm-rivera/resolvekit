@@ -987,7 +987,7 @@ def test_resolver_close_evicts_via_resolver(tmp_path: Path) -> None:
                 "entity_schema_version": "1.0",
                 "feature_schema_version": "geo.features.v1",
                 "normalizer_version": NORMALIZER_VERSION,
-                "index_versions": {"fts": "fts5", "symspell": None},
+                "index_versions": {"fts": "fts5"},
                 "build_timestamp": "2026-06-04T00:00:00Z",
                 "source_datasets": ["close-test"],
             }

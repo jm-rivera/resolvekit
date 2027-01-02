@@ -13,8 +13,7 @@
   "feature_schema_version": "geo.features.v1",
   "normalizer_version": "casefold.1",
   "index_versions": {
-    "fts": "fts5",
-    "symspell": "symspell.dict"
+    "fts": "fts5"
   },
   "build_timestamp": "2026-12-20T20:00:00+00:00",
   "source_datasets": [
@@ -27,7 +26,7 @@
     "yemen_cso_2004"
   ],
   "artifacts": {
-    "symspell": "symspell.dict"
+    "names": "entities.names"
   },
   "description": null,
   "checksums": null,
@@ -35,15 +34,15 @@
   "remote_artifacts": {
     "sqlite": {
       "url": "https://github.com/jm-rivera/resolvekit/releases/download/data-v2026.12/geo-admin4-entities.sqlite.gz",
-      "sha256": "3e392c0526ef20066c91cb1f139d9047ac044b9cf851092387d641d0e855a0e4",
-      "gz_sha256": "0f080371fca245d8db385c423239522dce8758be6d26e74379bafec183be949a",
-      "size_mb": 384.79
+      "sha256": "653bb53fe950be443f89cb3bc307669923d70434fa60252dfc94353db2b0867a",
+      "gz_sha256": "5f528e6739ed3e572bfb1d4d9b05387476e8ca220dd1ba98e08561218df0979b",
+      "size_mb": 392.26
     },
-    "symspell": {
-      "url": "https://github.com/jm-rivera/resolvekit/releases/download/data-v2026.12/geo-admin4-symspell.dict.gz",
-      "sha256": "8df269bea313ca20a3f8568b0d0a00e6a66eb5b605fb71a54568ce9adb5124db",
-      "gz_sha256": "e7dbc600945ab4100347b26ecd78d22b929cbe76ab75b1ee9d79711fbb0e634c",
-      "size_mb": 4.77
+    "names": {
+      "url": "https://github.com/jm-rivera/resolvekit/releases/download/data-v2026.12/geo-admin4-entities.names.gz",
+      "sha256": "b896e3401b9c4531376f0d9de6c4f654a302974ed56cda1731a0ccb7cafe2507",
+      "gz_sha256": "40dff585d958d7e6fdb19f3f80b5a13f463cb1ed4c025fadf16f50acc91b7861",
+      "size_mb": 79.63
     }
   },
   "data_version": "2026.12",

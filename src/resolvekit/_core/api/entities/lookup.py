@@ -29,7 +29,7 @@ from resolvekit._core.api.entities.ownership import (
     entity_owners,
 )
 from resolvekit._core.api.query.codes import select_ambiguous_candidate
-from resolvekit._core.engine.tier_utils import LITERAL_TIERS
+from resolvekit._core.engine.tier_utils import EXACT_TIERS
 from resolvekit._core.errors import (
     EntityNotFoundError,
     _resolution_error,
@@ -84,7 +84,7 @@ def _entity_dispatch(
     if (
         looks_like_id
         and result.status is not ResolutionStatus.ERROR
-        and (result.match_tier not in LITERAL_TIERS or result.is_spelling_correction)
+        and (result.match_tier not in EXACT_TIERS or result.is_spelling_correction)
     ):
         # An unknown ID must not give the entity of a similar one.
         return None

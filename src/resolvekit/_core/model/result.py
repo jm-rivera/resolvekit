@@ -108,9 +108,9 @@ class SuggestionResult(BaseModel):
 class ResolutionStatus(StrEnum):
     """Explicit resolution status - never None."""
 
-    RESOLVED = "resolved"  # One entity matched above the threshold
+    RESOLVED = "resolved"  # One entity matched
     AMBIGUOUS = "ambiguous"  # Multiple plausible matches
-    NO_MATCH = "no_match"  # No candidates found or all below threshold
+    NO_MATCH = "no_match"  # No name matched
     ERROR = "error"  # Internal error during resolution
 
 
@@ -119,12 +119,10 @@ class MatchTier(StrEnum):
 
     EXACT_CODE = "exact_code"
     EXACT_NAME = "exact_name"
-    ACRONYM = "acronym"
     FTS = "fts"
     FUZZY = "fuzzy"
     # The search() of a capability proposed the entity.
     SUGGESTED = "suggested"
-    FALLBACK = "fallback"
 
 
 class ReasonCode(StrEnum):
@@ -140,10 +138,8 @@ class ReasonCode(StrEnum):
     # Match reasons
     EXACT_CODE_MATCH = "exact_code_match"
     EXACT_NAME_MATCH = "exact_name_match"
-    ACRONYM_MATCH = "acronym_match"
     FTS_MATCH = "fts_match"
     FUZZY_MATCH = "fuzzy_match"
-    PARENT_CONTEXT_TIEBREAK = "parent_context_tiebreak"
     # A custom capability named the entity as certain, or suggested it.
     CAPABILITY_MATCH = "capability_match"
     CAPABILITY_SUGGESTION = "capability_suggestion"
@@ -171,8 +167,6 @@ class ReasonCode(StrEnum):
     # Ambiguous reasons
     AMBIGUOUS_LOW_GAP = "ambiguous_low_gap"
     AMBIGUOUS_MULTIPLE_EXACT = "ambiguous_multiple_exact"
-    AMBIGUOUS_INCOMPLETE_EVIDENCE = "ambiguous_incomplete_evidence"
-    ACRONYM_MATCH_AMBIGUOUS = "acronym_match_ambiguous"
     AMBIGUOUS_DOMAIN_COLLISION = "ambiguous_domain_collision"
     AMBIGUOUS_SIBLING_ENTITIES = "ambiguous_sibling_entities"
     # Bodies in many countries have the name, and the context does not name the country
@@ -182,15 +176,10 @@ class ReasonCode(StrEnum):
     # another answer. No preference settles it.
     CAPABILITY_CONFLICT = "capability_conflict"
 
-    # Tiebreak reasons (emitted by Resolver, not by pack decision policies)
+    # Tiebreak reasons
     # GROUP_PREFERENCE_TIEBREAK: emitted when an AMBIGUOUS result is promoted to
     # RESOLVED because exactly one of the top-2 candidates is a pack-declared group type.
     GROUP_PREFERENCE_TIEBREAK = "group_preference_tiebreak"
-
-    # HIERARCHY_PREFERENCE_TIEBREAK: emitted when a near-tie is broken because the
-    # top candidate strictly outranks every close runner-up in the geo hierarchy
-    # (e.g. a continent winning over a same-named sub-continental region).
-    HIERARCHY_PREFERENCE_TIEBREAK = "hierarchy_preference_tiebreak"
 
     # TYPE_PREFERENCE_TIEBREAK: emitted when the caller's ``prefer_types`` fits
     # exactly one of the entities that match the query exactly.
@@ -203,9 +192,7 @@ class ReasonCode(StrEnum):
     # A custom capability raised an error or returned something that is not valid.
     CAPABILITY_FAILED = "capability_failed"
 
-    # Context-related
-    CONTEXT_PARENT_CONFLICT = "context_parent_conflict"
-    CONTEXT_COUNTRY_CONFLICT = "context_country_conflict"
+    # Input
     # The context of a row of ``bulk()`` cannot be read, such as a country that is none.
     INVALID_CONTEXT = "invalid_context"
     INVALID_QUERY = "invalid_query"
@@ -220,10 +207,6 @@ REFUSALS = (
     ReasonCode.OTHER_NUMBER,
     ReasonCode.OTHER_DIRECTION,
 )
-
-
-# Fields of evidence whose value is the text itself, or an ID.
-_WITHOUT_NAME = frozenset({"fts", "id"})
 
 
 class CandidateEvidenceSummary(BaseModel):
@@ -249,7 +232,6 @@ class CandidateSummary(BaseModel):
         entity_id: The entity ID
         score: How strong the evidence for this candidate is, from 0 to 1
         top_evidence: Key evidence (limited to top 3)
-        key_features: Selected features for transparency (limited set)
         parent_name: Human-readable name of the parent entity (e.g. country or
             administrative container). Filled for the first candidates of an
             ambiguous result and for ``diagnostics.search`` hits, if it is known.
@@ -273,7 +255,6 @@ class CandidateSummary(BaseModel):
     pack_id: str | None = Field(default=None)
     match_tier: MatchTier | None = Field(default=None)
     top_evidence: tuple[CandidateEvidenceSummary, ...] = Field(default=(), max_length=3)
-    key_features: dict[str, float | bool | None] = Field(default_factory=dict)
     parent_name: str | None = Field(default=None)
     parent_country: str | None = Field(default=None)
     is_spelling_correction: bool = Field(default=False)
@@ -312,7 +293,7 @@ class CandidateSummary(BaseModel):
         for evidence in self.top_evidence:
             field = evidence.matched_field or ""
             if evidence.matched_value and not (
-                field in _WITHOUT_NAME or field.startswith("code.")
+                field == "id" or field.startswith("code.")
             ):
                 return evidence.matched_value
         return self.canonical_name
@@ -393,42 +374,19 @@ class ResolutionResult(BaseModel):  # noqa: PLW1641 - Pydantic adds the hash
     # The first exception, on an error result or beside ``_pack_failures``.
     _cause: Cause | None = PrivateAttr(default=None)
 
-    # Strongest tier whose evidence was cut off, on an incomplete result. None
-    # there means unknown, which counts as exact.
-    _incomplete_tier: MatchTier | None = PrivateAttr(default=None)
-
-    # Exact matches that an ambiguous result has no room for in ``candidates``.
-    # A tie-break needs all of them to tell that a match is the only one.
+    # Exact matches that ``candidates`` has no room for, or whose type is less likely
+    # than that of an ambiguous result. A tie-break needs all of them to tell that a
+    # match is the only one.
     _unlisted_exact: tuple[CandidateSummary, ...] = PrivateAttr(default=())
-
-    # On a match by a spelling correction that the corrected text made ambiguous, all
-    # that have this text as a name or code. A tie-break treats them as exact matches.
+    # The candidates whose whole name is the text with its spelling corrected.
     _corrected_names: tuple[CandidateSummary, ...] = PrivateAttr(default=())
 
-    # True when this pack knows the query as a code whose owners are all outside
-    # the caller's scope, so other packs may not match its letters approximately.
-    _code_out_of_scope: bool = PrivateAttr(default=False)
-
-    # Entity this pack's match is named after, such as the country an agency
-    # reports for. The match yields when another pack resolves the query to it.
+    # The country whose name is the whole name of the national body that matched.
     _named_after: str | None = PrivateAttr(default=None)
-
-    # True when the match is a place whose government data may list under its name.
-    # An agency with exactly that name yields to it.
-    _is_governed: bool = PrivateAttr(default=False)
-
-    # Candidates that cannot be the answer: spelling corrections of text that is
-    # too short, and names of which the text is only a part. They compete, but no
-    # tie-break may pick one.
-    _rejected_ids: frozenset[str] = PrivateAttr(default=frozenset())
 
     # Candidates that ``on_ambiguous="best"`` leaves out: bodies of other countries than
     # the context names, and entities about which the caller's capabilities disagree.
     _disputed_ids: frozenset[str] = PrivateAttr(default=frozenset())
-
-    # True when the text is part of the names of several entities, none of which it
-    # identifies. Another pack's match then competes as it does with an ambiguity.
-    _part_of_several: bool = PrivateAttr(default=False)
 
     # What the custom capabilities answered, so that explain() does not ask again.
     _capability_answers: RowAnswers | None = PrivateAttr(default=None)
@@ -441,18 +399,14 @@ class ResolutionResult(BaseModel):  # noqa: PLW1641 - Pydantic adds the hash
     # a code or on a capability's answer changed the outcome, one sentence or two for
     # each change. explain() shows them.
     _applied_rules: tuple[str, ...] = PrivateAttr(default=())
+    # A candidate matched by a name or code that the caller gave it.
+    _names_own_record: bool = PrivateAttr(default=False)
+    # The matched name has words that the text leaves out.
+    _is_partial: bool = PrivateAttr(default=False)
 
     # One sentence with the dates of each record that has the text as its name or code
     # and is not valid on the date of the context.
     _out_of_date: tuple[str, ...] = PrivateAttr(default=())
-
-    # True when the query is in capitals and this pack read it as the name of a
-    # place. The match yields when another pack has the text as a name or acronym.
-    _place_in_capitals: bool = PrivateAttr(default=False)
-
-    # The merged answer had that place not yielded, for a caller whose rules do
-    # not accept the match it yielded to.
-    _before_yield: ResolutionResult | None = PrivateAttr(default=None)
 
     # Call-owned provenance, attached after decision caching.
     _resolve_domain: tuple[str, ...] | None = PrivateAttr(default=None)

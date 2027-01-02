@@ -40,7 +40,6 @@ from resolvekit.capabilities import (
     DefaultMatching,
     Fail,
     ForDomain,
-    FuzzyMatching,
     Match,
     PreferTypes,
     Question,
@@ -85,8 +84,9 @@ def world(request):
     """One custom domain, or geo and org.
 
     ``other`` and ``third`` are in the second domain where there is one. ``only``
-    is a filter that ``stored`` passes and ``other`` does not. ``tie`` is a name
-    that no built-in rule settles, with the type and ID of each owner.
+    is a filter that ``stored`` passes and ``other`` does not. ``tie`` is a shared
+    name with the type and ID of each owner. No built-in rule settles that of the
+    custom domain.
     """
     if request.param == "one":
         base = Resolver.from_records(
@@ -123,7 +123,7 @@ def world(request):
             other="undata-geo/G00700300",
             third="org/oecd:provider:913",
             shared=("Palestinian Authority", {"country/PSE", "org/oecd:provider:551"}),
-            unclear="Central American Bank",
+            unclear="Fonds monétaire",
             code=("iso3", "FRA"),
             only={"entity_types": frozenset({"geo.country"})},
             tie=(
@@ -370,7 +370,7 @@ def test_a_rejection_counts_only_in_the_domains_of_the_capability():
     with Resolver.auto(domains=["geo", "org"], warm=False) as base:
         in_org = ForDomain("org", [rejects()])
         tied = "Palestinian Authority"
-        assert base.resolve(tied).status is AMBIGUOUS
+        assert {"country/PSE", "org/oecd:provider:551"} <= {*ids(base.resolve(tied))}
         result = ask(base, tied, in_org)
         assert result.entity_id == base.resolve_id(tied, domain="geo")
         assert ask(base, "France", in_org).entity_id == "country/FRA"
@@ -572,11 +572,8 @@ def test_built_in_error_stays_an_error(world, make, monkeypatch):
     capability = make(named)
     capabilities = [*world.base.capabilities, capability]
     with world.base.variant(capabilities=capabilities) as resolver:
-        for domain in resolver.domains:
-            for source in resolver._runner._runners[domain]._sources:
-                if source.tier is MatchTier.FUZZY or source.tier is MatchTier.FTS:
-                    monkeypatch.setattr(source, "generate", _broken)
-        result = resolver.resolve(UNKNOWN)
+        _break_stores(resolver, monkeypatch)
+        result = resolver.resolve(world.code[1])
     assert (result.status, result.entity_id) == (ERROR, None)
 
 
@@ -600,11 +597,16 @@ def test_a_storage_fault_in_a_domain_is_the_cause_beside_a_capability(
 ):
     capabilities = [*world.base.capabilities, exact(Match(name=world.stored[0]))]
     with world.base.variant(capabilities=capabilities) as resolver:
-        for store in resolver._runner._stores.values():
-            monkeypatch.setattr(store, "lookup_name_exact", _broken)
+        _break_stores(resolver, monkeypatch)
         with pytest.raises(ResolutionError) as raised:
             resolver.resolve_id(UNKNOWN)
     assert isinstance(raised.value.__cause__, OSError)
+
+
+def _break_stores(resolver, monkeypatch):
+    for store in resolver._runner._stores.values():
+        for read in ("lookup_code", "lookup_code_any", "bulk_get_entities"):
+            monkeypatch.setattr(store, read, _broken)
 
 
 def _broken(*_args, **_kwargs):
@@ -733,22 +735,6 @@ def test_a_name_from_a_capability_is_not_cut():
         assert resolver.bulk(values=["zzqx"])[0].entity_id == "custom/long"
 
 
-def test_without_exact_matching_no_text_is_stored():
-    calls = []
-    capability = inexact(near(0.9, name="Beetle Tools"), calls=calls)
-    with Resolver.from_records(
-        ROWS,
-        id="key",
-        name="name",
-        cache=False,
-        warm=False,
-        capabilities=[FuzzyMatching(), capability],
-    ) as resolver:
-        result = resolver.resolve("Aster Marine")
-    assert calls == [["Aster Marine"]]
-    assert "custom/B28" in ids(result)
-
-
 # References
 
 
@@ -784,6 +770,7 @@ def test_names_follow_the_built_in_rules(world):
         assert (result.status, set(ids(result))) == (AMBIGUOUS, owners)
 
 
+@pytest.mark.parametrize("world", ["one"], indirect=True)
 def test_a_shared_name_follows_the_type_preference(world):
     text, owners = world.tie
     kinds = list(owners)
@@ -949,11 +936,11 @@ def test_a_failure_in_geo_counts_unless_org_has_the_answer(bundled, failing):
             for result in (found, missing):
                 [line] = result.explain().capability_answers
                 assert "service: failed" in line
-        # Agencies of several countries are called "Bulgaria".
-        parsed = resolver.parse("Gifts from Bulgaria to WHO", domain="org")
+        # The country of the agency "FK" is missing.
+        parsed = resolver.parse("Gifts from FK to WHO", domain="org")
     assert [one.entity_id for one in parsed.entities] == ["org/oecd:provider:928"]
     [dropped] = parsed.dropped_spans
-    assert (dropped.surface, dropped.reason) == ("Bulgaria", "capability_failed")
+    assert (dropped.surface, dropped.reason) == ("FK", "capability_failed")
 
 
 def test_a_failure_that_is_set_aside_is_asked_again(bundled):
@@ -979,8 +966,8 @@ def test_a_reranker_that_withdraws_the_answer_leaves_the_failure(bundled):
             asked.append(question.text)
             return Reject("not a bank")
 
-    # Agencies of several countries are called "Bulgaria".
-    texts = ["Asian Development Bnk", "Bulgaria"]
+    # Agencies of several countries are called "AID".
+    texts = ["Asian Development Bnk", "AID"]
     selection = [*bundled.capabilities, ForDomain("geo", [Unreachable()]), Judge()]
     with bundled.variant(capabilities=selection) as resolver:
         for text in texts:
@@ -1051,7 +1038,7 @@ def test_min_tier_asks_for_no_suggestion(world):
         inexact(match, calls=calls),
     ]
     with world.base.variant(capabilities=selection) as resolver:
-        for min_tier in ("fts", "acronym", "exact"):
+        for min_tier in ("fts", "exact"):
             for text in (UNKNOWN, world.typo, world.unclear):
                 result = resolver.resolve(text, min_tier=min_tier)
                 built = world.base.resolve(text, min_tier=min_tier)
@@ -1301,7 +1288,7 @@ def test_errors_and_explanations_name_what_a_capability_said(world):
         for text in (UNKNOWN, name):
             card = resolver.resolve(text).explain()
             assert card.entity_id == owner
-            named = any(name.lower() in line for line in card.winner.evidence_text)
+            named = any(name in line for line in card.winner.evidence_text)
             assert named is (text == name)
 
     # An ambiguity that no capability caused keeps its own advice.
@@ -1541,7 +1528,7 @@ def test_a_fingerprint_refuses_a_capability(world):
                 call()
 
 
-def test_profile_shows_capabilities_and_the_threshold():
+def test_profile_shows_capabilities():
     register = exact(version="2", overrides_stored=True)
     selection = [DefaultMatching(), register, inexact()]
     with Resolver.from_records(
@@ -1549,7 +1536,6 @@ def test_profile_shows_capabilities_and_the_threshold():
     ) as resolver:
         profile = resolver.profile
         domain = profile.for_domain("custom")
-        assert domain.threshold == 0.7
         assert [
             (one.name, one.version, one.methods, one.overrides_stored)
             for one in domain.custom

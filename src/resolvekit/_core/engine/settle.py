@@ -1,7 +1,7 @@
 """Combine the answers of custom capabilities with the merged built-in result.
 
 The answers arrive already looked up. They are applied once, after every domain is
-scored and merged, so they never reach a feature extractor or a scorer.
+matched and merged, so they do not change how names are compared.
 """
 
 from __future__ import annotations
@@ -27,7 +27,6 @@ from resolvekit._core.model import (
     ReasonCode,
     ResolutionResult,
     ResolutionStatus,
-    RetrievalSummary,
     ScoreSummary,
 )
 from resolvekit._core.model.capability_answers import Reranking
@@ -159,6 +158,8 @@ def settle(
         result._is_rejected = True
         known = None
     hits = _best_hits(evidence.hits)
+    if _is_unconfirmed(result):
+        evidence = replace(evidence, stored=StoredText())
     decided = (_settle_exact if evidence.exact else _settle_suggestions)(
         result, evidence, hits, get_entity
     )
@@ -190,12 +191,15 @@ def list_guesses(settled: PipelineResult, guesses: PipelineResult) -> PipelineRe
         return settled
     listed = {c.entity_id for c in guesses.result.candidates}
     own = [c for c in settled.result.candidates if c.entity_id not in listed]
-    kept = guesses.result.candidates[: MAX_RESULT_CANDIDATES - len(own)]
+    suggested = [c for c in own if c.match_tier is MatchTier.SUGGESTED]
+    near = [c for c in own if c.match_tier is not MatchTier.SUGGESTED]
+    kept = [*guesses.result.candidates, *near]
+    kept = [*kept[: MAX_RESULT_CANDIDATES - len(suggested)], *suggested]
     known = {c.entity_id for c in settled.candidates or ()}
     found = [c for c in guesses.candidates or () if c.entity_id not in known]
     listing = replace(
         settled,
-        result=settled.result.model_copy(update={"candidates": (*kept, *own)}),
+        result=settled.result.model_copy(update={"candidates": tuple(kept)}),
         candidates=[*(settled.candidates or ()), *found],
     )
     listing._set_pack_normalizations(guesses._pack_normalizations)
@@ -251,15 +255,15 @@ def _reordered(result: ResolutionResult, reranking: Reranking) -> ResolutionResu
     reordered._candidate_preview_complete = False
     # A tie-break needs every exact match that is left.
     gone = {c.entity_id for c in candidates} | reranking.taken_out
+    reordered._corrected_names = tuple(
+        c for c in result._corrected_names if c.entity_id not in reranking.taken_out
+    )
     reordered._unlisted_exact = tuple(
         c
         for c in (*result.candidates, *result._unlisted_exact)
         if c.entity_id not in gone
         and c.match_tier in EXACT_TIERS
         and not c.is_spelling_correction
-    )
-    reordered._corrected_names = tuple(
-        c for c in result._corrected_names if c.entity_id not in reranking.taken_out
     )
     return reordered
 
@@ -327,6 +331,18 @@ def _best_hits(hits: Iterable[CapabilityHit]) -> list[CapabilityHit]:
     for hit in ranked:
         best.setdefault(hit.entity_id, hit)
     return list(best.values())
+
+
+def _is_unconfirmed(result: ResolutionResult) -> bool:
+    """Whether the one record with the name is a national body whose country is missing.
+
+    The text may mean the body of another country, so this does not contradict an
+    answer.
+    """
+    return (
+        ReasonCode.AMBIGUOUS_WITHOUT_COUNTRY in result.reasons
+        and len(result.candidates) == 1
+    )
 
 
 def _settle_exact(
@@ -397,7 +413,7 @@ def _settle_suggestions(
             )
             others = [hit for hit in hits if hit.entity_id != result.entity_id]
             return _conflict(result, [winner], others, get_entity)
-    elif result.status is ResolutionStatus.NO_MATCH:
+    elif result.status is ResolutionStatus.NO_MATCH or _is_unconfirmed(result):
         if accepted:
             if evidence.unknown or len(accepted) > 1 or accepted[0].outside:
                 conflict = _conflict(result, [], hits, get_entity)
@@ -411,7 +427,7 @@ def _settle_suggestions(
             )
         if evidence.unknown:
             result = _no_match(result, ReasonCode.CAPABILITY_UNKNOWN_ENTITY)
-        elif evidence.filtered:
+        elif evidence.filtered and result.status is ResolutionStatus.NO_MATCH:
             result = _no_match(result, ReasonCode.FILTERED_BY_CONSTRAINT)
     candidates = _listing(result.candidates, hits, get_entity, most=_MAX_SUGGESTIONS)
     if candidates == result.candidates:
@@ -568,9 +584,6 @@ def _with_evidence(
             matched_value=hit.value,
             match_tier=hit.tier,
         )
-        retrieval = RetrievalSummary(
-            best_source=hit.capability, best_raw_score=evidence.raw_score
-        )
         won = decided.entity_id == hit.entity_id and decided.match_tier is hit.tier
         score = (won and decided.score) or hit.reported_score
         scores = ScoreSummary(raw_score=score, calibrated_score=score)
@@ -579,7 +592,6 @@ def _with_evidence(
             found = Candidate(
                 entity_id=hit.entity_id,
                 sources=[evidence],
-                retrieval=retrieval,
                 scores=scores,
             )
             found._set_origin_pack_id(hit.pack_id)
@@ -587,6 +599,5 @@ def _with_evidence(
             continue
         known.sources = [evidence, *known.sources]
         if won:
-            known.retrieval = retrieval
             known.scores = scores
     return full

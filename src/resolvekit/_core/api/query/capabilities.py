@@ -1020,8 +1020,7 @@ class CapabilityStep:
             context,
             deadline=deadline,
             trace_sink=NullTraceSink(),
-            _ranked=True,
-            _budget=self.candidate_limit,
+            _most=self.candidate_limit,
         )
         check_deadline(deadline)
         wider = {c.entity_id: _summarized(c) for c in found.candidates or ()}
@@ -1236,7 +1235,6 @@ class CapabilityStep:
             located = [
                 _hit(answer, pack_id, entity_id)
                 for pack_id, entity_id in self._runner.retain_in_scope(
-                    query,
                     context,
                     [hit for hit in found if hit[0] in scope],
                     deadline=deadline,
@@ -1247,7 +1245,7 @@ class CapabilityStep:
                 located += [
                     _hit(answer, pack_id, entity_id, outside=True)
                     for pack_id, entity_id in self._runner.retain_in_scope(
-                        query, filters, found, deadline=deadline
+                        filters, found, deadline=deadline
                     )
                     if entity_id not in inside
                 ]
@@ -1337,9 +1335,9 @@ class CapabilityStep:
         for hit in known:
             inside = hit[0] in requested and self._runner.exists_for(hit, context)
             (searched if inside else others).append(hit)
-        self._runner.retain_in_scope(query, context, searched, trace=trace)
+        self._runner.retain_in_scope(context, searched, trace=trace)
         outside = self._runner.retain_in_scope(
-            query, context._with_scopes(None), others, trace=trace
+            context._with_scopes(None), others, trace=trace
         )
         if outside:
             emit_constraint_applied(trace, "domain", filtered=len(outside))

@@ -65,7 +65,7 @@ _MANIFEST = "manifest.json"
 
 _Digest = Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{64}$")]
 _Identity = Annotated[str, StringConstraints(pattern=r"^sha256:[0-9a-f]{64}$")]
-_ArtifactRole = Literal["calibrator", "model", "symspell"]
+_ArtifactRole = Literal["calibrator", "names", "model", "symspell"]
 
 
 class _BundleOptions(BaseModel):
@@ -395,8 +395,8 @@ def open_bundle(
 ) -> Resolver:
     """Open verified local data.
 
-    A bundle that fits in memory is read where it is, and its databases and spelling
-    dictionaries are copied to memory when it opens. A larger one is copied to a
+    A bundle that fits in memory is read where it is, and its databases and indexes
+    are copied to memory when it opens. A larger one is copied to a
     private directory first. So later changes to the bundle cannot reach the answers.
     """
     from inspect import getattr_static

@@ -171,8 +171,7 @@ Pass `min_tier` to `to_review`:
 | `min_tier` | Left out of the file |
 |---|---|
 | `"exact"` (default) | codes and names |
-| `"acronym"` | codes, names, and acronyms |
-| `"fts"` | codes, names, acronyms, and full-text matches |
+| `"fts"` | codes, names, and names with more or fewer words than the text |
 | `None` | every resolved value, including spelling corrections, except suggestions |
 
 The names mean the same as in [`resolve`](../reference/api.md#resolve). Values that a person has decided are left out at every setting. Suggestions come from [your own capability](write-your-own-capability.md) and always go to review, with the `match_tier` `suggested`. If such a capability rejected the value, `match_reason` holds `capability_rejected` and the reason that it gave.

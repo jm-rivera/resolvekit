@@ -75,7 +75,7 @@ def multi_test_datapacks(tmp_path: Path) -> list[Path]:
                 "entity_schema_version": "1.0",
                 "feature_schema_version": "geo.features.v1",
                 "normalizer_version": NORMALIZER_VERSION,
-                "index_versions": {"fts": "fts5", "symspell": None},
+                "index_versions": {"fts": "fts5"},
                 "build_timestamp": "2024-01-15T10:00:00Z",
                 "source_datasets": ["test-fixture"],
             }
@@ -140,7 +140,7 @@ def multi_test_datapacks(tmp_path: Path) -> list[Path]:
                 "entity_schema_version": "1.0",
                 "feature_schema_version": "org.features.v1",
                 "normalizer_version": NORMALIZER_VERSION,
-                "index_versions": {"fts": "fts5", "symspell": None},
+                "index_versions": {"fts": "fts5"},
                 "build_timestamp": "2024-01-15T10:00:00Z",
                 "source_datasets": ["test-fixture"],
             }
@@ -255,47 +255,28 @@ class TestMultiPackIntegration:
 class TestCustomPackFactory:
     """Tests for custom pack factory registration."""
 
-    def test_custom_factory_without_symspell_param(self, tmp_path):
-        """Custom pack factories without symspell_dict_path should work."""
+    def test_a_pack_need_not_take_arguments(self, tmp_path):
         import json
         import sqlite3
 
         from resolvekit._core import register_pack_factory
         from resolvekit._core.api import Resolver
-        from resolvekit._core.engine import ThresholdDecisionPolicy
-        from resolvekit._core.registry import _pack_factories
+        from resolvekit._core.registry import MatchingMethods, _pack_factories
 
-        # Create a minimal custom pack that doesn't accept symspell_dict_path
         class CustomPack:
-            def __init__(self):  # No symspell_dict_path parameter
+            def __init__(self):
                 pass
 
             @property
             def pack_id(self) -> str:
                 return "custom"
 
-            @property
-            def sources(self):
+            constraints = ()
+            calibrator = None
+            methods = MatchingMethods()
+
+            def find_codes(self, asked):
                 return []
-
-            @property
-            def constraints(self):
-                return []
-
-            @property
-            def feature_extractor(self):
-                return None
-
-            @property
-            def scorer(self):
-                return None
-
-            @property
-            def decision_policy(self):
-                # PipelineRunner requires decision_policy.
-                return ThresholdDecisionPolicy(
-                    score_threshold=0.8, min_gap=0.1, gap_inclusive=True
-                )
 
             @property
             def routing_hints(self):
@@ -307,10 +288,6 @@ class TestCustomPackFactory:
 
             @property
             def merge_normalizer(self):
-                return None
-
-            @property
-            def config(self):
                 return None
 
         register_pack_factory("custom", CustomPack)

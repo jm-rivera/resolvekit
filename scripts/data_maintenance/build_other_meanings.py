@@ -1,6 +1,6 @@
 """Build the texts that resolve() must not correct to another entity.
 
-The file it writes, ``_shared/data/other_meanings.json``, holds texts that the bundled
+The file it writes, ``_core/matching/data/other_meanings.json``, holds texts that the bundled
 data would give another country, region or organization by a spelling correction, or
 another country or region as part of a name. Words, first names and places are also
 there if they are only part of the name of an organization, as "first" is of First Abu
@@ -58,7 +58,7 @@ import zipfile
 from collections import Counter, defaultdict
 from collections.abc import Iterable, Iterator
 from concurrent.futures import ProcessPoolExecutor
-from contextlib import closing
+from contextlib import closing, contextmanager
 from datetime import date
 from functools import partial
 from itertools import batched
@@ -70,13 +70,13 @@ import pandas as pd
 import pooch
 
 from resolvekit import Resolver
+from resolvekit._core.matching import matcher
 from resolvekit._core.model import MatchTier, ReasonCode, ResolutionResult
 from resolvekit._core.util.normalization import (
     straighten_punctuation,
+    text_key,
     without_accents,
 )
-from resolvekit._shared.sources import other_meanings
-from resolvekit._shared.sources.other_meanings import text_key
 from resolvekit.calibration.adapters._cldr_source import (
     CLDR_URL,
     CLDR_VERSION,
@@ -87,7 +87,7 @@ from scripts.release import sync_manifest
 
 _REPO_ROOT = Path(__file__).parents[2]
 _SNAPSHOTS = Path(__file__).parent / "snapshots"
-OUTPUT = _REPO_ROOT / "src/resolvekit/_shared/data/other_meanings.json"
+OUTPUT = _REPO_ROOT / "src/resolvekit/_core/matching/data/other_meanings.json"
 REVIEW = _SNAPSHOTS / "other_meanings_review.json"
 SOURCES = _SNAPSHOTS / "other_meanings_sources.json.gz"
 
@@ -183,13 +183,22 @@ def _answers(found: ResolutionResult) -> set[str]:
     return {c.entity_id for c in found.candidates}
 
 
+@contextmanager
+def _as_listed(texts: frozenset[str]) -> Iterator[None]:
+    """Match as if *texts* were the shipped list."""
+    with patch.object(matcher, "load_other_meanings", lambda: {"words": sorted(texts)}):
+        matcher._read_facts.cache_clear()
+        yield
+    matcher._read_facts.cache_clear()
+
+
 def _corrected(
     texts: tuple[str, ...], modules: list[str], listed: frozenset[str]
 ) -> dict[str, set[str]]:
     """Return the answers that the list can take away from *texts*, for one domain."""
     found = {}
     with (
-        patch.object(other_meanings, "_load_texts", lambda: listed),
+        _as_listed(listed),
         Resolver.from_modules(module_ids=modules) as resolver,
     ):
         results = resolver.bulk(list(texts))
@@ -232,7 +241,7 @@ def parts_of_names(texts: Iterable[str]) -> Meanings:
 
     def answers(texts: list[str], listed: frozenset[str]) -> Meanings:
         with (
-            patch.object(other_meanings, "_load_texts", lambda: listed),
+            _as_listed(listed),
             Resolver.from_modules(module_ids=_ORG) as resolver,
         ):
             return {

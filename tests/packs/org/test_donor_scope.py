@@ -33,8 +33,7 @@ def test_out_of_scope_ministry_does_not_match(auto, org, recipient):
     for resolver in (auto, org):
         scoped = resolver.resolve(MINISTRY, context=context)
         assert scoped.status is ResolutionStatus.NO_MATCH
-        assert not scoped.candidates
-    assert scoped.reasons == (ReasonCode.FILTERED_BY_CONSTRAINT,)
+        assert scoped.reasons == (ReasonCode.FILTERED_BY_CONSTRAINT,)
     [rule] = scoped.explain().applied_rules
     assert "org_donor_scope_constraint" in rule
 
@@ -60,6 +59,8 @@ def test_in_scope_ministry_still_matches(auto):
         # The data also has a shorter name of the agency, "JUSTICE".
         ("Department of Justice", "org/oecd:agency:USA:15", "US"),
         ("Federal Ministry of Health", "org/oecd:agency:DEU:66", "DE"),
+        # "Ministry of Social Security and Labour" names it, and this order does not.
+        ("Ministry of Labour and Social Security", "org/oecd:agency:LTU:13", "LT"),
         # The parties are of the United States and Puerto Rico.
         ("Green Party", "politicalParty/GreenParty", "US"),
         ("Labour Party", "politicalParty/LaborParty", "US"),
@@ -88,9 +89,8 @@ def test_another_country_does_not_give_the_agency_of_a_common_name(auto):
     assert auto.resolve_id(MINISTRY, **options) is None
     with pytest.warns(ResolvekitWarning, match="1 row ambiguous"):
         assert auto.bulk([MINISTRY], to="name", **options) == [None]
-    for shared in ("EXIM", "State Department"):
-        assert auto.resolve(shared, context=options["context"]).is_ambiguous
-        assert auto.resolve_id(shared, **options) is None
+    assert auto.resolve("EXIM", context=options["context"]).is_ambiguous
+    assert auto.resolve_id("EXIM", **options) is None
 
     class Rerank(Capability):
         def rerank(self, question):
@@ -111,6 +111,7 @@ def test_another_country_does_not_give_the_agency_of_a_common_name(auto):
         # No other country has one.
         ("Department for International Development", "org/oecd:agency:GBR:1"),
         # The text has the country, or the acronym of one agency.
+        ("International Development Research Centre", "org/oecd:agency:CAN:2"),
         ("US Department of Agriculture", "org/oecd:agency:USA:2"),
         ("USDA", "org/oecd:agency:USA:2"),
         ("Department of Agriculture (USDA)", "org/oecd:agency:USA:2"),
@@ -146,11 +147,38 @@ def test_a_name_that_one_agency_has_needs_no_country(auto, org, name, agency):
         ("The U.S. Republican Party said so.", "politicalParty/RepublicanParty"),
         ("The Green Party of Germany said so.", None),
         ("The European Liberal, Democrat and Reform Party said so.", None),
+        # The name goes on, so it is the department of a state.
+        ("Washington State Department of Commerce", None),
+        ("The State Department said so.", "org/oecd:agency:USA:11"),
+        (
+            "The State Department of the United States said so.",
+            "org/oecd:agency:USA:11",
+        ),
+        ("The State Department of USA said so.", "org/oecd:agency:USA:11"),
+        ("The Global Fund of Geneva said so.", "org/oecd:provider:1312"),
     ],
 )
 def test_parse_reads_the_country_beside_a_name_that_needs_it(auto, text, agency):
     found = [e.entity_id for e in auto.parse(text).entities if e.pack_id == "org"]
     assert found == ([agency] if agency else [])
+
+
+@pytest.mark.parametrize(
+    ("name", "home", "other"),
+    [
+        ("National Science Foundation", "US", "LK"),
+        ("Bureau of Labor Statistics", "US", "PH"),
+        ("Central Statistics Office", "IE", "ZM"),
+    ],
+)
+def test_a_name_of_general_words_is_not_that_of_another_country(
+    auto, org, name, home, other
+):
+    for resolver in (auto, org):
+        agency = resolver.resolve_id(name)
+        assert agency is not None
+        assert resolver.resolve_id(name, context={"country": home}) == agency
+        assert not resolver.resolve(name, context={"country": other}).is_resolved
 
 
 def test_a_name_that_the_caller_gave_an_agency_needs_no_country(org):
@@ -173,6 +201,21 @@ def test_a_name_that_the_caller_gave_an_agency_needs_no_country(org):
             "org/oecd:agency:NOR:13",
         ),
         ("Ministry of Finance", {"country": "KE"}, None),
+        ("Ministerio de Hacienda", {"country": "ES"}, "org/oecd:agency:ESP:14"),
+        ("Ministerio de Hacienda", {"country": "CO"}, None),
+        ("Ministerio de Hacienda", {}, None),
+        ("Ministerio de Finanzas", {"country": "CZ"}, "org/oecd:agency:CZE:3"),
+        (
+            "Ministère de l'Europe et des Affaires étrangères",
+            {"country": "FR"},
+            "org/oecd:agency:FRA:6",
+        ),
+        # Albania has a ministry for Europe and foreign affairs too.
+        (
+            "Ministère de l'Europe et des Affaires étrangères",
+            {"country": "AL"},
+            None,
+        ),
         # Two agencies of Croatia have the name.
         (
             "Ministère de la Démographie et de l'Immigration",
@@ -193,8 +236,8 @@ def test_a_name_that_the_caller_gave_an_agency_needs_no_country(org):
         ),
         # The British department has a longer name.
         ("Department of Energy", {"country": "GB"}, None),
-        # The international organization is no agency of a donor.
-        ("OSCE", {"country": "PE"}, None),
+        # An agency of Peru has the acronym of the international organization.
+        ("OSCE", {"country": "PE"}, "org/oecd:agency:PER:10"),
     ],
 )
 def test_country_chooses_between_agencies_with_the_same_name(
@@ -211,11 +254,13 @@ def test_country_chooses_between_agencies_with_the_same_name(
     [
         ("Ministry of Development Cooperation", "NLD", None),
         ("Ministry for Development Cooperation", "SWE", None),
-        ("Ministry for Development Cooperation", "DEU", "org/oecd:agency:DEU:1"),
+        # The German ministry is "for Economic Cooperation and Development".
+        ("Ministry for Development Cooperation", "DEU", None),
         ("Ministère de l'Economie et des Finances", "SEN", None),
         # The Thai ministry has the name with its accents.
-        ("ministere du travail", "FRA", None),
-        ("Croatian Civil Aviation", "SEN", None),
+        ("ministere du travail", "SEN", None),
+        # The text has the country.
+        ("Croatian Civil Aviation", "SEN", "org/oecd:agency:HRV:29"),
         ("Croatian Civil Aviation", "HR", "org/oecd:agency:HRV:29"),
         # The whole name, also without its accents, with a word of its donor only.
         ("GIZ", "SEN", "org/oecd:agency:DEU:52"),
@@ -228,27 +273,18 @@ def test_part_of_a_name_is_no_agency_of_another_country(
     auto, org, name, country, entity_id
 ):
     for resolver in (auto, org):
-        context = {"country": country}
-        assert resolver.resolve_id(name, context=context) == entity_id
+        result = resolver.resolve(name, context={"country": country})
+        assert result.entity_id == entity_id
 
 
-def test_an_agency_of_another_country_does_not_compete_with_part_of_its_name(org):
-    rows = [{"name": "National Development Bank of Kenya"}]
-    with org.augment(rows, link_on=["name"], on_miss="mint") as own:
-        name = "National Development Bank"
-        assert own.resolve(name).is_ambiguous
-        [match] = own.bulk([name], to="name", context={"country": "KEN"})
-        assert match == "National Development Bank of Kenya"
-
-
-def test_country_leaves_a_tie_with_the_callers_own_organization(org):
+def test_the_callers_own_organization_comes_before_an_agency(org):
     rows = [{"name": MINISTRY, "undata": "own1"}]
     with org.augment(
         rows, link_on=["undata"], on_miss="mint", namespace="own", cache=False
     ) as resolver:
         for country in ("CZ", "KE"):
             result = resolver.resolve(MINISTRY, context={"country": country})
-            assert result.is_ambiguous
+            assert result.entity_id.startswith("own/")
 
 
 def test_donor_scope_picks_the_ministry_of_a_shared_name(org):

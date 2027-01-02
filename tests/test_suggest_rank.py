@@ -152,7 +152,6 @@ def _make_suggest_db_org(db_path: Path) -> None:
 
 def _make_runner(db_path: Path, pack_id: str = "geo"):
     """Build a backend with one pack, backed by a SQLiteEntityStore."""
-    from resolvekit._core.engine.decision import ThresholdDecisionPolicy
     from resolvekit._core.store.sqlite import SQLiteEntityStore
     from tests.conftest import single_pack_runner
 
@@ -160,9 +159,6 @@ def _make_runner(db_path: Path, pack_id: str = "geo"):
     return single_pack_runner(
         store=store,
         pack_id=pack_id,
-        decision_policy=ThresholdDecisionPolicy(
-            score_threshold=0.7, min_gap=0.1, gap_inclusive=True
-        ),
     )
 
 
@@ -547,24 +543,26 @@ class TestExactMatchSortKey:
 
 class TestFuzzyCandidates:
     def test_returns_list(self) -> None:
-        from resolvekit._core.engine.suggest_rank import fuzzy_candidates
+        from resolvekit._core.engine.suggest_rank import fuzzy_matches
 
         names = [
             ("united states", "country/USA", "canonical", "United States"),
             ("france", "country/FRA", "canonical", "France"),
         ]
-        result = fuzzy_candidates("united", names, top_k=5)
+        result = fuzzy_matches("united", names, limit=50)
         assert isinstance(result, list)
 
     def test_typo_surfaces_usa(self) -> None:
-        from resolvekit._core.engine.suggest_rank import MatchClass, fuzzy_candidates
+        from resolvekit._core.engine.suggest_rank import MatchClass, fuzzy_matches
 
         names = [
             ("united states", "country/USA", "canonical", "United States"),
             ("france", "country/FRA", "canonical", "France"),
             ("germany", "country/DEU", "canonical", "Germany"),
         ]
-        result = fuzzy_candidates("untied stat", names, top_k=5)
+        result = [
+            match.candidate() for match in fuzzy_matches("untied stat", names, limit=50)
+        ]
         entity_ids = [c.entity_id for c in result]
         assert "country/USA" in entity_ids
 
@@ -573,24 +571,22 @@ class TestFuzzyCandidates:
         assert usa_cand.typo_count > 0
 
     def test_empty_query_returns_empty(self) -> None:
-        from resolvekit._core.engine.suggest_rank import fuzzy_candidates
+        from resolvekit._core.engine.suggest_rank import fuzzy_matches
 
         names = [("france", "country/FRA", "canonical", "France")]
-        assert fuzzy_candidates("", names, top_k=5) == []
+        assert fuzzy_matches("", names, limit=50) == []
 
     def test_empty_names_returns_empty(self) -> None:
-        from resolvekit._core.engine.suggest_rank import fuzzy_candidates
+        from resolvekit._core.engine.suggest_rank import fuzzy_matches
 
-        assert fuzzy_candidates("united", [], top_k=5) == []
+        assert fuzzy_matches("united", [], limit=50) == []
 
     def test_match_score_populated(self) -> None:
-        from resolvekit._core.engine.suggest_rank import fuzzy_candidates
+        from resolvekit._core.engine.suggest_rank import fuzzy_matches
 
         names = [("united states", "country/USA", "canonical", "United States")]
-        result = fuzzy_candidates("united", names, top_k=5)
-        if result:
-            assert result[0].match_score is not None
-            assert 0 <= result[0].match_score <= 100
+        result = fuzzy_matches("united", names, limit=50)
+        assert 0 < result[0].score <= 100
 
 
 class TestSinglePackSuggestPrefix:
@@ -840,7 +836,7 @@ def _make_multi_runner(geo_db: Path, org_db: Path):
                     "entity_schema_version": "1.0",
                     "feature_schema_version": feature_version,
                     "normalizer_version": NORMALIZER_VERSION,
-                    "index_versions": {"fts": "fts5", "symspell": None},
+                    "index_versions": {"fts": "fts5"},
                     "build_timestamp": "2024-01-15T10:00:00Z",
                     "source_datasets": ["test-fixture"],
                 }

@@ -4,15 +4,7 @@ from collections.abc import Mapping
 from typing import override
 
 from resolvekit._core.engine import Constraint
-from resolvekit._core.explain import TraceSink, emit_constraint_applied
-from resolvekit._core.model import (
-    Candidate,
-    ConstraintOutcome,
-    ConstraintRole,
-    Query,
-    ResolutionContext,
-    Severity,
-)
+from resolvekit._core.model import ResolutionContext
 from resolvekit._core.model.query import AttributeValue
 from resolvekit._core.store import EntityStore
 
@@ -22,10 +14,9 @@ type _Comparable = tuple[bool, str | int | float]
 class AttributeConstraint(Constraint):
     """Keep the entities whose stored attributes have the values asked for.
 
-    Hard constraint: an entity passes when each attribute in ``context.attributes``
-    equals the value given, or one of them if there are several. An entity without
-    the attribute does not pass. Text is compared as written, and ``True`` is no
-    ``1``.
+    An entity passes when each attribute in ``context.attributes`` equals the value
+    given, or one of them if there are several. An entity without the attribute does
+    not pass. Text is compared as written, and ``True`` is no ``1``.
     """
 
     context_keys = frozenset({"attributes"})
@@ -37,15 +28,12 @@ class AttributeConstraint(Constraint):
     def name(self) -> str:
         return self._name
 
-    def retrieval_scope(self, context: ResolutionContext) -> bool:
+    def is_active(self, context: ResolutionContext) -> bool:
         return bool(context.attributes)
 
-    @override
-    def _admitted(
+    def keep(
         self, context: ResolutionContext, entity_ids: set[str], store: EntityStore
-    ) -> set[str] | None:
-        if type(self).apply is not AttributeConstraint.apply:
-            return None
+    ) -> set[str]:
         wanted = _wanted(context)
         return {
             entity_id
@@ -53,56 +41,22 @@ class AttributeConstraint(Constraint):
             if _missing(wanted, stored) is None
         }
 
-    def apply(
-        self,
-        query: Query,
-        context: ResolutionContext,
-        candidates: list[Candidate],
-        store: EntityStore,
-        trace: TraceSink,
-    ) -> list[Candidate]:
-        if not context.attributes:
-            return candidates
-
+    @override
+    def why_excluded(
+        self, context: ResolutionContext, entity_ids: set[str], store: EntityStore
+    ) -> str | None:
         wanted = _wanted(context)
-        entities = store.bulk_get_entities([c.entity_id for c in candidates])
-        result: list[Candidate] = []
-        other_value = no_value = None  # For explain(), from the first of each kind.
-        for candidate in candidates:
-            entity = entities.get(candidate.entity_id)
-            stored = entity.attributes if entity is not None else {}
+        without = None
+        for entity_id, stored in sorted(
+            store._attributes_by_id(entity_ids), key=lambda pair: pair[0]
+        ):
             failed = _missing(wanted, stored)
-            candidate.constraint_outcomes.append(
-                ConstraintOutcome(
-                    constraint_name=self.name,
-                    passed=failed is None,
-                    severity=Severity.HARD,
-                    reason=None
-                    if failed is None
-                    else f"Attribute {failed} is {stored.get(failed)!r}",
-                    role=ConstraintRole.ATTRIBUTE_SCOPE,
-                )
-            )
             if failed is None:
-                result.append(candidate)
-            elif failed in stored:
-                other_value = other_value or (
-                    f"{candidate.entity_id} has the value {stored[failed]!r} "
-                    f"for {failed!r}."
-                )
-            else:
-                no_value = no_value or (
-                    f"{candidate.entity_id} has no value for {failed!r}."
-                )
-
-        emit_constraint_applied(
-            trace,
-            self.name,
-            filtered=len(candidates) - len(result),
-            remaining=len(result),
-            detail=other_value or no_value,
-        )
-        return result
+                continue
+            if failed in stored:
+                return f"{entity_id} has the value {stored[failed]!r} for {failed!r}."
+            without = without or f"{entity_id} has no value for {failed!r}."
+        return without
 
 
 def _wanted(context: ResolutionContext) -> dict[str, set[_Comparable]]:

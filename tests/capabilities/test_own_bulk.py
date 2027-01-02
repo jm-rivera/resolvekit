@@ -243,6 +243,7 @@ def test_an_unloaded_code_system_fails_only_its_own_row(kind):
 def test_capability_time_is_not_charged_to_rows():
     function = Function({"zzqx": A17}, delay=0.4)
     with catalogue(exact(function), default_timeout=0.3) as resolver:
+        resolver.warm()
         assert resolver.resolve("zzqx").reasons == (ReasonCode.TIMEOUT,)
         assert ids(resolver.bulk(values=["zzqx", "Beetle Tools"])) == [
             "co/A17",

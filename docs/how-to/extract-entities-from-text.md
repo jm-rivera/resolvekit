@@ -2,7 +2,7 @@
 
 `parse()` and `parse_bulk()` scan free text and link every mention of a pack-known entity to a canonical ID, with character offsets and a score — offline, no model download required.
 
-The bundled data has names in Arabic, Chinese, English, French, German, Italian, Japanese, Portuguese, Russian, Spanish and Swahili. It has none in Korean or Thai, so `parse()` finds nothing in such a text unless your own records have the names. Only the stored form of a name is found. The inflected forms in Russian "в Германии" or German "in den Vereinigten Staaten" are not. `correct_spelling=True` finds some of them, such as "Австрии" (Austria), and not others, such as "Германии".
+The bundled data has names in Arabic, Chinese (simplified and traditional), English, French, German, Italian, Japanese, Portuguese, Russian, Spanish and Swahili. It has none in Korean or Thai, so `parse()` finds nothing in such a text unless your own records have the names. Only the stored form of a name is found. The inflected forms in Russian "в Германии" or German "in den Vereinigten Staaten" are not. `correct_spelling=True` finds some of them, such as "Австрии" (Austria), and not others, such as "Германии".
 
 A name links whatever it means in the sentence. "Michael Jordan" gives Jordan, "the governor of Georgia" the country, and "Lebanon, New Hampshire" and "Cuba Road" give Lebanon and Cuba. The score does not show this. If your text has many names of people, streets or towns, find the places with a model for named entities and link those, as in [Extract entities with your own NER front-end](extract-entities-with-your-own-ner.md).
 
@@ -11,9 +11,9 @@ A name links whatever it means in the sentence. "Michael Jordan" gives Jordan, "
 Given the text `"The summit in Nairobi gathered leaders from Kenya, Uganda and the United States."`, `parse()` returns one `ParsedEntity` per linked span. Linked spans have `entity_id` set; ambiguous ones have `entity_id=None` and `score=None`:
 
 ```
-'Kenya' [44:49] -> country/KEN (geo.country) 0.94
-'Uganda' [51:57] -> country/UGA (geo.country) 0.94
-'the United States' [62:79] -> country/USA (geo.country) 0.96
+'Kenya' [44:49] -> country/KEN (geo.country) 0.95
+'Uganda' [51:57] -> country/UGA (geo.country) 0.95
+'the United States' [62:79] -> country/USA (geo.country) 0.95
 ```
 
 !!! note
@@ -28,9 +28,9 @@ result = rk.parse("The summit in Nairobi gathered leaders from Kenya, Uganda and
 for e in result:
     if e.entity_id:
         print(f"{e.surface!r} [{e.start}:{e.end}] -> {e.entity_id} ({e.entity_type}) {e.score:.2f}")
-# 'Kenya' [44:49] -> country/KEN (geo.country) 0.94
-# 'Uganda' [51:57] -> country/UGA (geo.country) 0.94
-# 'the United States' [62:79] -> country/USA (geo.country) 0.96
+# 'Kenya' [44:49] -> country/KEN (geo.country) 0.95
+# 'Uganda' [51:57] -> country/UGA (geo.country) 0.95
+# 'the United States' [62:79] -> country/USA (geo.country) 0.95
 ```
 
 `ParseResult` is iterable, has `len()`, and exposes `.to_dataframe()`.
@@ -107,7 +107,7 @@ result.dropped_spans
 # [('and', 'code_case_mismatch'), ('in', 'deny_list')]
 ```
 
-The `reason` is one of `short_input`, `sentinel`, `word_boundary`, `below_threshold` (matched, but its score is under the abstain floor), `deny_list` (a common word, a [word in a text in capitals](#text-in-capitals), a [code of two letters](#codes) in a sentence, a [name typed as the ordinary word](#names-that-are-ordinary-words), or a [name that agencies of several countries share](#names-that-national-agencies-share)), `code_case_mismatch` (code-channel candidate rejected for wrong case), `continent_excluded` (a [continent](#continents)), `lookup_failed` (a timeout or store error ended the lookup, or came before it), `capability_failed` (your own capability failed), `capability_rejected` (your own capability rejected the text), or `spelling_unconfirmed` (a correction did not lead to the entity it was found for).
+The `reason` is one of `short_input`, `sentinel`, `word_boundary`, `below_threshold` (it did not match, or its score is under `min_score`), `deny_list` (a common word, a [word in a text in capitals](#text-in-capitals), a [code of two letters](#codes) in a sentence, a [name typed as the ordinary word](#names-that-are-ordinary-words), or a [name that agencies of several countries share](#names-that-national-agencies-share)), `code_case_mismatch` (code-channel candidate rejected for wrong case), `continent_excluded` (a [continent](#continents)), `lookup_failed` (a timeout or store error ended the lookup, or came before it), `capability_failed` (your own capability failed), `capability_rejected` (your own capability rejected the text), or `spelling_unconfirmed` (a correction did not lead to the entity it was found for).
 
 ## Continents
 
@@ -141,13 +141,22 @@ result = rk.parse("The echo of the crisis reached ECHO.")
 
 The first "echo" goes to `dropped_spans` with the reason `deny_list`. "Sida", the Swedish aid agency, links only as "Sida", because "sida" and "SIDA" are AIDS in French and Spanish.
 
-The rule covers one-word names in the bundled organization data. Any capitals still link for other organization names ("usaid"), for places ("germany", "global"), and for entities from your own data. An alias that you add to a bundled organization with such a name links only in the capitals you gave. `resolve()` and `bulk()` ignore capitals.
+The rule covers one-word names in the bundled organization data. Any capitals still link for other organization names ("usaid"), for places ("germany", "western africa"), and for entities from your own data. An alias that you add to a bundled organization with such a name links only in the capitals you gave. `resolve()` and `bulk()` ignore capitals.
 
-One place has the rule too, with any capital at the start of the word. "Réunion", "la Réunion" and "RÉUNION" are the island, and "La réunion", "reunión" and "reunion" are a meeting.
+Two places have the rule too, with any capital at the start of the word. "Réunion", "la Réunion" and "RÉUNION" are the island, and "La réunion", "reunión" and "reunion" are a meeting. "Global" is the region of that name in OECD data, and "global" is a word.
+
+With the modules of cities and administrative areas, about 6,500 words of six languages are also places, such as House, Street, Tower and Boulevard. `parse()` links such a place in two cases:
+
+- The text gives the area behind it, and no number or word with a capital stands before it, other than one such as "In" or "From": "born in House, New Mexico".
+- The place ranks high enough in the data, and the text has a capital: "Nice", "Split" and "Goma". For a very common word, such as "tanta", it must be as well known as Nice. Some cities of several hundred thousand people rank lower, such as Tanta in Egypt and Mutare in Zimbabwe, and link only with their country: "Mutare, Zimbabwe". Common words such as "nice" do not link in small letters.
+
+A number that is the name of an area, such as a district called "1", does not link either. Records that you add always link, also if they have such a name. A row that only adds a code to a place of the data does not change this.
+
+`parse()` reads a place and a code of two or three letters behind it together. In "Montréal, QC", the code is not Quezon City, which has the name "QC" too.
 
 ## Names that national agencies share
 
-The organization data lists agencies of donor countries under names such as "Police", "Central Bank" and "Ministry of Health". `parse()` drops such a name when it leads to no single agency, and also when only one agency in the data has it but other countries have such a body, as with "Ministry of Commerce". It links that name where the text gives the country directly before or after it, as in "the Ministry of Commerce of Thailand". Pass a `context=` that leads to one of them to link it:
+The organization data lists agencies of donor countries under names such as "Police", "Central Bank" and "Ministry of Health". `parse()` drops such a name when it leads to no single agency, and also when only one agency in the data has it but other countries have such a body, as with "Ministry of Commerce". It links that name where the text gives the country directly before or after it, as in "the Ministry of Commerce of Thailand". If the text goes on with "of" and another name, as in "Washington State Department of Commerce", it does not link "State Department". Pass a `context=` that leads to one of them to link it:
 
 ```python
 import resolvekit as rk
@@ -232,7 +241,7 @@ It needs a capital and, on the same line within 80 characters, a common word of 
 - Common abbreviations: "N. Korea", "N Korea", "Eq. Guinea", "Am. Samoa", "Czech Rep." and "EE.UU.".
 - Without its hyphens, or with hyphens for its spaces: "Guinea Bissau" and "South-Sudan".
 - In another order, with brackets or a final "of": "Korea (North)" and "Congo, Democratic Republic of". Without them the form has to fill a line or a cell between tabs, semicolons or quotation marks. So "Sudan, South" on a line of its own is South Sudan, and "In America, Latin music" gives the United States.
-- With the short forms that [`resolve()` reads](../explanation/how-resolution-works.md#candidate-generation), such as "Intl Monetary Fund" and "St Lucia", and without "the" or an apostrophe.
+- With the short forms that [`resolve()` reads](../explanation/how-resolution-works.md#candidate-generation), such as "Intl Monetary Fund" and "St Lucia", and without "the" or an apostrophe. "Peoples' Republic" and "People Republic" count as "People's Republic".
 - With characters that are not seen, such as a soft hyphen, or in full-width letters: "Ｊａｐａｎ".
 - With joined letters, as in text from a PDF, such as "ﬁ" in "ﬁnland" and "ﻻ" in Arabic, and with accents stored as characters of their own.
 - Broken by a hyphen at the end of a line, as in text from a PDF, with at least two letters on each side. "Niger-" before a line with "ia" is Nigeria, and "Guinea-" before "Bissau" is Guinea-Bissau.
@@ -252,7 +261,7 @@ The letters of a currency sign are no name either: "US$3 billion" and "$US 3 bil
 
 ## Phrases that hold a country's name
 
-"New Jersey" does not count as Jersey, nor "Guinea pig" as Guinea. resolvekit ships a list of such phrases: states and provinces whose English name holds the name of another country, a few regions and animals, the East African Development Bank, which is not the African Development Bank, and Chinese and Japanese words such as "马里兰" (Maryland), which begins with the name of Mali. The name of a country directly before 语 or 語 is a language, as in "日本語" (Japanese) and "英国英语" (British English). In "中国语言" (the languages of China), "中国语境" (a Chinese context) and "中国语气" (the tone of China), 语 begins another word, so the text gives China. Hyphens count as spaces, as in "Port-of-Spain". If a loaded record has the phrase as its name, the phrase links to that record. "a new Mexico policy", with a small "n", still gives Mexico.
+"New Jersey" does not count as Jersey, nor "Guinea pig" as Guinea. resolvekit ships a list of such phrases: states and provinces whose English name holds the name of another country, some of them in Spanish, French, Portuguese, Italian and German too, such as "Nuevo México", a few regions and animals, "St Vincent's Hospital" and the like, "Beth Israel", "ETH Zurich", "Swedish Institute of", "Northern Cyprus", the East African Development Bank, which is not the African Development Bank, and Chinese and Japanese words such as "马里兰" (Maryland), which begins with the name of Mali. The name of a country directly before 语 or 語 is a language, as in "日本語" (Japanese) and "英国英语" (British English). In "中国语言" (the languages of China), "中国语境" (a Chinese context) and "中国语气" (the tone of China), 语 begins another word, so the text gives China. Hyphens count as spaces, as in "Port-of-Spain". If a loaded record has the phrase as its name, the phrase links to that record. "a new Mexico policy", with a small "n", still gives Mexico.
 
 Other uses of a name still link: "Mexico City", "Gulf of Mexico" and "墨西哥湾" give Mexico, and "turkey" and "china" in lower case give the countries.
 
@@ -278,9 +287,9 @@ In Arabic, a name is also found after an attached "و" ("and"). Other attached w
 
 ## NIL spans with `include_nil`
 
-By default, spans detected but below the score threshold go to `dropped_spans`, not to the entity list. Set `include_nil=True` to receive them as entities instead. NIL entities have `status == ResolutionStatus.NO_MATCH`, `entity_id` of `None`, and a near-miss `score` float. A misspelt name below the threshold always goes to `dropped_spans`.
+By default, spans that were detected and not linked go to `dropped_spans`, not to the entity list. Set `include_nil=True` to receive them as entities instead. NIL entities have `status == ResolutionStatus.NO_MATCH` and `entity_id` of `None`. A misspelt name that was not linked always goes to `dropped_spans`.
 
-To see what a NIL entity looks like, raise `min_score` above any span's calibrated score:
+To see what a NIL entity looks like, raise `min_score` above the score of any span:
 
 ```python
 import resolvekit as rk
@@ -292,7 +301,7 @@ for e in result:
 # Brazil no_match None
 ```
 
-In production, `include_nil=True` surfaces spans that matched a known entity but fell below the default abstain floor — useful for auditing low-score detections that would otherwise be silently routed to `dropped_spans` with `reason="below_threshold"`.
+Use `include_nil=True` to see the names that your context or `min_score` left out.
 
 ## Bulk over a column with `parse_bulk()`
 
@@ -323,7 +332,7 @@ for e in rk.parse("trade between Perú and Bresil"):
 
 This covers names of four or more letters in every loaded pack, including letters such as "ø", "ł" and "đ". Umlauts lose their dots, so "Zurich" is found and "Zuerich" is not. In Arabic, the name of a country, or a name of several words, is found without the hamza of its alefs, with "ه" for "ة" and "ي" for "ى", and with or without vowel marks. The ending "ً" and a final "ّ" stay, because they tell other words from a name: "كوبًا" (a cup) is not Cuba. When the text also equals a stored name, that name wins. A stored name that overlaps the unaccented one wins too, unless the stored name is only a part of it.
 
-An unaccented name links to the entities that carry the accented one, within your `context`. When several do, the mention is ambiguous. With `entity_types`, an unaccented name of another type hides nothing: if "Viêt Table" is a province, "Viet Table" still gives a country called "Table". Without `FuzzyMatching()`, an unaccented name is found only through full-text search.
+An unaccented name links to the entities that carry the accented one, within your `context`. When several do, the mention is ambiguous. With `entity_types`, an unaccented name of another type hides nothing: if "Viêt Table" is a province, "Viet Table" still gives a country called "Table". Without `FuzzyMatching()`, an unaccented name is not linked.
 
 Ordinary words that equal an unaccented name are left alone, such as "suede" (Suède, French for Sweden) and, with city packs loaded, "place" (Placé) and "very" (Véry). resolvekit ships a list of these, built from the same sources as the one for [misspelt country names](#find-misspelt-country-names). The list also holds a few spellings of real names: "franca" and "servia" are ordinary words in other languages, so França and Sérvia need their accents. "اروبا" is mostly Europe, so Aruba needs its hamza. The list covers single words that Tatoeba's sentences use, so a rare word, a surname or two words side by side can still link, above all with city packs loaded. Filter on `is_spelling_correction` to leave these matches out.
 

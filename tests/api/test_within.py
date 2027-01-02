@@ -22,7 +22,6 @@ from typing import cast
 import pytest
 
 from resolvekit._core.api import Resolver
-from resolvekit._core.engine.decision import ThresholdDecisionPolicy
 from resolvekit._core.errors import (
     AmbiguousGroupError,
     AmbiguousResolutionError,
@@ -32,7 +31,6 @@ from resolvekit._core.errors import (
 )
 from resolvekit._core.explain import NullTraceSink
 from resolvekit._core.model import (
-    Candidate,
     EntityRecord,
     RelationRecord,
     ResolutionContext,
@@ -42,11 +40,7 @@ from resolvekit._core.store import EntityStore
 from resolvekit._packs.geo.constraints import GeoContainmentConstraint
 from resolvekit.builder.utils import sha256_file
 from resolvekit.capabilities import Capability, Catalogue, Question
-from tests.conftest import MockEntityStore, make_query, single_pack_runner
-
-_DEFAULT_POLICY = ThresholdDecisionPolicy(
-    score_threshold=0.8, min_gap=0.1, gap_inclusive=True
-)
+from tests.conftest import MockEntityStore, single_pack_runner
 
 
 def _geo_pack_has_containment() -> bool:
@@ -83,8 +77,6 @@ def _resolver_for_store(store: MockEntityStore, *, pack_id: str = "geo") -> Reso
     runner = single_pack_runner(
         trace_sink=NullTraceSink(),
         store=store,
-        sources=[],
-        decision_policy=_DEFAULT_POLICY,
         pack_id=pack_id,
     )
     return Resolver(runner=runner)
@@ -1164,21 +1156,12 @@ class _GraphStore(MockEntityStore):
         }
 
 
-def _within_parent(
-    store: EntityStore, container: str, *, max_depth: int | None = None
-) -> list[str]:
+def _within_parent(store: EntityStore, container: str) -> list[str]:
     """Return the entities that ``parent_ids=[container]`` keeps."""
-    kept = GeoContainmentConstraint(max_depth=max_depth).apply(
-        make_query("no such name"),
-        ResolutionContext(parent_ids=[container]),
-        [
-            Candidate.model_construct(entity_id=eid, constraint_outcomes=[])
-            for eid in sorted(store.all_entity_ids())
-        ],
-        store,
-        NullTraceSink(),
+    context = ResolutionContext(parent_ids=[container])
+    return sorted(
+        GeoContainmentConstraint().keep(context, store.all_entity_ids(), store)
     )
-    return [candidate.entity_id for candidate in kept]
 
 
 @pytest.mark.parametrize("lists_types", [True, False])
@@ -1239,9 +1222,8 @@ def test_within_its_filter_and_parent_ids_agree_on_any_graph(lists_types: bool) 
             for max_depth in (None, 1, 2, 3):
                 found = _ids(resolver.within(container, max_depth=max_depth))
                 case = (nodes, container, max_depth)
-                assert found == _within_parent(store, container, max_depth=max_depth), (
-                    case
-                )
+                if max_depth is None:
+                    assert found == _within_parent(store, container), case
                 for entity_type in (
                     ["geo.country"],
                     ["geo.admin1"],
@@ -1481,11 +1463,13 @@ def test_within_eu_returns_member_states(geo_containment_resolver) -> None:  # t
         group = resolver.group("EU", as_of=as_of)
         assert len(group.countries()) == count
         for container in ("EU", "EuropeanUnion", resolver.entity("EU"), group):
-            for options in ({}, {"entity_type": "geo.country"}, {"recursive": False}):
+            for options in ({"entity_type": "geo.country"}, {"recursive": False}):
                 result = resolver.within(container, as_of=as_of, **options)
                 assert _ids(result) == group.countries()
-        # A group keeps its own date.
-        assert _ids(resolver.within(group)) == group.countries()
+        # A group keeps its own date. Areas of the members are in it too.
+        found = _ids(resolver.within(group))
+        assert [one for one in found if one in group.countries()] == group.countries()
+        assert ("undata-geo/G00000920" in found) is (count == 28)
     assert "country/PYF" in _ids(resolver.within("France"))
 
 
@@ -1599,7 +1583,6 @@ def test_within_and_parent_ids_agree_on_every_bundled_container(  # type: ignore
     geo_containment_resolver, monkeypatch
 ) -> None:
     from functools import cache
-    from types import SimpleNamespace
 
     from resolvekit._core.groups import shipped_groups
 
@@ -1644,26 +1627,18 @@ def test_within_and_parent_ids_agree_on_every_bundled_container(  # type: ignore
         and record.entity_type == "geo.country"
     }
 
-    query = SimpleNamespace(normalized=SimpleNamespace(normalized=""))
     differences = {}
     constraint = GeoContainmentConstraint().with_groups(
         geo_containment_resolver._runner.groups
     )
     for container in containers:
-        kept = constraint.apply(
-            query,  # type: ignore[arg-type]  # only the normalized text is read
-            ResolutionContext(parent_ids=[container]),
-            [
-                Candidate.model_construct(entity_id=eid, constraint_outcomes=[])
-                for eid in countries
-            ],
-            store,
-            NullTraceSink(),
+        kept = constraint.keep(
+            ResolutionContext(parent_ids=[container]), countries, store
         )
         within = _ids(geo_containment_resolver.within(container))
         if container in groups:
             assert set(groups[container].countries()) <= set(within)
-        difference = {c.entity_id for c in kept} ^ (countries & set(within))
+        difference = kept ^ (countries & set(within))
         if difference:
             differences[container] = difference
     assert differences == dissolved

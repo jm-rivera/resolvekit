@@ -123,7 +123,6 @@ from resolvekit._core.datapack import LoadedDataPack
 from resolvekit._core.engine import (
     MultiPackRunner,
     PipelineResult,
-    PipelineRunner,
 )
 from resolvekit._core.engine.interfaces import _TIMEOUT_RESULT, ResolverBackend
 from resolvekit._core.engine.multi_runner import scoped
@@ -356,18 +355,9 @@ class Resolver:
 
                     resolver = Resolver.auto(sentinel_blocklist=None)
             warm: When ``True`` (default), start a background daemon thread
-                immediately after construction that calls the runner's
-                ``warm()`` to pre-build any lazily-constructed indexes (e.g.
-                the geo large-tier SymSpell index on remote-data installs,
-                which can take ~6 s).  Queries that arrive mid-build simply
-                block on the per-source build lock for the remainder of the
-                build.  With ``False``, each index is built on first use.
+                that reads the index of names. A query that arrives before it is
+                done waits for it. With ``False``, the first query reads it.
         """
-        if isinstance(runner, PipelineRunner):
-            raise TypeError(
-                "A PipelineRunner is the pipeline of one pack. Pass "
-                "runner=MultiPackRunner(packs=..., stores=...), also for one pack."
-            )
         self._runner = runner
         self._normalizer = normalizer or TextNormalizer()
         self._directories: list[SharedDirectory] = []
@@ -465,7 +455,6 @@ class Resolver:
             self._profile = compiled.profile_for(
                 opened.packs,
                 settings=self._profile_settings(),
-                decision_policies=runner._decision_policies(),
                 methods=methods,
             )
             self._context_checks.warn_unknown(
@@ -607,15 +596,12 @@ class Resolver:
         self._directories.append(directory)
 
     def warm(self) -> None:
-        """Build all lazily-constructed indexes now, synchronously.
+        """Open the index of names now, and wait until it is ready.
 
-        Blocks until every source's internal index (e.g. the SymSpell
-        dictionary and the accented names) has been built.  Safe to call
-        concurrently with the background warm-up thread started by ``__init__``: the built-in
-        runner locks each source's build, and calls to any other backend's
-        ``warm()`` run one at a time.  Useful for servers and batch
-        jobs that want to ensure full performance before handling the first
-        real request.
+        The first process that needs the index builds it and keeps it in the
+        cache directory. Several threads can call this, also while the background
+        warm-up runs. Useful for servers and batch jobs that have to be ready
+        before the first request.
 
         Note: constructing a Resolver with the default ``warm=True`` already
         starts a background warm-up; call this method when you need to block
@@ -1589,8 +1575,8 @@ class Resolver:
         dictionaries, reducing cold-start time and RSS compared with
         :meth:`auto`.
 
-        The background warm-up builds the SymSpell index for these modules.
-        With ``warm=False``, the first fuzzy query builds it.
+        The background warm-up opens the index of names of these modules.
+        With ``warm=False``, the first query opens it.
 
         Callers that need a custom module set can pass *module_ids* explicitly;
         passing ``None`` (the default) uses the built-in lite selection.
@@ -2194,10 +2180,10 @@ class Resolver:
             timeout: Maximum seconds to wait.  Falls back to the resolver's
                 ``default_timeout`` when ``None``.
             min_tier: Weakest kind of match to accept. ``"exact"`` accepts codes
-                and names, ``"acronym"`` adds acronym matches and ``"fts"`` adds
-                full-text matches. Fuzzy matches and spelling corrections never
-                qualify. Weaker candidates are dropped, and a call with none
-                left returns NO_MATCH. ``None`` (default) accepts every match.
+                and names, and ``"fts"`` adds names with more or fewer words.
+                Spelling corrections never qualify. Weaker candidates are dropped,
+                and a call with none left returns
+                NO_MATCH. ``None`` (default) accepts every match.
             prefer_types: Entity types that break a tie, such as
                 ``"org.institution"``. An ambiguous result
                 resolves when exactly one of the entities that carry the query
@@ -2265,9 +2251,15 @@ class Resolver:
         warn_user(f"{text!r} was read as {name} by correcting the spelling.")
 
     def _warn_if_corrected(self, text: object, result: ResolutionResult) -> None:
-        """Warn about a corrected spelling that the caller's value does not show."""
-        if is_corrected(result) and result.entity_id is not None:
+        """Warn about a guess that the caller's value does not show."""
+        if result.entity_id is None:
+            return
+        if is_corrected(result):
             self._warn_corrected(text, result.entity_id)
+        elif result._is_partial:
+            ids = {result.entity_id}
+            name = self._runner.canonical_names_by_id(ids).get(*ids, *ids)
+            warn_user(f"{text!r} was read as {name}, whose name has more words.")
 
     def _resolve_output(
         self,
@@ -2322,10 +2314,10 @@ class Resolver:
             timeout: Maximum seconds to wait.  Falls back to the resolver's
                 ``default_timeout``.
             min_tier: Weakest kind of match to accept. ``"exact"`` accepts codes
-                and names, ``"acronym"`` adds acronym matches and ``"fts"`` adds
-                full-text matches. Fuzzy matches and spelling corrections never
-                qualify. Weaker candidates are dropped, and a call with none
-                left returns NO_MATCH. ``None`` (default) accepts every match.
+                and names, and ``"fts"`` adds names with more or fewer words.
+                Spelling corrections never qualify. Weaker candidates are dropped,
+                and a call with none left returns
+                NO_MATCH. ``None`` (default) accepts every match.
             prefer_types: Entity types that break a tie, such as
                 ``"org.institution"``. An ambiguous result
                 resolves when exactly one of the entities that carry the query
@@ -2446,8 +2438,7 @@ class Resolver:
     ) -> "list[SuggestionResult]":
         """Return a ranked typeahead suggestion list for *prefix*.
 
-        Unlike :meth:`resolve`, ``suggest()`` always returns a ranked list and
-        never raises a thresholded verdict.  Empty or whitespace-only prefixes
+        Unlike :meth:`resolve`, ``suggest()`` always returns a ranked list.  Empty or whitespace-only prefixes
         return ``[]`` without touching the store. The entity whose code is the
         text, as ``resolve()`` reads it, comes first: ``"CHE"`` gives Switzerland.
 
@@ -2682,10 +2673,9 @@ class Resolver:
                 the cause. Empty inputs, and texts that ``Corrections`` ignores, stay ``None``. A
                 filled row is still counted in the warning. Needs ``to``.
             min_tier: Weakest kind of match to accept. ``"exact"`` accepts codes
-                and names, ``"acronym"`` adds acronym matches and ``"fts"`` adds
-                full-text matches. Fuzzy matches and spelling corrections never
-                qualify. Weaker candidates are dropped, and a row with none
-                left is NO_MATCH. ``None`` (default) accepts every match.
+                and names, and ``"fts"`` adds names with more or fewer words.
+                Spelling corrections never qualify. Weaker candidates are dropped,
+                and a row with none left is NO_MATCH. ``None`` (default) accepts every match.
             prefer_types: Entity types that break a tie, such as
                 ``"org.institution"``. An ambiguous result
                 resolves when exactly one of the entities that carry the query
@@ -2775,7 +2765,7 @@ class Resolver:
         score, type, full ``.resolution.explain()``), ordered by ascending
         start offset.
 
-        Two abstention channels: NIL spans (detected but below threshold,
+        Two abstention channels: NIL spans (detected but not linked,
         status=NO_MATCH) appear only with ``include_nil=True``; gate-rejected
         spans (sentinel/short-input/word-boundary) always live on
         ``ParseResult.dropped_spans`` as a debug channel and are never emitted
@@ -2801,8 +2791,8 @@ class Resolver:
                 NIL spans get ``output=None``.  Does not collapse the result
                 to a list; use ``.to_dataframe()["to"]`` for the column form.
             min_score: Minimum score to include a
-                span.  ``None`` uses each pack's built-in threshold.
-            include_nil: When ``True``, below-threshold detected spans are
+                span.  ``None`` accepts every match.
+            include_nil: When ``True``, spans that were detected and not linked are
                 surfaced with ``status=NO_MATCH``; when ``False`` they are
                 dropped (not included in ``entities`` or ``dropped_spans``).
             correct_spelling: Also find misspelt country names, such as
@@ -2975,7 +2965,7 @@ class Resolver:
         Use one Resolver per worker thread.
 
         Two abstention channels: ``include_nil=True`` surfaces
-        detected-but-below-threshold spans as NIL entities; gate-rejected
+        detected spans that were not linked as NIL entities; gate-rejected
         spans always land on ``ParseResult.dropped_spans``.
 
         Cost is ``O(rows x spans x packs x passes x pipeline)``.  When
@@ -2994,9 +2984,8 @@ class Resolver:
             context: Resolution hints broadcast to every span in every row.
             to: Output pivot applied to each RESOLVED entity.  ``None`` means
                 no pivot; NIL spans always get ``output=None``.
-            min_score: Minimum score.  ``None`` uses
-                each pack's built-in threshold.
-            include_nil: Surface detected-but-below-threshold spans when ``True``.
+            min_score: Minimum score.  ``None`` accepts every match.
+            include_nil: Surface detected spans that were not linked when ``True``.
             correct_spelling: Also find misspelt country names, such as
                 "bangladseh". A word of six letters or more may be one edit from the
                 name, a word of nine or more two edits, and it must point to one country. Exact mentions always win. Corrected entities have
@@ -3527,7 +3516,8 @@ class Resolver:
                 ``self.code_systems()``.  Empty list is rejected (use
                 :meth:`from_records` to stand up a standalone pack). If no entity
                 has a code of the row, a later entry does not link the row to an
-                entity with another code in that system.
+                entity with another code in that system. A code that an entity had
+                before an earlier call replaced it links only with a later entry.
             columns: Column name to read for each role or code system.
             add_codes: Code columns to write. A dict maps systems to output
                 columns independently from the lookup columns in ``columns``.
@@ -3549,7 +3539,8 @@ class Resolver:
                 desired.  Must match ``^[a-zA-Z0-9][a-zA-Z0-9_-]*$``.
             return_report: When ``True``, return an :class:`AugmentResult`
                 carrying the new resolver, tally counters and a message for
-                each skipped and ambiguous row.  The default returns only the
+                each skipped and ambiguous row, and for each code of a row that
+                another entity has or had.  The default returns only the
                 resolver.  When the overlay is served from
                 the cache (``cache=True`` and identical inputs), tally counters
                 are read from a ``byod_tally.json`` sidecar persisted at build
@@ -3564,8 +3555,9 @@ class Resolver:
         Warns:
             ResolvekitWarning: If no row was linked or added, or if the table has no column for an
                 entry in *link_on*. Also if it leaves out a row that *on_miss* does not
-                ask to leave out, such as an ambiguous one, or if rows with dates link
-                to a loaded entity.
+                ask to leave out, such as an ambiguous one, if rows with dates link
+                to a loaded entity, if a row gives its entity a code that another one
+                has, or if it creates an entity with a code that another one had.
 
         Raises:
             RecordsError: If records have a value that cannot be stored, do not

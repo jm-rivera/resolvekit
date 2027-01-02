@@ -98,7 +98,7 @@ def geo_test_datapack(tmp_path):
                 "entity_schema_version": "1.0",
                 "feature_schema_version": "geo.features.v1",
                 "normalizer_version": NORMALIZER_VERSION,
-                "index_versions": {"fts": "fts5", "symspell": None},
+                "index_versions": {"fts": "fts5"},
                 "build_timestamp": "2024-01-15T10:00:00Z",
                 "source_datasets": ["test-fixture"],
             }
@@ -127,9 +127,7 @@ class TestGeoIntegration:
         runner = single_pack_runner(
             trace_sink=trace,
             store=store,
-            sources=pack.sources,
-            constraints=pack.constraints,
-            decision_policy=pack.decision_policy,
+            pack=pack,
         )
 
         query = Query(
@@ -159,9 +157,7 @@ class TestGeoIntegration:
         runner = single_pack_runner(
             trace_sink=NullTraceSink(),
             store=store,
-            sources=pack.sources,
-            constraints=pack.constraints,
-            decision_policy=pack.decision_policy,
+            pack=pack,
         )
 
         query = Query(
@@ -191,8 +187,7 @@ class TestGeoIntegration:
         runner = single_pack_runner(
             trace_sink=NullTraceSink(),
             store=store,
-            sources=pack.sources,
-            decision_policy=pack.decision_policy,
+            pack=pack,
         )
 
         query = Query(
@@ -206,43 +201,6 @@ class TestGeoIntegration:
 
         assert result.status == ResolutionStatus.RESOLVED
         assert result.entity_id == "country/GBR"
-
-    def test_resolve_by_fts(self, geo_test_datapack):
-        from resolvekit._core.explain import NullTraceSink
-        from resolvekit._core.model import (
-            NormalizedText,
-            Query,
-            ResolutionContext,
-            ResolutionStatus,
-        )
-        from resolvekit._core.store import SQLiteEntityStore
-        from resolvekit._packs.geo import GeoPack
-
-        pack = GeoPack()
-        store = SQLiteEntityStore(geo_test_datapack / "entities.sqlite")
-
-        runner = single_pack_runner(
-            trace_sink=NullTraceSink(),
-            store=store,
-            sources=pack.sources,
-            decision_policy=pack.decision_policy,
-        )
-
-        # No exact code or name matches, so the match comes through FTS
-        query = Query(
-            raw_text="California state",
-            normalized=NormalizedText(
-                original="California state", normalized="california state"
-            ),
-        )
-
-        result = runner.resolve(query, ResolutionContext())
-
-        assert result.status in (
-            ResolutionStatus.RESOLVED,
-            ResolutionStatus.AMBIGUOUS,
-            ResolutionStatus.NO_MATCH,
-        )
 
     def test_no_match_returns_explicit_status(self, geo_test_datapack):
         from resolvekit._core.explain import NullTraceSink
@@ -261,8 +219,7 @@ class TestGeoIntegration:
         runner = single_pack_runner(
             trace_sink=NullTraceSink(),
             store=store,
-            sources=pack.sources,
-            decision_policy=pack.decision_policy,
+            pack=pack,
         )
 
         query = Query(
@@ -294,8 +251,7 @@ class TestGeoIntegration:
         runner = single_pack_runner(
             trace_sink=NullTraceSink(),
             store=store,
-            sources=pack.sources,
-            decision_policy=pack.decision_policy,
+            pack=pack,
         )
 
         query = Query(
@@ -324,9 +280,7 @@ class TestGeoIntegration:
         runner = single_pack_runner(
             trace_sink=NullTraceSink(),
             store=store,
-            sources=pack.sources,
-            constraints=pack.constraints,
-            decision_policy=pack.decision_policy,
+            pack=pack,
         )
 
         query = Query(
@@ -353,9 +307,7 @@ class TestGeoIntegration:
         runner = single_pack_runner(
             trace_sink=NullTraceSink(),
             store=store,
-            sources=pack.sources,
-            constraints=pack.constraints,
-            decision_policy=pack.decision_policy,
+            pack=pack,
         )
 
         query = Query(
@@ -387,9 +339,7 @@ class TestGeoIntegration:
         runner = single_pack_runner(
             trace_sink=NullTraceSink(),
             store=store,
-            sources=pack.sources,
-            constraints=pack.constraints,
-            decision_policy=pack.decision_policy,
+            pack=pack,
         )
 
         query = Query(
@@ -402,32 +352,3 @@ class TestGeoIntegration:
 
         assert result.status == ResolutionStatus.RESOLVED
         assert result.entity_id == "state/California"
-
-    def test_fuzzy_source_reranks_candidates(self, geo_test_datapack):
-        from resolvekit._core.explain import MemoryTraceSink
-        from resolvekit._core.model import NormalizedText, Query, ResolutionContext
-        from resolvekit._core.store import SQLiteEntityStore
-        from resolvekit._packs.geo import GeoPack
-
-        pack = GeoPack()
-        store = SQLiteEntityStore(geo_test_datapack / "entities.sqlite")
-        trace = MemoryTraceSink()
-
-        runner = single_pack_runner(
-            trace_sink=trace,
-            store=store,
-            sources=pack.sources,
-            constraints=pack.constraints,
-            decision_policy=pack.decision_policy,
-        )
-
-        query = Query(
-            raw_text="United Kingdum",
-            normalized=NormalizedText(
-                original="United Kingdum", normalized="united kingdum"
-            ),
-        )
-
-        result = runner.resolve(query, ResolutionContext())
-
-        assert result.status is not None

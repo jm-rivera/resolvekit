@@ -1,434 +1,88 @@
-"""Tests for multi-pack pipeline runner."""
+"""Tests for the runner over several packs."""
 
 import pytest
 
-
-class TestMultiPackRunner:
-    """Tests for multi-pack resolution."""
-
-    def test_routes_to_single_pack(self):
-        from resolvekit._core.engine.multi_runner import MultiPackRunner
-        from resolvekit._core.explain import NullTraceSink
-        from resolvekit._core.model import (
-            EntityRecord,
-            NormalizedText,
-            Query,
-            ResolutionContext,
-            ResolutionStatus,
-        )
-        from resolvekit._core.store import EntityStore
-        from resolvekit._packs.geo import GeoPack
-
-        class MockStore(EntityStore):
-            def get_entity(self, entity_id):
-                if entity_id == "country/USA":
-                    return EntityRecord(
-                        entity_id="country/USA",
-                        entity_type="geo.country",
-                        canonical_name="United States",
-                        canonical_name_norm="united states",
-                    )
-                return None
-
-            def lookup_code(self, system, value_norm):
-                if system == "iso2" and value_norm == "us":
-                    return ["country/USA"]
-                return []
-
-            def lookup_name_exact(self, value_norm, name_kinds=None):
-                return []
-
-            def search_fulltext(self, query_norm, fields=None, limit=10):
-                return []
-
-            def bulk_get_entities(self, entity_ids):
-                return {eid: e for eid in entity_ids if (e := self.get_entity(eid))}
-
-        runner = MultiPackRunner(
-            packs={"geo": GeoPack()},
-            stores={"geo": MockStore()},
-            trace_sink=NullTraceSink(),
-        )
-
-        query = Query(
-            raw_text="US",
-            normalized=NormalizedText(original="US", normalized="us"),
-            domains={"geo"},
-        )
-
-        result = runner.resolve(query, ResolutionContext())
-
-        assert result.status == ResolutionStatus.RESOLVED
-        assert result.entity_id == "country/USA"
-
-    def test_merges_results_from_multiple_packs(self):
-        from resolvekit._core.engine.multi_runner import MultiPackRunner
-        from resolvekit._core.explain import NullTraceSink
-        from resolvekit._core.model import (
-            EntityRecord,
-            NormalizedText,
-            Query,
-            ResolutionContext,
-            ResolutionStatus,
-        )
-        from resolvekit._core.store import EntityStore
-        from resolvekit._packs.geo import GeoPack
-        from resolvekit._packs.org import OrgPack
-
-        class MockStore(EntityStore):
-            def get_entity(self, entity_id):
-                if entity_id == "org/EU":
-                    return EntityRecord(
-                        entity_id="org/EU",
-                        entity_type="org.igo",
-                        canonical_name="European Union",
-                        canonical_name_norm="european union",
-                    )
-                return None
-
-            def lookup_code(self, system, value_norm):
-                return []
-
-            def lookup_name_exact(self, value_norm, name_kinds=None):
-                if value_norm == "eu" and name_kinds and "acronym" in name_kinds:
-                    return ["org/EU"]
-                return []
-
-            def search_fulltext(self, query_norm, fields=None, limit=10):
-                return []
-
-            def bulk_get_entities(self, entity_ids):
-                return {eid: e for eid in entity_ids if (e := self.get_entity(eid))}
-
-        runner = MultiPackRunner(
-            packs={"geo": GeoPack(), "org": OrgPack()},
-            stores={"geo": MockStore(), "org": MockStore()},
-            trace_sink=NullTraceSink(),
-        )
-
-        query = Query(
-            raw_text="EU",
-            normalized=NormalizedText(original="EU", normalized="eu"),
-        )
-
-        result = runner.resolve(query, ResolutionContext())
-
-        assert result.status == ResolutionStatus.RESOLVED
-        assert result.entity_id == "org/EU"
-
-    def test_handles_no_match_gracefully(self):
-        from resolvekit._core.engine.multi_runner import MultiPackRunner
-        from resolvekit._core.explain import NullTraceSink
-        from resolvekit._core.model import (
-            NormalizedText,
-            Query,
-            ResolutionContext,
-            ResolutionStatus,
-        )
-        from resolvekit._core.store import EntityStore
-        from resolvekit._packs.geo import GeoPack
-
-        class MockStore(EntityStore):
-            def get_entity(self, entity_id):
-                return None
-
-            def lookup_code(self, system, value_norm):
-                return []
-
-            def lookup_name_exact(self, value_norm, name_kinds=None):
-                return []
-
-            def search_fulltext(self, query_norm, fields=None, limit=10):
-                return []
-
-            def bulk_get_entities(self, entity_ids):
-                return {}
-
-        runner = MultiPackRunner(
-            packs={"geo": GeoPack()},
-            stores={"geo": MockStore()},
-            trace_sink=NullTraceSink(),
-        )
-
-        query = Query(
-            raw_text="NonExistent",
-            normalized=NormalizedText(original="NonExistent", normalized="nonexistent"),
-            domains={"geo"},
-        )
-
-        result = runner.resolve(query, ResolutionContext())
-
-        assert result.status == ResolutionStatus.NO_MATCH
-
-    def test_raises_on_missing_store(self):
-        from resolvekit._core.engine.multi_runner import MultiPackRunner
-        from resolvekit._core.explain import NullTraceSink
-        from resolvekit._packs.geo import GeoPack
-
-        with pytest.raises(ValueError, match="No store configured"):
-            MultiPackRunner(
-                packs={"geo": GeoPack()},
-                stores={},  # Missing store for geo
-                trace_sink=NullTraceSink(),
-            )
-
-    def test_pack_specific_normalization(self):
-        """Test that pack-specific normalizers are applied per-pack."""
-        from resolvekit._core.engine.multi_runner import MultiPackRunner
-        from resolvekit._core.explain import NullTraceSink
-        from resolvekit._core.model import (
-            EntityRecord,
-            NormalizedText,
-            Query,
-            ResolutionContext,
-            ResolutionStatus,
-        )
-        from resolvekit._core.store import EntityStore
-        from resolvekit._core.util.normalization import (
-            NormalizationProfile,
-            TextNormalizer,
-        )
-        from resolvekit._packs.geo import GeoPack
-        from resolvekit._packs.org import OrgPack
-
-        lookup_calls = []
-
-        class MockOrgStore(EntityStore):
-            def get_entity(self, entity_id):
-                if entity_id == "org/ATT":
-                    return EntityRecord(
-                        entity_id="org/ATT",
-                        entity_type="org.company",
-                        canonical_name="AT&T",
-                        canonical_name_norm="att",  # Stored without punctuation
-                    )
-                return None
-
-            def lookup_code(self, system, value_norm):
-                return []
-
-            def lookup_name_exact(self, value_norm, name_kinds=None):
-                lookup_calls.append(("org", value_norm))
-                # Only match if punctuation was stripped (org profile)
-                if value_norm == "att":
-                    return ["org/ATT"]
-                return []
-
-            def search_fulltext(self, query_norm, fields=None, limit=10):
-                return []
-
-            def bulk_get_entities(self, entity_ids):
-                return {eid: e for eid in entity_ids if (e := self.get_entity(eid))}
-
-        class MockGeoStore(EntityStore):
-            def get_entity(self, entity_id):
-                return None
-
-            def lookup_code(self, system, value_norm):
-                return []
-
-            def lookup_name_exact(self, value_norm, name_kinds=None):
-                lookup_calls.append(("geo", value_norm))
-                return []
-
-            def search_fulltext(self, query_norm, fields=None, limit=10):
-                return []
-
-            def bulk_get_entities(self, entity_ids):
-                return {}
-
-        org_profile = NormalizationProfile(strip_punctuation=True)
-        geo_profile = NormalizationProfile(strip_punctuation=False)
-
-        runner = MultiPackRunner(
-            packs={"geo": GeoPack(), "org": OrgPack()},
-            stores={"geo": MockGeoStore(), "org": MockOrgStore()},
-            trace_sink=NullTraceSink(),
-            pack_normalizers={
-                "geo": TextNormalizer(geo_profile),
-                "org": TextNormalizer(org_profile),
-            },
-        )
-
-        query = Query(
-            raw_text="AT&T",
-            normalized=NormalizedText(original="AT&T", normalized="at&t"),
-        )
-
-        result = runner.resolve(query, ResolutionContext())
-
-        org_lookups = [v for pack, v in lookup_calls if pack == "org"]
-        assert any("att" in v for v in org_lookups), f"Org lookups: {org_lookups}"
-
-        geo_lookups = [v for pack, v in lookup_calls if pack == "geo"]
-        assert any("at&t" in v for v in geo_lookups), f"Geo lookups: {geo_lookups}"
-
-        assert result.status == ResolutionStatus.RESOLVED
-        assert result.entity_id == "org/ATT"
-
-    def test_tier_first_merge_prefers_exact_code_over_acronym(self):
-        from resolvekit._core.engine.multi_runner import MultiPackRunner
-        from resolvekit._core.explain import NullTraceSink
-        from resolvekit._core.model import (
-            EntityRecord,
-            MatchTier,
-            NormalizedText,
-            Query,
-            ResolutionContext,
-            ResolutionStatus,
-        )
-        from resolvekit._core.store import EntityStore
-        from resolvekit._packs.geo import GeoPack
-        from resolvekit._packs.org import OrgPack
-
-        class MockGeoStore(EntityStore):
-            def get_entity(self, entity_id):
-                if entity_id == "country/USA":
-                    return EntityRecord(
-                        entity_id="country/USA",
-                        entity_type="geo.country",
-                        canonical_name="United States",
-                        canonical_name_norm="united states",
-                    )
-                return None
-
-            def lookup_code(self, system, value_norm):
-                if system == "iso2" and value_norm == "us":
-                    return ["country/USA"]
-                return []
-
-            def lookup_name_exact(self, value_norm, name_kinds=None):
-                return []
-
-            def search_fulltext(self, query_norm, fields=None, limit=10):
-                return []
-
-            def bulk_get_entities(self, entity_ids):
-                return {eid: e for eid in entity_ids if (e := self.get_entity(eid))}
-
-        class MockOrgStore(EntityStore):
-            def get_entity(self, entity_id):
-                if entity_id == "org/US_Fund":
-                    return EntityRecord(
-                        entity_id="org/US_Fund",
-                        entity_type="org.fund",
-                        canonical_name="US Development Fund",
-                        canonical_name_norm="us development fund",
-                    )
-                return None
-
-            def lookup_code(self, system, value_norm):
-                return []
-
-            def lookup_name_exact(self, value_norm, name_kinds=None):
-                if value_norm == "us" and name_kinds and "acronym" in name_kinds:
-                    return ["org/US_Fund"]
-                return []
-
-            def search_fulltext(self, query_norm, fields=None, limit=10):
-                return []
-
-            def bulk_get_entities(self, entity_ids):
-                return {eid: e for eid in entity_ids if (e := self.get_entity(eid))}
-
-        runner = MultiPackRunner(
-            packs={"geo": GeoPack(), "org": OrgPack()},
-            stores={"geo": MockGeoStore(), "org": MockOrgStore()},
-            trace_sink=NullTraceSink(),
-        )
-
-        query = Query(
-            raw_text="US",
-            normalized=NormalizedText(original="US", normalized="us"),
-        )
-
-        result = runner.resolve(query, ResolutionContext())
-
-        assert result.status == ResolutionStatus.RESOLVED
-        assert result.entity_id == "country/USA"
-        assert result.pack_id == "geo"
-        assert result.match_tier == MatchTier.EXACT_CODE
-
-    def test_cross_pack_exact_name_collision_is_ambiguous(self):
-        from resolvekit._core.engine.multi_runner import MultiPackRunner
-        from resolvekit._core.explain import NullTraceSink
-        from resolvekit._core.model import (
-            EntityRecord,
-            MatchTier,
-            NormalizedText,
-            Query,
-            ReasonCode,
-            ResolutionContext,
-            ResolutionStatus,
-        )
-        from resolvekit._core.store import EntityStore
-        from resolvekit._packs.geo import GeoPack
-        from resolvekit._packs.org import OrgPack
-
-        class MockGeoStore(EntityStore):
-            def get_entity(self, entity_id):
-                if entity_id == "city/Paris":
-                    return EntityRecord(
-                        entity_id="city/Paris",
-                        entity_type="geo.city",
-                        canonical_name="Paris",
-                        canonical_name_norm="paris",
-                    )
-                return None
-
-            def lookup_code(self, system, value_norm):
-                return []
-
-            def lookup_name_exact(self, value_norm, name_kinds=None):
-                if value_norm == "paris":
-                    return ["city/Paris"]
-                return []
-
-            def search_fulltext(self, query_norm, fields=None, limit=10):
-                return []
-
-            def bulk_get_entities(self, entity_ids):
-                return {eid: e for eid in entity_ids if (e := self.get_entity(eid))}
-
-        class MockOrgStore(EntityStore):
-            def get_entity(self, entity_id):
-                if entity_id == "org/Paris":
-                    return EntityRecord(
-                        entity_id="org/Paris",
-                        entity_type="org.agreement",
-                        canonical_name="Paris",
-                        canonical_name_norm="paris",
-                    )
-                return None
-
-            def lookup_code(self, system, value_norm):
-                return []
-
-            def lookup_name_exact(self, value_norm, name_kinds=None):
-                if value_norm == "paris" and name_kinds and "canonical" in name_kinds:
-                    return ["org/Paris"]
-                return []
-
-            def search_fulltext(self, query_norm, fields=None, limit=10):
-                return []
-
-            def bulk_get_entities(self, entity_ids):
-                return {eid: e for eid in entity_ids if (e := self.get_entity(eid))}
-
-        runner = MultiPackRunner(
-            packs={"geo": GeoPack(), "org": OrgPack()},
-            stores={"geo": MockGeoStore(), "org": MockOrgStore()},
-            trace_sink=NullTraceSink(),
-        )
-
-        query = Query(
-            raw_text="Paris",
-            normalized=NormalizedText(original="Paris", normalized="paris"),
-        )
-
-        result = runner.resolve(query, ResolutionContext())
-
-        assert result.status == ResolutionStatus.AMBIGUOUS
-        assert result.match_tier == MatchTier.EXACT_NAME
-        assert result.reasons == (ReasonCode.AMBIGUOUS_DOMAIN_COLLISION,)
-        assert {candidate.pack_id for candidate in result.candidates} == {"geo", "org"}
+from resolvekit._core.engine.multi_runner import MultiPackRunner
+from resolvekit._core.model import (
+    EntityRecord,
+    MatchTier,
+    NameRecord,
+    ReasonCode,
+    ResolutionContext,
+    ResolutionResult,
+    ResolutionStatus,
+)
+from resolvekit._packs.geo import GeoPack
+from resolvekit._packs.org import OrgPack
+from tests.conftest import MockEntityStore, make_query
+
+
+def _record(entity_id: str, kind: str, name: str, *aliases: str) -> EntityRecord:
+    return EntityRecord(
+        entity_id=entity_id,
+        entity_type=kind,
+        canonical_name=name,
+        canonical_name_norm=name.lower(),
+        names=[
+            NameRecord(value=alias, value_norm=alias.lower(), kind="acronym")
+            for alias in aliases
+        ],
+    )
+
+
+def _resolve(
+    text: str,
+    *,
+    geo: list[EntityRecord],
+    org: list[EntityRecord],
+    codes: dict[tuple[str, str], list[str]] | None = None,
+) -> ResolutionResult:
+    runner = MultiPackRunner(
+        packs={"geo": GeoPack(), "org": OrgPack()},
+        stores={
+            "geo": MockEntityStore({one.entity_id: one for one in geo}, codes=codes),
+            "org": MockEntityStore({one.entity_id: one for one in org}),
+        },
+    )
+    return runner.resolve(make_query(text), ResolutionContext())
+
+
+USA = _record("country/USA", "geo.country", "United States")
+
+
+def test_the_pack_that_has_the_name_answers():
+    union = _record("org/EU", "org.igo", "European Union", "EU")
+    result = _resolve("EU", geo=[USA], org=[union])
+    assert (result.entity_id, result.pack_id) == ("org/EU", "org")
+
+
+def test_a_text_that_no_pack_has_is_no_match():
+    assert _resolve("NonExistent", geo=[USA], org=[]).status is (
+        ResolutionStatus.NO_MATCH
+    )
+
+
+def test_each_pack_needs_a_store():
+    with pytest.raises(ValueError, match="No store configured"):
+        MultiPackRunner(packs={"geo": GeoPack()}, stores={})
+
+
+def test_a_code_comes_before_an_acronym_of_another_pack():
+    fund = _record("org/US_Fund", "org.fund", "US Development Fund", "US")
+    result = _resolve(
+        "US", geo=[USA], org=[fund], codes={("iso2", "us"): ["country/USA"]}
+    )
+    assert (result.entity_id, result.pack_id) == ("country/USA", "geo")
+    assert result.match_tier is MatchTier.EXACT_CODE
+
+
+def test_one_name_in_two_packs_is_ambiguous():
+    result = _resolve(
+        "Nordic",
+        geo=[_record("geo/Nordic", "geo.region", "Nordic")],
+        org=[_record("org/Nordic", "org.institution", "Nordic")],
+    )
+    assert result.status is ResolutionStatus.AMBIGUOUS
+    assert result.match_tier is MatchTier.EXACT_NAME
+    assert result.reasons == (ReasonCode.AMBIGUOUS_DOMAIN_COLLISION,)
+    assert {candidate.pack_id for candidate in result.candidates} == {"geo", "org"}

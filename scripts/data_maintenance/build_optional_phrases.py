@@ -45,7 +45,9 @@ class BuildConfig:
 
     min_countries: int = 3
     review: Path = Path(__file__).parent / "snapshots" / "optional_phrases_review.json"
-    output: Path = _REPO_ROOT / "src/resolvekit/_packs/geo/data/optional_phrases.json"
+    output: Path = (
+        _REPO_ROOT / "src/resolvekit/_core/matching/data/optional_phrases.json"
+    )
 
 
 def country_names(store: EntityStore) -> dict[str, set[str]]:

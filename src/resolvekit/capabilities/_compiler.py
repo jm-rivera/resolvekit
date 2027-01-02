@@ -2,15 +2,13 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Collection, Mapping
+from collections.abc import Collection, Mapping
 from dataclasses import dataclass, fields, is_dataclass, replace
 from itertools import count
 from types import MappingProxyType
 from typing import TYPE_CHECKING, cast
 
-from resolvekit._core.engine.decision import ThresholdDecisionPolicy
-from resolvekit._core.engine.suggest_rank import FUZZY_AUTO_MAX_NAMES
-from resolvekit._shared.scoring_base import PackScorer
+from resolvekit._core.registry import MatchingMethods
 from resolvekit.capabilities._declarations import (
     Capability,
     DefaultMatching,
@@ -23,7 +21,6 @@ from resolvekit.capabilities._declarations import (
     is_custom,
 )
 from resolvekit.capabilities._profile import (
-    Availability,
     CapabilityProfile,
     DomainProfile,
     Feature,
@@ -32,7 +29,6 @@ from resolvekit.capabilities._profile import (
 )
 
 if TYPE_CHECKING:
-    from resolvekit._core.engine.interfaces import DecisionPolicy
     from resolvekit._core.registry import DomainPack
 
 __all__ = [
@@ -52,29 +48,31 @@ _RULES = (PreferTypes,)
 
 @dataclass(frozen=True, slots=True)
 class DomainAvailability:
-    """Store and artifact facts a loader can supply without materializing indexes."""
+    """What a loader knows of a domain before its pack is created."""
 
-    fts: Availability = "unknown"
     code_systems: frozenset[str] = frozenset()
     code_systems_complete: bool = False
     supports_selection: bool = True
-    # The availability of fuzzy retrieval and the reason. None if the number of names
-    # decides it.
-    fuzzy_retrieval: tuple[Availability, str] | None = None
-    count_fuzzy_names: Callable[[], int | None] | None = None
 
 
 @dataclass(frozen=True, slots=True)
 class DomainPlan:
-    """Pack-owned stages selected for one resolver open."""
+    """The matching methods selected for one resolver open."""
 
     matching: frozenset[Matching]
     opaque_default: bool = False
-    fuzzy_retrieval: bool = False
     preferred_types: tuple[str, ...] = ()
 
     def includes(self, matching: Matching) -> bool:
         return matching in self.matching
+
+    @property
+    def methods(self) -> MatchingMethods:
+        return MatchingMethods(
+            codes=self.includes(ExactMatching),
+            parts=self.includes(FullTextSearch),
+            spelling=self.includes(FuzzyMatching),
+        )
 
 
 @dataclass(frozen=True, slots=True)
@@ -172,13 +170,12 @@ class CompiledCapabilities:
         packs: Mapping[str, DomainPack],
         *,
         settings: ResolverSettings | None = None,
-        decision_policies: Mapping[str, DecisionPolicy] | None = None,
         methods: Mapping[str, tuple[str, ...]] | None = None,
     ) -> ResolverProfile:
         """Add what is known only once the packs are open.
 
-        That is the settings, the score basis and threshold of each effective pack,
-        and the *methods* of each custom capability, by its label.
+        That is the settings, the score basis of each pack, and the *methods* of each
+        custom capability, by its label.
         """
         profiles = {
             domain: replace(
@@ -187,28 +184,8 @@ class CompiledCapabilities:
             for domain, profile in self.profile.domains.items()
         }
         for domain, pack in packs.items():
-            scorer = pack.scorer
-            policy = (
-                pack.decision_policy
-                if decision_policies is None
-                else decision_policies[domain]
-            )
-            profiles[domain] = replace(
-                profiles[domain],
-                score_basis=scorer.score_basis
-                if isinstance(scorer, PackScorer)
-                else "unknown",
-                threshold=(
-                    policy.score_threshold
-                    if isinstance(policy, ThresholdDecisionPolicy)
-                    else None
-                ),
-                early_accept=(
-                    policy.early_accept_description
-                    if isinstance(policy, ThresholdDecisionPolicy)
-                    else None
-                ),
-            )
+            if pack.calibrator is not None:
+                profiles[domain] = replace(profiles[domain], score_basis="calibrated")
         return replace(self.profile, domains=profiles, settings=settings)
 
 
@@ -369,7 +346,7 @@ def compile_capabilities(
     capabilities: tuple[Capability, ...],
     domains: Mapping[str, DomainAvailability],
 ) -> CompiledCapabilities:
-    """Validate matching against store facts before building sources or policies.
+    """Validate a selection before the packs are created.
 
     Raises:
         ValueError: If the selection is empty or not valid for these domains.
@@ -439,10 +416,6 @@ def _compile_domain(
         (preference[0].types, preference[1]) if preference else ((), None)
     )
     matching, declarations = _effective_matching(selection, domain)
-    explicit_fulltext = next(
-        (item.path for item in matching if type(item.declaration) is FullTextSearch),
-        None,
-    )
     if not availability.supports_selection:
         if len(matching) != 1 or type(matching[0].declaration) is not DefaultMatching:
             raise ValueError(
@@ -462,7 +435,6 @@ def _compile_domain(
                 unknown,
                 unknown,
                 unknown,
-                unknown,
                 availability.code_systems,
                 availability.code_systems_complete,
                 preferred_types=types,
@@ -470,56 +442,24 @@ def _compile_domain(
             ),
         )
 
-    fuzzy = _fuzzy_feature(availability, declarations.get(FuzzyMatching))
-    if not (
-        ExactMatching in declarations
-        or (FullTextSearch in declarations and availability.fts != "unavailable")
-        or fuzzy.enabled
-    ):
-        detail = ""
-        if FullTextSearch in declarations and availability.fts == "unavailable":
-            detail += f" Full-text index missing for {declarations[FullTextSearch]}."
-        if fuzzy.declaration and not fuzzy.enabled:
-            detail += f" {fuzzy.reason} ({fuzzy.declaration})."
+    if not declarations:
         raise ValueError(
-            f"The selection has no matching method that finds candidates in the domain "
-            f"{domain!r}.{detail} List DefaultMatching() for every domain, or "
+            f"The selection has no matching method for the domain {domain!r}. List "
+            f"DefaultMatching() for every domain, or "
             f"ForDomain({domain!r}, [DefaultMatching()]) for this one"
         )
-
-    if availability.fts == "unavailable" and explicit_fulltext is not None:
-        raise ValueError(
-            f"Domain {domain!r}: full-text index missing for {explicit_fulltext}"
-        )
-
-    plan = DomainPlan(
-        frozenset(declarations),
-        fuzzy_retrieval=bool(fuzzy.enabled),
-        preferred_types=types,
-    )
-    profile = DomainProfile(
-        exact_matching=_feature(declarations.get(ExactMatching), "available"),
-        full_text_search=_feature(
-            declarations.get(FullTextSearch),
-            availability.fts,
-            {
-                "unavailable": "Full-text index is missing",
-                "partial": "Only some stores have a full-text index",
-                "unknown": "Full-text index availability is unknown",
-            }.get(availability.fts),
+    return (
+        DomainPlan(frozenset(declarations), preferred_types=types),
+        DomainProfile(
+            exact_matching=_feature(declarations.get(ExactMatching)),
+            full_text_search=_feature(declarations.get(FullTextSearch)),
+            fuzzy_retrieval=_feature(declarations.get(FuzzyMatching)),
+            code_systems=availability.code_systems,
+            code_systems_complete=availability.code_systems_complete,
+            preferred_types=types,
+            preference_declaration=types_path,
         ),
-        fuzzy_retrieval=fuzzy,
-        fuzzy_reranking=_feature(
-            declarations.get(FuzzyMatching),
-            "conditional",
-            "Requires existing candidates",
-        ),
-        code_systems=availability.code_systems,
-        code_systems_complete=availability.code_systems_complete,
-        preferred_types=types,
-        preference_declaration=types_path,
     )
-    return plan, profile
 
 
 def _add_matching(
@@ -533,38 +473,11 @@ def _add_matching(
     declarations[matching] = path
 
 
-def _fuzzy_feature(availability: DomainAvailability, path: str | None) -> Feature:
-    if availability.fuzzy_retrieval is not None:
-        return _feature(path, *availability.fuzzy_retrieval)
-    if path is None:
-        return _feature(None, "unknown")
-    count = availability.count_fuzzy_names() if availability.count_fuzzy_names else None
-    if count == 0:
-        return _feature(
-            path, "unavailable", "No names are available for fuzzy retrieval"
-        )
-    if count is not None and count > FUZZY_AUTO_MAX_NAMES:
-        return _feature(
-            path,
-            "unavailable",
-            f"Name count exceeds the {FUZZY_AUTO_MAX_NAMES:,}-name fuzzy retrieval cap",
-        )
-    return _feature(
-        path,
-        "conditional",
-        f"Brute-force retrieval runs for eligible queries over at most {FUZZY_AUTO_MAX_NAMES:,} stored names",
-    )
-
-
-def _feature(
-    path: str | None, availability: Availability, reason: str | None = None
-) -> Feature:
+def _feature(path: str | None) -> Feature:
     return Feature(
         True,
-        availability,
-        path is not None and availability != "unavailable",
-        reason
-        if reason is not None or path is not None
-        else "Capability was not selected",
+        "available",
+        path is not None,
+        None if path is not None else "Capability was not selected",
         path,
     )

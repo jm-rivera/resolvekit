@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 import unicodedata
 from collections import Counter
-from collections.abc import Callable, Collection, Iterable, Mapping
+from collections.abc import Collection, Iterable, Mapping
 from functools import lru_cache, partial
 from itertools import dropwhile, groupby, product
 from typing import Final, Literal
@@ -369,34 +369,6 @@ def names_only_the_owner(text: str, name: str) -> bool:
     return not part.isdisjoint(_KINDS) and part.isdisjoint(
         {*_words(text)} - {*_words(owner)}
     )
-
-
-def identifies_each_time(
-    text: str,
-    identifies: Callable[[str], bool],
-    *,
-    is_shared: Callable[[str], bool] = lambda _: False,
-) -> bool:
-    """Tell whether *text* identifies an owner, or consists of texts that all do.
-
-    "The Gambia, Gambia" and "Germany, Federal Republic of Germany" give one country
-    twice. "Sudan, South Sudan" gives two, because "Sudan" does not identify South Sudan.
-    So does "Congo, DR Congo", because *is_shared* tells that "Congo" has other owners.
-    """
-    if identifies(text):
-        return True
-    if len({*_words(text)}) == len(_words(text)):
-        return False
-    words = text.split()
-    ends = {0}  # The places up to which the words are such texts.
-    for end in range(1, len(words) + 1):
-        for start in ends:
-            part = " ".join(words[start:end]).strip(_AROUND_NAME)
-            name = " ".join(dropwhile(_ALL_FUNCTION_WORDS.__contains__, part.split()))
-            if name and identifies(part) and not is_shared(name):
-                ends.add(end)
-                break
-    return len(words) in ends
 
 
 def _are_neighbours(held: set[str], stored: list[str]) -> bool:

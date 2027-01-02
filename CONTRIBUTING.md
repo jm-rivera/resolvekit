@@ -78,10 +78,11 @@ The package is `src/resolvekit/`. Imports under `if TYPE_CHECKING:` are exempt f
 | `_packs/` | the rules for one domain (`geo`, `org`, `custom`) | import another pack or `_core/api/` |
 | `_shared/` | stages and builders used by several packs | import a pack |
 | `_core/engine/` | the pipeline, merging across domains and the decision | import a pack or `_core/api/` |
+| `_core/matching/` | the index of names, and which record a text names | query a store, or import a pack or `_core/engine/` |
 | `_core/groups/` | country groups as their publishers define them | import a pack or `_core/api/` |
 | `_core/store/` | reading entities from SQLite | score or decide |
 | `_core/model/` | results, entities, evidence and the cells of review files | query a store |
-| `calibration/` | fitting and applying the curves behind scores | import `_core/api/` |
+| `calibration/` | fitting a curve that turns scores into probabilities | import `_core/api/` |
 | `builder/` | tools that build the data packs | be imported by any other part |
 
 ## Data
@@ -95,21 +96,30 @@ uv run python -m scripts.data_maintenance.refresh_country_names src/resolvekit/_
 uv run python -m scripts.release.sync_manifest
 uv run python -m scripts.data_maintenance.build_optional_phrases
 uv run python -m scripts.data_maintenance.build_other_meanings
+uv run python -m scripts.build.build_name_indexes
 uv run python -m scripts.release.verify_bundled_data
 ```
 
-If nothing changed in those files, the commands change nothing. Run `sync_manifest` before the scripts below it: until then, resolvekit reads the names of a rebuilt pack as the user's own, and `build_other_meanings` leaves out words that it should list. `build_other_meanings` takes a few minutes and prints new words to decide in `scripts/data_maintenance/snapshots/other_meanings_review.json`. With `--cldr`, the first one also adds the names of the pinned CLDR version and marks the preferred name of each language.
+To set the name that `name:<lang>` gives for a country, list it under `shown_names`.
+
+Names of UN regions, and the country that an area such as Scotland belongs to, are in `src/resolvekit/builder/data/regions.yaml`. For these, run `uv run python -m scripts.data_maintenance.refresh_regions src/resolvekit/_data/geo/regions` in place of `refresh_country_names`. It finds unknown IDs and codes, and does not find a name that another region has.
+
+If nothing changed in those files, the commands change nothing. Run `sync_manifest` before the scripts below it: until then, resolvekit reads the names of a rebuilt pack as the user's own, and `build_other_meanings` leaves out words that it should list. `build_other_meanings` takes a few minutes and prints new words to decide in `scripts/data_maintenance/snapshots/other_meanings_review.json`. `build_name_indexes` writes the indexes of names that come with the package. Run it after any change to the packs, to `knowledge.json` or to the code that splits and files names. With `--cldr`, the first one also adds the names of the pinned CLDR version and marks the preferred name of each language.
 
 Names of organizations and groups are in English, French and Spanish. To add one, edit `organization_names.yaml` or `institutions.yaml` in the same folder, and run `scripts.build.build_organizations` in place of `refresh_country_names` and `build_optional_phrases`. A name that you change or delete there stays in the pack, because the build starts from the packs. To take out a name that your branch added, restore `src/resolvekit/_data/` from git and build again. List a wrong name of an OECD agency under `drop_names` in `oecd_curation.yaml`. A new company also needs its country in `company_countries.yaml`. The build also applies `retired_ids.json`, described in [data-releases.md](data-releases.md).
 
-`src/resolvekit/_packs/org/data/national_names.json` sorts names of national agencies that hold no word of their country. It must have each that begins like the name of a ministry or an office, and can have others. Put a name that other countries give to a body of their own, such as "Ministry of Commerce", under `needs_country`, and any other under `identifies`. Every name of a political party must be in the file too. Edit it by hand.
+`src/resolvekit/_core/matching/data/national_names.json` sorts names of national agencies that hold no word of their country, or that hold only its name in front. It must have each that begins like the name of a ministry or an office, and can have others. Put a name that other countries give to a body of their own, such as "Ministry of Commerce", under `needs_country`, and any other under `identifies`. Every name of a political party must be in the file too. Edit it by hand.
+
+The other files in `src/resolvekit/_core/matching/data/` say how much a difference between a text and a name counts. `prices.json` and `knowledge.json` are edited by hand. `scripts.data_maintenance.build_word_statistics` writes `letters.json` and `town_words.bin` after a rebuild of the large geographic packs. `scripts.data_maintenance.build_known_names` writes `known_names.bin`, the surnames and companies that are no misspellings. Run `scripts.benchmark.compare_matching` after a change to any of them. A change to `knowledge.json` also needs new index files of the large packs, which `scripts.data_maintenance.replay_remote` writes.
+
+`scripts.data_maintenance.build_ordinary_words` writes `src/resolvekit/_packs/geo/ordinary_words.json`, the names of places that `parse()` reads as words. Run it after a rebuild of the large geographic packs too.
 
 These checks find mistakes:
 
 | Check | Finds |
 | --- | --- |
 | `refresh_country_names`, `build_organizations`, and `compile_groups` | mistakes in the source files: a repeated key, an unknown language code or ID, text where a list belongs, a name that another record of the domain has. They print a line for each and write nothing. |
-| `verify_bundled_data` | packs that do not match the manifest or that resolvekit cannot read, group files that are out of date, names and codes that two records have and `shared_names.yaml` does not list, and names of ministries, offices and parties that `national_names.json` does not sort. It does not check that a name is right. |
+| `verify_bundled_data` | packs that do not match the manifest or that resolvekit cannot read, indexes of names and group files that are out of date, names and codes that two records have and `shared_names.yaml` does not list, and names of ministries, offices and parties that `national_names.json` does not sort. It does not check that a name is right. |
 | `uv run pytest -n auto --benchmark-disable` | names that change the answers to other queries. Run the full suite after a change to the data. |
 
 Languages are ISO 639 codes, such as `fr`. If several records have one name or code, list it in `src/resolvekit/builder/data/shared_names.yaml`. Any other name or code that two records of the default modules have is a mistake, also if only the accents or the punctuation differ. Agencies of different donors can have one name, such as "Ministry of Finance". `refresh_country_names` and `build_organizations` print the names that they added and removed. Copy those to the pull request.

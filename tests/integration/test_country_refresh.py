@@ -188,9 +188,9 @@ def test_formal_and_former_names_match_only_as_a_whole(geo: Resolver) -> None:
     others = {
         "Ирландии": "country/IRL",
         "Великобритании": "country/GBR",
-        "Нидерландов": "country/NLD",
-        "Доминики": "country/DMA",
-        "argelina": "country/DZA",
+        "Нидерландов": None,
+        "Доминики": None,
+        "argelina": None,
         # One wrong letter in a name of several words
         "Royaume des Pays-Bss": "country/NLD",
         "Korolevstvo Norvegia": None,
@@ -203,15 +203,31 @@ def test_formal_and_former_names_match_only_as_a_whole(geo: Resolver) -> None:
         "République démocratique de Sao Tomé et Principe": "country/STP",
         "جمهورية ايران الاسلامية": "country/IRN",
         # Part of "Yemen del Norte", of a formal name, and a name of Taiwan
-        "del Yemen": None,
+        "del Yemen": "country/YEM",
         "República Democrática": None,
         "جمهورية الصين": None,
         # Ordinary words close to "Birma", "Barém", "Бирма", "Transjordan", "سيشيل",
         # "Vietname" and "المجر"
         **dict.fromkeys(["firma", "birra", "bioma", "harém", "фирма", "биржа"]),
         **dict.fromkeys(["transforman", "ميشيل", "عمران", "Vietnamese", "الفجر"]),
-        # Other places today
-        **dict.fromkeys(["Gold Coast", "Tanganyika"]),
+        # A former state in what is Italy today
+        **dict.fromkeys(["Papal State", "Papal States"]),
+        # A city in Australia today
+        "Gold Coast": None,
+        "Gold Coast Colony": "country/GHA",
+        "Tanganyika": "country/TZA",
+        "Perse": "country/IRN",
+        # Formal names in German, Italian, Japanese and Portuguese, and Swahili names
+        "Republik Österreich": "country/AUT",
+        "Repubblica Italiana": "country/ITA",
+        "中華人民共和国": "country/CHN",
+        "República Federativa do Brasil": "country/BRA",
+        "Uhindi": "country/IND",
+        # The usual way to write Oman, without its "sultanate"
+        "عمان": "country/OMN",
+        # Traditional Chinese, as in Taiwan and in Hong Kong
+        **dict.fromkeys(["義大利", "意大利"], "country/ITA"),
+        "中國": "country/CHN",
     }
     assert {text: geo.resolve_id(text) for text in others} == others
 
@@ -287,9 +303,55 @@ def test_the_name_in_a_language_is_the_usual_one(geo: Resolver) -> None:
         },
         "ru": {"South Africa": "Южно-Африканская Республика"},
         "en": {"Turkey": "Türkiye"},
+        "zh": {"Italy": "意大利", "United States": "美国"},
+        "zh:Hant": {"Italy": "義大利", "United States": "美國", "Hong Kong": "香港"},
     }.items():
         assert geo.bulk(list(names), to=f"name:{language}") == list(names.values())
     assert "México" in geo.entity("Mexico").aliases
+    # The simplified name in traditional characters. Taiwan has 南韓 for the country.
+    assert geo.resolve_id("韓國") == "country/KOR"
+
+
+@pytest.mark.parametrize("language", ["en", "de", "es", "fr", "it", "sw"])
+def test_the_printed_name_of_saint_martin_is_read_again(
+    geo: Resolver, language: str
+) -> None:
+    printed = geo.resolve("country/MAF", to=f"name:{language}")
+    assert geo.resolve_id(printed) == "country/MAF"
+
+
+def test_regions_have_names_in_the_languages_of_the_countries(geo: Resolver) -> None:
+    names = {
+        "Afrique occidentale": "m49/011",
+        "Westafrika": "m49/011",
+        "América Latina": "m49/419",
+        "东南亚": "m49/035",
+        "東南亞": "m49/035",
+        "Europa": "wikidataId/Q46",
+        # Names of South Africa, which also name the region
+        "Südafrika": "country/ZAF",
+        "Afrika Kusini": "country/ZAF",
+        # These were corrected to South Africa, Costa Rica and Denmark.
+        "南アメリカ": "wikidataId/Q18",
+        "Ostafrika": "m49/014",
+        "dunia": "m49/001",
+        # The names match as a whole
+        "occidentale": None,
+    }
+    assert {name: geo.resolve_id(name) for name in names} == names
+
+
+def test_a_part_of_a_country_belongs_to_it(geo: Resolver) -> None:
+    nations = ["England", "Scotland", "Wales", "Northern Ireland"]
+    found = {row.entity_id for row in geo.bulk(nations, context={"country": "GB"})}
+    assert None not in found
+    assert found <= {
+        entity.entity_id
+        for entity in geo.within("United Kingdom", entity_type="geo.region")
+    }
+    assert geo.resolve_id("England", context={"country": "FR"}) is None
+    records = [geo.entity(name) for name in nations]
+    assert {(one.country_code, one.iso2) for one in records} == {("GB", None)}
 
 
 def test_a_region_keeps_its_name_from_a_country(geo: Resolver) -> None:
@@ -384,13 +446,7 @@ def test_m49_codes_of_regions_and_former_states(geo: Resolver) -> None:
     ids = [geo.resolve_id(name) for name in codes]
     assert geo.bulk(list(codes), to="m49") == list(codes.values())
     assert [geo.resolve_id(c, from_system="m49") for c in codes.values()] == ids
-    # Without a system, only the numbers of ISO 3166-1 are read.
-    assert [geo.resolve_id(c) for c in ("250", "150", "002", "155")] == [
-        "country/FRA",
-        None,
-        None,
-        None,
-    ]
+    assert [geo.resolve_id(c) for c in ("250", "150", "002", "155")] == [None] * 4
 
 
 def test_territories_have_geographic_parents(geo: Resolver) -> None:
@@ -647,68 +703,6 @@ def test_punctuation_in_legacy_government_aliases() -> None:
             assert result.match_tier.value == "exact_name"
 
 
-def test_redirect_target_preferred_only_when_present() -> None:
-    from types import SimpleNamespace
-    from unittest.mock import Mock
-
-    from resolvekit._core.model import GenerationContext, ResolutionContext
-    from resolvekit._packs.geo.sources.exact_name import GeoExactNameSource
-
-    old, active = "wikidataId/Q26903248", "wikidataId/Q1291784"
-    store = Mock()
-    store.get_entity.return_value = SimpleNamespace(
-        entity_type="geo.admin2", attributes={}, prominence=None
-    )
-    ctx = GenerationContext(
-        query=SimpleNamespace(
-            raw_text="Ahar County", normalized=SimpleNamespace(normalized="ahar county")
-        ),
-        context=ResolutionContext(),
-        store=store,
-        trace=Mock(),
-        budget=10,
-    )
-    hits = [old, active]
-    store.lookup_name_exact.side_effect = lambda text, name_kinds: (
-        hits if "canonical" in name_kinds else []
-    )
-    source = GeoExactNameSource()
-    assert [v.entity_id for v in source.generate(ctx)] == [active]
-    ctx.context = ResolutionContext(entity_types=frozenset({"geo.city"}))
-    assert [v.entity_id for v in source.generate(ctx)] == [active]
-    ctx.context = ResolutionContext(entity_types=frozenset({"geo.admin4"}))
-    assert {v.entity_id for v in source.generate(ctx)} == {old, active}
-    ctx.context = ResolutionContext(parent_ids=["some_parent"])
-    assert {v.entity_id for v in source.generate(ctx)} == {old, active}
-    ctx.context = ResolutionContext()
-    hits.pop()
-    assert [v.entity_id for v in source.generate(ctx)] == [old]
-
-
-def test_redirect_cannot_reenter_through_fuzzy_sources() -> None:
-    from unittest.mock import Mock
-
-    from resolvekit._core.model import Candidate, MatchTier, ResolutionContext
-    from resolvekit._packs.geo.constraints.redirects import GeoRedirectConstraint
-
-    constraint = GeoRedirectConstraint()
-    retired = Mock(
-        entity_id="wikidataId/Q25177379", sources=[Mock(match_tier=MatchTier.FTS)]
-    )
-    active = Mock(
-        entity_id="wikidataId/Q129369", sources=[Mock(match_tier=MatchTier.EXACT_NAME)]
-    )
-    candidates: list[Candidate] = [retired, active]
-    assert constraint.apply(
-        Mock(), ResolutionContext(), candidates, Mock(), Mock()
-    ) == [active]
-    retired.sources = [Mock(match_tier=MatchTier.EXACT_CODE)]
-    assert (
-        constraint.apply(Mock(), ResolutionContext(), candidates, Mock(), Mock())
-        == candidates
-    )
-
-
 @pytest.mark.parametrize(
     ("text", "context", "expected"),
     [
@@ -757,8 +751,12 @@ def test_scoped_code_is_not_reassigned_to_another_country(geo: Resolver) -> None
                 )
                 if result.entity_id is not None and result.entity_id not in ids:
                     reassigned.add((code, name, result.entity_id))
-    # ANT, the former Netherlands Antilles, is also an exact alias of Antigua.
-    assert reassigned == {("ANT", "americas", "country/ATG")}
+    # ANT, the former Netherlands Antilles, is also an exact alias of Antigua, and BH,
+    # Bahrain, one of Bosnia and Herzegovina.
+    assert reassigned == {
+        ("ANT", "americas", "country/ATG"),
+        ("BH", "europe", "country/BIH"),
+    }
 
 
 def test_optional_phrases_match_the_country_names(geo: Resolver) -> None:

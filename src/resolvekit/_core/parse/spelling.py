@@ -59,8 +59,8 @@ _MAX_EDITS = 2
 _RIVAL_LETTERS = _ONE_EDIT_LETTERS - 1
 
 # Two texts within _MAX_EDITS of each other have prefixes of this length that
-# agree after at most that many deletions from each. This is the SymSpell
-# lookup. Hashing prefixes instead of whole names keeps the index small.
+# agree after at most that many deletions from each. Hashing prefixes instead of
+# whole names keeps the index small.
 _PREFIX_LENGTH = 7
 _NEAR_CACHE_SIZE = 8192
 

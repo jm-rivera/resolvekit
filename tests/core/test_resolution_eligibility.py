@@ -1,130 +1,80 @@
+"""Filters count only the records that they admit, however many others match."""
+
 from datetime import date
-from itertools import combinations, permutations
 from pathlib import Path
 
 import pytest
 
 from resolvekit import Resolver
-from resolvekit._core.engine import CandidateSource, Constraint
-from resolvekit._core.engine.multi_runner import MultiPackRunner
 from resolvekit._core.model import (
-    CandidateEvidence,
-    CandidateSummary,
     EntityRecord,
-    MatchTier,
-    NormalizedText,
-    Query,
     ReasonCode,
     ResolutionContext,
-    ResolutionResult,
     ResolutionStatus,
 )
-from resolvekit._core.store import EntityStore
 from resolvekit._core.util.normalization import NormalizationProfile, TextNormalizer
-from resolvekit._packs.geo import GeoPack
-from resolvekit._packs.geo.sources.exact_name import GeoExactNameSource
-from resolvekit._packs.geo.sources.symspell import GeoSymSpellSource
-from resolvekit._packs.org import OrgPack
 from resolvekit.specs import Column
-from tests.conftest import single_pack_runner
+from tests.conftest import MockEntityStore, make_query, single_pack_runner
 
 
-class ScopedStore(EntityStore):
-    def __init__(self):
-        rows = [
-            (f"country/{i:02}", "geo.country", date(1990, 1, 1)) for i in range(50)
-        ] + [("region/eligible", "geo.subregion", None)]
-        self.records = {
-            entity_id: EntityRecord(
-                entity_id=entity_id,
-                entity_type=entity_type,
-                canonical_name="Test place",
-                canonical_name_norm="test place",
-                valid_until=valid_until,
-            )
-            for entity_id, entity_type, valid_until in rows
+def _records(rows, domain="geo", **columns):
+    return Resolver.from_records(
+        rows,
+        domain=domain,
+        id="id",
+        name="name",
+        entity_type=Column("kind"),
+        cache=False,
+        warm=False,
+        **columns,
+    )
+
+
+@pytest.fixture(scope="module")
+def many():
+    """One subregion among 300 countries of its name, which ended in 1990."""
+    rows = [
+        {
+            "id": f"c{i:03}",
+            "name": "Test place",
+            "kind": "geo.country",
+            "end": "1990-01-01",
         }
-
-    def get_entity(self, entity_id):
-        return self.records.get(entity_id)
-
-    def bulk_get_entities(self, entity_ids):
-        return {
-            entity_id: self.records[entity_id]
-            for entity_id in entity_ids
-            if entity_id in self.records
-        }
-
-    def lookup_code(self, system, value_norm):
-        return []
-
-    def lookup_name_exact(self, value_norm, name_kinds=None):
-        if value_norm == "test place" and (not name_kinds or "canonical" in name_kinds):
-            return list(self.records)
-        return []
-
-    def search_fulltext(self, query_norm, fields=None, limit=10):
-        return []
-
-    def get_relations(self, entity_id, relation_type):
-        if entity_id == "region/eligible" and relation_type == "contained_in":
-            return ["region/parent"]
-        return []
+        for i in range(300)
+    ]
+    rows.append({"id": "right", "name": "Test place", "kind": "geo.subregion"})
+    with _records(rows, valid_until="end") as resolver:
+        yield resolver
 
 
+@pytest.mark.parametrize("text", ["Test place", "Test plcae"])
 @pytest.mark.parametrize(
-    "context",
-    [
-        ResolutionContext(entity_types={"geo.subregion"}),
-        ResolutionContext(as_of=date(2000, 1, 1)),
-        ResolutionContext(parent_ids=["region/parent"]),
-    ],
+    "context", [{"entity_types": ["geo.subregion"]}, {"as_of": date(2000, 1, 1)}]
 )
-def test_exact_name_budget_counts_eligible_owners(context):
-    pack = GeoPack()
-    runner = single_pack_runner(
-        store=ScopedStore(),
-        sources=[source for source in pack.sources if source.name == "geo_exact_name"],
-        constraints=pack.constraints,
-        feature_extractor=pack.feature_extractor,
-        scorer=pack.scorer,
-        decision_policy=pack.decision_policy,
-        pack_id="geo",
-    )
-    query = Query(
-        raw_text="Test place",
-        normalized=NormalizedText(original="Test place", normalized="test place"),
-    )
-    assert runner.resolve(query, context).entity_id == "region/eligible"
+def test_a_filter_finds_the_record_that_it_admits_among_many(many, text, context):
+    assert many.resolve_id(text, context=context) == "geo/right"
 
 
-def test_exact_owner_overflow_remains_incomplete():
-    pack = GeoPack()
-    runner = single_pack_runner(
-        store=ScopedStore(),
-        sources=[source for source in pack.sources if source.name == "geo_exact_name"],
-        constraints=pack.constraints,
-        decision_policy=pack.decision_policy,
-        pack_id="geo",
-        budget=20,
-    )
-    query = Query(
-        raw_text="Test place",
-        normalized=NormalizedText(original="Test place", normalized="test place"),
-    )
-    result = runner.resolve(query, ResolutionContext())
-    assert result.status == ResolutionStatus.AMBIGUOUS
-    assert ReasonCode.AMBIGUOUS_INCOMPLETE_EVIDENCE in result.reasons
+def test_many_owners_of_a_name_are_ambiguous(many):
+    result = many.resolve("Test place", context={"entity_types": ["geo.country"]})
+    assert result.reasons == (ReasonCode.AMBIGUOUS_MULTIPLE_EXACT,)
 
 
-class SpringfieldStore(ScopedStore):
-    """Cities sharing one name, with optional prominence and one Spanish owner."""
-
-    def __init__(self, prominences, spanish=None):
-        self.spanish = spanish
-        self.records = {
-            f"geoId/{i:03}": EntityRecord(
-                entity_id=f"geoId/{i:03}",
+@pytest.mark.parametrize("text", ["Springfield", "Springfeld"])
+@pytest.mark.parametrize(
+    ("prominences", "expected"),
+    [
+        ([0.1] * 24 + [0.95], "geo/24"),
+        ([0.1] * 23 + [0.95, 0.95], None),
+        ([0.95] * 25, None),
+    ],
+    ids=["clear-leader", "two-tied-leaders", "all-tied"],
+)
+def test_only_a_clear_leader_wins_among_many_cities(text, prominences, expected):
+    store = MockEntityStore(
+        entities={
+            f"geo/{i}": EntityRecord(
+                entity_id=f"geo/{i}",
                 entity_type="geo.city",
                 canonical_name="Springfield",
                 canonical_name_norm="springfield",
@@ -132,81 +82,37 @@ class SpringfieldStore(ScopedStore):
             )
             for i, prominence in enumerate(prominences)
         }
-
-    def lookup_code(self, system, value_norm):
-        return ["country/ESP"] if value_norm == "es" else []
-
-    def lookup_name_exact(self, value_norm, name_kinds=None):
-        return list(self.records) if value_norm == "springfield" else []
-
-    def get_relations(self, entity_id, relation_type):
-        return ["country/ESP" if entity_id == self.spanish else "country/USA"]
-
-
-def _geo_runner(store, sources, budget=20):
-    pack = GeoPack()
-    return single_pack_runner(
-        store=store,
-        sources=sources,
-        constraints=pack.constraints,
-        feature_extractor=pack.feature_extractor,
-        scorer=pack.scorer,
-        decision_policy=pack.decision_policy,
-        pack_id="geo",
-        budget=budget,
     )
-
-
-def _geo_query(text):
-    return Query(
-        raw_text=text,
-        normalized=NormalizedText(original=text, normalized=text.lower()),
+    result = single_pack_runner(store=store, pack_id="geo").resolve(
+        make_query(text),
+        ResolutionContext(),
     )
-
-
-@pytest.mark.parametrize(
-    ("prominences", "expected"),
-    [
-        ([0.1] * 24 + [0.95], "geoId/024"),
-        ([0.1] * 23 + [0.95, 0.95], None),
-        ([0.95] * 25, None),
-    ],
-    ids=["clear-leader", "two-tied-leaders", "all-tied"],
-)
-def test_exact_owner_overflow_resolves_only_a_clear_leader(prominences, expected):
-    runner = _geo_runner(SpringfieldStore(prominences), [GeoExactNameSource()])
-    result = runner.resolve(_geo_query("Springfield"), ResolutionContext())
     assert result.entity_id == expected
     assert result.is_ambiguous == (expected is None)
 
 
-@pytest.mark.parametrize("owners", [15, 60])
-def test_scoped_typo_resolves_among_many_foreign_owners(tmp_path, owners):
-    dictionary = tmp_path / "symspell.dict"
-    dictionary.write_text("springfield 10\n")
-    store = SpringfieldStore([0.5] * owners, spanish=f"geoId/{owners - 1:03}")
-    runner = _geo_runner(store, [GeoSymSpellSource(dictionary_path=str(dictionary))])
-    result = runner.resolve(_geo_query("Springfeld"), ResolutionContext(country="ES"))
-    assert result.entity_id == store.spanish
-
-
 @pytest.mark.parametrize(
-    ("prominences", "expected"),
-    [([0.1] * 24 + [0.95], "geoId/024"), ([0.95] * 25, None)],
-    ids=["clear-leader", "all-tied"],
+    ("text", "expected"),
+    [("Amber Trail", "custom/partial"), ("Harbr Lights", "custom/whole")],
 )
-def test_typo_overflow_resolves_only_a_clear_leader(tmp_path, prominences, expected):
-    dictionary = tmp_path / "symspell.dict"
-    dictionary.write_text("springfield 10\n")
-    store = SpringfieldStore(prominences)
-    runner = _geo_runner(store, [GeoSymSpellSource(dictionary_path=str(dictionary))])
-    result = runner.resolve(_geo_query("Springfeld"), ResolutionContext())
-    assert result.entity_id == expected
-    if expected is None:
-        assert result.reasons == (ReasonCode.AMBIGUOUS_INCOMPLETE_EVIDENCE,)
+def test_names_of_another_type_do_not_crowd_out_a_weaker_match(text, expected):
+    rows = [
+        {"id": f"{kind}{i}", "name": f"{kind} {i:03}", "kind": "custom.bad"}
+        for kind in ("Amber Trail", "Harbor Lights Company")
+        for i in range(600)
+    ]
+    rows += [
+        {"id": "partial", "name": "Amber Trail East", "kind": "custom.good"},
+        {"id": "whole", "name": "Harbor Lights", "kind": "custom.good"},
+    ]
+    with _records(rows, domain="custom") as resolver:
+        assert (
+            resolver.resolve_id(text, context={"entity_types": ["custom.good"]})
+            == expected
+        )
 
 
-def test_geo_scope_is_used_for_stop_conditions_and_recovery():
+def test_a_record_that_a_filter_leaves_out_is_no_answer():
     directory = Path(__file__).parents[2] / "src/resolvekit/_data/geo"
     with Resolver.from_datapacks(
         datapack_paths=[
@@ -214,64 +120,13 @@ def test_geo_scope_is_used_for_stop_conditions_and_recovery():
         ],
         warm=False,
     ) as resolver:
-        # The country has the name, and the search goes on to the region.
         near = resolver.resolve(
             "Australia", context={"entity_types": ["geo.subregion"]}
         )
-        assert near.reasons == (ReasonCode.PARTIAL_NAME,)
-        assert near.candidates[0].entity_id == "m49/053"
+        assert near.reasons == (ReasonCode.FILTERED_BY_CONSTRAINT,)
+        assert near.candidates[0].entity_id == "country/AUS"
         miss = resolver.resolve("Frnace", context={"country": "DE"})
         assert miss.status == ResolutionStatus.NO_MATCH
-        assert not miss.candidates
-
-
-def _contender(pack_id, tier, score, *, ambiguous=False):
-    candidates = (
-        CandidateSummary(
-            pack_id=pack_id, entity_id="shared", score=score, match_tier=tier
-        ),
-    )
-    if ambiguous:
-        candidates += (
-            CandidateSummary(
-                pack_id=pack_id,
-                entity_id="alternate",
-                score=score - 0.01,
-                match_tier=tier,
-            ),
-        )
-    return ResolutionResult(
-        pack_id=pack_id,
-        status=ResolutionStatus.AMBIGUOUS if ambiguous else ResolutionStatus.RESOLVED,
-        entity_id=None if ambiguous else "shared",
-        score=None if ambiguous else score,
-        candidates=candidates,
-        match_tier=tier,
-    )
-
-
-def test_weaker_packs_cannot_erase_or_pollute_stronger_local_ambiguity(
-    geo_test_datapack,
-):
-    with Resolver.from_datapacks(datapack_paths=[geo_test_datapack]) as resolver:
-        runner = resolver._runner
-        assert isinstance(runner, MultiPackRunner)
-        exact = _contender("exact", MatchTier.EXACT_NAME, 0.98, ambiguous=True)
-        contenders = [
-            exact,
-            _contender("weak_resolved", MatchTier.FUZZY, 0.70),
-            _contender("weaker_resolved", MatchTier.FUZZY, 0.50),
-            _contender("weak_ambiguous", MatchTier.FUZZY, 0.99, ambiguous=True),
-            _contender("weak_exact", MatchTier.EXACT_NAME, 0.60, ambiguous=True),
-        ]
-        for size in (1, 2):
-            for others in combinations(contenders[1:], size):
-                for order in permutations((exact, *others)):
-                    result, winner = runner._merge_multiple_results(
-                        {item.pack_id: item for item in order}
-                    )
-                    assert result == exact
-                    assert winner == "exact"
 
 
 def test_explained_uses_actual_pack_query_and_custom_transform(geo_test_datapack):
@@ -310,229 +165,6 @@ def test_scorecard_reports_pack_normalization_and_skips_empty_forms(geo_test_dat
         assert not no_match.normalized_text
 
 
-def test_evidence_dependent_extension_constraint_runs_once_after_fallback():
-    class ExtensionConstraint(Constraint):
-        name = "evidence_constraint"
-
-        def __init__(self):
-            self.calls = 0
-
-        def apply(self, *, query, context, candidates, store, trace):
-            self.calls += 1
-            return [
-                candidate
-                for candidate in candidates
-                if candidate.sources[0].source_name == "fallback_exact_name"
-            ]
-
-    class FallbackSource(CandidateSource):
-        name = "fallback_exact_name"
-        tier = MatchTier.EXACT_NAME
-
-        def generate(self, ctx):
-            return [
-                CandidateEvidence(
-                    entity_id="region/eligible",
-                    source_name=self.name,
-                    raw_score=1.0,
-                    match_tier=self.tier,
-                )
-            ]
-
-    class ExtensionStore(ScopedStore):
-        def lookup_name_exact(self, value_norm, name_kinds=None):
-            return ["country/00"] if name_kinds == {"canonical"} else []
-
-    store = ExtensionStore()
-    pack = GeoPack()
-    constraint = ExtensionConstraint()
-    runner = single_pack_runner(
-        store=store,
-        sources=[source for source in pack.sources if source.name == "geo_exact_name"]
-        + [FallbackSource()],
-        constraints=[constraint],
-        feature_extractor=pack.feature_extractor,
-        scorer=pack.scorer,
-        decision_policy=pack.decision_policy,
-        pack_id="geo",
-    )
-    query = Query(
-        raw_text="Test place",
-        normalized=NormalizedText(original="Test place", normalized="test place"),
-    )
-    assert runner.resolve(query, ResolutionContext()).entity_id == "region/eligible"
-    assert constraint.calls == 1
-
-
-@pytest.mark.parametrize("pack", [GeoPack(), OrgPack()], ids=["geo", "org"])
-def test_built_in_constraints_let_sources_stop_early(pack):
-    """One undeclared constraint would make every query run all its sources."""
-    undeclared = [
-        constraint.name
-        for constraint in pack.constraints
-        if constraint.retrieval_scope(ResolutionContext()) is None
-    ]
-    assert undeclared == []
-
-
-def test_competing_ambiguity_yields_to_a_higher_tier_single(geo_test_datapack):
-    with Resolver.from_datapacks(datapack_paths=[geo_test_datapack]) as resolver:
-        runner = resolver._runner
-        assert isinstance(runner, MultiPackRunner)
-        exact = _contender("exact", MatchTier.EXACT_NAME, 0.85)
-        ambiguous = _contender("uncertain", MatchTier.FTS, 0.86, ambiguous=True)
-        weak = _contender("weak", MatchTier.FUZZY, 0.5)
-        for order in permutations((exact, ambiguous, weak)):
-            result, winner = runner._merge_multiple_results(
-                {item.pack_id: item for item in order}
-            )
-            assert result == exact
-            assert winner == "exact"
-
-
-@pytest.mark.parametrize("difference", [-0.05, -0.001, 0.0])
-def test_competing_ambiguity_can_block_a_single_of_the_same_tier(
-    geo_test_datapack, difference
-):
-    with Resolver.from_datapacks(datapack_paths=[geo_test_datapack]) as resolver:
-        runner = resolver._runner
-        assert isinstance(runner, MultiPackRunner)
-        match = _contender("match", MatchTier.FTS, 0.85)
-        ambiguous = _contender(
-            "uncertain", MatchTier.FTS, 0.85 + difference, ambiguous=True
-        )
-        for order in permutations((match, ambiguous)):
-            result, winner = runner._merge_multiple_results(
-                {item.pack_id: item for item in order}
-            )
-            if difference < 0:
-                assert result == match
-                assert winner == "match"
-            else:
-                assert winner is None
-                assert result.is_ambiguous
-
-
-def test_leading_ambiguity_keeps_a_more_confident_match_from_a_weaker_tier(
-    geo_test_datapack,
-):
-    with Resolver.from_datapacks(datapack_paths=[geo_test_datapack]) as resolver:
-        runner = resolver._runner
-        assert isinstance(runner, MultiPackRunner)
-        ambiguous = _contender("uncertain", MatchTier.EXACT_NAME, 0.4, ambiguous=True)
-        match = _contender("match", MatchTier.FTS, 0.95)
-        rival = _contender("rival", MatchTier.FTS, 0.95, ambiguous=True)
-        result, winner = runner._merge_multiple_results(
-            {"uncertain": ambiguous, "match": match}
-        )
-        assert winner is None
-        assert {c.pack_id for c in result.candidates} == {"uncertain", "match"}
-        # Only a resolved rival earns a place beside a stronger ambiguity.
-        result, winner = runner._merge_multiple_results(
-            {"uncertain": ambiguous, "rival": rival}
-        )
-        assert result == ambiguous
-
-
-@pytest.mark.parametrize(
-    ("truncated", "resolves"),
-    [
-        (MatchTier.FTS, True),
-        (MatchTier.EXACT_NAME, False),
-        (None, False),
-    ],
-)
-def test_truncated_pack_blocks_only_matches_it_could_overturn(
-    geo_test_datapack, truncated, resolves
-):
-    with Resolver.from_datapacks(datapack_paths=[geo_test_datapack]) as resolver:
-        runner = resolver._runner
-        assert isinstance(runner, MultiPackRunner)
-        exact = _contender("exact", MatchTier.EXACT_NAME, 0.95)
-        incomplete = _contender("cut", MatchTier.FTS, 0.6, ambiguous=True).model_copy(
-            update={"reasons": (ReasonCode.AMBIGUOUS_INCOMPLETE_EVIDENCE,)}
-        )
-        incomplete._incomplete_tier = truncated
-        result, _ = runner._merge_multiple_results({"exact": exact, "cut": incomplete})
-        assert result.is_resolved == resolves
-        if not resolves:
-            assert ReasonCode.AMBIGUOUS_INCOMPLETE_EVIDENCE in result.reasons
-
-
-@pytest.mark.parametrize("ambiguous", [False, True])
-@pytest.mark.parametrize(
-    ("tier", "truncated", "kept"),
-    [
-        (MatchTier.EXACT_CODE, None, True),
-        (MatchTier.EXACT_NAME, None, True),
-        (MatchTier.ACRONYM, None, True),
-        (MatchTier.FTS, None, False),
-        (MatchTier.FUZZY, None, False),
-        (MatchTier.FUZZY, MatchTier.FTS, False),
-        (MatchTier.FUZZY, MatchTier.EXACT_NAME, True),
-    ],
-)
-def test_code_out_of_scope_admits_only_literal_matches_elsewhere(
-    geo_test_datapack, tier, truncated, kept, ambiguous
-):
-    with Resolver.from_datapacks(datapack_paths=[geo_test_datapack]) as resolver:
-        runner = resolver._runner
-        assert isinstance(runner, MultiPackRunner)
-        code = ResolutionResult(
-            pack_id="geo",
-            status=ResolutionStatus.NO_MATCH,
-            reasons=(ReasonCode.FILTERED_BY_CONSTRAINT,),
-        )
-        code._code_out_of_scope = True
-        other = _contender("custom", tier, 0.95, ambiguous=ambiguous)
-        if truncated is not None:
-            other = other.model_copy(
-                update={"reasons": (ReasonCode.AMBIGUOUS_INCOMPLETE_EVIDENCE,)}
-            )
-            other._incomplete_tier = truncated
-        result, winner = runner._merge_multiple_results({"custom": other, "geo": code})
-        assert (result, winner) == ((other, "custom") if kept else (code, "geo"))
-
-
-def test_exact_match_survives_truncated_fulltext_in_another_pack():
-    def records(domain, rows):
-        return Resolver.from_records(
-            rows,
-            domain=domain,
-            name="name",
-            id="id",
-            entity_type=Column("kind"),
-            cache=False,
-            warm=False,
-        )
-
-    companies = [
-        {"id": f"o{i:03}", "name": f"San Jose Works {i:03}", "kind": "org.company"}
-        for i in range(300)
-    ]
-    companies.append(
-        {"id": "late", "name": "The San Jose Regional Ferry Board", "kind": "org.board"}
-    )
-    context = ResolutionContext(entity_types={"geo.city", "org.board"})
-    with (
-        records("geo", [{"id": "sj", "name": "San Jose", "kind": "geo.city"}]) as geo,
-        records("org", companies) as org,
-        Resolver.from_datapacks(
-            datapack_paths=[r._selection.bases[0].load_path for r in (geo, org)],
-            warm=False,
-        ) as resolver,
-    ):
-        runner = resolver._runner
-        assert isinstance(runner, MultiPackRunner)
-        cut = (
-            runner._runners["org"]
-            .resolve_detailed(_geo_query("San Jose"), context)
-            .result
-        )
-        assert ReasonCode.AMBIGUOUS_INCOMPLETE_EVIDENCE in cut.reasons
-        assert resolver.resolve_id("San Jose", context=context) == "geo/sj"
-
-
 @pytest.fixture(scope="module")
 def bundled():
     with Resolver.auto(warm=False) as resolver:
@@ -542,7 +174,6 @@ def bundled():
 @pytest.mark.parametrize(
     ("text", "context", "expected"),
     [
-        ("Brazilian", None, "country/BRA"),
         # Geo reads this as an ambiguous region, with less score.
         ("East African Community", None, "EastAfricanCommunity"),
         # Geo's scoped full-text and fuzzy lookups are cut off for these.

@@ -13,10 +13,10 @@ Two registered modes:
 
 Footprint notes (see benchmarks/README.md for full detail):
   - Cold-start:  ~1.6 s (composed-SQLite cache; first-ever build ~15 s, then cached).
-  - Construction/exact-lookup RSS: ~49 MB (SymSpell indexes are lazy-built).
+  - Construction/exact-lookup RSS: ~49 MB.
   - Benchmark profiled peak RSS: ~125 MB (full geo suite, typed queries).
-  - No-hint fuzzy query over deep admin/city tiers: ~1.3 GB RSS, the cost of
-    SymSpell over ~720 k names. These tiers are opt-in.
+  - No-hint fuzzy query over deep admin/city tiers: see benchmarks/README.md.
+    These tiers are opt-in.
   - Wheel: ~9 MB (code + country pack); deep geo data (~812 MB) is on-demand.
 
 ``org`` has no entry in ``_ENTITY_TYPE_MAP``, so no type hint is passed for it.

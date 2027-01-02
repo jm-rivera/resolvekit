@@ -35,7 +35,7 @@ def test_calibrated_cross_pack_group_winner_retains_score(tmp_path, monkeypatch)
         ),
         calibrator_path,
     )
-    metadata.setdefault("artifacts", {})["calibrator"] = calibrator_path.name
+    metadata["artifacts"] = {"calibrator": calibrator_path.name}
     metadata.setdefault("checksums", {})["calibrator"] = hashlib.sha256(
         calibrator_path.read_bytes()
     ).hexdigest()

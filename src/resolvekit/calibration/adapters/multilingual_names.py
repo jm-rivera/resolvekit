@@ -46,6 +46,14 @@ _LANG_SCRIPT: dict[str, str] = {
     "ja": "Jpan",
 }
 
+# CLDR locales with further names of a language, and the script of the name that each
+# gives to show. "zh" has simplified Chinese. Hong Kong differs from Taiwan in names such
+# as 意大利 and 義大利, and only those of Taiwan have a script, so that
+# ``to="name:zh:Hant"`` takes all names from one locale.
+_OTHER_LOCALES: dict[str, tuple[tuple[str, str], ...]] = {
+    "zh": (("zh-Hant", "Hant"), ("zh-Hant-HK", "")),
+}
+
 # Alpha-3 codes for CLDR territories that the Data Commons import did not tag
 # with ``iso2`` (about 8 in geo.countries). The store holds them under ``iso3``.
 _ISO2_TO_ISO3_FALLBACK: dict[str, str] = {
@@ -88,8 +96,8 @@ def generate_name_rows(
     ready for ``INSERT OR IGNORE INTO names(...)``.
 
     ``name_kind`` is ``"alias"``. ``is_preferred`` is ``1`` for one name of each
-    language, and ``0`` for all English names, because the canonical name is the
-    preferred one there.
+    language, the simplified one for Chinese, and ``0`` for all English names, because
+    the canonical name is the preferred one there.
 
     Returns one row per (entity, language, surface form) combination,
     deduplicated on ``(entity_id, value_norm, lang, script)``.
@@ -112,9 +120,16 @@ def generate_name_rows(
     rows: list[dict[str, Any]] = []
     seen: set[tuple[str, str, str, str]] = set()
 
-    for lang in selected_langs:
-        territories = read_cldr_territories(zip_path, lang)
-        script = _LANG_SCRIPT.get(lang, "")
+    locales = [
+        (lang, locale, script)
+        for lang in selected_langs
+        for locale, script in (
+            (lang, _LANG_SCRIPT.get(lang, "")),
+            *_OTHER_LOCALES.get(lang, ()),
+        )
+    ]
+    for lang, locale, locale_script in locales:
+        territories = read_cldr_territories(zip_path, locale)
 
         for code, name in territories.items():
             if not name or not isinstance(name, str):
@@ -145,6 +160,8 @@ def generate_name_rows(
             if not value_norm:
                 continue
 
+            is_shown = is_alt_short == (base_code in _SHORT_NAME_PREFERRED)
+            script = locale_script if is_shown or locale == lang else ""
             key = (entity_id, value_norm, lang, script)
             if key in seen:
                 continue
@@ -158,10 +175,7 @@ def generate_name_rows(
                     "value_norm": value_norm,
                     "lang": lang,
                     "script": script,
-                    "is_preferred": int(
-                        lang != "en"
-                        and is_alt_short == (base_code in _SHORT_NAME_PREFERRED)
-                    ),
+                    "is_preferred": int(lang != "en" and locale == lang and is_shown),
                     "_alt_short": is_alt_short,
                 }
             )

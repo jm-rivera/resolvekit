@@ -17,30 +17,30 @@ build/
 # Datapack build provenance — regenerated on every build, not read at runtime
 # or by verify/release. Noisy churn (esp. on a from-scratch build), so keep it
 # out of the repo and the wheel. Runtime essentials (entities.sqlite,
-# metadata.json, symspell.dict, *_calibrator.json) stay tracked.
+# metadata.json, *_calibrator.json) stay tracked.
 src/resolvekit/_data/**/changelog.md
 src/resolvekit/_data/**/diff_*.json
 src/resolvekit/_data/**/qa_report.json
 src/resolvekit/_data/**/reports/
 
 # Release assets: every byte-bearing file for a remote-distribution module
-# (sqlite + symspell.dict + their .gz forms) ships from the GitHub Release, not
+# (sqlite + entities.names + their .gz forms) ships from the GitHub Release, not
 # the wheel. The wheel contains only metadata.json for these modules; runtime
 # fetches the assets on first use and assembles them into the cache directory.
 src/resolvekit/_data/**/*.sqlite.gz
-src/resolvekit/_data/**/*.dict.gz
+src/resolvekit/_data/**/*.names.gz
 src/resolvekit/_data/geo/admin1/entities.sqlite
-src/resolvekit/_data/geo/admin1/symspell.dict
+src/resolvekit/_data/geo/admin1/entities.names
 src/resolvekit/_data/geo/admin2/entities.sqlite
-src/resolvekit/_data/geo/admin2/symspell.dict
+src/resolvekit/_data/geo/admin2/entities.names
 src/resolvekit/_data/geo/admin3/entities.sqlite
-src/resolvekit/_data/geo/admin3/symspell.dict
+src/resolvekit/_data/geo/admin3/entities.names
 src/resolvekit/_data/geo/admin4/entities.sqlite
-src/resolvekit/_data/geo/admin4/symspell.dict
+src/resolvekit/_data/geo/admin4/entities.names
 src/resolvekit/_data/geo/admin5/entities.sqlite
-src/resolvekit/_data/geo/admin5/symspell.dict
+src/resolvekit/_data/geo/admin5/entities.names
 src/resolvekit/_data/geo/cities/entities.sqlite
-src/resolvekit/_data/geo/cities/symspell.dict
+src/resolvekit/_data/geo/cities/entities.names
 
 # Local asset-map for the most recent release_data run — output, not source.
 # Regenerated on every release; the wire-format catalogue is

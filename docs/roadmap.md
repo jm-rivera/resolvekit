@@ -42,11 +42,11 @@ Bring-your-own-data:
 
 Engineering surface:
 
-- Calibrated score on every result (Platt/isotonic calibrators).
+- A score on every result, on one scale for all domains.
 - Accessors of pandas and Polars Series and DataFrames and of Polars expressions (`resolvekit[pandas]`, `resolvekit[polars]`).
 - `ResolutionResult.explain()` resolution scorecard; resolver `diagnostics` namespace (inspect/search/cache).
 - `Capability` in `resolvekit.capabilities` is the supported way to add your own matching. [Stability](reference/stability.md) lists what can change in a release.
-- Accuracy (offline, leading all compared offline tools): geo_countries_en 0.793, geo_admin 0.935, geo_cities 0.858, geo_countries_multilingual 0.632. Wheel ~3.3 MB; `Resolver.lite()` country-only path ~50–100 MB RSS.
+- Accuracy on the public benchmark: geo_countries_en 0.735, geo_countries_multilingual 0.838, geo_admin 0.857, geo_cities 0.727, the highest of the nine compared. The wheel is about 15 MB, and a resolver over the default data uses about 65 MB of memory.
 
 ## Next (1.x)
 
@@ -67,14 +67,14 @@ Multilingual country names:
 Highest-leverage deferred items:
 
 - Alias hygiene at data build — drop code-shaped aliases that upstream sources file as English names (ISO 3166-2 strings like `FR-MF`, duplicates of an entity's own ISO/IOC codes; ~4% of bundled country name rows) and re-tag endonyms mislabeled as English (`Moris` for Mauritius). Needs a shared filter at the builder's ingest choke point, with care to keep typed acronyms (`UK`, `USA`) in the `suggest()` surface.
-- ISO 3166-3 historic countries — add the other dissolved states, such as the Yemen Arab Republic; the validity schema and as-of filter already exist, so this is data, not engineering. Alpha-4 code lookup follows once the entities land.
+- ISO 3166-3 historic countries — add the other dissolved states, such as the Yemen Arab Republic and the Ottoman Empire; the validity schema and as-of filter already exist, so this is data, not engineering. Alpha-4 code lookup follows once the entities land.
 - Surface centroid lat/lon as typed fields and a `to=centroid` pivot — the coordinates are already stored on every geo entity.
 
 ## Later
 
 - Multilingual admin names — GeoNames alternate-name enrichment for admin1/2/3; admin entities already carry GeoNames codes.
 - Script and transliteration handling — CJK/Cyrillic/Arabic tokenization for search indexes so native-script inputs match.
-- Bundled minimal city tier — capitals and major cities so "Paris"/"Tokyo"/"Lagos" resolve without the 154 MB cities download.
+- Bundled minimal city tier — capitals and major cities so "Paris"/"Tokyo"/"Lagos" resolve without the 104 MB download of the cities.
 - `suggest()` cities/admin fuzzy matching — currently exact-prefix only for cities and admin2–5; gated behind the same city-prominence data work.
 - An `include_obsolete` surface and a documented historical-country corpus — make the existing validity/as-of capability discoverable as a parameter.
 - Cross-namespace entity aliases — let one entity resolve under wikidataId/, geoId/, country/, nuts/ namespaces.

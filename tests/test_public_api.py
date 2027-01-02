@@ -255,7 +255,6 @@ _EXPECTED: dict[str, tuple[str, ...]] = {
         "SCHEMA_SQL",
         "TABLE_DIFF_SPECS",
         "attached_db",
-        "build_symspell_dictionary",
         "compute_selected_ids",
         "compute_table_diff",
         "connect_sqlite",

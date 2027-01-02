@@ -27,6 +27,19 @@ def padded_cik(system: str, key: str) -> str | None:
     return None
 
 
+def code_spellings(system: str, key: str) -> tuple[str, ...]:
+    """Return the values that write the same code as *key*, the shortest first."""
+    if not (key.isascii() and key.isdigit()):
+        return (key,)
+    if system in THREE_DIGIT_SYSTEMS:
+        short = iso_numeric_lookup_value(key)
+        return tuple(dict.fromkeys((short, short.zfill(3), key)))
+    if system == "sec:cik":
+        short = key.lstrip("0") or "0"
+        return tuple(dict.fromkeys((short, short.zfill(10), key)))
+    return (key,)
+
+
 def lookup_exact_code(
     system: str,
     value: str,
@@ -46,9 +59,8 @@ def lookup_exact_code(
     if not normalized:
         return normalized, []
     keys = (normalized,)
-    if system in THREE_DIGIT_SYSTEMS and normalized.isascii() and normalized.isdigit():
-        canonical = iso_numeric_lookup_value(normalized)
-        keys = tuple(dict.fromkeys((canonical, canonical.zfill(3), normalized)))
+    if system in THREE_DIGIT_SYSTEMS:
+        keys = code_spellings(system, normalized)
     matches: dict[str, None] = {}
     for key in keys:
         check_deadline(deadline)

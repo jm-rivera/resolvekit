@@ -49,7 +49,6 @@ dependencies = [
     "pooch>=1.8.0,<2.0",
     "pydantic>=2.9,<3.0",
     "rapidfuzz>=3.0.0,<4.0",
-    "symspellpy>=6.7.7,<7.0",
 ]
 
 [project.optional-dependencies]
@@ -90,15 +89,15 @@ build-backend = "uv_build"
 #
 # 1. Datapack build provenance (changelog/diff/qa/reports) is regenerated on
 #    every build and not read at runtime.
-# 2. Remote-distribution module assets — the sqlite + symspell.dict for the
+# 2. Remote-distribution module assets — the sqlite + entities.names for the
 #    admin1..5 and cities geo tiers. These ship from the GitHub Release and
 #    are fetched on first use by ``resolvekit._core.remote``; the wheel only
 #    carries each remote module's ``metadata.json`` so the client knows what
 #    to download. Local copies (when produced by a build) are also kept out
 #    by .gitignore.
 #
-# Runtime essentials kept in the wheel: entities.sqlite + symspell.dict for
-# bundled tiers, every metadata.json, and *_calibrator.json.
+# Runtime essentials kept in the wheel: entities.sqlite for bundled tiers, every
+# metadata.json, and *_calibrator.json.
 source-exclude = [
     "src/resolvekit/builder/data",
     "src/resolvekit/builder/data/**",
@@ -108,21 +107,21 @@ source-exclude = [
     "src/resolvekit/_data/**/reports",
     "src/resolvekit/_data/**/reports/**",
     "src/resolvekit/_data/**/*.sqlite.gz",
-    "src/resolvekit/_data/**/*.dict.gz",
+    "src/resolvekit/_data/**/*.names.gz",
     "src/resolvekit/_data/**/*.sqlite-shm",
     "src/resolvekit/_data/**/*.sqlite-wal",
     "src/resolvekit/_data/geo/admin1/entities.sqlite",
-    "src/resolvekit/_data/geo/admin1/symspell.dict",
+    "src/resolvekit/_data/geo/admin1/entities.names",
     "src/resolvekit/_data/geo/admin2/entities.sqlite",
-    "src/resolvekit/_data/geo/admin2/symspell.dict",
+    "src/resolvekit/_data/geo/admin2/entities.names",
     "src/resolvekit/_data/geo/admin3/entities.sqlite",
-    "src/resolvekit/_data/geo/admin3/symspell.dict",
+    "src/resolvekit/_data/geo/admin3/entities.names",
     "src/resolvekit/_data/geo/admin4/entities.sqlite",
-    "src/resolvekit/_data/geo/admin4/symspell.dict",
+    "src/resolvekit/_data/geo/admin4/entities.names",
     "src/resolvekit/_data/geo/admin5/entities.sqlite",
-    "src/resolvekit/_data/geo/admin5/symspell.dict",
+    "src/resolvekit/_data/geo/admin5/entities.names",
     "src/resolvekit/_data/geo/cities/entities.sqlite",
-    "src/resolvekit/_data/geo/cities/symspell.dict",
+    "src/resolvekit/_data/geo/cities/entities.names",
 ]
 wheel-exclude = [
     "src/resolvekit/builder/data",
@@ -133,21 +132,21 @@ wheel-exclude = [
     "src/resolvekit/_data/**/reports",
     "src/resolvekit/_data/**/reports/**",
     "src/resolvekit/_data/**/*.sqlite.gz",
-    "src/resolvekit/_data/**/*.dict.gz",
+    "src/resolvekit/_data/**/*.names.gz",
     "src/resolvekit/_data/**/*.sqlite-shm",
     "src/resolvekit/_data/**/*.sqlite-wal",
     "src/resolvekit/_data/geo/admin1/entities.sqlite",
-    "src/resolvekit/_data/geo/admin1/symspell.dict",
+    "src/resolvekit/_data/geo/admin1/entities.names",
     "src/resolvekit/_data/geo/admin2/entities.sqlite",
-    "src/resolvekit/_data/geo/admin2/symspell.dict",
+    "src/resolvekit/_data/geo/admin2/entities.names",
     "src/resolvekit/_data/geo/admin3/entities.sqlite",
-    "src/resolvekit/_data/geo/admin3/symspell.dict",
+    "src/resolvekit/_data/geo/admin3/entities.names",
     "src/resolvekit/_data/geo/admin4/entities.sqlite",
-    "src/resolvekit/_data/geo/admin4/symspell.dict",
+    "src/resolvekit/_data/geo/admin4/entities.names",
     "src/resolvekit/_data/geo/admin5/entities.sqlite",
-    "src/resolvekit/_data/geo/admin5/symspell.dict",
+    "src/resolvekit/_data/geo/admin5/entities.names",
     "src/resolvekit/_data/geo/cities/entities.sqlite",
-    "src/resolvekit/_data/geo/cities/symspell.dict",
+    "src/resolvekit/_data/geo/cities/entities.names",
 ]
 
 [dependency-groups]

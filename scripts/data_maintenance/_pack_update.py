@@ -15,7 +15,6 @@ from resolvekit.builder.pipeline.contribution import (
     apply_contribution,
 )
 from resolvekit.builder.sqlite import (
-    build_symspell_dictionary,
     rebuild_fts,
     validate_domain_db,
 )
@@ -58,7 +57,6 @@ def update_pack(folder: Path, contribution: GraphContribution) -> bool:
     metrics, errors = validate_domain_db(database, allow_external_relation_targets=True)
     if errors:
         raise ValueError(errors)
-    build_symspell_dictionary(database, folder / "symspell.dict")
     checksums = {
         kind: sha256_file(folder / name)
         for kind, name in {"sqlite": database.name, **(meta.artifacts or {})}.items()

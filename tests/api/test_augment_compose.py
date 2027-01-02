@@ -18,7 +18,7 @@ from resolvekit._core.linking import BaseNormalizer
 from resolvekit._core.model.query import ResolutionContext
 from resolvekit._core.store import SQLiteEntityStore
 from resolvekit._core.store.merging import MergingCompositeStore, OverlayPolicy
-from resolvekit._shared import BaseDataPackBuilder
+from resolvekit._shared.build import BaseDataPackBuilder
 
 
 def _write_geo_base(path: Path) -> Path:

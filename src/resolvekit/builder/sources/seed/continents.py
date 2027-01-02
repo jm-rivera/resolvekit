@@ -29,6 +29,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
+from resolvekit._core.store.name_index import WHOLE_NAME
 from resolvekit.builder.sources.seed.m49 import CONTINENT_REUSE_EDGES
 
 __all__ = ["CONTINENTS", "CONTINENT_REUSE_EDGES", "ENTITY_TYPE", "WORLD_EDGES"]
@@ -52,8 +53,13 @@ class ContinentSeedEntry:
 # continent Antarctica is on the country, country/ATA. The record of North America has
 # the countries of Northern America, 021, and not those of 003.
 #
+# The names in Italian, Japanese, Swahili and traditional Chinese, those of World and the
+# further ones are from CLDR 49 and https://unstats.un.org/unsd/methodology/m49/.
+#
 # name tuples: (value, lang, name_kind)
-# name_kind values: "canonical" (primary per language), "alias" (alternate)
+# name_kind values: "canonical" (primary per language), "alias" (alternate), and WHOLE_NAME
+# for ordinary words such as "monde", which allow no wrong letter, and for names whose
+# words mean another continent, such as "Amerika Kusini"
 CONTINENTS: tuple[ContinentSeedEntry, ...] = (
     ContinentSeedEntry(
         entity_id="wikidataId/Q15",
@@ -67,10 +73,13 @@ CONTINENTS: tuple[ContinentSeedEntry, ...] = (
             ("Afrika", "de", "canonical"),
             ("África", "es", "canonical"),
             ("Afrique", "fr", "canonical"),
-            ("Africa", "pt", "canonical"),
+            ("África", "pt", "canonical"),
             ("Африка", "ru", "canonical"),
             ("非洲", "zh", "canonical"),
             ("أفريقيا", "ar", "canonical"),
+            ("Africa", "it", "canonical"),
+            ("アフリカ", "ja", "canonical"),
+            ("Afrika", "sw", "canonical"),
         ),
     ),
     ContinentSeedEntry(
@@ -87,6 +96,10 @@ CONTINENTS: tuple[ContinentSeedEntry, ...] = (
             ("Европа", "ru", "canonical"),
             ("欧洲", "zh", "canonical"),
             ("أوروبا", "ar", "canonical"),
+            ("Europa", "it", "canonical"),
+            ("ヨーロッパ", "ja", "canonical"),
+            ("Ulaya", "sw", WHOLE_NAME),
+            ("歐洲", "zh", "alias"),
         ),
     ),
     ContinentSeedEntry(
@@ -103,6 +116,10 @@ CONTINENTS: tuple[ContinentSeedEntry, ...] = (
             ("Азия", "ru", "canonical"),
             ("亚洲", "zh", "canonical"),
             ("آسيا", "ar", "canonical"),
+            ("Asia", "it", "canonical"),
+            ("アジア", "ja", "canonical"),
+            ("Asia", "sw", "canonical"),
+            ("亞洲", "zh", "alias"),
         ),
     ),
     ContinentSeedEntry(
@@ -120,6 +137,16 @@ CONTINENTS: tuple[ContinentSeedEntry, ...] = (
             ("Северная Америка", "ru", "canonical"),
             ("北美洲", "zh", "canonical"),
             ("أمريكا الشمالية", "ar", "canonical"),
+            ("América septentrional", "es", "alias"),
+            ("Norteamérica", "es", "alias"),
+            ("Amérique septentrionale", "fr", "alias"),
+            ("America del Nord", "it", "canonical"),
+            ("北アメリカ", "ja", "canonical"),
+            ("北アメリカ大陸", "ja", "alias"),
+            ("América Setentrional", "pt", "alias"),
+            ("Amerika Kaskazini", "sw", WHOLE_NAME),
+            ("Amerika ya Kaskazini", "sw", WHOLE_NAME),
+            ("北美", "zh", "alias"),
         ),
     ),
     ContinentSeedEntry(
@@ -136,7 +163,11 @@ CONTINENTS: tuple[ContinentSeedEntry, ...] = (
             ("América do Sul", "pt", "canonical"),
             ("Южная Америка", "ru", "canonical"),
             ("南美洲", "zh", "canonical"),
+            ("南美", "zh", "alias"),
             ("أمريكا الجنوبية", "ar", "canonical"),
+            ("America del Sud", "it", "canonical"),
+            ("南アメリカ", "ja", "canonical"),
+            ("Amerika Kusini", "sw", WHOLE_NAME),
         ),
     ),
     ContinentSeedEntry(
@@ -150,10 +181,13 @@ CONTINENTS: tuple[ContinentSeedEntry, ...] = (
             ("Ozeanien", "de", "canonical"),
             ("Oceanía", "es", "canonical"),
             ("Océanie", "fr", "canonical"),
-            ("Oceania", "pt", "canonical"),
             ("Океания", "ru", "canonical"),
             ("大洋洲", "zh", "canonical"),
             ("أوقيانوسيا", "ar", "canonical"),
+            ("Oceania", "it", "canonical"),
+            ("オセアニア", "ja", "canonical"),
+            ("Oceânia", "pt", "canonical"),
+            ("Oceania", "sw", "canonical"),
         ),
     ),
     ContinentSeedEntry(
@@ -186,6 +220,13 @@ CONTINENTS: tuple[ContinentSeedEntry, ...] = (
             ("Америка", "ru", "canonical"),
             ("美洲", "zh", "canonical"),
             ("أمريكا", "ar", "canonical"),
+            ("Américas", "es", "alias"),
+            ("Amériques", "fr", "alias"),
+            ("Americhe", "it", "canonical"),
+            ("アメリカ大陸", "ja", "canonical"),
+            ("Северная и Южная Америка", "ru", "alias"),
+            ("Amerika", "sw", "canonical"),
+            ("الأمريكتان", "ar", "alias"),
         ),
     ),
     ContinentSeedEntry(
@@ -193,7 +234,19 @@ CONTINENTS: tuple[ContinentSeedEntry, ...] = (
         canonical_name="World",
         wikidata_qid="Q16502",
         m49_code="001",
-        names=(("World", "en", "canonical"),),
+        names=(
+            ("World", "en", "canonical"),
+            ("Welt", "de", WHOLE_NAME),
+            ("Mundo", "es", WHOLE_NAME),
+            ("Monde", "fr", WHOLE_NAME),
+            ("Mondo", "it", WHOLE_NAME),
+            ("世界", "ja", WHOLE_NAME),
+            ("Mundo", "pt", WHOLE_NAME),
+            ("Весь мир", "ru", WHOLE_NAME),
+            ("Dunia", "sw", WHOLE_NAME),
+            ("世界", "zh", WHOLE_NAME),
+            ("العالم", "ar", WHOLE_NAME),
+        ),
     ),
 )
 

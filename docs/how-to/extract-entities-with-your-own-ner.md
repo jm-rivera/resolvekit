@@ -4,7 +4,7 @@ Run a NER model to detect spans in free text, then call `resolver.resolve()` per
 
 ## When to use this vs native `parse()`
 
-resolvekit ships [`parse()` / `parse_bulk()`](extract-entities-from-text.md) for offline, zero-extra-dependency, calibrated entity extraction. It is deterministic, requires no additional downloads beyond the data packs, and produces offset-aligned output with `to=` pivot integration wired in.
+resolvekit ships [`parse()` / `parse_bulk()`](extract-entities-from-text.md) for offline, zero-extra-dependency entity extraction. It is deterministic, requires no additional downloads beyond the data packs, and produces offset-aligned output with `to=` pivot integration wired in.
 
 This recipe is better when:
 
@@ -14,7 +14,7 @@ This recipe is better when:
 The split is clean: NER handles **detection** (finding where entities are); resolvekit handles **linking** (mapping each span to a canonical ID, code, and score). Neither half does the other's job.
 
 !!! note
-    [`parse()`](extract-entities-from-text.md) is the better default for most use cases: no extra dependency, offline-safe, and its outputs are calibrated. Switch to this recipe if you already have a NER pipeline or if dictionary-first detection is leaving spans on the floor.
+    [`parse()`](extract-entities-from-text.md) is the better default for most use cases: no extra dependency, and offline-safe. Switch to this recipe if you already have a NER pipeline or if dictionary-first detection is leaving spans on the floor.
 
 ## Before you start
 

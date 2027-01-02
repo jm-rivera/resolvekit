@@ -44,7 +44,7 @@ def _runner(first: dict[str, str], second: dict[str, str]) -> MultiPackRunner:
 
 
 def _lookup(runner: MultiPackRunner, value: str) -> list[str]:
-    hits, _ = runner._exact_code_matches(
+    hits, _ = runner.exact_code_matches(
         "sec:cik", value, ResolutionContext(), pack_filter=None, deadline=None
     )
     return [entity_id for _, entity_id in hits]

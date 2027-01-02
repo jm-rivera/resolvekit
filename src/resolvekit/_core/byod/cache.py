@@ -23,7 +23,7 @@ if TYPE_CHECKING:
 
 # Bump when the build logic or cache layout changes in a way that
 # invalidates all existing cached BYOD packs.
-BYOD_CACHE_VERSION = "19"
+BYOD_CACHE_VERSION = "20"
 
 _TALLY_FILE = "byod_tally.json"
 _MANIFEST_FILE = "byod_cache.json"
@@ -38,6 +38,7 @@ class BuildTally:
     errors: list[str]
     unused_dates: int
     left_out: list[str]
+    shared_codes: list[str]
 
 
 def _identity_fields(record: ByodRecord) -> dict[str, Any]:
@@ -81,12 +82,11 @@ def byod_build_identity(
     return digest.hexdigest()
 
 
-def cache_key_for_build(identity: str, *, spelling: bool = False) -> str:
-    """Return the cache key of a build, with a spelling dictionary if *spelling*."""
+def cache_key_for_build(identity: str) -> str:
+    """Return the cache key of a build."""
     # Each version of SQLite writes other bytes, which a fingerprint covers. The
-    # identity leaves the version and the dictionary out, so generated entity IDs do
-    # not change with them.
-    key = f"{BYOD_CACHE_VERSION}:{sqlite3.sqlite_version}:{spelling}:{identity}"
+    # identity leaves the version out, so generated entity IDs do not change with it.
+    key = f"{BYOD_CACHE_VERSION}:{sqlite3.sqlite_version}:{identity}"
     return hashlib.sha256(key.encode()).hexdigest()
 
 
@@ -179,7 +179,7 @@ def read_cached_tally(pack_dir: Path, key: str, row_count: int) -> BuildTally | 
             or any(
                 not isinstance(messages, list)
                 or any(not isinstance(message, str) for message in messages)
-                for messages in (tally.errors, tally.left_out)
+                for messages in (tally.errors, tally.left_out, tally.shared_codes)
             )
         ):
             raise ValueError("Invalid BYOD tally")

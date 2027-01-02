@@ -84,8 +84,7 @@ repos:
 
       # Prevent large files from being committed (default 500kb)
       - id: check-added-large-files
-        # Bundled datapack sqlites/symspell legitimately reach a few MB (geo.countries
-        # ~2.7MB, geo.admin4 symspell ~4.6MB). 5MB still catches an accidental full
+        # Bundled datapack sqlites reach a few MB (geo.countries ~2.7MB). 5MB still catches an accidental full
         # remote sqlite (those are hundreds of MB; their .gz assets are gitignored).
         args: [--maxkb=5000]
         exclude: |

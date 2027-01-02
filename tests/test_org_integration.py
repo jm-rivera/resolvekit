@@ -4,7 +4,10 @@ import sqlite3
 
 import pytest
 
-from tests.packs.sources import find_source
+from resolvekit._core.model import ResolutionContext
+from resolvekit._core.store import SQLiteEntityStore
+from resolvekit._packs.org import OrgPack
+from tests.conftest import make_query, single_pack_runner
 
 
 @pytest.fixture
@@ -91,232 +94,22 @@ def org_test_db(tmp_path):
     return db_path
 
 
-class TestOrgIntegration:
-    def test_resolve_eu_by_acronym(self, org_test_db):
-        from resolvekit._core.explain import NullTraceSink
-        from resolvekit._core.model import (
-            GenerationContext,
-            NormalizedText,
-            Query,
-            ResolutionContext,
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("EU", "org/EU"),
+        ("World Bank", "org/WorldBank"),
+        ("IBRD", "org/IBRD"),
+        ("Q458", "org/EU"),
+        ("European", "org/EU"),
+    ],
+)
+def test_names_acronyms_and_codes_match(org_test_db, text, expected):
+    store = SQLiteEntityStore(org_test_db)
+    try:
+        runner = single_pack_runner(store=store, pack=OrgPack())
+        assert (
+            runner.resolve(make_query(text), ResolutionContext()).entity_id == expected
         )
-        from resolvekit._core.store import SQLiteEntityStore
-        from resolvekit._packs.org import OrgPack
-
-        pack = OrgPack()
-        store = SQLiteEntityStore(org_test_db)
-        trace = NullTraceSink()
-
-        source = find_source(pack, "org_acronym")
-        assert source is not None
-        query = Query(
-            raw_text="EU",
-            normalized=NormalizedText(original="EU", normalized="eu"),
-        )
-
-        ctx = GenerationContext(
-            query=query,
-            context=ResolutionContext(),
-            store=store,
-            budget=10,
-            trace=trace,
-        )
-        evidence = source.generate(ctx)
-
-        assert len(evidence) >= 1
-        assert evidence[0].entity_id == "org/EU"
-
-    def test_resolve_world_bank_by_name(self, org_test_db):
-        from resolvekit._core.explain import NullTraceSink
-        from resolvekit._core.model import (
-            GenerationContext,
-            NormalizedText,
-            Query,
-            ResolutionContext,
-        )
-        from resolvekit._core.store import SQLiteEntityStore
-        from resolvekit._packs.org import OrgPack
-
-        pack = OrgPack()
-        store = SQLiteEntityStore(org_test_db)
-        trace = NullTraceSink()
-
-        source = find_source(pack, "org_exact_name")
-        assert source is not None
-        query = Query(
-            raw_text="World Bank",
-            normalized=NormalizedText(original="World Bank", normalized="world bank"),
-        )
-
-        ctx = GenerationContext(
-            query=query,
-            context=ResolutionContext(),
-            store=store,
-            budget=10,
-            trace=trace,
-        )
-        evidence = source.generate(ctx)
-
-        assert len(evidence) >= 1
-        assert evidence[0].entity_id == "org/WorldBank"
-
-    def test_resolve_ibrd_by_acronym(self, org_test_db):
-        from resolvekit._core.explain import NullTraceSink
-        from resolvekit._core.model import (
-            GenerationContext,
-            NormalizedText,
-            Query,
-            ResolutionContext,
-        )
-        from resolvekit._core.store import SQLiteEntityStore
-        from resolvekit._packs.org import OrgPack
-
-        pack = OrgPack()
-        store = SQLiteEntityStore(org_test_db)
-        trace = NullTraceSink()
-
-        source = find_source(pack, "org_acronym")
-        assert source is not None
-        query = Query(
-            raw_text="IBRD",
-            normalized=NormalizedText(original="IBRD", normalized="ibrd"),
-        )
-
-        ctx = GenerationContext(
-            query=query,
-            context=ResolutionContext(),
-            store=store,
-            budget=10,
-            trace=trace,
-        )
-        evidence = source.generate(ctx)
-
-        assert len(evidence) >= 1
-        assert evidence[0].entity_id == "org/IBRD"
-
-    def test_fts_finds_partial_match(self, org_test_db):
-        from resolvekit._core.explain import NullTraceSink
-        from resolvekit._core.model import (
-            GenerationContext,
-            NormalizedText,
-            Query,
-            ResolutionContext,
-        )
-        from resolvekit._core.store import SQLiteEntityStore
-        from resolvekit._packs.org import OrgPack
-
-        pack = OrgPack()
-        store = SQLiteEntityStore(org_test_db)
-        trace = NullTraceSink()
-
-        source = find_source(pack, "org_fts")
-        assert source is not None
-        query = Query(
-            raw_text="European",
-            normalized=NormalizedText(original="European", normalized="european"),
-        )
-
-        ctx = GenerationContext(
-            query=query,
-            context=ResolutionContext(),
-            store=store,
-            budget=10,
-            trace=trace,
-        )
-        evidence = source.generate(ctx)
-
-        assert len(evidence) >= 1
-        assert evidence[0].entity_id == "org/EU"
-
-    def test_exact_code_by_wikidata(self, org_test_db):
-        from resolvekit._core.explain import NullTraceSink
-        from resolvekit._core.model import (
-            GenerationContext,
-            NormalizedText,
-            Query,
-            ResolutionContext,
-        )
-        from resolvekit._core.store import SQLiteEntityStore
-        from resolvekit._packs.org import OrgPack
-
-        pack = OrgPack()
-        store = SQLiteEntityStore(org_test_db)
-        trace = NullTraceSink()
-
-        source = find_source(pack, "org_exact_code")
-        assert source is not None
-        query = Query(
-            raw_text="Q458",
-            normalized=NormalizedText(original="Q458", normalized="q458"),
-        )
-
-        ctx = GenerationContext(
-            query=query,
-            context=ResolutionContext(),
-            store=store,
-            budget=10,
-            trace=trace,
-        )
-        evidence = source.generate(ctx)
-
-        assert len(evidence) >= 1
-        assert evidence[0].entity_id == "org/EU"
-
-    def test_pack_imports_correctly(self):
-        from resolvekit._packs.org import OrgPack
-
-        pack = OrgPack()
-        assert pack.pack_id == "org"
-        assert len(pack.sources) == 7
-        assert len(pack.constraints) == 6
-        assert pack.decision_policy is not None
-
-    def test_acronym_query_resolves_through_source(self, org_test_db):
-        """OrgAcronymSource accepts "IBRD" and rejects "ibrd".
-
-        The gate, is_acronym_like on the original text, needs upper-case input.
-        """
-        from resolvekit._core.explain import NullTraceSink
-        from resolvekit._core.model import (
-            GenerationContext,
-            NormalizedText,
-            Query,
-            ResolutionContext,
-        )
-        from resolvekit._core.store import SQLiteEntityStore
-        from resolvekit._packs.org import OrgPack
-
-        pack = OrgPack()
-        store = SQLiteEntityStore(org_test_db)
-        source = find_source(pack, "org_acronym")
-        assert source is not None
-
-        query_upper = Query(
-            raw_text="IBRD",
-            normalized=NormalizedText(original="IBRD", normalized="ibrd"),
-        )
-        ctx_upper = GenerationContext(
-            query=query_upper,
-            context=ResolutionContext(),
-            store=store,
-            budget=10,
-            trace=NullTraceSink(),
-        )
-        evidence_upper = source.generate(ctx_upper)
-        assert len(evidence_upper) >= 1
-        assert evidence_upper[0].entity_id == "org/IBRD"
-
-        # The upper-case ratio is 0.0, below 0.5, so the gate rejects the text
-        query_lower = Query(
-            raw_text="ibrd",
-            normalized=NormalizedText(original="ibrd", normalized="ibrd"),
-        )
-        ctx_lower = GenerationContext(
-            query=query_lower,
-            context=ResolutionContext(),
-            store=store,
-            budget=10,
-            trace=NullTraceSink(),
-        )
-        evidence_lower = source.generate(ctx_lower)
-        assert len(evidence_lower) == 0
+    finally:
+        store.close()

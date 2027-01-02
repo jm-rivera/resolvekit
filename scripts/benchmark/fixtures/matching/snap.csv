@@ -1571,8 +1571,8 @@ bundled names,Brazilian Institute of Geography & Statistics (IBGE),org/oecd:chan
 bundled names,Brazilian Institute of Geography & Statistics (IBGE),politicalParty/TheoDemocratic|org/oecd:channel:47400|country/FSM,
 bundled names,Ministry of Finance,dc/s/OfficeOfCivilRightsData|org/oecd:channel:41148|org/oecd:agency:PRT:6,org/oecd:agency:PRT:6
 bundled names,Ministry of Finance,dc/s/OfficeOfCivilRightsData|org/oecd:channel:41148,
-bundled names,Ministère des Finances,org/oecd:agency:BRA:15|org/oecd:agency:AUT:1|figi/BBG001S6BGR6|org/oecd:agency:PRT:6|org/oecd:agency:DEU:5|org/oecd:agency:KAZ:99,org/oecd:agency:PRT:6
-bundled names,Ministère des Finances,org/oecd:agency:AUT:1|org/oecd:agency:DEU:5|org/oecd:agency:BRA:15|figi/BBG001S6BGR6|org/oecd:agency:KAZ:99,
+bundled names,Ministère des Finances,org/oecd:agency:BRA:15|org/oecd:agency:AUT:1|figi/BBG001S6BGR6|org/oecd:agency:PRT:6|org/oecd:agency:DEU:5|org/oecd:agency:KAZ:99,
+bundled names,Ministère des Finances,org/oecd:agency:AUT:1|org/oecd:agency:DEU:5|org/oecd:agency:BRA:15|figi/BBG001S6BGR6|org/oecd:agency:KAZ:99,org/oecd:agency:BRA:15
 bundled names,The Intergovernmental Science-Policy Platform on Biodiversity and Ecosystem Services (IPBES) - Voluntary Contributions Non-core - developmental,country/COD|country/SPM|org/oecd:agency:807:24|country/VCT|country/SGS|country/BES|country/IOT|org/oecd:agency:1401:5|org/oecd:agency:URY:99,org/oecd:agency:807:24
 bundled names,The Intergovernmental Science-Policy Platform on Biodiversity and Ecosystem Services (IPBES) - Voluntary Contributions Non-core - developmental,country/COD|org/oecd:agency:1401:5|country/BES|country/IOT|org/oecd:agency:URY:99|country/SGS|country/VCT|country/SPM,
 bundled names,Intergovernmental Science-Policy Platform on Biodiversity & Ecosystem Services (IPBES) - Voluntary Contributions Non-core - developmental,org/oecd:agency:807:24|country/VCT|org/oecd:agency:SAU:99|country/IOT|org/oecd:agency:EST:4,org/oecd:agency:807:24

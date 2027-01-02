@@ -5,7 +5,6 @@ from collections.abc import Collection
 from resolvekit._core.model import EntityRecord
 from resolvekit._core.util.name_words import (
     has_every_word,
-    identifying_words,
     legal_forms,
     may_share_legal_form,
 )
@@ -18,20 +17,6 @@ def may_name(text: str, entity: EntityRecord) -> bool:
     """Tell whether *text* may stand for one of the names of *entity*."""
     names = [name.value for name in entity.names]
     return bool(names_for(text, names, entity.entity_type))
-
-
-def is_known_by_first_words(entity: EntityRecord) -> bool:
-    """Tell whether the first words of a name may stand for the entity.
-
-    That holds for "Samsung" and Samsung Electronics. "Bosch" is a company, and not the
-    foundation Bosch Stiftung, which the data lists as one.
-    """
-    return entity.entity_type in COMPANY_TYPES and not (
-        entity.entity_type == "org.company"
-        and any(
-            "stiftung" in identifying_words(name.value_norm) for name in entity.names
-        )
-    )
 
 
 def names_for(text: str, names: Collection[str], entity_type: str) -> list[str]:

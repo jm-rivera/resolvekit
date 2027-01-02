@@ -1,7 +1,7 @@
 """StoreView, a union of reads over several stores.
 
 Wraps an ordered list of ``(pack_id, store)`` pairs. ``MultiPackRunner`` passes the
-stores of all its packs, and ``PipelineRunner`` the one of its pack. Accessors iterate
+stores of all its packs, and ``PackRunner`` the one of its pack. Accessors iterate
 in insertion order, union results, and dedup by entity_id.
 """
 

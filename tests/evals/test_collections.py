@@ -191,7 +191,7 @@ def test_evaluator_errors_dominate_failures_on_run_and_replay(error_first):
     assert calls == ["lookup", "lookup"]
 
 
-def test_calibration_only_covers_actual_calibrator_outputs():
+def test_calibration_only_covers_actual_calibrator_outputs(monkeypatch):
     from resolvekit.calibration.models import PlattCalibrator
 
     with companies() as resolver:
@@ -204,11 +204,11 @@ def test_calibration_only_covers_actual_calibrator_outputs():
         uncalibrated = checks.evaluate(resolver)
         assert uncalibrated.calibration.score_coverage == 0
         assert uncalibrated.calibration.brier_score is None
-        scorer = resolver._runner._runners["custom"]._scorer
-        assert scorer is not None
-        scorer._calibrator = PlattCalibrator(
+        calibrator = PlattCalibrator(
             a=0.0, b=-1.3862943611198906, domain="custom", fit_n_samples=10
         )
+        pack = resolver._runner._runners["custom"].pack
+        monkeypatch.setattr(pack, "calibrator", calibrator)
         resolver.diagnostics.cache.clear()
         calibrated = Dataset(
             cases=[
@@ -264,30 +264,6 @@ def test_suggestion_infix_failure_is_kept_alongside_prefix_hits(monkeypatch):
     assert report.rows[0].observed.suggestions[0].identity == ASTER
     assert report.rows[0].observed.pack_failures == (("suggest", ("store_error",)),)
     with pytest.raises(IncompleteEvidenceError, match=r"partial.*store_error"):
-        report.assert_passed()
-
-
-def test_parse_keeps_incomplete_link_evidence_even_if_a_span_is_discarded(monkeypatch):
-    from resolvekit._core.parse import detect
-
-    unresolved = ResolutionResult(
-        status=ResolutionStatus.AMBIGUOUS,
-        reasons=(ReasonCode.AMBIGUOUS_INCOMPLETE_EVIDENCE,),
-    )
-    with companies() as resolver:
-        monkeypatch.setattr(
-            resolver, "_resolve_one", lambda *args, **kwargs: unresolved
-        )
-        monkeypatch.setattr(detect, "arbitrate_cross_pack", lambda linked: [])
-        report = Dataset(
-            cases=[
-                ParseCase("Aster Boats", expected=[], id="discarded"),
-            ]
-        ).evaluate(resolver)
-    assert not report.rows[0].observed.spans
-    with pytest.raises(
-        IncompleteEvidenceError, match=r"discarded.*ambiguous_incomplete_evidence"
-    ):
         report.assert_passed()
 
 

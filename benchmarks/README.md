@@ -57,7 +57,7 @@ benchmarks/
 
 ## Datasets
 
-Committed Parquet files live under `data/`. Row counts come from `data/provenance.json`; see `data/ATTRIBUTION.md` for per-source licensing. The last full run was 2026-06-10 on macOS arm64, 18 cores, Python 3.12.13.
+Committed Parquet files live under `data/`. Row counts come from `data/provenance.json`; see `data/ATTRIBUTION.md` for per-source licensing. The last full run was on 2027-01-01, on Linux x86_64 with Python 3.12.
 
 - **`geo_countries_en`** — 4,155 rows. English-only country queries drawn from CLDR canonical names (232 rows), GeoNames alternate names (279), Wikidata labels (648), and synthetic perturbations via Gecko (2,996). Exercises aliasing, case noise, Unicode normalization, and typos against a single entity type. ISO-only after decontamination (subnational rows mislabeled as "country" removed). resolvekit **0.793** and resolvekit_typed **0.794** lead the field by ~12 points over countryguess (0.675) and hdx_python_country (0.642); the gain over earlier runs reflects Wikidata-English alias enrichment and English-purity filtering of the synthetic source. Typed mode's wrong-match rate drops to 0.010 from 0.039 plain.
 
@@ -75,7 +75,7 @@ Committed Parquet files live under `data/`. Row counts come from `data/provenanc
 
   **Restricted to resolvekit and resolvekit_typed only.** Competitors are skipped automatically (`skipped_reason="eval: restricted to resolvekit variants"`). A CI gate step enforces a minimum floor; see `benchmarks/eval_gate.json` and `scripts/benchmark/check_eval_gate.py`.
 
-  resolvekit **0.888** (wrong-match 0.049), resolvekit_typed **0.913** (wrong-match 0.025). ECE **0.043**. data_commons_resolve **0.763**. CI gate floor: **0.82** (set at `round(0.8747 − 0.05, 2)` from the earlier 0.8747 baseline), on at least 467 scored rows (`min_rows`).
+  resolvekit **0.908** (wrong-match 0.054), resolvekit_typed **0.934** (wrong-match 0.026), data_commons_resolve **0.798**. CI gate floor: **0.82** (set at `round(0.8747 − 0.05, 2)` from the earlier 0.8747 baseline), on at least 467 scored rows (`min_rows`).
 
   To run resolvekit against this dataset only:
 
@@ -233,17 +233,16 @@ administrative, city, ambiguous, no-match and evaluation sets.
 
 ## Footprint
 
-resolvekit's footprint scales with use case. Numbers below come from a run on macOS arm64 with Python 3.12.13.
+resolvekit's footprint scales with use case. The numbers below were measured on Linux x86_64 with Python 3.12.
 
-**Wheel size** — ~9 MB (code + bundled country pack). The deep geo data pack is ~807 MB, downloaded on demand. Both figures are reported in `results/latest.json` as `wheel_size_mb` and `data_size_mb`.
+**Wheel size** — about 15 MB (code and the default data, with its index of names). The large geographic packs take about 1,140 MB on disk and are downloaded on demand. Both figures are reported in `results/latest.json` as `wheel_size_mb` and `data_size_mb`.
 
 **RSS by use case:**
 
-- **Country/region resolution or `Resolver.lite()`** — ~50–100 MB. The country pack ships in the wheel; no download needed for this tier.
-- **Full geo (admin + city) with typed hints** — ~125–175 MB (the benchmark's profiled peak at full-suite load).
-- **No-hint fuzzy/typo queries over fully-loaded deep admin and city tiers** — builds a large in-memory SymSpell index (~1.1–1.3 GB). This is the inherent cost of typo-tolerant resolution across ~720 k admin/city names. Most callers don't hit this path: deep geo tiers are opt-in, typed callers stay light, and `Resolver.lite()` never touches it.
+- **Default data, or `Resolver.lite()`**: about 65 MB.
+- **Every geographic pack**: about 270 MB, misspelt names included.
 
-**Cold-start** is noisy run-to-run; treat any specific number as approximate. The first-ever cold start builds a composed-SQLite cache (~15 s); every subsequent run reads from that cache.
+**Cold start**: a process that starts Python, opens the default data and resolves its first names takes about 0.5 s. The first resolver over several downloaded packs also writes a combined database to the cache, which takes longer. Later ones read it.
 
 !!! note
     `rk.download()` fetches the deep geo tiers anonymously from the public GitHub data release. The bundled country pack ships in the wheel and needs no download.
@@ -252,10 +251,11 @@ resolvekit's footprint scales with use case. Numbers below come from a run on ma
 
 - **Online tools are cached, not live.** DC `/resolve` and ROR `/affiliation` results reflect the moment the cache was primed. Live refresh is supported (`refresh_online_cache=True`) but rate limits make it a manual operation, not a CI step. Cached latency numbers encode the runner's network distance to the endpoints and aren't portable between hosts.
 - **Multilingual coverage is es/fr/de only.** `geo_countries_multilingual` covers those three languages; RU/ZH/AR is future scope. The `eval_geo` set is predominantly English — per-language breakdowns for de/fr/es there reflect very small sample counts and aren't yet statistically meaningful.
-- **Install footprint is approximate.** The runner sums `importlib.metadata.distribution().files`. Tools that download data outside the wheel (resolvekit's ~807 MB geo pack, some GeoNames variants) understate disk usage in that figure. resolvekit reports `wheel_size_mb` (~9 MB) and `data_size_mb` (~807 MB) separately.
-- **Calibrated score is a resolvekit-only signal.** No other adapter emits scores today, so the calibration table only lists resolvekit.
+- **Install footprint is approximate.** The runner sums `importlib.metadata.distribution().files`. Tools that download data outside the wheel (resolvekit's large geographic packs of about 1,140 MB, some GeoNames variants) understate disk usage in that figure. resolvekit reports `wheel_size_mb` and `data_size_mb` separately.
+- **Only resolvekit emits a score.** The calibration table therefore lists only resolvekit. Its score is not a probability.
+- **One ID counts as right for a town.** A name that many places share, such as "Dallas", expects the one it was sampled from, which can be Dallas in Oregon. A second record of the same town also counts as wrong. Of the 82 names of `geo_cities` without a made error that resolvekit answers with another ID, 37 are a record within 25 km of the expected one, 32 are a namesake further away, and 13 cannot be compared because the expected record has no coordinates.
 - **Ranking quality isn't measured.** Top-1 accuracy only; nDCG and MRR aren't comparable across tools with different corpora.
-- **Parse precision is data-tier dependent.** CI installs the bundled data only, which is what `Resolver.auto()` loads. There, `python -m benchmarks.parse` gives precision **1.0**, recall **0.9722** and F1 **0.9859** on 50 rows (70 true positives, no false positives, 2 false negatives). `parse_eval_gate.json` requires precision of at least 0.95 (`min_precision`), recall of at least 0.88 (`min_recall`) and at least 50 scored rows (`min_rows`). With the deep geo tiers loaded by name, a resolver matches common English words (`"deal"`, `"energy"`, `"long"`) against obscure admin/city names, dropping parse precision to ~0.86. Closing that gap is the deferred Phase-3 coherence work; until then, callers using deep tiers with `parse()` should expect lower precision than the bundled-only gate reports.
+- **Parse precision is data-tier dependent.** CI installs the bundled data only, which is what `Resolver.auto()` loads. There, `python -m benchmarks.parse` gives precision **1.0**, recall **0.9444** and F1 **0.9714** on 50 rows (68 true positives, no false positives, 4 false negatives). `parse_eval_gate.json` requires precision of at least 0.95 (`min_precision`), recall of at least 0.88 (`min_recall`) and at least 50 scored rows (`min_rows`). With the deep geo tiers loaded by name, a resolver matches common English words (`"deal"`, `"energy"`, `"long"`) against obscure admin/city names, dropping parse precision to ~0.86.
 - **Misspelt names are scored apart.** The rows of `eval_parse` in the categories `misspelling` and `spelling_near_miss` test `parse(correct_spelling=True)` and fill the `spelling` block of `parse_latest.json`. The other scores there leave them out. The gate fails when a near-miss word links to a country or when recall on misspelt names drops below its floor.
 - **`rapidfuzz_dict` accuracy on `ambiguous` is expected to be poor.** It has no ambiguity mechanism; the low score is a property of the tool, not the slice.
 

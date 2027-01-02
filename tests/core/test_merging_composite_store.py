@@ -19,10 +19,9 @@ from resolvekit._core.store import EntityStore, SQLiteEntityStore
 from resolvekit._core.store.merging import (
     MergingCompositeStore,
     OverlayPolicy,
-    bounded_merged_suggest_name_count,
 )
 from resolvekit._core.store.sqlite import SQLiteTuning
-from resolvekit._shared import BaseDataPackBuilder
+from resolvekit._shared.build import BaseDataPackBuilder
 
 
 class MockNormalizer:
@@ -424,12 +423,6 @@ def test_overlay_names_keep_homonyms_case_and_merged_types(tmp_path: Path) -> No
     policy = OverlayPolicy()
     store = MergingCompositeStore([base, overlay], BaseNormalizer(), [None, policy])
     try:
-        assert bounded_merged_suggest_name_count(
-            base, [(overlay, policy)], limit=10
-        ) == len(list(store.iter_suggest_names()))
-        assert (
-            bounded_merged_suggest_name_count(base, [(overlay, policy)], limit=2) == 2
-        )
         assert store.all_entity_ids() == {"shared", "other"}
         countries = frozenset({"geo.country"})
         cities = frozenset({"geo.city"})
@@ -805,45 +798,3 @@ def test_iter_names_does_not_retain_base_rows():
 
     assert yielded == 1001
     assert _CountedRow.peak < 10
-
-
-def test_bounded_merged_name_count_can_leave_coverage_unknown(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    with BaseDataPackBuilder(output_dir=tmp_path / "base") as builder:
-        base_path = builder.create_database()
-        builder.add_entity("first", "custom", "First", "first")
-        builder.finalize()
-    with BaseDataPackBuilder(output_dir=tmp_path / "overlay") as builder:
-        overlay_path = builder.create_database()
-        builder.add_entity("blocked", "custom", "Blocked", "blocked")
-        for i in range(50):
-            builder.add_name("blocked", "alias", str(i), str(i))
-        builder.finalize()
-
-    tuning = SQLiteTuning(pool_size=1)
-    base = SQLiteEntityStore(base_path, tuning=tuning)
-    overlay = SQLiteEntityStore(overlay_path, tuning=tuning)
-    read = overlay.iter_suggest_names
-    rows_read = 0
-
-    def counted_names():
-        nonlocal rows_read
-        for row in read():
-            rows_read += 1
-            yield row
-
-    monkeypatch.setattr(overlay, "iter_suggest_names", counted_names)
-    try:
-        assert (
-            bounded_merged_suggest_name_count(
-                base, [(overlay, OverlayPolicy())], limit=2
-            )
-            is None
-        )
-        assert rows_read == 4
-        # The bounded reader must release its sole connection on early return.
-        assert overlay.bounded_suggest_name_count(5) == 5
-    finally:
-        overlay.close()
-        base.close()

@@ -134,7 +134,7 @@ def test_explanation_gives_the_name_that_matched(resolver, text, entity_id):
     card = resolver.resolve(text).explain()
     assert card.entity_id == entity_id
     [evidence] = [line for line in card.winner.evidence_text if "name" in line]
-    assert f'"{text.lower()}"' in evidence
+    assert f'"{text}"' in evidence
     assert "canonical" not in evidence
 
 
@@ -145,10 +145,9 @@ def test_each_verbosity_adds_detail_to_the_same_decision(resolver, level):
 
     assert _decision(card) == _decision(result)
     assert card.score == card.winner.score == result.score
-    assert card.primary_source == "geo_exact_name"
+    assert card.primary_source == "exact_name"
     detailed = level != "minimal"
     assert bool(card.winner.sources) is detailed
-    assert bool(card.winner.key_features) is detailed
     assert bool(card.winner.evidence_text) is detailed
     assert ("Match Details" in card.as_text()) is detailed
     assert ("Match Details" in card.as_markdown()) is detailed
@@ -179,29 +178,24 @@ def test_exact_name_is_not_explained_as_a_correction(resolver):
 
 
 @pytest.mark.parametrize(
-    ("text", "tier", "source"),
+    ("text", "tier"),
     [
-        ("FRA", MatchTier.EXACT_CODE, "geo_exact_code"),
-        ("Cote d'Ivoire", MatchTier.EXACT_NAME, "geo_exact_name"),
-        ("Gates Foundation", MatchTier.EXACT_NAME, "org_exact_name"),
-        ("Republica de Mocambique", MatchTier.FUZZY, "geo_folded_exact_name"),
-        ("Frnace", MatchTier.FUZZY, "geo_symspell_exact_name"),
-        ("Bolivia Plurinational", MatchTier.FTS, "geo_fts"),
-        ("Volkswagen", MatchTier.FTS, "org_fts"),
-        # The company. Its foundation has the name with one more word.
-        ("MetLife", MatchTier.FTS, "org_fts"),
-        ("Untied Kingdm", MatchTier.FUZZY, "geo_symspell"),
-        ("Grmany Fedral", MatchTier.FUZZY, "geo_fuzzy_retrieval"),
-        ("Norfnd", MatchTier.FUZZY, "org_symspell"),
+        ("FRA", MatchTier.EXACT_CODE),
+        ("Cote d'Ivoire", MatchTier.EXACT_NAME),
+        ("Gates Foundation", MatchTier.EXACT_NAME),
+        ("Republica de Mocambique", MatchTier.FUZZY),
+        ("Frnace", MatchTier.FUZZY),
+        ("Bolivia Plurinational", MatchTier.FTS),
+        ("Untied Kingdm", MatchTier.FUZZY),
+        ("Norfnd", MatchTier.FUZZY),
     ],
 )
-def test_primary_source_is_the_one_that_decided_the_match(resolver, text, tier, source):
-    # Every candidate also has a fuzzy score, often the highest of its scores.
+def test_primary_source_is_the_one_that_decided_the_match(resolver, text, tier):
     result = resolver.resolve(text)
     assert result.match_tier == tier
-    assert result.explain().primary_source == source
+    assert result.explain().primary_source == tier.value
     [row] = resolver.bulk(values=[text], to=None).explain()
-    assert row.primary_source == source
+    assert row.primary_source == tier.value
 
 
 def test_best_projection_stays_ambiguous_in_source_and_review(resolver, tmp_path: Path):

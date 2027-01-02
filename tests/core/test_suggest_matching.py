@@ -8,7 +8,6 @@ import pytest
 from resolvekit import Resolver
 from resolvekit._core._retrieval_health import NO_FAILURES, retrieval_failures
 from resolvekit._core.engine import suggest_rank
-from resolvekit._core.engine.decision import ThresholdDecisionPolicy
 from resolvekit._core.engine.multi_runner import MultiPackRunner
 from resolvekit._core.engine.suggest_rank import name_match
 from resolvekit._core.linking import BaseNormalizer
@@ -19,6 +18,7 @@ from resolvekit._core.store.merging import MergingCompositeStore
 from resolvekit._core.store.sqlite import SQLiteEntityStore
 from resolvekit._core.store.sqlite_helpers import ensure_sqlite_schema, rebuild_fts
 from resolvekit._core.util.normalization import match_text
+from resolvekit._packs.geo import GeoPack
 from resolvekit._packs.org import OrgPack
 from resolvekit.specs import Column
 from tests.conftest import single_pack_runner
@@ -272,7 +272,6 @@ def test_damaged_overlay_index_keeps_suggestions(tmp_path):
         runner = single_pack_runner(
             store=MergingCompositeStore([base, overlay], BaseNormalizer()),
             pack_id="custom",
-            decision_policy=ThresholdDecisionPolicy(score_threshold=0.7, min_gap=0.1),
         )
         token = retrieval_failures.set(NO_FAILURES)
         try:
@@ -294,7 +293,6 @@ def test_damaged_index_is_reported_once(tmp_path):
         runner = single_pack_runner(
             store=store,
             pack_id="custom",
-            decision_policy=ThresholdDecisionPolicy(score_threshold=0.7, min_gap=0.1),
         )
         token = retrieval_failures.set(NO_FAILURES)
         try:
@@ -313,6 +311,7 @@ def test_ranking_does_not_build_full_records(monkeypatch):
         def refuse(*_):
             raise AssertionError("ranking read full records")
 
+        resolver.warm()
         monkeypatch.setattr(SQLiteEntityStore, "bulk_get_entities", refuse)
         assert len(resolver.suggest("app")) == 10
 
@@ -389,21 +388,21 @@ def test_packs_share_one_decision_about_fuzzy(tmp_path, monkeypatch, fuzzy):
         pack_id: SQLiteEntityStore(_database(tmp_path / f"{pack_id}.sqlite", names))
         for pack_id, names in {
             # Entity "both" is in each pack, so three entities match "apple".
-            "one": {"a": ["Apple"], "both": ["Apple Cross"]},
-            "two": {"b": ["Apple Tree"], "both": ["Apple Cross"], "c": ["Aple"]},
+            "geo": {"a": ["Apple"], "both": ["Apple Cross"]},
+            "org": {"b": ["Apple Tree"], "both": ["Apple Cross"], "c": ["Aple"]},
         }.items()
     }
     multi = MultiPackRunner(
-        packs={"one": OrgPack(), "two": OrgPack()},
+        packs={"geo": GeoPack(), "org": OrgPack()},
         stores=stores,
     )
     try:
         calls = _count_fuzzy_calls(monkeypatch)
         hits = multi.suggest_prefix(query_norm="apple", top_k=3, fuzzy=fuzzy)
         assert {(hit.entity_id, hit.pack_id) for hit in hits} == {
-            ("a", "one"),
-            ("both", "one"),
-            ("b", "two"),
+            ("a", "geo"),
+            ("both", "geo"),
+            ("b", "org"),
         }
         assert calls == []
 

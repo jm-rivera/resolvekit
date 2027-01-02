@@ -150,29 +150,3 @@ def test_snapshot_compiled_store_lives_under_retained_lease(tmp_path, monkeypatc
         assert copied.is_file()
         assert replay.resolve_id("Paper Wasp") == "insects/0"
     assert not copied.exists()
-
-
-def test_snapshot_retains_artifacts_its_plan_does_not_use(geo_test_datapack, tmp_path):
-    import json
-    import shutil
-
-    from resolvekit.capabilities import DefaultMatching, ExactMatching
-
-    pack = shutil.copytree(geo_test_datapack, tmp_path / "pack")
-    metadata_path = pack / "metadata.json"
-    metadata = json.loads(metadata_path.read_text())
-    (pack / "spelling.txt").write_text("france\t100\n")
-    metadata["artifacts"] = {"symspell": "spelling.txt"}
-    metadata_path.write_text(json.dumps(metadata))
-    with (
-        Resolver.from_datapacks(
-            datapack_paths=[pack],
-            capabilities=[ExactMatching()],
-            warm=False,
-        ) as exact,
-        exact.snapshot() as snapshot,
-        snapshot.open() as replay,
-        replay.variant(capabilities=[DefaultMatching()]) as fuzzy,
-    ):
-        assert replay.fingerprint() == snapshot.id
-        assert [use.role for use in fuzzy._opened.artifact_uses] == ["symspell"]

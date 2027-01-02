@@ -14,7 +14,6 @@ FORBIDDEN_PATTERNS = [
     r"country/",
     r"org_parent_constraint",
     r"org_country_relevance",
-    r"_symspell_exact_name",
     r"_fuzzy_retrieval",
 ]
 

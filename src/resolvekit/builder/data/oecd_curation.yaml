@@ -95,6 +95,7 @@ agencies:
   "928:2": {drop_names: [AC]}
   "940:1": {drop_names: [RB]}
   "976:1": {drop_names: [OCR]}
+  "1014:7": {drop_names: [TAF]}
   "1045:2": {drop_names: [CAP]}
   "1056:6": {drop_names: [SSM]}
   "1056:7": {drop_names: [SHA]}
@@ -138,6 +139,7 @@ agencies:
   "MEX:9": {drop_names: [SEDATU]}
   # Acronyms that spell an ordinary word.
   "GBR:28": {drop_names: [INVENT]}
+  "ITA:9": {drop_names: [Art.]}
   "GRC:9": {drop_names: [MESS]}
   "PRT:9": {drop_names: [MARE]}
   # CIRAD is another institute, FRA:46.
@@ -210,6 +212,7 @@ agencies:
     # https://www.gov.uk/government/news/truss-revamps-british-development-finance-institution-to-deliver-jobs-and-clean-growth
     former_names:
       - {value: CDC Group, kind: alias}
+      - {value: CDC, kind: alias}
   "JPN:8":
     # The OECD lists it as "Japanese International Co-operation Agency".
     # https://www.jica.go.jp/english/

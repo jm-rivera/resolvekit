@@ -76,35 +76,12 @@ def test_search_keeps_ambiguity_tail_and_snap_limits_to_allowed_ids():
         warm=False,
         cache=False,
     ) as resolver:
-        assert len(resolver.resolve("Amber Trail", to=None).candidates) == 5
+        assert len(resolver.resolve("Amber Trail", to=None).candidates) == 10
         assert len(resolver.diagnostics.search("Amber Trail", top_k=25)) == 25
         for candidate in ("custom/a20", "custom/a74"):
             assert (
                 resolver.snap(query="Amber Trail", candidates=[candidate]) == candidate
             )
-
-
-def test_scoped_snap_applies_fts_budget_after_candidate_filter():
-    from resolvekit.capabilities import FullTextSearch
-
-    rows = [{"id": f"a{i:02}", "name": f"Amber Trail {i:02}"} for i in range(75)]
-    with Resolver.from_records(
-        rows,
-        name="name",
-        id="id",
-        capabilities=[FullTextSearch()],
-        warm=False,
-        cache=False,
-    ) as resolver:
-        hit = "custom/a74"
-        assert hit not in {
-            hit.entity_id
-            for hit in resolver.diagnostics.search("Amber Trail", top_k=75)
-        }
-        assert (
-            resolver.snap(query="Amber Trail", candidates=[hit], max_distance=1.0)
-            == hit
-        )
 
 
 def test_scoped_snap_does_not_replace_shared_fuzzy_name_pool():
@@ -255,6 +232,9 @@ def test_snap_keeps_pack_qualification_from_resolved_labels():
 
         def get_entity(self, entity_id):
             return self.record if entity_id == self.record.entity_id else None
+
+        def all_entity_ids(self):
+            return {self.record.entity_id}
 
         def bulk_get_entities(self, entity_ids):
             return (

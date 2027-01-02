@@ -532,3 +532,107 @@ countries:
   - figi/BBG001SJW3C0  # Xpo Logistics, Inc.
   - figi/BBG001S7JQ30  # Yum Brands, Inc.
   - figi/BBG00B8N0HH0  # YUM CHINA HOLDINGS, INC.
+
+# The country whose government a data source of Data Commons belongs to, such as a
+# statistics office. Most names have the country. A language model gave that of the
+# others. International bodies, universities, companies and charities are left out.
+data_sources:
+  AE:
+  - dc/s/UnitedArabEmiratesUaeBayanatOpenDataPortal  # United Arab Emirates (UAE) Bayanat Open Data Portal
+  AR:
+  - dc/s/NationalInstituteOfStatisticsAndCensusesIndec  # National Institute of Statistics and Censuses (INDEC)
+  AU:
+  - dc/s/AustralianBureauOfStatistics  # Australian Bureau of Statistics
+  BG:
+  - dc/s/NationalStatisticalInstituteOfBulgaria  # National Statistical Institute of Bulgaria
+  BR:
+  - dc/s/BrazilInpe-NationalInstituteForSpaceResearch  # Brazil INPE - National Institute for Space Research
+  - dc/s/BrazilianInstituteOfGeographyAndStatisticsIbge  # Brazilian Institute of Geography and Statistics (IBGE)
+  CA:
+  - dc/s/StatisticsCanada  # Statistics Canada
+  CH:
+  - dc/s/StadtZurichOpenData  # Stadt Zurich open data
+  CO:
+  - dc/s/ColombiaDaneNationalAdministrativeDepartmentOfStatistics  # Colombia DANE National Administrative Department of Statistics
+  DK:
+  - dc/s/StatisticsDenmark  # Statistics Denmark
+  EG:
+  - dc/s/StatisticsEgypt  # Statistics Egypt
+  FI:
+  - dc/s/StatisticsFinland  # Statistics Finland
+  FR:
+  - dc/s/NationalInstituteOfStatisticsAndEconomicStudiesFrance  # National Institute of Statistics and Economic Studies, France
+  GB:
+  - dc/s/UkOfficeForNationalStatistics  # UK Office for National Statistics
+  ID:
+  - dc/s/TheCentralBureauOfStatisticsIndonesia  # The Central Bureau of Statistics, Indonesia
+  IE:
+  - dc/s/CentralStatisticsOfficeCsoIreland  # Central Statistics Office (CSO), Ireland
+  IL:
+  - dc/s/CentralBureauOfStatisticsCbsIsrael  # Central Bureau of Statistics (CBS), Israel
+  IN:
+  - dc/s/CensusOfIndia  # Census of India
+  - dc/s/GeosadakPmgsyNationalGisIndia  # GeoSadak PMGSY National GIS, India
+  - dc/s/IndiaCentralPollutionControlBoardCpcb  # India Central Pollution Control Board (CPCB)
+  - dc/s/IndiaEnergyDashboard  # India Energy Dashboard
+  - dc/s/IndiaMinistryOfEducation  # India Ministry of Education
+  - dc/s/IndiaMinistryOfStatisticsAndProgrammeImplementation  # India Ministry of Statistics and Programme Implementation
+  - dc/s/IndiaNationalHealthMission  # India National Health Mission
+  - dc/s/IndiaNationalInformaticsCentre  # India National Informatics Centre
+  - dc/s/IndiaNationalSampleSurvey  # India National Sample Survey
+  - dc/s/IndiaWaterResourcesInformationSystem  # India Water Resources Information System
+  - dc/s/NationalInstitutionForTransformingIndia  # National Institution for Transforming India
+  - dc/s/ReserveBankOfIndia  # Reserve Bank of India
+  - dc/s/UniqueIdentificationAuthorityOfIndia  # Unique Identification Authority of India
+  JP:
+  - dc/s/PortalSiteOfOfficialStatisticsOfJapanE-stat  # Portal Site of Official Statistics of Japan (e-Stat)
+  KR:
+  - dc/s/SouthKoreaStatisticsAgencyKosa  # South Korea Statistics Agency (KOSA)
+  MN:
+  - dc/s/MongolianStatisticalService  # Mongolian Statistical Service
+  NZ:
+  - dc/s/StatisticsOfNewZealand  # Statistics of New Zealand
+  PL:
+  - dc/s/NationalStatisticalInstituteOfPoland  # National Statistical Institute of Poland
+  SG:
+  - dc/s/DepartmentOfStatisticsSingapore  # Department of Statistics Singapore
+  US:
+  - dc/s/CaliforniaAssessmentOfStudentPerformanceAndProgress  # California Assessment of Student Performance and Progress
+  - dc/s/CityControllerCityOfLosAngeles  # City Controller, City of Los Angeles
+  - dc/s/CivilRightsDataCollectionCrdc  # Civil Rights Data Collection (CRDC)
+  - dc/s/Crdc_instructional_wifi_devices  # crdc_instructional_wifi_devices
+  - dc/s/FederalEmergencyManagementAgency  # Federal Emergency Management Agency
+  - dc/s/NewYorkCityDepartmentOfEducationUrbanData  # New York City Department of Education Urban Data
+  - dc/s/NewYorkStateDepartmentOfHealth  # New York State Department of Health
+  - dc/s/OfficeOfCivilRightsData  # Office of Civil Rights Data
+  - dc/s/TennesseeDepartmentOfHealth  # Tennessee department of Health
+  - dc/s/TexasDepartmentOfHealth  # Texas department of Health
+  - dc/s/UnitedStatesBureauOfTransportationStatistics  # United States Bureau of Transportation Statistics
+  - dc/s/UnitedStatesDrugEnforcementAgencyDea  # United States Drug Enforcement Agency (DEA)
+  - dc/s/UnitedStatesFederalElectionCommissionFec  # United States Federal Election Commission (FEC)
+  - dc/s/UnitedStatesGeologicalServiceUsgs  # United States Geological Service (USGS)
+  - dc/s/UsBureauOfEconomicAnalysisBea  # U.S. Bureau of Economic Analysis (BEA)
+  - dc/s/UsBureauOfJusticeStatisticsBjs  # U.S. Bureau of Justice Statistics (BJS)
+  - dc/s/UsBureauOfLaborStatisticsBls  # U.S. Bureau of Labor Statistics (BLS)
+  - dc/s/UsCensusBureau  # U.S. Census Bureau
+  - dc/s/UsCentersForDiseaseControlAndPreventionCdc  # U.S. Centers for Disease Control and Prevention (CDC)
+  - dc/s/UsCommerceDataHub  # U.S. Commerce Data Hub
+  - dc/s/UsDepartmentOfEducationEd  # U.S. Department of Education (ED)
+  - dc/s/UsDepartmentOfHousingAndUrbanDevelopmentHud  # U.S. Department of Housing and Urban Development (HUD)
+  - dc/s/UsEnergyInformationAdministrationEia  # U.S. Energy Information Administration (EIA)
+  - dc/s/UsFederalBureauOfInvestigationFbi  # U.S. Federal Bureau of Investigation (FBI)
+  - dc/s/UsFederalReserve  # U.S. Federal Reserve
+  - dc/s/UsNationalCenterForEducationStatisticsNces  # U.S. National Center for Education Statistics (NCES)
+  - dc/s/UsNationalHighwayTrafficSafetyAdministrationNhtsa  # U.S. National Highway Traffic Safety Administration (NHTSA)
+  - dc/s/UsNationalInstitutesOfHealthNationalCenterForBiotechnologyInformationNihNcbi  # U.S. National Institutes of Health: National Center for Biotechnology Information (NIH: NCBI)
+  - dc/s/UsNationalInstitutesOfHealthNationalLibraryOfMedicine  # U.S. National Institutes of Health: National Library of Medicine
+  - dc/s/UsNationalOceanicAndAtmosphericAdministrationNoaa  # U.S. National Oceanic and Atmospheric Administration (NOAA)
+  - dc/s/UsNationalRenewableEnergyLaboratoryNrel  # U.S. National Renewable Energy Laboratory (NREL)
+  - dc/s/UsNationalScienceFoundation  # U.S. National Science Foundation
+  - dc/s/UsNationalWildfireCoordinatingGroup  # U.S. National Wildfire Coordinating Group
+  - dc/s/UsOfficeForCivilRights  # U.S. Office for Civil Rights
+  - dc/s/WildlandFireInteragencyGeospatialServices  # Wildland Fire Interagency Geospatial Services
+  VN:
+  - dc/s/GeneralStatisticsOfficeGsoVietnam  # General Statistics Office (GSO), Vietnam
+  ZA:
+  - dc/s/SouthafricaBudget  # SouthAfrica Budget

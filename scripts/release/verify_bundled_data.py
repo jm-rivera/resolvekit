@@ -9,7 +9,7 @@ those in ``UNBUILT_MODULE_IDS``, and that every bundled module has:
 - Rows that the entity model can read, as a query does.
 
 Remote modules are checked for the presence of metadata.json and a populated
-``remote_artifacts['sqlite']`` spec. No local SQLite or symspell is expected,
+``remote_artifacts['sqlite']`` spec. No local database or index is expected,
 as those ship from the GitHub Release and are fetched on first use.
 
 Checks that ``national_names.json`` says of each name of a ministry, office or party if
@@ -17,6 +17,8 @@ it needs its country, and that it has no other names.
 
 Checks that no two records of the bundled modules have one name or code, unless
 ``shared_names.yaml`` lists it.
+
+Builds the indexes of names in ``_data/names`` again and compares them.
 
 Recompiles the group snapshots and compares the result with
 ``_data/groups/groups.json``.
@@ -54,8 +56,8 @@ from resolvekit._core.api.loading.module_catalog import ON_REQUEST_MODULE_IDS
 from resolvekit._core.module_registry import module_id_to_suffix
 from resolvekit._core.store import SQLiteEntityStore
 from resolvekit._core.util.iso_codes import iso2_to_iso3
+from resolvekit._core.util.normalization import text_key
 from resolvekit._packs.org._donor import agency_donor
-from resolvekit._shared.sources.other_meanings import text_key
 from resolvekit.builder.group_snapshots import (
     CATALOGUE_PATH,
     PAGE_PATH,
@@ -64,6 +66,7 @@ from resolvekit.builder.group_snapshots import (
     overdue_lists,
 )
 from resolvekit.builder.module_catalog import catalog_entries
+from resolvekit.builder.name_files import write_shipped_indexes
 from resolvekit.builder.shared_names import shared_in_packs_problems
 from resolvekit.builder.source_files import SourceFileError, validation_problems
 from resolvekit.builder.utils import sha256_file
@@ -74,7 +77,7 @@ MANIFEST_PATH = PROJECT_ROOT / "src" / "resolvekit" / "_data" / "manifest.json"
 DATA_ROOT = PROJECT_ROOT / "src" / "resolvekit" / "_data"
 BUILDER_DATA = PROJECT_ROOT / "src" / "resolvekit" / "builder" / "data"
 NATIONAL_NAMES_PATH = (
-    PROJECT_ROOT / "src/resolvekit/_packs/org/data/national_names.json"
+    PROJECT_ROOT / "src/resolvekit/_core/matching/data/national_names.json"
 )
 
 # How the names of ministries and offices begin, as ``text_key`` writes them.
@@ -232,7 +235,7 @@ def _verify_remote(module_id: str, entry: dict) -> list[str]:
 
     For remote-distribution modules only ``metadata.json`` and a populated
     ``remote_artifacts['sqlite']`` spec are expected locally; the sqlite and
-    any other artifacts (symspell, calibrator) are fetched from the GitHub
+    any other artifacts (names, calibrator) are fetched from the GitHub
     Release at runtime.
     """
     errors: list[str] = []
@@ -275,6 +278,14 @@ def _verify_groups() -> list[str]:
     ]
 
 
+def _verify_name_indexes() -> list[str]:
+    """Return an error for each index of names that the packs no longer give."""
+    return [
+        f"names/{path.name} is out of date — run scripts.build.build_name_indexes"
+        for path in write_shipped_indexes(DATA_ROOT, check=True)
+    ]
+
+
 def _verify_shared_names(modules: list[dict]) -> list[str]:
     """Return an error for each name or code that two records share by mistake."""
     try:
@@ -298,7 +309,8 @@ def _verify_national_names(
     A name that begins as those of ministries do, without a word of its country, must
     be in the list: "Ministry of Commerce" is a name in many countries. So must every
     name of a political party. Every listed name must be one that an agency or party of
-    its country still has.
+    its country still has, or the rest of one that begins with its country: resolvekit
+    reads "Czech National Bank" as "National Bank" too.
     """
     owners: dict[str, set[str]] = {}
     with closing(sqlite3.connect(countries)) as db:
@@ -318,6 +330,12 @@ def _verify_national_names(
             donor = agency_donor(entity_id)
             if donor is not None and donor.isalpha():
                 stored[donor, text_key(name)] = name
+    after_country = {
+        (donor, rest)
+        for donor, key in stored
+        for first, _, rest in [key.partition(" ")]
+        if donor in named.get(first[:_STEM_LETTERS], ())
+    }
     party_names: dict[tuple[str, str], str] = {}
     with closing(sqlite3.connect(parties)) as db:
         for country, name in db.execute(
@@ -355,7 +373,9 @@ def _verify_national_names(
         ),
         *(
             f"{where}: '{key}' ({donor}) is no name of an agency or party of the country"
-            for donor, key in sorted(listed - stored.keys() - party_names.keys())
+            for donor, key in sorted(
+                listed - stored.keys() - party_names.keys() - after_country
+            )
         ),
         *(
             f"{where}: '{key}' ({donor}) is in both lists"
@@ -420,6 +440,7 @@ def run(*, settings: VerifySettings) -> None:
     all_errors.extend(_verify_groups())
     if not all_errors:  # It needs packs that are there and can be read.
         all_errors.extend(_verify_shared_names(modules))
+        all_errors.extend(_verify_name_indexes())
     if {"org.governments", "geo.countries"} <= {m.get("module_id") for m in modules}:
         all_errors.extend(
             _verify_national_names(

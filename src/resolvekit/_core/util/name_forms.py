@@ -3,7 +3,7 @@
 import re
 from collections.abc import Iterator
 from functools import lru_cache
-from itertools import chain, product
+from itertools import chain, pairwise, product
 from operator import itemgetter
 from typing import Final
 
@@ -98,6 +98,12 @@ _SHORT_OR_LONG: Final = re.compile(
 # "Alphabet Inc. (Class A)", in lists of shares.
 _SHARE_CLASS: Final = re.compile(r"(?<=\S)\s*\(class [a-c]\)$", re.IGNORECASE)
 _MOST_ABBREVIATIONS: Final = 3
+# "Peoples' Republic" and "People Republic" for "People's Republic".
+_PEOPLES: Final = re.compile(
+    r"\b(people)(?:s['\u2019]?)?(?=\s(?:dem(?:ocratic)?|rep(?:ublic)?|socialist)\b)",
+    re.IGNORECASE,
+)
+_AFTER_PEOPLES: Final = frozenset({"democratic", "republic", "socialist"})
 # "N Korea" and "N.Korea" for "N. Korea".
 _POINT_BEFORE_NAME: Final = re.compile(
     r"(?<![\w.'\u2019])([nsewNSEW])(?:\.\s*|\s+)(?=[^\W\d_]{2})"
@@ -212,44 +218,18 @@ def name_and_short_name(text: str) -> tuple[str, str] | None:
     return (long, short) if short else None
 
 
-# A place, its district, region and country, and a comma in two of the names.
-_MOST_PARTS: Final = 6
-
-
-def places_and_areas(text: str) -> Iterator[tuple[str, tuple[str, ...]]]:
-    """Yield the ways to read *text* as a place and the areas around it.
-
-    "Munich, Bavaria, Germany" is "Munich, Bavaria" in Germany, or else "Munich" in
-    Bavaria and in Germany. Any method that reads such a text can use this. Whether the
-    parts are names, and whether the areas hold the place, is for the caller to find out.
-    A text with more than six parts is a list.
-
-    The code of a state, as in "Toledo, OH", names no area. Several are also codes of
-    countries, and the places of those states are stored with them.
-    """
-    parts = [part.strip() for part in text.split(",")]
-    if not all(parts) or len(parts) > _MOST_PARTS:
-        return
-    for at in range(len(parts) - 1, 0, -1):
-        areas = tuple(parts[at:])
-        if REGION_CODES.isdisjoint(without_end_stop(area).upper() for area in areas):
-            name = ", ".join(parts[:at])
-            # The name of an area can have a comma: "Seoul, Korea, Republic of".
-            for ways in dict.fromkeys(((", ".join(areas),), areas)):
-                yield name, ways
-
-
 def other_forms(text: str) -> Iterator[tuple[str, ...]]:
     """Yield *text* as the same name is written elsewhere, the closest form first.
 
-    The forms differ in the article "the", or a French or Spanish one, in the order of
-    a name such as "Korea (Republic of)", in "&" for "and", in a Roman numeral for a
-    number, in the full stops of initials or at the end, in "St" for "Saint" and the
-    like, in common abbreviations with a full stop, and in the comma and the postcode of
-    "HOUSTON TX 77002". Each item holds the readings of
-    one form, which are several for an abbreviation such as "Is.", islands or island, or
-    a first "S.", south or saint. "Southern" is a later form than "south". "N Korea" is
-    read as "N. Korea". A form is only worth something when it is a stored name.
+    The forms differ in the article "the", or a French or Spanish one, in the order of a
+    name such as "Korea (Republic of)", in "&" for "and", in a Roman numeral for a
+    number, in the full stops of initials or at the end, in the apostrophe of
+    "People's", in "St" for "Saint" and the like, in common abbreviations with a full
+    stop, and in the comma and the postcode of "HOUSTON TX 77002". Each item holds the
+    readings of one form, which are several for an abbreviation such as "Is.", islands
+    or island, or a first "S.", south or saint. "Southern" is a later form than "south".
+    "N Korea" is read as "N. Korea". A form is only worth something when it is a stored
+    name.
     """
     given = " ".join(text.split())
     seen = {given}
@@ -260,6 +240,7 @@ def other_forms(text: str) -> Iterator[tuple[str, ...]]:
         seen.add(without_class)
         yield (without_class,)
     texts = dict.fromkeys((given, closed_text, without_class))
+    texts |= dict.fromkeys(_PEOPLES.sub(r"\1's", written) for written in [*texts])
     # Most of these are the same for most texts.
     for ordered in dict.fromkeys(chain.from_iterable(map(_orders, texts))):
         closed = _SPACED_INITIALS.sub("", ordered)
@@ -291,7 +272,12 @@ def words_of(text: str) -> tuple[list[re.Match[str]], list[str]]:
     ask ``resolve()``.
     """
     words = [*_KEY_WORD.finditer(text)]
-    return words, [*map(_says, map(itemgetter(0), words))]
+    says = [*map(_says, map(itemgetter(0), words))]
+    for at, (word, after) in enumerate(pairwise(says)):
+        # "People Republic" for "People's Republic", whose apostrophe does not count.
+        if word == "people" and after in _AFTER_PEOPLES:
+            says[at] = "peoples"
+    return words, says
 
 
 def said_by(text: str) -> list[str]:

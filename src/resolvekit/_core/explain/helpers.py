@@ -9,30 +9,12 @@ from resolvekit._core.explain.events import EventType, TraceEvent
 from resolvekit._core.explain.sink import NullTraceSink, TraceSink
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable, Sequence
-
-    from resolvekit._core.model.candidate import CandidateEvidence
-    from resolvekit._core.model.result import ReasonCode, ResolutionStatus
+    from collections.abc import Iterable
 
 
 def trace_enabled(trace: TraceSink) -> bool:
     """Only the built-in discard sink guarantees that no one observes events."""
     return type(trace) is not NullTraceSink
-
-
-def emit_decision(
-    trace: TraceSink,
-    status: ResolutionStatus,
-    *,
-    reason: ReasonCode | None = None,
-) -> None:
-    """Emit the status and any branch-specific decision metadata."""
-    if not trace_enabled(trace):
-        return
-    data = {"status": status.value}
-    if reason is not None:
-        data["reason"] = reason.value
-    trace.emit(TraceEvent(event_type=EventType.DECIDED, data=data))
 
 
 def emit_pipeline_error(trace: TraceSink, error: Exception) -> None:
@@ -51,54 +33,14 @@ def emit_pipeline_error(trace: TraceSink, error: Exception) -> None:
     )
 
 
-def emit_candidate_evidence(
-    trace: TraceSink,
-    source: str,
-    evidence: Sequence[CandidateEvidence],
-    *,
-    query: str | None = None,
-    **extra: Any,
-) -> None:
-    """Trace generated candidates without enumerating their IDs on the null sink."""
-    if trace_enabled(trace):
-        emit_candidates_generated(
-            trace,
-            source,
-            len(evidence),
-            entity_ids=[item.entity_id for item in evidence],
-            query=query,
-            **extra,
-        )
-
-
-def emit_candidates_generated(
-    trace: TraceSink,
-    source: str,
-    count: int,
-    *,
-    entity_ids: list[str] | None = None,
-    query: str | None = None,
-    **extra: Any,
-) -> None:
-    """Emit CANDIDATES_GENERATED event.
-
-    Args:
-        trace: Trace sink to emit to
-        source: Name of the source generating candidates
-        count: Number of candidates/evidence generated
-        entity_ids: Optional list of entity IDs generated
-        query: Optional normalized query text
-        **extra: Additional data fields to include
-    """
-    if not trace_enabled(trace):
-        return
-    data: dict[str, Any] = {"count": count, **extra}
-    if entity_ids is not None:
-        data["entity_ids"] = entity_ids
-    if query is not None:
-        data["query"] = query
+def emit_note(trace: TraceSink, source: str, note: str) -> None:
+    """Emit a note for ``explain()`` on a text that *source* left alone."""
     trace.emit(
-        TraceEvent(event_type=EventType.CANDIDATES_GENERATED, source=source, data=data)
+        TraceEvent(
+            event_type=EventType.NOTE,
+            source=source,
+            data={"note": note},
+        )
     )
 
 

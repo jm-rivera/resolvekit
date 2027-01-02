@@ -534,7 +534,7 @@ def test_allowed_agrees_with_the_filter_on_answers(both, context):
                     resolver._runner.store_for_domain(domain).all_entity_ids()
                 )
             ]
-            kept = {eid for _, eid in runner.retain_in_scope(query, prepared, stored)}
+            kept = {eid for _, eid in runner.retain_in_scope(prepared, stored)}
             question = Question(
                 text, context, query.domains or asked, _scopes=prepared._scopes
             )

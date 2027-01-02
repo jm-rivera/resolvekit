@@ -248,7 +248,6 @@ def test_unattributed_third_party_search_preserves_bare_id_hydration() -> None:
         CandidateEvidence,
         CandidateSummary,
         MatchTier,
-        RetrievalSummary,
         ScoreSummary,
     )
 
@@ -268,10 +267,9 @@ def test_unattributed_third_party_search_preserves_bare_id_hydration() -> None:
                             CandidateEvidence(
                                 entity_id=entity_id,
                                 source_name="legacy",
-                                match_tier=MatchTier.FALLBACK,
+                                match_tier=MatchTier.FUZZY,
                             )
                         ],
-                        retrieval=RetrievalSummary(best_source="legacy", best_rank=1),
                         scores=ScoreSummary(raw_score=1.0, calibrated_score=0.9),
                     )
                     for entity_id in ("legacy/1", "legacy/2")

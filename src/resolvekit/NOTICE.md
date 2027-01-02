@@ -5,9 +5,9 @@ license requires attribution, that attribution is given below.
 
 ## GeoNames
 
-- **Contributes:** place names, alternate names, and geographic hierarchy data
-  used in the geo entity store (countries, admin divisions, cities), and some of
-  the city names in `_shared/data/other_meanings.json`.
+- **Contributes:** 69,509 towns of `geo.cities`, place names, alternate names, and
+  geographic hierarchy data of the geo entity store (countries, admin divisions, cities), and some of
+  the city names in `_core/matching/data/other_meanings.json`.
 - **Upstream:** https://www.geonames.org/ / https://download.geonames.org/export/dump/
 - **License:** Creative Commons Attribution 4.0 International (CC BY 4.0)
   https://creativecommons.org/licenses/by/4.0/
@@ -51,13 +51,18 @@ The mappings and any errors in them are ResolveKit's responsibility.
 - **License:** Creative Commons CC0 1.0 Universal (public domain dedication)
   https://creativecommons.org/publicdomain/zero/1.0/
 
+`_core/matching/data/known_names.bin` has hashes of the first word of the names of
+companies.
+
 Most names of organizations and groups in
 `builder/data/organization_names.yaml` are labels, short names and aliases of the
 items named there, retrieved on 30 December 2026. A language model chose them, and no
 person has checked the choice. The others have their source beside them in the file. A
 language model gave those with a web address, and the names that
 `builder/data/oecd_curation.yaml` lists in its header. Another one checked them against
-the summaries of web search results. No person has checked them.
+the summaries of web search results. No person has checked them. A language model also
+gave the Spanish and French names of ministries and offices, and nobody has compared them
+with a source.
 
 Wikidata lexemes also supply most of the ordinary words in
 `_data/parse/spelling_exclusions.json`, which `parse()` does not take for a
@@ -69,23 +74,27 @@ frequencies of [wordfreq](https://github.com/rspeer/wordfreq), which are not inc
 ## Tatoeba
 
 - **Contributes:** some of the words and short phrases in
-  `_data/parse/spelling_exclusions.json`, some of the Chinese and Japanese words
+  `_data/parse/spelling_exclusions.json`, the words in
+  `_packs/geo/ordinary_words.json`, some of the Chinese and Japanese words
   in `_data/parse/deny_list.json`, and most of the words in
-  `_shared/data/other_meanings.json`. No sentence is redistributed.
+  `_core/matching/data/other_meanings.json`. No sentence is redistributed.
 - **Upstream:** https://tatoeba.org/en/downloads
 - **License:** Creative Commons Attribution 2.0 France (CC BY 2.0 FR)
   https://creativecommons.org/licenses/by/2.0/fr/
 - **Modifications:** texts of one or a few words within two letters of the name of a
   country, region or organization, and words that equal a stored name without its
   accents, were extracted, normalized and selected by a language model or by how
-  often they occur. No person has checked the selection.
+  often they occur. The words in `ordinary_words.json` are names of places that the
+  sentences mostly have in small letters. No person has checked the selection.
 - **Attribution required:** Tatoeba (https://tatoeba.org) and its contributors.
 
 ## US Census Bureau
 
-- **Contributes:** the personal names in `_shared/data/other_meanings.json`, from
+- **Contributes:** the personal names in `_core/matching/data/other_meanings.json`, from
   the lists of frequent names of the 1990 census. They were read from the PyPI
-  package `names` 0.3.0.
+  package `names` 0.3.0. `_core/matching/data/known_names.bin` has hashes of surnames
+  from the 2010 census, read from a copy at https://github.com/fivethirtyeight/data
+  (CC BY 4.0).
 - **Upstream:** https://www.census.gov/topics/population/genealogy/data/1990_census.html
 - **License:** public domain, as a work of the US Government
 - **Modifications:** only names that `resolve()` would correct to a country, region
@@ -123,7 +132,9 @@ and reuse policy](https://ec.europa.eu/eurostat/about-us/policies/copyright).
 
 - **Contributes:** canonical country names and locale-specific display names
   across languages used in the entity store and resolver, and the country names
-  and some of the city names in `_shared/data/other_meanings.json`.
+  and some of the city names in `_core/matching/data/other_meanings.json`. Also names of
+  continents and UN regions in `builder/data/regions.yaml` and
+  `builder/sources/seed/continents.py`.
 - **Upstream:** https://cldr.unicode.org/ / https://github.com/unicode-org/cldr-json
 - **License:** Unicode License (permissive)
   https://www.unicode.org/license.txt
@@ -161,6 +172,8 @@ and reuse policy](https://ec.europa.eu/eurostat/about-us/policies/copyright).
   that are not present in Wikidata or CLDR. These are the lines marked
   `# UN-OCHA M49` in `builder/data/formal_names.yaml`. The other lists in that
   file say where their names come from: Wikidata (CC0), CLDR, or the section below.
+  Most names of UN regions in Chinese, French, Russian and Spanish in
+  `builder/data/regions.yaml` are from the M49 page itself. Its header names the others.
 - **Upstream:** https://github.com/OCHA-DAP/hdx-python-country (UN M49 standard,
   https://unstats.un.org/unsd/methodology/m49/)
 - **License:** hdx-python-country library is MIT-licensed; the underlying M49
@@ -168,14 +181,21 @@ and reuse policy](https://ec.europa.eu/eurostat/about-us/policies/copyright).
 
 ## Country names without a source
 
-A language model wrote about 900 country names in
+A language model wrote about 1,600 country names in
 `builder/data/formal_names.yaml`. They are the formal names in Arabic, Chinese,
-French, Russian and Spanish, their abbreviations, most names of former
+French, German, Italian, Japanese, Portuguese, Russian and Spanish, some Swahili
+names, their abbreviations, most names of former
 countries, and labels in the style of the Penn World Table, the Maddison Project,
 the Correlates of War project, UN Comtrade, UNCTAD, V-Dem and the World Bank.
 They are the section `whole_names` and the lists marked in the comments of that
-file. Nobody has compared them with a source, and no file of those publishers was
-read for them.
+file. The formal names in German, Italian, Japanese and Portuguese were compared with
+the translations of Debian iso-codes, and no person has checked them. The traditional
+Chinese forms were converted from the simplified ones with OpenCC (Apache-2.0). Nobody has
+compared the others with a source, and no file of those publishers was read for them.
+
+A language model also gave six names of UN regions in `builder/data/regions.yaml`: those of
+Southern Africa in Arabic, Italian and Swahili, of Middle Africa in Chinese, and of
+Micronesia in Japanese and Russian. No person has checked them.
 
 ## pycountry / Debian iso-codes
 

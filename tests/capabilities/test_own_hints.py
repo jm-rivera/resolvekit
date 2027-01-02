@@ -56,7 +56,8 @@ def test_one_text_with_a_hint(resolver):
         context = {"hints": {"sector": sector}}
         expected = f"custom/{sector}" if sector else None
         for given in (context, ResolutionContext(**context)):
-            assert resolver.resolve_id("the Ministry", context=given) == expected
+            result = resolver.resolve("the Ministry", context=given)
+            assert result.entity_id == expected
         assert resolver.resolve(
             "the Ministry", context=context
         ).explain().entity_id == (expected)

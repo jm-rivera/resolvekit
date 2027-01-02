@@ -382,8 +382,7 @@ class PackAutomaton:
     The dictionary is a table of the normalized names with one row for each name of
     an entity, and a parallel side-table has the entity ID of each row. Built from
     store.iter_names(); the build is cached and reused across parse() calls.
-    SMALL/LARGE gating mirrors SymSpell: a country-only request never forces the
-    city (LARGE) names resident.
+    A request for countries alone does not load the names of cities (LARGE).
 
     Args:
         store: Entity data store to enumerate surface forms from.
@@ -841,11 +840,10 @@ class PackAutomaton:
                         lookup_text = min(stored)
             else:
                 stored_names = self._accented_names(rows)
-                # Several stored names are looked up together, so none is preferred.
-                if lookup_text is None and [name] == [
-                    straighten_punctuation(n) for n in stored_names
-                ]:
-                    lookup_text = stored_names[0]
+                same = [n for n in stored_names if straighten_punctuation(n) == name]
+                # Several names with other marks are looked up together.
+                if lookup_text is None and len(same) == 1:
+                    [lookup_text] = same
             if (
                 self._ampersands
                 and PUNCTUATION.search(surface)

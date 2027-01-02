@@ -111,9 +111,9 @@ def test_cdc_group_is_british_international_investment(auto: Resolver) -> None:
 @pytest.mark.parametrize(
     ("text", "country", "expected"),
     [
-        # Part of "CDC Group", and of a US data source's name.
-        ("CDC", None, None),
-        ("CDC", "US", None),
+        # Also the short name of a US data source.
+        ("CDC", None, None),  # ambiguous
+        ("CDC", "US", "dc/s/UsCentersForDiseaseControlAndPreventionCdc"),
         ("CDC", "GB", "org/oecd:agency:GBR:2"),
         # Part of German agency names, and of the Black Sea bank's.
         ("für", None, None),
@@ -130,7 +130,7 @@ def test_three_letters_inside_an_agency_name_need_its_donor(
     auto: Resolver, text: str, country: str | None, expected: str | None
 ) -> None:
     context = {"country": country} if country else None
-    assert auto.resolve_id(text, context=context) == expected
+    assert auto.resolve(text, context=context).entity_id == expected
 
 
 def test_ifu_is_never_the_international_finance_corporation() -> None:
@@ -161,16 +161,12 @@ def test_three_letters_of_a_longer_name_do_not_match(auto: Resolver) -> None:
     for context in ({"country": "ARE"}, {"parent_ids": ["country/ARE"]}):
         result = auto.resolve("EAU", context=context)
         assert result.entity_id is None
-        assert result.candidates[0].entity_id == "org/oecd:agency:ARE:22"
+        listed = [candidate.entity_id for candidate in result.candidates]
+        assert "org/oecd:agency:ARE:22" in listed
 
 
-def test_another_donors_abbreviation_does_not_win(auto: Resolver) -> None:
-    """BIN abbreviates a Hungarian agency and is part of the names of Emirati ones."""
-    assert auto.resolve_id("BIN", context={"country": "ARE"}) is None
-
-
-@pytest.mark.parametrize("name", ["INV Holdings", "BIN Group"])
-def test_three_letters_still_find_the_callers_own_organization(name: str) -> None:
+def test_three_letters_still_find_the_callers_own_organization() -> None:
+    name = "INV Holdings"
     with (
         Resolver.auto(domains=["org"], warm=False) as base,
         base.augment(

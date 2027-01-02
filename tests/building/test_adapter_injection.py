@@ -120,7 +120,6 @@ def _make_plan(tmp_path: Path) -> BuildPlan:
     recipe = ModuleRecipe(
         module_id="geo.world",
         domain="geo",
-        include_symspell=False,
     )
     return BuildPlan(recipes=[recipe], options=options)
 
@@ -242,7 +241,6 @@ def test_resume_with_injected_adapter_builder_succeeds_without_monkeypatch(
     recipe = ModuleRecipe(
         module_id="geo.world",
         domain="geo",
-        include_symspell=False,
     )
     first_plan = BuildPlan(recipes=[recipe], options=options)
     first = build(first_plan, adapter_builder=lambda _plan: {"geo": fail_once_stub})

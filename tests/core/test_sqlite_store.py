@@ -868,24 +868,6 @@ def test_writable_code_inventory_reflects_new_rows(test_db):
         store.close()
 
 
-def test_bounded_name_count_stops_without_reading_all_names(test_db):
-    from resolvekit._core.store.sqlite import SQLiteEntityStore, SQLiteTuning
-
-    with closing(sqlite3.connect(test_db)) as conn:
-        conn.executemany(
-            "INSERT INTO names VALUES ('country/USA', 'alias', ?, ?, 'en', 0)",
-            ((str(i), str(i)) for i in range(8_000)),
-        )
-        conn.commit()
-    store = SQLiteEntityStore(test_db, tuning=SQLiteTuning(pool_size=1))
-    try:
-        with store._connection() as conn:
-            conn.set_progress_handler(lambda: 1, 2000)
-        assert store.bounded_suggest_name_count(5) == 5
-    finally:
-        store.close()
-
-
 def test_lease_attached_after_the_pool_drained_is_released_at_once(test_db):
     from resolvekit._core.store import SQLiteEntityStore
 

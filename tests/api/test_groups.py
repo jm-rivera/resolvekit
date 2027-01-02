@@ -262,10 +262,8 @@ def test_groups_by_name_source_and_member(geo):
     def ids(member, **options):
         return {group.id for group in geo.groups(member=member, **options)}
 
-    # By name, by ISO code, by ID and by numeric code.
-    assert (
-        ids("United States") == ids("USA") == ids("country/USA") == ids(840)  # type: ignore[arg-type]
-    )
+    # By name, by ISO code and by ID.
+    assert ids("United States") == ids("USA") == ids("country/USA")
     assert "groups/NATO" in ids("USA")
     assert "EuropeanUnion" not in ids("USA")
     assert "groups/AU" in ids("Nigeria")
@@ -804,9 +802,10 @@ def test_a_member_that_cannot_be_looked_up_is_not_reported_as_unknown(geo, monke
         raise sqlite3.OperationalError("disk I/O error")
 
     assert geo.groups(member="Kenya")  # The groups are read before the store fails.
-    monkeypatch.setattr(SQLiteEntityStore, "search_fulltext", fail)
+    for read in ("lookup_code", "lookup_code_any"):
+        monkeypatch.setattr(SQLiteEntityStore, read, fail)
     with pytest.raises(ResolutionError) as caught:
-        geo.groups(member="Zzzz Qqq")
+        geo.groups(member="ZZQ")
     assert caught.value.status == ResolutionStatus.ERROR
 
 
@@ -994,7 +993,8 @@ def test_a_group_of_another_resolver_stays_its_own(tmp_path, geo):
         theirs = [record.entity_id for record in other.within(resolver.group("NATO"))]
         assert "country/KEN" in theirs
         shipped = other.group("NATO").members()
-        assert [e.entity_id for e in other.within("groups/NATO")] == shipped
+        within = other.within("groups/NATO", recursive=False)
+        assert [e.entity_id for e in within] == shipped
         scope = {"parent_ids": ["groups/NATO"]}
         assert other.resolve("Kenya", context=scope).entity_id is None
 
@@ -1085,7 +1085,10 @@ def test_links_to_a_shipped_group_add_members(tmp_path):
         history = resolver.group("NATO").history()
         assert ("teams/red", None, None) in history
         assert ("teams/blue", None, date(2020, 1, 1)) in history
-        within = [record.entity_id for record in resolver.within("groups/NATO")]
+        within = [
+            record.entity_id
+            for record in resolver.within("groups/NATO", recursive=False)
+        ]
         assert within == [*shipped, "teams/red"]
         assert len(resolver.groups()) == len(rk.groups())
         nato = resolver.group("NATO")

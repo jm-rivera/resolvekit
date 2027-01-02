@@ -6,8 +6,7 @@ from unittest.mock import patch
 import pytest
 
 from resolvekit import Resolver
-from resolvekit._core.engine.multi_runner import MultiPackRunner
-from resolvekit._core.model import ReasonCode, ResolutionResult, ResolutionStatus
+from resolvekit._core.model import ResolutionResult, ResolutionStatus
 from resolvekit.capabilities import (
     Capability,
     DefaultMatching,
@@ -340,48 +339,6 @@ def test_an_error_names_the_capability_that_failed():
     for row, said in zip(rows, ("quota used up", "no connection"), strict=True):
         assert "'Service'" in row.reason
         assert said in row.reason
-
-
-def test_failed_domain_leaves_the_case_unverified_despite_another_answer():
-    from resolvekit._core.engine.interfaces import PipelineResult
-    from resolvekit._core.model import EntityRecord
-    from resolvekit._packs.geo import GeoPack
-    from resolvekit._packs.org import OrgPack
-    from tests.conftest import MockEntityStore
-
-    org = EntityRecord(
-        entity_id="org/1",
-        canonical_name="Paris",
-        canonical_name_norm="paris",
-        entity_type="org.agreement",
-    )
-    runner = MultiPackRunner(
-        packs={"geo": GeoPack(), "org": OrgPack()},
-        stores={
-            "geo": MockEntityStore(),
-            "org": MockEntityStore(entities={"org/1": org}, names={"paris": ["org/1"]}),
-        },
-    )
-    failed = PipelineResult(
-        result=ResolutionResult(
-            status=ResolutionStatus.ERROR, reasons=(ReasonCode.STORE_ERROR,)
-        ),
-        candidates=None,
-    )
-    with (
-        Resolver(runner=runner, warm=False) as resolver,
-        patch.object(runner._runners["geo"], "resolve_detailed", return_value=failed),
-    ):
-        expected = Resolved(pack_id="org", entity_id="org/1")
-        checks = Dataset(cases=[Case("Paris", expected=expected, id="winner")])
-        report = checks.evaluate(resolver)
-    row = report.rows[0]
-    assert row.observed.status is Status.ERROR
-    assert row.observed.identity is None
-    assert row.passed is None
-    assert row.observed.pack_failures == (("geo", ("store_error",)),)
-    with pytest.raises(IncompleteEvidenceError, match=r"winner.*geo.*store_error"):
-        report.assert_passed()
 
 
 def test_contract_and_provenance_reject_incomparable_or_empty_evidence(monkeypatch):

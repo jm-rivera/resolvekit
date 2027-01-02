@@ -144,7 +144,7 @@ Check how these were read:
 bulk() without to= gives the result of each row. To accept rows without a value, pass on_no_match="null".
 ```
 
-The same warning counts values that were read as codes when the column also holds other values, and numbers in every column. A column of departments gives Croatia for "HR" and Italy for "IT", and a column of ages gives Algeria for 12. If the column does hold codes, [name their system](convert-between-code-systems.md) with `from_system=`.
+The same warning counts values that were read as codes when the column also holds other values. A column of departments gives Croatia for "HR" and Italy for "IT". Numbers that are read as codes, such as those of your own data, are counted in every column. If the column does hold codes, [name their system](convert-between-code-systems.md) with `from_system=`.
 
 The warning gives the name of the Series. A list, or a Series without a name, is not named.
 
@@ -174,6 +174,8 @@ Use `"raise"` to surface them as `AmbiguousResolutionError` during a data-qualit
 
 A region matches, but has no country code. With `to="iso3"`, "Melanesia" and "Polynesia" give `None`, and the warning counts them as rows that matched without `iso3`.
 
+England, Scotland, Wales and Northern Ireland have no ISO code either. The country of such a part is in `country_code` of its record: `rk.entity("Scotland").country_code` is `'GB'`.
+
 "Micronesia" is the exception. It is a common name of the country and also the name of a UN M.49 region, and it always gives the country, FSM. In a table of regions, that code is wrong. Limit the column to regions with `context=`:
 
 ```python
@@ -191,21 +193,21 @@ In a column that has both countries and regions, check the rows with "Micronesia
 
 ## Accept only exact matches
 
-By default a column also accepts full-text matches and corrected typos. When a wrong code costs more than a gap, set `min_tier="exact"` to accept only codes and names, including aliases:
+By default a column also accepts names with more or fewer words and corrected typos. When a wrong code costs more than a gap, set `min_tier="exact"` to accept only codes and names, including aliases:
 
 ```python
-names = ["France", "Frnace", "Mali Republic"]
+names = ["France", "Frnace", "Republic of Slovakia"]
 
 rk.bulk(names, to="iso3")
-# ['FRA', 'FRA', 'MLI']
+# ['FRA', 'FRA', 'SVK']
 
 rk.bulk(names, to="iso3", min_tier="exact")
 # ['FRA', None, None]
 ```
 
-`min_tier="acronym"` also accepts acronym matches, and `min_tier="fts"` adds full-text matches such as `Mali Republic`. A corrected typo never qualifies. The dropped rows follow `on_no_match`. They list no candidates below the tier, so run them again without `min_tier` to see what they would have matched.
+`min_tier="fts"` also accepts names with more or fewer words, such as `Republic of Slovakia`. A corrected typo never qualifies. The dropped rows follow `on_no_match`. They list no candidates below the tier, so run them again without `min_tier` to see what they would have matched.
 
-With `min_tier="exact"`, an abbreviation of a national agency of up to three letters, such as `"KFW"`, gives `None` unless the context names the donor country, for example `context={"country": "DE"}`. Without `min_tier`, `"KFW"` gives KfW by full-text search.
+
 
 ## Cells that hold more than a country
 

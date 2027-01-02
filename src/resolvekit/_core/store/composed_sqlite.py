@@ -39,6 +39,7 @@ from resolvekit._core.remote import remove_abandoned
 from resolvekit._core.sqlite_snapshot import FileState, SQLiteSnapshot
 from resolvekit._core.store.memory_database import MemoryDatabase, fits_in_memory
 from resolvekit._core.store.name_index import rebuild_name_index
+from resolvekit._core.store.name_source import NameSource, PackNames
 from resolvekit._core.store.sqlite import (
     AttributeColumns,
     SQLiteEntityStore,
@@ -51,7 +52,7 @@ from resolvekit._shared.build.schema import SCHEMA_SQL
 logger = logging.getLogger(__name__)
 
 # Bump this when composition logic or schema changes incompatibly.
-CACHE_FORMAT_VERSION = "9"
+CACHE_FORMAT_VERSION = "10"
 
 _COMPOSED_SUBDIR = "composed"
 
@@ -173,6 +174,47 @@ class TemporarySQLiteEntityStore(_ComposedSQLiteEntityStore):
         # Do not capture the store, which the pool finalizer would then retain.
         directory = Path(temp_dir)
         self.on_drained(lambda: _discard(directory, lock))
+
+
+def _in_copy_order(loaded_packs: list[LoadedDataPack]) -> list[LoadedDataPack]:
+    """Return the packs in the order in which a composed database reads them.
+
+    A fixed order makes cold builds equivalent, because insertion order affects FTS
+    ties. A module of the user comes after resolvekit's, so that each ID it shares
+    with them is an error.
+    """
+    return sorted(loaded_packs, key=lambda pack: (not pack.is_shipped, pack.module_id))
+
+
+def _index_of(pack: LoadedDataPack) -> Path | bytes | None:
+    """Return the prepared index of a pack, from memory if the loader holds it."""
+    path = pack.artifact_path("names")
+    return path and (pack.verified_artifact("names").content or path)
+
+
+def _name_source(domain: str, loaded_packs: list[LoadedDataPack]) -> NameSource:
+    """Return the packs of a store for the index of its names."""
+    cache = retained_composition_cache()
+    cache_dir = cache if isinstance(cache, Path) else get_cache_dir()
+    # A single pack of the user is on disk only where the user put it.
+    is_kept = cache != "memory" and (
+        len(loaded_packs) > 1
+        or loaded_packs[0].is_shipped
+        or loaded_packs[0].base_path.is_relative_to(cache_dir)
+    )
+    return NameSource(
+        domain=domain,
+        key=_compose_cache_key(domain, loaded_packs),
+        packs=tuple(
+            PackNames(
+                module_id=pack.module_id,
+                digest=pack.sqlite_snapshot.digest,
+                index=_index_of(pack),
+            )
+            for pack in _in_copy_order(loaded_packs)
+        ),
+        cache_dir=cache_dir / "names" if is_kept else None,
+    )
 
 
 def _compose_cache_key(domain: str, loaded_packs: list[LoadedDataPack]) -> str:
@@ -334,12 +376,7 @@ def _fill(
     administrative area. The record of the first module by ID is kept, and the table
     ``other_types`` has the type of the others.
     """
-    # A fixed order makes cold builds equivalent, because insertion order affects
-    # FTS ties. A module of the user comes after resolvekit's, so that each ID it
-    # shares with them is an error.
-    ordered = sorted(
-        loaded_packs, key=lambda pack: (not pack.is_shipped, pack.module_id)
-    )
+    ordered = _in_copy_order(loaded_packs)
     indexes = _create_tables(conn)
     # An empty name opens a temporary database, deleted when detached.
     with attached_db(conn, alias="staging", db_path=""):
@@ -744,12 +781,21 @@ def compose_base_module_store(
     """
     if not loaded_packs:
         raise ValueError("loaded_packs must be non-empty")
-    if len(loaded_packs) == 1:
-        return open_pack_store(loaded_packs[0], sqlite_tuning)
-
     if len({pack.module_id for pack in loaded_packs}) != len(loaded_packs):
         raise ValueError("Duplicate module IDs in loaded_packs")
 
+    store = (
+        open_pack_store(loaded_packs[0], sqlite_tuning)
+        if len(loaded_packs) == 1
+        else _compose(domain, loaded_packs, sqlite_tuning)
+    )
+    store.name_source = _name_source(domain, loaded_packs)
+    return store
+
+
+def _compose(
+    domain: str, loaded_packs: list[LoadedDataPack], sqlite_tuning: SQLiteTuning | None
+) -> SQLiteEntityStore:
     if retained_composition_cache() == "memory":
         return _compose_without_cache(
             domain=domain, loaded_packs=loaded_packs, tuning=sqlite_tuning

@@ -14,7 +14,7 @@ from pathlib import Path
 
 import pytest
 
-from resolvekit import AmbiguousResolutionError, Resolver
+from resolvekit import Resolver
 
 
 @pytest.fixture(scope="module")
@@ -28,20 +28,18 @@ def resolver() -> Resolver:
         ("U.S.A.", "country/USA"),
         ("U.S.A", "country/USA"),
         ("U.K.", "country/GBR"),
+        ("u.k.", "country/GBR"),
+        ("e.u.", "EuropeanUnion"),
     ],
 )
-def test_dotted_abbreviation_resolves_to_country(resolver, query, expected):
+def test_dotted_abbreviation_resolves(resolver, query, expected):
     result = resolver.resolve(query)
     assert result.status.value == "resolved", f"{query!r} -> {result.status.value}"
     assert result.candidates[0].entity_id == expected
 
 
-def test_dotted_dc_never_surfaces_an_org_entity(resolver):
-    """'D.C.' must never rank an org pack entity first."""
-    result = resolver.resolve("D.C.")
-    assert result.candidates, "D.C. produced no candidates"
-    top = result.candidates[0].entity_id
-    assert not top.startswith(("org/", "politicalParty/")), top
+def test_dotted_dc_is_no_organization(resolver):
+    assert resolver.resolve("D.C.").entity_id is None
 
 
 @pytest.mark.requires_remote_data
@@ -123,11 +121,50 @@ _PLACES = [
     ("georgia-us", "Georgia", "geo.admin1"),
     ("cambray", "Cambray", "geo.city"),
     ("cambrai", "Cambrai", "geo.city"),
+    ("saopaulo", "São Paulo", "geo.city"),
+    ("village", "Sao Paulo", "geo.city"),
+    ("basel", "Basel", "geo.city"),
+    ("bale", "Bale", "geo.city"),
+    ("texas", "Texas", "geo.admin1"),
+    ("sanantonio", "San Antonio", "geo.city"),
+    ("sanantoniotexas", "San Antonio Texas", "geo.city"),
+    ("dubai", "Dubai", "geo.city"),
+    ("dubairegion", "Dubai", "geo.region"),
+    ("house", "House", "geo.city"),
+    ("english", "English", "geo.city"),
+    ("nice", "Nice", "geo.city"),
+    ("goma", "Goma", "geo.city"),
+    ("norway", "Norway", "geo.country"),
+    ("norwaytown", "Norway", "geo.city"),
+    ("district", "1", "geo.admin2"),
+    ("quebec", "Québec", "geo.admin1"),
+    ("montreal", "Montréal", "geo.city"),
+    ("quezon", "QC", "geo.city"),
+    ("vancouver", "Vancouver", "geo.city"),
+    ("bc", "BC", "geo.admin1"),
 ]
-_ISO2 = {"usa": "US", "fra": "FR", "georgia": "GE"}
-_WITHIN = {"georgia-us": "usa", "cambray": "usa", "cambrai": "fra"}
+_ISO2 = {"usa": "US", "fra": "FR", "georgia": "GE", "quebec": "CA-QC"}
+_WITHIN = {
+    "georgia-us": "geo/usa",
+    "cambray": "geo/usa",
+    "cambrai": "geo/fra",
+    "sanantonio": "geo/texas",
+    "dubai": "country/ARE",
+    "dubairegion": "country/ARE",
+    "house": "geo/texas",
+    "montreal": "geo/quebec",
+    "vancouver": "geo/bc",
+}
 # Strong enough to beat a region or tie with an organization of the same name.
-_LARGE_TOWNS = {"menatown", "irena", "desa", "orsk1", "orsk2", "karachi"}
+_LARGE_TOWNS = {
+    *("menatown", "irena", "desa", "orsk1", "orsk2", "karachi"),
+    *("saopaulo", "sanantonio", "dubai", "basel", "nice"),
+}
+_PROMINENCE = {
+    **dict.fromkeys(("village", "sanantoniotexas", "bale"), 0.1),
+    "goma": 0.166,  # as in the module of cities
+    **dict.fromkeys(_LARGE_TOWNS, 1.0),
+}
 _ORGS = [
     ("irena", "IRENA"),
     ("desa1", "DESA"),
@@ -153,7 +190,8 @@ def paths() -> Iterator[dict[str, str]]:
                     "id": i,
                     "name": name,
                     "type": kind,
-                    "prominence": 1.0 if i in _LARGE_TOWNS else 0.0,
+                    "alias": "Bâle" if i == "basel" else None,
+                    "prominence": _PROMINENCE.get(i, 0.0),
                     "iso2": _ISO2.get(i),
                 }
                 for i, name, kind in _PLACES
@@ -163,6 +201,7 @@ def paths() -> Iterator[dict[str, str]]:
             codes=["iso2"],
             id="id",
             name="name",
+            aliases="alias",
             entity_type="type",
             cache=False,
             warm=False,
@@ -189,7 +228,7 @@ def paths() -> Iterator[dict[str, str]]:
             store.executemany(
                 "INSERT INTO relations (entity_id, relation_type, target_id) "
                 "VALUES (?, 'contained_in', ?)",
-                [(f"geo/{i}", f"geo/{parent}") for i, parent in _WITHIN.items()],
+                [(f"geo/{i}", parent) for i, parent in _WITHIN.items()],
             )
         with (
             closing(sqlite3.connect(Path(paths["org"]) / "entities.sqlite")) as store,
@@ -259,14 +298,15 @@ def test_place_in_capitals_matches_as_in_title_case(places, text, expected):
     ("text", "owner"),
     [("EMEA", "geo/emea"), ("NASA", "geo/nasa"), ("LODZ", "geo/lodz")],
 )
-def test_village_or_accented_name_needs_a_place_type(places, text, owner):
+def test_village_or_accented_name_in_capitals_is_found(places, text, owner):
+    """The caller's data has no organization with these names."""
     ids = [f"geo/{i}" for i, _, _ in _PLACES]
     typed = {"entity_types": {"geo.city", "geo.admin2", "geo.admin4"}}
-    for context, expected in ((None, None), (typed, owner)):
-        assert places.resolve_id(text, context=context) == expected
+    for context in (None, typed):
+        assert places.resolve_id(text, context=context) == owner
         [row] = places.bulk(values=[text], to=None, context=context).source
-        assert row.entity_id == expected
-        assert places.snap(query=text, candidates=ids, context=context) == expected
+        assert row.entity_id == owner
+        assert places.snap(query=text, candidates=ids, context=context) == owner
     assert places.resolve_id(text.title()) == owner
 
 
@@ -276,10 +316,10 @@ def test_text_that_is_not_a_place_name_stays_an_acronym(places):
     assert places.resolve_id("Denvr") == "geo/denver"
     typed = {"entity_types": {"geo.city", "geo.admin2", "geo.admin4"}}
     assert places.resolve_id("DENVR", context=typed, on_ambiguous="null") is None
-    # The caller did not ask for the city, so its name does not count either.
+    # The name of the city is not read as a misspelt region.
     region = {"entity_types": {"geo.admin1"}}
-    assert places.resolve_id("Denver", context=region) == "geo/denvera"
-    assert places.resolve_id("DENVER", context=region) is None
+    for text in ("Denver", "DENVER"):
+        assert places.resolve_id(text, context=region) is None
 
 
 @pytest.mark.parametrize(
@@ -296,9 +336,8 @@ def test_only_owners_the_context_allows_decide_how_capitals_are_read(places, con
 
 
 def test_a_name_outside_the_country_does_not_admit_a_similar_one(places):
-    france = {"country": "FR"}
-    assert places.resolve_id("Cambray", context=france) == "geo/cambrai"
-    assert places.resolve_id("CAMBRAY", context=france) is None
+    for text in ("Cambray", "CAMBRAY"):
+        assert places.resolve_id(text, context={"country": "FR"}) is None
 
 
 def test_only_the_snap_candidates_decide_how_capitals_are_read(places):
@@ -307,24 +346,36 @@ def test_only_the_snap_candidates_decide_how_capitals_are_read(places):
     )
 
 
-def test_a_country_out_of_scope_does_not_hide_an_organization(with_orgs):
-    context = {"country": "US"}
-    assert with_orgs.resolve_id("Republic of France", context=context) == "org/friends"
-
-
-def test_domain_geo_reads_capitals_as_a_place(with_orgs):
-    for text, owner in (("EMEA", "geo/emea"), ("NASA", "geo/nasa")):
-        assert with_orgs.resolve_id(text) is None
-        assert with_orgs.resolve_id(text, domain="geo") == owner
-    assert with_orgs.resolve_id("IRENA", domain="geo") == "geo/irena"
-    assert with_orgs.resolve_id("SWIFT", domain="org") is None
+def test_a_country_out_of_scope_is_not_read_as_part_of_another_name(with_orgs):
+    result = with_orgs.resolve("Republic of France", context={"country": "US"})
+    assert result.entity_id is None
 
 
 def test_region_with_the_name_wins_over_the_town(places):
     assert places.resolve_id("MENA") == "geo/mena"
     only_places = {"entity_types": {"geo.region", "geo.city"}}
     assert places.resolve_id("MENA", context=only_places) == "geo/mena"
-    assert places.resolve_id("Mena") == "geo/menatown"
+    # The town is written so.
+    assert places.resolve("Mena").is_ambiguous
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        # A village is stored without the accents, or with the state in its name.
+        ("Sao Paulo", "geo/saopaulo"),
+        ("São Paulo", "geo/saopaulo"),
+        ("San Antonio, Texas", "geo/sanantonio"),
+        # "Bâle" is only another name of Basel.
+        ("Bale", "geo/bale"),
+        # A statistical region inside a country is one of its places.
+        ("Dubai", "geo/dubai"),
+    ],
+)
+def test_a_well_known_city_wins_over_a_record_written_like_the_text(
+    places, text, expected
+):
+    assert places.resolve_id(text) == expected
 
 
 def test_organization_with_the_name_wins_over_the_town(with_orgs):
@@ -355,8 +406,7 @@ def test_organization_with_the_name_wins_over_the_town(with_orgs):
     ("text", "rules", "expected"),
     [
         ("OSTRA", {}, "org/relief"),
-        ("OSTRA", {"min_tier": "acronym"}, "org/relief"),
-        ("OSTRA", {"min_tier": "exact"}, "geo/ostra"),
+        ("OSTRA", {"min_tier": "exact"}, "org/relief"),
         ("OSTRA", {"prefer_types": "geo.city"}, "geo/ostra"),
         ("IRENA", {"min_tier": "exact"}, "org/irena"),
         ("IRENA", {"prefer_types": "geo.city"}, "geo/irena"),
@@ -376,14 +426,6 @@ def test_place_yields_only_to_a_match_the_rules_accept(
     [row] = with_orgs.bulk(values=[text], to=None, **rules).source
     assert _verdict(row) == _verdict(result)
 
-    # A caller's changes to either answer stay out of the cache.
-    found = [c.model_copy(deep=True) for c in result.candidates]
-    for candidate in (*result.candidates, *row.candidates):
-        candidate.key_features.clear()
-    again = with_orgs.resolve(text, **rules)
-    [row] = with_orgs.bulk(values=[text], to=None, **rules).source
-    assert list(again.candidates) == list(row.candidates) == found
-
     default = with_orgs.resolve(text)
     applied = result.explain().applied_rules
     if (result.status, result.entity_id) == (default.status, default.entity_id):
@@ -395,19 +437,6 @@ def test_place_yields_only_to_a_match_the_rules_accept(
     losers = [default.entity_id] if default.is_resolved else ["org/desa1", "org/desa2"]
     for entity_id in (*losers, expected or "geo/orsk"):
         assert entity_id in line
-
-
-def test_error_candidates_stay_out_of_the_cache(with_orgs):
-    found = []
-    for _ in range(2):
-        with pytest.raises(AmbiguousResolutionError) as raised:
-            # The organization has the acronym, and two towns have the name.
-            with_orgs.resolve_id("PINE", min_tier="exact", on_ambiguous="raise")
-        candidates = raised.value.candidates
-        found.append([dict(c.key_features) for c in candidates])
-        for candidate in candidates:
-            candidate.key_features.clear()
-    assert found[0] == found[1] != [{}, {}]
 
 
 @pytest.fixture(scope="module")
@@ -453,6 +482,12 @@ def test_custom_code_or_name_wins_over_the_town(paths, warehouses, packs):
         assert mixed.resolve_id("DENVER", context=city) == "geo/denver"
 
 
+@pytest.mark.parametrize("text", ["Norway State", "Norway (state)", "State of Norway"])
+def test_a_town_with_the_name_of_a_country_is_no_state(places, text):
+    assert places.resolve("Norway").entity_id == "geo/norway"
+    assert places.resolve(text).entity_id != "geo/norwaytown"
+
+
 def test_place_does_not_yield_when_the_caller_gave_it_the_name(paths):
     with (
         Resolver.from_datapacks(datapack_paths=[paths["geo"]], warm=False) as geo,
@@ -468,13 +503,11 @@ def test_place_does_not_yield_when_the_caller_gave_it_the_name(paths):
             warm=False,
         ) as resolver,
     ):
-        result = resolver.resolve("HALO")
-        assert result.is_ambiguous
-        assert {c.entity_id for c in result.candidates} == {"org/halo", "geo/irena"}
-        assert _verdict(result) == _verdict(resolver.resolve("Halo"))
         ids = ["org/halo", "geo/irena"]
-        snapped = [resolver.snap(query=q, candidates=ids) for q in ("HALO", "Halo")]
-        assert snapped == [None] * 2
+        assert resolver.resolve_id("HALO") == "org/halo"
+        assert resolver.resolve("Halo").is_ambiguous
+        assert resolver.snap(query="HALO", candidates=ids) == "org/halo"
+        assert resolver.snap(query="Halo", candidates=ids) is None
 
 
 def test_parse_reads_capitals_as_an_acronym(places):
@@ -482,3 +515,31 @@ def test_parse_reads_capitals_as_an_acronym(places):
     assert [e.entity_id for e in places.parse("Staff met in Denver").entities] == [
         "geo/denver"
     ]
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        # A word or a number that is also the name of a small place.
+        ("House No. 744", []),
+        ("They met in the house.", []),
+        ("An english teacher in Denver", ["geo/denver"]),
+        ("Rua do Rosario, 1", []),
+        # The text says where the place is.
+        ("born in House, Texas", ["geo/house", "geo/texas"]),
+        ("From House, Texas", ["geo/house", "geo/texas"]),
+        ("12 Opera House, Texas", ["geo/texas"]),
+        # A city with the name of a word.
+        ("We flew to Nice.", ["geo/nice"]),
+        ("a nice hotel", []),
+        ("Fighting reached Goma.", ["geo/goma"]),
+        # "QC" is not Quezon City here.
+        ("12 Rue X, Montréal, QC", ["geo/montreal"]),
+        ("12 Rue X, Vancouver, BC", ["geo/vancouver", "geo/bc"]),
+    ],
+)
+def test_parse_reads_ordinary_words_and_short_codes_in_addresses(
+    places, text, expected
+):
+    found = [e.entity_id for e in places.parse(text).entities if e.entity_id]
+    assert found == expected

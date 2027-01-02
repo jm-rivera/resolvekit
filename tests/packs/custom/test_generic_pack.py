@@ -13,16 +13,9 @@ import pytest
 from resolvekit._core.datapack import NORMALIZER_VERSION
 from resolvekit._core.registry import register_pack_factory
 from resolvekit._packs.custom import GenericPack
-from resolvekit._packs.custom.extractor import _SCHEMA_VERSION, CustomFeatureExtractor
-from resolvekit._packs.custom.features import CustomFeaturesV1
 from resolvekit._packs.custom.normalizer import CustomNormalizer
 from resolvekit._packs.custom.pack import CUSTOM_NORMALIZATION_PROFILE
-from resolvekit._packs.custom.scoring import (
-    EXACT_CODE_SCORE,
-    EXACT_NAME_SCORE,
-    CustomScorer,
-)
-from resolvekit._shared import BaseDataPackBuilder
+from resolvekit._shared.build import BaseDataPackBuilder
 
 
 @pytest.fixture(autouse=True, scope="module")
@@ -44,8 +37,7 @@ def _write_custom_metadata(
         "domain_pack_id": "custom",
         "module_dependencies": [],
         "entity_schema_version": "1.0.0",
-        # Must match CustomFeatureExtractor.schema_version / _SCHEMA_VERSION.
-        "feature_schema_version": _SCHEMA_VERSION,
+        "feature_schema_version": "custom.features.v1",
         "normalizer_version": NORMALIZER_VERSION,
         "build_timestamp": "2024-01-15T10:00:00Z",
         "pack_type": "base",
@@ -91,26 +83,9 @@ class TestGenericPackProtocol:
         pack = GenericPack()
         assert pack.pack_id == "custom"
 
-    def test_sources_present_and_ordered(self) -> None:
-        pack = GenericPack()
-        names = [s.name for s in pack.sources]
-        assert names == [
-            "custom_exact_code",
-            "custom_exact_name",
-            "custom_folded_exact_name",
-            "custom_fts",
-            "custom_fuzzy_retrieval",
-            "custom_fuzzy",
-        ]
-
     def test_applies_types_attributes_and_dates_of_the_context(self) -> None:
         keys = {key for c in GenericPack().constraints for key in c.context_keys}
         assert keys == {"as_of", "attributes", "entity_types"}
-
-    def test_feature_extractor_schema_version(self) -> None:
-        pack = GenericPack()
-        assert pack.feature_extractor is not None
-        assert pack.feature_extractor.schema_version == _SCHEMA_VERSION
 
     def test_routing_hints_type_prefix(self) -> None:
         pack = GenericPack()
@@ -126,69 +101,6 @@ class TestGenericPackProtocol:
         pack = GenericPack()
         assert pack.normalization_profile is not None
         assert pack.normalization_profile == CUSTOM_NORMALIZATION_PROFILE
-
-    def test_candidate_ordering_key_returns_none(self) -> None:
-        pack = GenericPack()
-        assert pack.candidate_ordering_key("custom.item") is None
-
-
-class TestCustomScorer:
-    def _features(self, **kwargs: object) -> CustomFeaturesV1:
-        return CustomFeaturesV1(**kwargs)  # type: ignore[arg-type]
-
-    def test_exact_code_wins(self) -> None:
-        scorer = CustomScorer()
-        f = self._features(exact_code_hit=True)
-        assert scorer._apply_heuristic(f) == EXACT_CODE_SCORE
-
-    def test_exact_name_below_code(self) -> None:
-        scorer = CustomScorer()
-        f = self._features(exact_name_hit=True)
-        score = scorer._apply_heuristic(f)
-        assert score == EXACT_NAME_SCORE
-        assert score < EXACT_CODE_SCORE
-
-    def test_fuzzy_capped_at_089(self) -> None:
-        scorer = CustomScorer()
-        # High fuzzy similarity should be capped at 0.89
-        f = self._features(fuzzy_edit_sim=1.0, fuzzy_token_sim=1.0)
-        score = scorer._apply_heuristic(f)
-        assert score <= 0.89
-        assert score < EXACT_NAME_SCORE
-
-    def test_fts_below_fuzzy_range(self) -> None:
-        scorer = CustomScorer()
-        f_fuzzy = self._features(fuzzy_edit_sim=1.0, fuzzy_token_sim=1.0)
-        f_fts = self._features(fts_bm25_norm=1.0)
-        # FTS max (0.4+0.4=0.8) should not exceed fuzzy cap (0.89)
-        assert scorer._apply_heuristic(f_fts) <= scorer._apply_heuristic(f_fuzzy)
-
-    def test_fallback_score(self) -> None:
-        scorer = CustomScorer()
-        f = self._features()
-        assert scorer._apply_heuristic(f) == 0.3
-
-    def test_wrong_feature_type_raises(self) -> None:
-        scorer = CustomScorer()
-        with pytest.raises(TypeError, match="CustomFeaturesV1"):
-            scorer._apply_heuristic("not a feature vector")  # type: ignore[arg-type]
-
-    def test_score_band_present(self) -> None:
-        scorer = CustomScorer()
-        band = scorer.score_band
-        assert band is not None
-        assert band.high_floor == 0.88
-
-
-class TestCustomFeatureExtractor:
-    def test_schema_version(self) -> None:
-        ex = CustomFeatureExtractor()
-        assert ex.schema_version == _SCHEMA_VERSION
-
-    def test_schema_version_matches_builder_constant(self) -> None:
-        # Drift between extractor and builder schema versions causes
-        # IncompatibleFeatureSchemaError at resolver load time.
-        assert _SCHEMA_VERSION == "custom.features.v1"
 
 
 class TestGenericPackResolution:
@@ -216,7 +128,7 @@ class TestGenericPackResolution:
     def test_near_miss_fuzzy_resolves(self, resolver) -> None:  # type: ignore[no-untyped-def]
         from resolvekit._core.model import ResolutionStatus
 
-        result = resolver.resolve("Gadget")
+        result = resolver.resolve("Gadgett")
         assert result.status == ResolutionStatus.RESOLVED
         assert result.entity_id == "custom/g1"
 
@@ -275,10 +187,3 @@ class TestGenericPackResolution:
                 CUSTOM_NORMALIZATION_PROFILE
             )
             assert not resolver.parse(text).dropped_spans
-
-    def test_feature_schema_version_matches(self, pack_dir: Path) -> None:
-        """_validate_feature_schema must not raise IncompatibleFeatureSchemaError."""
-        # The fixture loads the pack too. This test gives a clearer failure.
-        from resolvekit._core.api.resolver import Resolver
-
-        Resolver.from_datapacks(datapack_paths=[pack_dir])

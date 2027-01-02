@@ -24,7 +24,7 @@ from resolvekit._core.model import MatchTier, ResolutionStatus
 from resolvekit._core.util.normalization import TextNormalizer
 from resolvekit._packs.org.build.builder import OrgDataPackBuilder
 from resolvekit._packs.org.pack import ORG_NORMALIZATION_PROFILE, OrgPack
-from resolvekit._shared import BaseDataPackBuilder
+from resolvekit._shared.build import BaseDataPackBuilder
 
 
 def _write_geo_base(path: Path, *, include_ecuador: bool = False) -> Path:
@@ -489,42 +489,9 @@ class TestFromRecordsOrgDomain:
                         assert result.entity_id == expected, text
                         assert result.is_spelling_correction == (expected is not None)
                     feature = resolver.profile.for_domain("org").fuzzy_retrieval
-                    assert feature.availability == "conditional"
+                    assert feature.availability == "available"
 
-    def test_dictionary_does_not_change_generated_ids(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        """A base without a dictionary gets an overlay without one, and the same IDs."""
-        monkeypatch.setenv("RESOLVEKIT_CACHE_DIR", str(tmp_path / "cache"))
-        with Resolver.from_records(
-            [{"id": "h", "name": "Horizon Logistics"}],
-            domain="org",
-            name="name",
-            id="id",
-        ) as base:
-            path = base._loaded_modules["org"][0].load_path
-        plain = shutil.copytree(path, tmp_path / "plain")
-        metadata = json.loads((plain / "metadata.json").read_text())
-        metadata["artifacts"] = metadata["checksums"] = None
-        metadata["index_versions"]["symspell"] = None
-        (plain / "metadata.json").write_text(json.dumps(metadata))
-
-        ids = []
-        for directory, corrected in ((path, True), (plain, False)):
-            with (
-                Resolver.from_datapacks(datapack_paths=[directory]) as base,
-                base.augment(
-                    [{"name": "Riverside Freight"}], link_on=["name"], on_miss="mint"
-                ) as augmented,
-            ):
-                ids.append(augmented.resolve("Riverside Freight").entity_id)
-                typo = augmented.resolve("Riversid Freight")
-                assert (typo.entity_id == ids[0]) == corrected
-        assert ids[0] == ids[1]
-
-    @pytest.mark.parametrize(
-        "constructor", ["inherited", "forwarded", "list", "single"]
-    )
+    @pytest.mark.parametrize("constructor", ["inherited", "forwarded"])
     def test_subclass_of_a_pack_corrects_added_names(
         self, monkeypatch: pytest.MonkeyPatch, constructor: str
     ) -> None:
@@ -535,20 +502,7 @@ class TestFromRecordsOrgDomain:
             def __init__(self, **kwargs: Any) -> None:
                 super().__init__(**kwargs)
 
-        class Listing(OrgPack):
-            def __init__(self, symspell_dict_paths: list[str] | None = None) -> None:
-                super().__init__(symspell_dict_paths=symspell_dict_paths)
-
-        class Single(OrgPack):
-            def __init__(self, symspell_dict_path: str | None, **ignored: Any) -> None:
-                super().__init__(symspell_dict_path=symspell_dict_path)
-
-        packs = {
-            "inherited": Suppliers,
-            "forwarded": Forwarding,
-            "list": Listing,
-            "single": Single,
-        }
+        packs = {"inherited": Suppliers, "forwarded": Forwarding}
         registry._ensure_builtin_factories()
         monkeypatch.setitem(registry._pack_factories, "org", packs[constructor])
         with (
@@ -563,9 +517,7 @@ class TestFromRecordsOrgDomain:
             ) as augmented,
         ):
             assert base.resolve("Horizon Logistic").is_spelling_correction
-            # A pack that takes one file gets that of the loaded data.
-            added = () if constructor == "single" else ("Riverside Freight",)
-            for name in ("Horizon Logistics", *added):
+            for name in ("Horizon Logistics", "Riverside Freight"):
                 result = augmented.resolve(name[:-1])
                 assert result.entity_id == augmented.resolve(name).entity_id
                 assert result.is_spelling_correction
@@ -587,7 +539,7 @@ class TestFromRecordsOrgDomain:
                 for number, pack in enumerate(augmented._selection.packs)
             ]
         metadata = json.loads((paths[1] / "metadata.json").read_text())
-        metadata["artifacts"]["calibrator"] = "calibrator.json"
+        metadata["artifacts"] = {"calibrator": "calibrator.json"}
         (paths[1] / "metadata.json").write_text(json.dumps(metadata))
         (paths[1] / "calibrator.json").write_text("not a calibrator")
         with Resolver.from_datapacks(datapack_paths=paths) as resolver:
@@ -680,7 +632,7 @@ class TestFromRecordsOrgDomain:
             result = resolver.resolve("C&A Foundation")
             assert {c.entity_id for c in result.candidates} == {"org/one", "org/two"}
 
-    def test_alias_shared_with_country_code_is_ambiguous(self, tmp_path: Path) -> None:
+    def test_a_country_code_comes_before_an_alias(self, tmp_path: Path) -> None:
         geo = _write_geo_base(tmp_path, include_ecuador=True)
         records = [{"name": "European Commission", "alias": "EC"}]
         org = build_byod_pack(
@@ -694,8 +646,8 @@ class TestFromRecordsOrgDomain:
         )
         with Resolver.from_datapacks(datapack_paths=[geo, org.pack_dir]) as resolver:
             result = resolver.resolve("EC")
-            assert result.is_ambiguous
-            assert {c.entity_id for c in result.candidates} == {"geo/ECU", "org/0"}
+            assert [c.entity_id for c in result.candidates] == ["geo/ECU", "org/0"]
+            assert result.entity_id == "geo/ECU"
 
     @pytest.mark.parametrize("legacy", [False, True])
     def test_augment_links_punctuated_name(self, tmp_path: Path, legacy: bool) -> None:
