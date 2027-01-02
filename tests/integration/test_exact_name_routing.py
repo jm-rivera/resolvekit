@@ -662,6 +662,7 @@ def test_spelling_correction_flag_survives_copies_and_caches(bundled):
         ("Dominica (Republic)", "country/DMA", False),
         ("France, République", "country/FRA", False),
         ("Malta (Repubblica)", "country/MLT", False),
+        ("Fiji Islands", "country/FJI", False),
         # What a table or a sentence adds to the name.
         ("France (country)", "country/FRA", False),
         ("Kenya 1", "country/KEN", False),

@@ -91,6 +91,9 @@ _MAX_NEAR_ROWS: Final = 30
 _MAX_NEAR: Final = 10
 # Words that stand before the rest of a name, so that none ends with one.
 _LINKS: Final = ("of", "de", "du", "des")
+_FORMS: Final = LIGHT_WORDS["country"] - FUNCTION_WORDS
+# What a country calls itself. "Islands" only describes it: "Fiji Islands".
+_FORMS_OF_STATE: Final = _FORMS - {"islands", "ilhas", "islas", "iles", "inseln"}
 _NO_SPACE: Final = re.compile(r"(?<=[^\W\d_A-Z])(?=[A-Z][a-z])")
 _DIGIT: Final = re.compile(r"\d")
 _POSTCODE: Final = re.compile(r"(?<=\w)[\s,]+\d{4,6}(?:-\d{4})?\s*$")
@@ -444,7 +447,7 @@ class NameMatcher:
         words = split_words(text)
         if _BREAK.search(text) or words[-1] in _LINKS:
             return None  # "Dominica, Republic of" is "Republic of Dominica".
-        first = words[words[0] == "the" :][:1]
+        first = [word for word in words[:2] if word != "the"][:1]
         if not all(
             match.unsaid and split_words(match.name)[:1] == first
             for match in decided.matches
@@ -1079,15 +1082,17 @@ class NameMatcher:
 
         "Republic of" can, but "State of Georgia" is not the country.
         """
-        before, forms = words[: -len(name)], LIGHT_WORDS["country"] - FUNCTION_WORDS
-        if words[: len(name)] == name and (behind := forms & {*words[len(name) :]}):
+        before = words[: -len(name)]
+        if words[: len(name)] == name and (
+            behind := _FORMS_OF_STATE & {*words[len(name) :]}
+        ):
             # "Czech Republic" has the form of "Republic of", and "Kuba Kingdom" none.
             return any(
                 ("before_country", "") in self._said_of([form, *link])
                 for form in behind
                 for link in ([], *([word] for word in FUNCTION_WORDS))
             )
-        if words[-len(name) :] != name or forms.isdisjoint(before):
+        if words[-len(name) :] != name or _FORMS.isdisjoint(before):
             return True
         return ("before_country", "") in self._said_of(before) and (
             "never_behind_phrase",
@@ -1107,7 +1112,7 @@ class NameMatcher:
         "Brazil State" is not the town of Brazil in Indiana. "State of Georgia" is a
         name of that state.
         """
-        forms = LIGHT_WORDS["country"] - FUNCTION_WORDS - {*name}
+        forms = _FORMS_OF_STATE - {*name}
         return not forms.isdisjoint(words) and bool(
             self._countries_of(self._catalogue.areas(name, codes=False))
         )
@@ -1806,20 +1811,19 @@ def _cuts_a_word(words: list[str], theirs: list[str]) -> bool:
     It is a small word if it joins two parts, as in "Republic de Congo", or begins
     the text, as in "de Cuba".
     """
-    forms = LIGHT_WORDS["country"] - FUNCTION_WORDS
     for before, word, after in zip(["", *words], words, [*words[1:], ""], strict=False):
         if word in theirs or word not in _STARTS_OF_KINDS | {*_LINKS, "do"}:
             continue
-        if before not in forms and after in forms:
+        if before not in _FORMS and after in _FORMS:
             return True  # "Congo, De. Rep."
         if word not in _STARTS_OF_KINDS:
             continue
         if len(word) > 1:
-            if not after and before not in forms:
+            if not after and before not in _FORMS:
                 return True  # "Congo, De.", and not "Cuba, República de"
         elif not before or not after:
             return True
-        elif before in forms and (after in FUNCTION_WORDS or after[0] not in "aeiouh"):
+        elif before in _FORMS and (after in FUNCTION_WORDS or after[0] not in "aeiouh"):
             return True  # "Rep. D. Congo", and not "République d'Irlande"
     return False
 

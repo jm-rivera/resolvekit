@@ -73,7 +73,7 @@ _BEFORE_PLACE = FUNCTION_WORDS | {
     *("about", "above", "across", "along", "around", "behind", "below"),
     *("beyond", "from", "inside", "into", "near", "off"),
     *("outside", "over", "past", "since", "through", "to"),
-    *("toward", "towards", "under", "until", "via", "within"),
+    *("toward", "towards", "under", "until", "within"),
     *("dans", "depuis", "vers", "près", "chez"),
     *("sous", "sur", "entre", "avant", "après"),
     *("desde", "hacia", "hasta", "cerca", "sobre", "tras", "según"),
