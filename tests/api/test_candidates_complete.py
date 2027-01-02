@@ -81,6 +81,12 @@ def test_a_preferred_type_settles_it(rare):
     assert result.candidates_complete is (rare == 1)
 
 
+def test_a_row_that_takes_the_best_candidate_is_complete():
+    with resolver(15) as own:
+        row = own.bulk(["Zembla"], on_ambiguous="best").values[0]
+    assert row.is_resolved and row.candidates_complete
+
+
 @pytest.mark.parametrize(("subregions", "complete"), [(3, True), (11, False)])
 def test_a_tie_of_a_preferred_type_replaces_a_match(subregions, complete):
     kinds = ["geo.country", *["geo.region"] * 12, *["geo.subregion"] * subregions]

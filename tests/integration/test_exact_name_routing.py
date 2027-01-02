@@ -14,12 +14,14 @@ from pathlib import Path
 import pytest
 
 from resolvekit import Resolver, ResolverSpec, SentinelBlocklist
+from resolvekit._core import module_registry
 from resolvekit._core.model import (
     MatchTier,
     ReasonCode,
     ResolutionStatus,
 )
 from resolvekit._core.store.sqlite import SQLiteEntityStore
+from resolvekit.builder.utils import sha256_file
 from resolvekit.capabilities import Corrections, Reject
 from resolvekit.errors import ResolutionError
 from resolvekit.evals import Ambiguous, Case, Dataset, QualityError, Resolved
@@ -1393,6 +1395,30 @@ def test_records_that_differ_in_a_mark_are_found_as_written(names):
     with Resolver.from_records([{"n": n} for n in names], name="n") as own:
         found = [own.resolve_id(name) for name in names]
     assert found == ["custom/0", "custom/1"]
+
+
+def test_shipped_names_that_differ_in_a_mark_are_the_same_name(monkeypatch):
+    """The mark says which source a name is from, and not which place is meant."""
+    names = ("Ma\N{RIGHT SINGLE QUOTATION MARK}ai", "Ma'ai")
+    with Resolver.from_records(
+        [{"name": name} for name in names],
+        domain="geo",
+        name="name",
+        entity_type="geo.city",
+        cache=False,
+        warm=False,
+    ) as places:
+        pack = places._selection.bases[0].load_path
+        module = json.loads((pack / "metadata.json").read_bytes())["module_id"]
+        digest = sha256_file(pack / "entities.sqlite")
+        monkeypatch.setattr(
+            module_registry, "get_pinned_digests", lambda: {module: digest}
+        )
+        with Resolver.from_datapacks(datapack_paths=[pack], warm=False) as shipped:
+            for name in names:
+                result = shipped.resolve(name)
+                assert result.is_ambiguous
+                assert len(result.candidates) == 2
 
 
 def test_initials_stand_for_enough_words_of_a_name():

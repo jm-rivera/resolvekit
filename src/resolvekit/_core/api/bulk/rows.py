@@ -290,6 +290,7 @@ def _settle(
                 "pack_id": candidate.pack_id or decision.pack_id,
                 "match_tier": candidate.match_tier,
                 "is_spelling_correction": candidate.is_spelling_correction,
+                "candidates_complete": True,
             }
         )
         chosen._raw_decision = decision
