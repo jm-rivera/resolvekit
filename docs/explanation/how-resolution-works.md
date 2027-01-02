@@ -106,7 +106,7 @@ rk.resolve_id("drc", context={"entity_types": ["geo.country"]})           # coun
 rk.resolve_id("eu", context={"entity_types": ["geo.continental_union"]})  # EuropeanUnion
 ```
 
-A name in the case of the text still comes first: with the type `"org"`, `"Gap"` is the company and `"GAP"` an agency. Words such as "car" and "and" are then countries too, by their abbreviation or code. `domain=` does not have this effect, and neither do types in a call of `parse()`. Abbreviations in your own data match in any case.
+A bundled name that matches without this comes before an abbreviation: with the type `"org"`, `"Gap"` is the company and `"GAP"` an agency. Words such as "car" and "and" are then countries too, by their abbreviation or code. `domain=` does not have this effect, and neither do types in a call of `parse()`. Abbreviations in your own data match in any case.
 
 ### Texts with another meaning
 

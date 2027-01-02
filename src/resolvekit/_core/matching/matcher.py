@@ -189,7 +189,8 @@ class Scope:
         completes: Whether the start of a name matches.
         folds: Whether a name matches without its accents.
         exact_only: Whether a name must have the words of the text, and no others.
-        any_case: Whether "eu" can be the abbreviation "EU". It is no name without this.
+        any_case: Whether the text "eu" can be the abbreviation "EU". It is no name without
+            this, and "(eu)" and "eu, France" are none with it.
         deadline: The monotonic time at which the search stops.
     """
 
@@ -349,9 +350,7 @@ class NameMatcher:
             tried = (
                 (reading, hit) for reading in readings for hit in self._whole(reading)
             )
-            if self._choose(
-                self._compare(tried, text, as_written, named), text, as_written
-            ):
+            if self._choose(self._compare(tried, text, as_written), text, as_written):
                 scope = as_written
         repaired: list[_Reading] | None = None
         refused: list[Match] = []
@@ -1220,7 +1219,7 @@ class NameMatcher:
         if written.isupper() or ("." in name and _POINTED.fullmatch(written)):
             return False  # "u.s.", and not "p.s.", which is no name of Palestine
         if (
-            not any_case
+            not (any_case and written.casefold() == name.casefold())
             and _is_short_capitals(initials)
             and not reading.corrections
             and (

@@ -186,6 +186,12 @@ def test_an_abbreviation_outside_capitals_needs_the_type(bundled):
     # The company has the name as it is written, and the agency only in capitals.
     company, agency = (bundled.resolve_id(text, **typed) for text in ("Gap", "GAP"))
     assert company == bundled.resolve_id("Gap") != agency
+    # "CAF" is also a bank, and "É.-U." the United States.
+    for text in ("caf", "CAF"):
+        bank = bundled.resolve_id(text, context=places, prefer_types="org")
+        assert bank == "org/oecd:provider:1015"
+    for text in ("(eu)", "van (France)", "al, USA"):
+        assert bundled.resolve_id(text, context=country) is None
 
     for kinds in (["org"], ["geo.country"], ["geo"]):
         text = "He can echo those who read the drc file."
