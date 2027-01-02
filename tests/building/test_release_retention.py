@@ -58,8 +58,9 @@ def test_moves_preserve_identity_across_packs(tmp_path: Path) -> None:
         ("removed", "b", "Beta"),
     ]
     assert findings[0]["before"] == "admin1" and findings[0]["after"] == "countries"
-    with pytest.raises(ValueError, match="Duplicate"):
-        list(losses({"admin1": old}, {"admin1": old, "countries": new}))
+    # An entity in two packs is lost only if neither pack has it.
+    assert not list(losses({"admin1": old}, {"admin1": old, "cities": new}))
+    assert not list(losses({"admin1": old}, {"cities": new, "admin1": old}))
 
 
 def test_a_replaced_id_needs_its_row_and_its_codes(tmp_path: Path) -> None:

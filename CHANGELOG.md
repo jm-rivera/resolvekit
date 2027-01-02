@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.1.14 (unreleased)
+## 1.0.0 (2027-01-02)
 
 [How to upgrade to 1.0](docs/how-to/upgrade-to-1.0.md) lists what to change in code and files written for 0.1.
 

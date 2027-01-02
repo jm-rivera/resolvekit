@@ -59,13 +59,15 @@ for name, old in before.items():
 | A number, such as 840 or "76" | A country | No match. Pass the system of your column, such as `from_system="iso_numeric"` |
 | A code of radio, railways or barcodes, such as "ARS" or "RC" | A country | No match, unless it is also an ISO or Olympic code. Pass the system, such as `from_system="itulettercode"` |
 | "ANT" | The Netherlands Antilles | Ambiguous with Antigua and Barbuda, whose Olympic code it is. Pass `from_system="iso3"` or `"ioccountrycode"` |
-| The acronym of a ministry or office that many countries have, such as "MAG" or "DOE" | The agency of the one country in the data | Ambiguous. Pass the country |
+| "ROC" | Taiwan | No match, with Taiwan in `candidates`. It was also the code of the Russian team at two Olympic Games. "R.O.C." and "Taiwan (ROC)" still match |
+| The acronym of a ministry or office that many countries have, such as "MAG" or "DOE", and "EPA" with another country than the United States in the context | The agency of the one country in the data | Ambiguous. Pass the country of the agency |
 | `to="iso2"` for a city or province, such as London | "GB-LND" | `OutputMissingError`, and `None` in `bulk()`. Use `to="iso3166_2"` |
+| `from_system="iso2"` with the code of a province, such as "CA-BC" | British Columbia | No match. Use `from_system="iso3166_2"` |
 | A FIPS 10-4 code that is no ISO code, such as "SW" or "WA" | The country, here Sweden or Namibia | No match. Pass `from_system="fips104"` |
 | An organization, such as "UNICEF" or "GAVI" | One of several records for it, or an ambiguous result | Its only record, often with another ID |
 | "UNICEF" or "World Bank", in a resolver with only the `geo` domain, such as `Resolver.auto(domains=["geo"])` | A record of the UN statistics, or the list of low-income countries | No match. These organizations are in the modules of the `org` domain. Those with member countries, such as the UN and NATO, still match. Open the resolver with both domains |
 | "EU Institutions" or "European Commission" | `DAC/EUInstitutions` or an agency | `EuropeanUnion`, which has the donor code 918 |
-| `domain="org"`, or `entity_type="org"` in `suggest()`, with "NATO", "UN" or another body with member countries | Other organizations, or no match | The body, such as `groups/NATO`. Its ID has not changed. A resolver opened with `domains=["org"]` does not load these bodies: name `geo.continental_unions` and `geo.regions` in `from_modules()` |
+| `domain="org"`, or `entity_type="org"` in `suggest()`, with "NATO", "UN" or another body with member countries | `ValueError` from `resolve()` of the default resolver. With `routing_mode="explicit"` or in `suggest()`, other organizations or no match | The body, such as `groups/NATO`. Its ID has not changed. A resolver opened with `domains=["org"]` does not load these bodies: name `geo.continental_unions` and `geo.regions` in `from_modules()` |
 | `entity_types=["geo.organization"]` in `context=`, with a list of countries such as "Least Developed Countries", "Africa (DAC)" or a World Bank income group | The list, such as `groups/UN.LDC` | No match. Lists have the type `geo.region`, which also accepts bodies such as ECOWAS and the UN |
 | The `entity_type` of ECOWAS, CARICOM and 34 other bodies in published statistics | `geo.region` | `geo.organization`. `suggest()` with `entity_type="geo.region"` leaves them out |
 | "NATO" with `domain="org"`, when you load your own organizations with that domain beside the bundled `geo` data | Your record called NATO, or no match | `groups/NATO`, also if one of your records has the name. To search your records alone, load them with a domain of their own, such as `domain="suppliers"`, and pass that |
@@ -86,6 +88,8 @@ for name, old in before.items():
 | `snap(query="Congo", candidates=["Congo", "DR Congo"])` | "DR Congo" | `"Congo"`, because the query equals it |
 | `snap(query="Other", candidates=["Germany", "Other"])` | `None` | `"Other"`. With `to=` the answer is still `None`, because "Other" names no entity |
 | `parse()` on ordinary words such as "peace" | An organization | No link. Such a name links only in its stored capitals |
+| `parse()` on a word of another language that is also the name of a country, such as German "Mann" or Russian "того" | The country, here the Isle of Man or Togo | No link. Most of these names link with a capital, as in "Того" |
+| `parse()` on an acronym that mostly means another body, such as "EDF" or "RCN" | A fund or agency | No link. The full names link, and `resolve()` reads the acronyms |
 | `parse()` on a code of two letters in a sentence, such as "IT" in "our IT team" | The country | No link, except for "US" and "UK". It still links [beside the name of the country, in a list, or alone](extract-entities-from-text.md#codes) |
 | `parse()` on a name that agencies of several countries share, such as "police" or "Ministry of Health" | An ambiguous mention or an agency | No link, unless `context=` leads to one of them, such as `{"country": "BR"}` |
 
@@ -183,6 +187,8 @@ These lists have other members:
 | The modules `org.providers` and `org.lenders` | `org.institutions` |
 | The types `org.development_finance_provider` and `org.lending_entity` in `context=` or `entity_type=` | `org.institution` |
 | `Resolver.from_modules(domains=...)` | `module_ids=` with only the modules that you want |
+| `Resolver.from_datapacks(domains=...)` | Pass only the paths of the packs that you want |
+| `RefinementHint` and `RoutingMode` in `resolvekit.types` | Leave them out. No result or argument uses them |
 | `resolvekit.diagnostics` | `resolver.diagnostics` |
 | `from resolvekit.core.model import SuggestionResult`, or any other import from `resolvekit.core` | `from resolvekit.types import SuggestionResult`. Errors are in `resolvekit.errors` |
 

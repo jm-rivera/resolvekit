@@ -7,7 +7,7 @@
     "options": "b26e8b9d8adc81b144c5887c162ec1534cea292cc89ee0c016f9d801f082affd",
     "rules": "a660abfaa9bb064ff9c2d716381067c8bc4867092b8b9e4ede6952392ed60c39"
   },
-  "resolver_id": "sha256:37e15a17c13c868e01486c3aa516af527c9914b0a6a014d1b9a114b90d6df0c1",
+  "resolver_id": "sha256:9a656aa09e1aa8caca5f923ae39d2ac7154ef881718aa7ff04e01ab91dcddc01",
   "provenance_issue": null,
   "rows": [
     {
@@ -32,8 +32,8 @@
           }
         ],
         "candidate_order": "ranked",
-        "candidates_complete": false,
-        "score": 0.9,
+        "candidates_complete": true,
+        "score": 0.95,
         "verified_probability": null,
         "spans": [],
         "suggestions": [],
@@ -79,8 +79,8 @@
           }
         ],
         "candidate_order": "ranked",
-        "candidates_complete": false,
-        "score": 0.9,
+        "candidates_complete": true,
+        "score": 0.95,
         "verified_probability": null,
         "spans": [],
         "suggestions": [],
@@ -283,6 +283,6 @@
     }
   ],
   "evaluator_versions": [],
-  "evidence_id": "8ee4eb167575f26f54e55e6c285e983508e83886d7f1e15ff958cc5d7304605e",
+  "evidence_id": "3388483033f0fa9494a1f749b4360fffaf5754b6604d2873efb10841cad39d19",
   "capabilities": []
 }

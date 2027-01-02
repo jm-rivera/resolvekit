@@ -10,7 +10,7 @@
     "fts": "fts5",
     "symspell": null
   },
-  "build_timestamp": "2026-12-29T19:58:44.089016+00:00",
+  "build_timestamp": "2027-01-02T11:25:03.454016+00:00",
   "source_datasets": [
     "custom"
   ],
@@ -29,5 +29,8 @@
   "link_keys": null,
   "base_module_ids": null,
   "allow_new_entities": false,
+  "declared_outputs": [
+    "reg"
+  ],
   "quality_metrics": null
 }
