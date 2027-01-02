@@ -173,7 +173,21 @@ def test_an_abbreviation_outside_capitals_needs_the_type(bundled):
         None,
         None,  # "ROC" is no name of a country either.
     ]
-    for kinds in (["org"], ["geo.country"]):
+    # A code comes before the abbreviation of a group, as in capitals.
+    places = {"entity_types": ["geo", "org"]}
+    found = bundled.bulk(["au", "ec", "usa", "fao"], context=places)
+    assert [row.entity_id for row in found] == [
+        "country/AUS",
+        "country/ECU",
+        "country/USA",
+        bundled.resolve_id("FAO"),
+    ]
+    assert bundled.resolve_id("au", domain="geo") is None
+    # The company has the name as it is written, and the agency only in capitals.
+    company, agency = (bundled.resolve_id(text, **typed) for text in ("Gap", "GAP"))
+    assert company == bundled.resolve_id("Gap") != agency
+
+    for kinds in (["org"], ["geo.country"], ["geo"]):
         text = "He can echo those who read the drc file."
         parsed = bundled.parse(text, context={"entity_types": kinds})
         assert not parsed.entities

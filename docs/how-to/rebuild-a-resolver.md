@@ -104,7 +104,7 @@ with Resolver.from_spec(spec, inputs={"donors": donors}) as r:
     print(r.resolve_id("Kenya"))
 ```
 
-The preference applies to names and codes that match exactly. [Prefer an entity type](configure-matching.md#prefer-an-entity-type) has the rules. For a table with `domain="org"`, give it an `entity_type=` of its own, because `"org"` covers the bundled organizations too.
+[Prefer an entity type](configure-matching.md#prefer-an-entity-type) has the rules. For a table with `domain="org"`, give it an `entity_type=` of its own, because `"org"` covers the bundled organizations too.
 
 ## Rebind named tables
 

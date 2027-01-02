@@ -2,11 +2,11 @@
 
 ## Unreleased
 
-**Fixed.** A record of your own with the name of a published group, such as "European Commission" or "NATO", is ambiguous with the group, as with any bundled record of another type. The group won, and `PreferTypes` could not change that. [Prefer your own records](docs/how-to/rebuild-a-resolver.md#prefer-your-own-records) shows how to take yours.
+**Fixed.** A record of your own with the name of a published group, such as "European Commission" or "NATO", is ambiguous with the group, as with any bundled record of another type. The group won, and `PreferTypes` could not change that. `parse()` no longer links such a name without the preference either. [Prefer your own records](docs/how-to/rebuild-a-resolver.md#prefer-your-own-records) shows how to take yours.
 
-**Fixed.** Abbreviations such as "eu", "drc" and "fao" match in any case if the call has `entity_types`. Only codes such as "usa" did. The docs said that `domain="org"` has this effect, and it does not.
+**Fixed.** Abbreviations such as "eu", "drc" and "fao" match in any case if the call has `entity_types`. Only codes such as "usa" did, and not with `entity_types=["geo"]`. The docs said that `domain="org"` has this effect, and it does not.
 
-**Fixed.** The repr of an ambiguous result says how many entities with the name `candidates` leaves out.
+**Fixed.** The repr of an ambiguous result says how many entities with exactly this name `candidates` leaves out.
 
 ## 1.0.0 (2027-01-02)
 

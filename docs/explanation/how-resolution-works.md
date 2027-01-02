@@ -98,7 +98,7 @@ Text in capitals is read like any other. A country, region, group or organizatio
 
 ### Abbreviations in small letters
 
-An abbreviation of two or three letters, such as "EU", "G7" or "DRC", matches only in capitals, because so short a text in small letters is often a word. `"eu"` gives no match and lists the European Union. Longer ones, such as `"nato"`, match in any case unless they are ordinary words. If you know that the text is a name of some type, pass the type, and capitals no longer matter:
+Most abbreviations of two or three letters, such as "EU", "G7" or "DRC", match only in capitals, because so short a text in small letters is often a word. `"eu"` gives no match and lists the European Union. Longer ones, such as `"nato"`, match in any case unless they are ordinary words. If you know that the text is a name of some type, pass the type, and capitals no longer matter:
 
 ```python
 rk.resolve("drc").status                                                  # no_match
@@ -106,7 +106,7 @@ rk.resolve_id("drc", context={"entity_types": ["geo.country"]})           # coun
 rk.resolve_id("eu", context={"entity_types": ["geo.continental_union"]})  # EuropeanUnion
 ```
 
-Words such as "car" and "and" are then countries too, by their abbreviation or code. `domain=` does not have this effect, and neither do types in a call of `parse()`. Abbreviations in your own data match in any case.
+A name in the case of the text still comes first: with the type `"org"`, `"Gap"` is the company and `"GAP"` an agency. Words such as "car" and "and" are then countries too, by their abbreviation or code. `domain=` does not have this effect, and neither do types in a call of `parse()`. Abbreviations in your own data match in any case.
 
 ### Texts with another meaning
 

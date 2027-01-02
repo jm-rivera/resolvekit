@@ -343,6 +343,16 @@ class NameMatcher:
             return Decision()
         named = self._by_code(codes, text)
         readings = list(self._readings(text, words))
+        if scope.any_case and len(_written_content(text)) <= _SHORT:
+            # "Gap" is the company of that name before it is the abbreviation "GAP".
+            as_written = replace(scope, any_case=False)
+            tried = (
+                (reading, hit) for reading in readings for hit in self._whole(reading)
+            )
+            if self._choose(
+                self._compare(tried, text, as_written, named), text, as_written
+            ):
+                scope = as_written
         repaired: list[_Reading] | None = None
         refused: list[Match] = []
         ways: list[tuple[Callable[[_Reading], Iterator[_Hit]], bool]] = [

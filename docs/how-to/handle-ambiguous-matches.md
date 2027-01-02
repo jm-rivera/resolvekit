@@ -76,7 +76,7 @@ rk.entity("country/COG").to("iso3")
 # 'COG'
 ```
 
-To settle the same name in a whole column, record the choice in [`Corrections`](reconcile-a-column-with-review.md). When the rows have a column that tells the candidates apart, such as a country, pass it as [context](refine-resolution-with-context.md) instead. `r.candidates` holds at most ten, so the one you mean can be missing when many entities share a name. The repr then says how many are left out. Context can find it: `country` finds places, and the national agency of that country.
+To settle the same name in a whole column, record the choice in [`Corrections`](reconcile-a-column-with-review.md). When the rows have a column that tells the candidates apart, such as a country, pass it as [context](refine-resolution-with-context.md) instead. `r.candidates` holds at most ten, so the one you mean can be missing when many entities share a name. The repr says how many with exactly this name are left out. Context can find it: `country` finds places, and the national agency of that country.
 
 ## Inspecting ambiguity without resolving
 
