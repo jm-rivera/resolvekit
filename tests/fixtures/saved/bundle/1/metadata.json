@@ -1,6 +1,6 @@
 {
-  "datapack_id": "custom-byod-829932df4cd1abcb09b2e9fb",
-  "module_id": "custom-byod-829932df4cd1abcb09b2e9fb",
+  "datapack_id": "custom-byod-6cb6180be303aa9b24f6df6e",
+  "module_id": "custom-byod-6cb6180be303aa9b24f6df6e",
   "domain_pack_id": "custom",
   "module_dependencies": [],
   "entity_schema_version": "1.0",
@@ -10,7 +10,7 @@
     "fts": "fts5",
     "symspell": null
   },
-  "build_timestamp": "2026-12-29T19:58:44.114539+00:00",
+  "build_timestamp": "2027-01-02T00:59:05.049554+00:00",
   "source_datasets": [
     "custom"
   ],
@@ -39,7 +39,7 @@
       {
         "module_id": "custom",
         "datapack_id": "custom-byod",
-        "content_digest": "5360a9b2ef14c441c7f5c53731e5390bb079b6501a8a754b0bf7fde5902b8d1d"
+        "content_digest": "939514e73c6c225de23f00d0ec1e0e53e548a3dd479b28607bb40c8c3cd52981"
       }
     ],
     "parents": [],

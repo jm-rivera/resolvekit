@@ -86,6 +86,7 @@ def _packs(
 
 
 def _load(db: sqlite3.Connection, side: int, packs: dict[str, Path]) -> None:
+    # A city that is also an administrative area is in two packs, and counts once.
     for module, path in packs.items():
         db.execute(
             "ATTACH DATABASE ? AS pack",
@@ -98,7 +99,10 @@ def _load(db: sqlite3.Connection, side: int, packs: dict[str, Path]) -> None:
                        SELECT ?, entity_id, ?, canonical_name,
                               CASE WHEN json_type(attrs_json, '$.prominence') IN ('integer','real')
                                    THEN json_extract(attrs_json, '$.prominence') END
-                       FROM pack.entities""",
+                       FROM pack.entities WHERE true
+                       ON CONFLICT DO UPDATE SET
+                           name=iif(name=id, excluded.name, name),
+                           score=coalesce(score, excluded.score)""",
                     (side, module),
                 )
                 db.execute(
@@ -115,7 +119,7 @@ def _load(db: sqlite3.Connection, side: int, packs: dict[str, Path]) -> None:
                     (side,),
                 )
         except sqlite3.IntegrityError as exc:
-            raise ValueError(f"Duplicate or invalid entity in {module}") from exc
+            raise ValueError(f"Invalid entity in {module}") from exc
         finally:
             db.execute("DETACH DATABASE pack")
 

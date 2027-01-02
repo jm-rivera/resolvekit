@@ -12,6 +12,8 @@
       ],
       "attrs": null,
       "entity_type": null,
+      "valid_from": null,
+      "valid_until": null,
       "domain": "custom",
       "namespace": null,
       "cache": false
@@ -27,6 +29,8 @@
       "add_codes": null,
       "add_aliases": "alias",
       "add_attrs": null,
+      "valid_from": null,
+      "valid_until": null,
       "on_miss": "skip",
       "namespace": null,
       "cache": false
@@ -52,6 +56,7 @@
     "0000",
     "999",
     "9999",
+    "<na>",
     "====",
     "????",
     "____",

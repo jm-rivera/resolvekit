@@ -61,6 +61,7 @@ for name, old in before.items():
 | "ANT" | The Netherlands Antilles | Ambiguous with Antigua and Barbuda, whose Olympic code it is. Pass `from_system="iso3"` or `"ioccountrycode"` |
 | The acronym of a ministry or office that many countries have, such as "MAG" or "DOE" | The agency of the one country in the data | Ambiguous. Pass the country |
 | `to="iso2"` for a city or province, such as London | "GB-LND" | `OutputMissingError`, and `None` in `bulk()`. Use `to="iso3166_2"` |
+| `from_system="iso2"` with the code of a province, such as "CA-BC" | British Columbia | No match. Use `from_system="iso3166_2"` |
 | A FIPS 10-4 code that is no ISO code, such as "SW" or "WA" | The country, here Sweden or Namibia | No match. Pass `from_system="fips104"` |
 | An organization, such as "UNICEF" or "GAVI" | One of several records for it, or an ambiguous result | Its only record, often with another ID |
 | "UNICEF" or "World Bank", in a resolver with only the `geo` domain, such as `Resolver.auto(domains=["geo"])` | A record of the UN statistics, or the list of low-income countries | No match. These organizations are in the modules of the `org` domain. Those with member countries, such as the UN and NATO, still match. Open the resolver with both domains |
