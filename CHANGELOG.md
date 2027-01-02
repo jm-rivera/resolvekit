@@ -2,9 +2,9 @@
 
 ## 1.0.1 (unreleased)
 
-**Fixed.** A name matches as exact whatever characters it is written with. Two spaces, tabs, a no-break space, accents as characters of their own (Unicode NFD, as in file names on macOS), and long dashes or a minus sign for a hyphen gave another score, and sometimes another record: "Small  Island Developing States" with two spaces gave the list of the UN Statistics Division. "Japan Bank for International Co–operation" with a long dash gave no match.
+**Fixed.** A name matches as exact with other spaces, accents and dashes than the stored one. Two spaces, tabs, a no-break space, accents as characters of their own (Unicode NFD, as in file names on macOS), and long dashes or a minus sign for a hyphen gave another score, and sometimes another record: "Small  Island Developing States" with two spaces gave the list of the UN Statistics Division. "Japan Bank for International Co–operation" with a long dash gave no match.
 
-**Fixed.** A general word no longer stands for a longer name of your own records. "foreign companies" gave a record "Foreign, Commonwealth & Development Office", and "foundations" a record "Foundation for Innovative New Diagnostics". The plural "companies" was left out like the legal form "Company". A text that only says what kind of body it is, such as "foundation", now gives no match, with the name in `candidates`. The start of a name, such as "Nairobi" for "Nairobi County Hospital", still matches.
+**Fixed.** A general word no longer stands for a longer name of your own records. "foreign companies" gave a record "Foreign, Commonwealth & Development Office", and "foundations" a record "Foundation for Innovative New Diagnostics". The plural "companies" was left out like the legal form "Company", and still is if the rest is a whole name, as in "Microsoft companies". One word that only says what kind of body it is, such as "foundation", now gives no match, with the name in `candidates`. The start of a name, such as "Nairobi" for "Nairobi County Hospital", still matches.
 
 **Fixed.** "US of A", a stored name, matches the United States. It gave no match.
 

@@ -517,8 +517,7 @@ class NameMatcher:
             yield _Reading(split_words(owner), price=_PRICES["type_unsaid"], note="'s")
         if words[1:-1] and (written := _with_digits(words)) != words:
             yield _Reading(written)
-        # "Foreign companies" are many, and no body called "Foreign".
-        if len(words) > 1 and words[-1] in LEGAL_FAMILY.keys() - {"companies"}:
+        if len(words) > 1 and words[-1] in LEGAL_FAMILY:
             yield _Reading(words[:-1], price=_PRICES["type_unsaid"])
         bracket = BRACKET.search(text)
         if len(words) > 1 and words[-1] not in words[:-1]:
@@ -1055,8 +1054,8 @@ class NameMatcher:
             < _PRICES["bits"]
         ):
             refusal = Refusal.NAME_OF_ITS_OWN
-        elif missing and KINDS.issuperset(body):
-            refusal = Refusal.OTHER_WORDS  # "Foundations" only says what the body is
+        elif missing and _is_general(body, missing, text):
+            refusal = Refusal.OTHER_WORDS
         elif (
             price + small > agree
             or (class_ == "country" and not self._takes_phrase(words, theirs))
@@ -1722,6 +1721,18 @@ class NameMatcher:
         corrected = [match for match in near[_MAX_NEAR - 1 :] if match.corrections]
         last = (corrected or near[_MAX_NEAR - 1 :])[:1]
         return Decision(near=(*near[: _MAX_NEAR - 1], *last))
+
+
+def _is_general(body: list[str], missing: list[str], text: str) -> bool:
+    """Whether the text has too general a meaning to stand for a longer name.
+
+    "Foundations" only says what the body is. "Foreign companies" are many, and no body
+    whose name begins with "Foreign", but "Microsoft companies" can be Microsoft Corp.
+    """
+    if len(body) == 1 and body[0] in KINDS:
+        return True
+    left_out = {split_words(text)[-1]} - {*body}
+    return left_out == {"companies"} and not LEGAL_FAMILY.keys() >= {*missing}
 
 
 @cache

@@ -305,10 +305,11 @@ class Catalogue:
     def is_shortened(self, row: int) -> bool:
         """Whether the name is a longer one without its initials in brackets.
 
-        "Small Island Developing States (SIDS)" is also filed without "(SIDS)".
+        "Small Island Developing States (SIDS)" is also filed without "(SIDS)", and with
+        the spaces around it.
         """
         name = self.name(row)
-        return any(
+        return name != " ".join(name.split()) and any(
             name in itertools.islice(spellings(longer), 1, 2)
             for longer in self.names_of(self.owner(row)[0])
         )

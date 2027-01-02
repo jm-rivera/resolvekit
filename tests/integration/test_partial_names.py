@@ -494,6 +494,9 @@ def donors() -> Iterator[Resolver]:
         "Foundation for Innovative New Diagnostics",
         "Aster Marine Services",
         "Nairobi County Hospital",
+        "Trust Bank of the Lakes",
+        "Zyntrax Corporation",
+        "Private companies and agencies",
     ]
     with Resolver.from_records(
         [{"name": name} for name in names], name="name", domain="donor"
@@ -504,7 +507,7 @@ def donors() -> Iterator[Resolver]:
 @pytest.mark.parametrize(
     ("text", "listed"),
     [
-        # "Companies" is no legal form.
+        # Many companies are foreign.
         ("foreign companies", "Foreign, Commonwealth & Development Office"),
         # The word only says what kind of body it is.
         ("foundations", "Foundation for Innovative New Diagnostics"),
@@ -520,7 +523,16 @@ def test_a_general_word_does_not_stand_for_a_longer_own_name(
 
 
 @pytest.mark.parametrize(
-    "text", ["Nairobi", "Nairobi County", "Nairbi", "Aster Marine Ltd"]
+    "text",
+    [
+        "Nairobi",
+        "Nairobi County",
+        "Nairbi",
+        "Aster Marine Ltd",
+        "Trust Bank",
+        "Zyntrax companies",
+        "Private companies",
+    ],
 )
 def test_the_start_of_an_own_name_stands_for_it(donors: Resolver, text: str) -> None:
     assert donors.resolve(text).is_resolved
